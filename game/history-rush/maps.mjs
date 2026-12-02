@@ -299,16 +299,16 @@ const COLUMNS = 7;
 const ROWS = 6;
 const VIEW_BOX = Object.freeze([0, 0, WIDTH, HEIGHT]);
 const TERRAIN = {
-  c: { id: "town", capacity: 8 },
-  d: { id: "desert", capacity: 6 },
-  f: { id: "forest", capacity: 6 },
-  g: { id: "grassland", capacity: 6 },
-  h: { id: "port", capacity: 6 },
-  m: { id: "ridge", capacity: 7 },
-  p: { id: "plain", capacity: 6 },
-  r: { id: "riverbank", capacity: 6 },
-  t: { id: "terrace", capacity: 7 },
-  w: { id: "marsh", capacity: 6 },
+  c: "town",
+  d: "desert",
+  f: "forest",
+  g: "grassland",
+  h: "port",
+  m: "ridge",
+  p: "plain",
+  r: "riverbank",
+  t: "terrace",
+  w: "marsh",
 };
 
 function hashSeed(value) {
@@ -381,8 +381,7 @@ function buildTerritories(definition, geometry) {
         column,
         row,
         polygon,
-        terrain: terrain.id,
-        garrisonCap: terrain.capacity,
+        terrain,
       });
     }
   }
