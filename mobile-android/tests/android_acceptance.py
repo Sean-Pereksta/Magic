@@ -203,17 +203,27 @@ class Android:
         for _ in range(5):
             self.shell("input","swipe",str(w//2),str(h//3),str(w//2),str(h*3//4),"80")
 
-    def enter_field(self, value):
+    def enter_field(self, value, label=None):
         """Read back the real EditText and retry dropped emulated keyboard events."""
-        def field_text():
-            node = next((n for n in self.nodes() if n.get("class") == "android.widget.EditText"
-                         and n.get("focused") == "true"), None)
-            require(node is not None,"Text field lost focus")
-            return node.get("text","")
+        def field():
+            return next((n for n in self.nodes() if n.get("class") == "android.widget.EditText"
+                         and (not label or n.get("content-desc","") == label)), None)
         for attempt in range(5):
-            existing = field_text()
+            node = field()
+            if node is None and label == "Search games":
+                self.main()
+                self.scroll_top()
+                node = wait("catalog search field", field)
+            require(node is not None,"Expected input field is not visible")
+            existing = node.get("text","")
             if existing == value:
                 return
+            if node.get("focused") != "true":
+                self.tap(node)
+                node = wait("input focus",lambda:next((n for n in self.nodes()
+                          if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
+                          and (not label or n.get("content-desc") == label)),None))
+                existing = node.get("text","")
             self.shell("input","keyevent","KEYCODE_MOVE_END")
             if not value.startswith(existing):
                 self.shell("input","keyevent",*(["KEYCODE_DEL"] * min(len(existing),180)))
@@ -222,13 +232,14 @@ class Android:
             for start in range(0,len(remaining),8):
                 self.shell("input","text",shlex.quote(remaining[start:start+8].replace(" ","%s")))
             time.sleep(.15*(attempt+1))
-        require(field_text() == value,"Android text input did not match the requested field value")
+        node = field()
+        require(node is not None and node.get("text") == value,"Android text input did not match the requested field value")
 
     def search_game(self, title):
-        self.scroll_top()
-        self.control("Search games")
+        if not any(n.get("content-desc") == "Search games" for n in self.nodes()):
+            self.scroll_top()
         query = max(re.findall(r"[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*", title),key=len)
-        self.enter_field(query)
+        self.enter_field(query,label="Search games")
         if re.search(r"mInputShown=true\b", self.shell("dumpsys","input_method")):
             self.shell("input","keyevent","KEYCODE_BACK")
 
@@ -377,7 +388,7 @@ def devtools(port, acceptable):
 
 @contextlib.contextmanager
 def desktop_guest(chrome):
-    with tempfile.TemporaryDirectory() as profile:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         args = [chrome, "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-port=0",
                 "--no-first-run", "--user-data-dir=" + profile, "--window-size=1000,740", "about:blank"]
         proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -699,7 +710,21 @@ def run(args, report):
             guest_device.enter_field(join_url)
             guest_device.control("Join")
             guest = resources.enter_context(contextlib.closing(guest_device.webview(lambda u: "/r/" in u)))
-            require(guest.js("location.href") == join_url, "Guest did not navigate to the original invitation")
+            def committed():
+                url = urlsplit(guest.js("location.href"))
+                expected = urlsplit(join_url)
+                # /json/list can advertise the next document while the JS context is still about:blank.
+                report["guestInvitation"] = {"observedOrigin":url.scheme + "://" + url.netloc,"pathLength":len(url.path),
+                    "expectedPathLength":len(expected.path),"pathMatches":url.path == expected.path,
+                    "originMatches":(url.scheme,url.netloc)==(expected.scheme,expected.netloc),
+                    "ready":guest.js("document.readyState")}
+                return url == expected and report["guestInvitation"]["ready"] == "complete"
+            wait("committed Android guest room document",committed)
+            probe = "fetch('probe',{cache:'no-store'}).then(r=>r.ok?r.text():'')"
+            instance = player.js(probe)
+            require(re.fullmatch(r"[0-9a-f]{48}",instance) and guest.js(probe) == instance,
+                    "The opened Android guest room did not match the host instance")
+            report["guestInvitation"]["sameLiveRoom"] = True
         else:
             chrome = args.chrome or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
             require(chrome, "Install Chromium or pass --chrome")
@@ -783,13 +808,12 @@ def run(args, report):
             wait("HTML5 fullscreen exited",lambda:solo.js("!document.fullscreenElement"))
             host.assert_game_window("Game restored after exiting HTML5 fullscreen")
         report["update"] = {"from":base_version,"to":new_version,"packSha256":pack_before,"gameSave":True,"filter":True}
+        report["html5Fullscreen"] = "entered and exited inside Launcher GameActivity"
+        report["hostingAndUpgradePassed"] = True
         host.shell("input","keyevent","KEYCODE_BACK")
         host.scroll_top()
         host.control("Installed games only")
         report["fullscreenGames"] = fullscreen_library(host,args.update_apk)
-        report["html5Fullscreen"] = "entered and exited inside Launcher GameActivity"
-        if args.ephemeral_release_apk:
-            report["distributedRelease"] = distributed_release_smoke(guest_device,args)
 
 
 def main():
@@ -807,11 +831,11 @@ def main():
     args = parser.parse_args()
     require(args.lock_seconds >= 10, "A screen-off test requires at least ten seconds")
     report = {"passed":False}
+    failures = []
     try:
         run(args, report)
-        report["passed"] = True
     except Exception as error:
-        report["error"] = str(error)
+        failures.append(str(error))
         for role,serial in (("host",args.host_serial),("guest",args.guest_serial)):
             if role == "guest" and not serial:
                 continue
@@ -819,13 +843,29 @@ def main():
                 report[role + "Diagnostics"] = Android(serial).diagnostics(args.report.with_suffix("." + role + ".png"))
             except Exception as diagnostic_error:
                 report[role + "DiagnosticsError"] = str(diagnostic_error)[:500]
-        raise
-    finally:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(report,indent=2),encoding="utf-8")
-        print(json.dumps(report,indent=2),flush=True)
+    # Exercise the published binaries even when a separate debug catalog case fails.
+    if args.ephemeral_release_apk:
+        guest = Android(args.guest_serial)
+        try:
+            report["distributedRelease"] = distributed_release_smoke(guest,args)
+        except Exception as error:
+            report["distributedRelease"] = {"passed":False,"error":str(error)}
+            failures.append("Signed release: " + str(error))
+            try:
+                report["releaseDiagnostics"] = guest.diagnostics(args.report.with_suffix(".release.png"))
+            except Exception as diagnostic_error:
+                report["releaseDiagnosticsError"] = str(diagnostic_error)
+    report["passed"] = not failures
+    if failures:
+        report["error"] = " | ".join(failures)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(report,indent=2),encoding="utf-8")
+    print(json.dumps(report,indent=2),flush=True)
+    if failures:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
     main()
+
 

@@ -4,9 +4,9 @@ Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. To upgrade
 
 ## Game library
 
-Version 1.2.0 lists 75 games and editions from Magic and Truth. Search by title or control type, or use the **Offline packs**, **Online play** and **Installed games only** filters. Games play full-screen inside the launcher. Android Back returns to the library.
+Version 1.2.1 lists 75 games and editions from Magic and Truth. Search by title or control type, or use the **Offline packs**, **Online play** and **Installed games only** filters. Games play full-screen inside the launcher. Android Back returns to the library.
 
-| Available in 1.2.0 | How to play |
+| Available in 1.2.1 | How to play |
 | --- | --- |
 | 12 included packs | Tap **Install**, then **Play**. The first install works offline. |
 | 28 additional downloadable packs | Tap **Download** while connected. The game becomes available offline after installation. |

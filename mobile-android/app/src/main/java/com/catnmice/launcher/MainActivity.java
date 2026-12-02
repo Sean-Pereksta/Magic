@@ -69,6 +69,8 @@ public final class MainActivity extends Activity {
     private String libraryQuery = "";
     private int libraryMode, libraryPosition, libraryOffset;
     private boolean restoreLibraryPosition;
+    private LinearLayout libraryPane, libraryHeading, brandBar;
+    private EditText librarySearch;
     private ListView libraryList;
     private BaseAdapter libraryAdapter;
     private Button filterMenu, refreshGames;
@@ -102,17 +104,22 @@ public final class MainActivity extends Activity {
         libraryMode = Math.min(LIBRARY_MODES.length - 1, Math.max(0, preferences.getInt("libraryMode", 0)));
         getWindow().setStatusBarColor(NIGHT);
         getWindow().setNavigationBarColor(NIGHT);
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         shell = column();
         shell.setBackgroundColor(NIGHT);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             shell.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                int keyboardBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboardBottom));
+                boolean compact = tab == 0 && insets.isVisible(WindowInsets.Type.ime());
+                if (brandBar != null) brandBar.setVisibility(compact ? View.GONE : View.VISIBLE);
+                if (libraryHeading != null) libraryHeading.setVisibility(compact ? View.GONE : View.VISIBLE);
                 return insets;
             });
         }
-        LinearLayout top = row();
+        LinearLayout top = brandBar = row();
         top.setPadding(dp(18), dp(8), dp(12), dp(8));
         android.widget.ImageView mark = new android.widget.ImageView(this);
         mark.setImageResource(R.drawable.ic_launcher);
@@ -131,7 +138,7 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         createLibrary();
-        shell.addView(libraryList, new LinearLayout.LayoutParams(-1, 0, 1));
+        shell.addView(libraryPane, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text("", 14, MINT, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(dp(18), dp(4), dp(18), dp(8));
@@ -140,6 +147,13 @@ public final class MainActivity extends Activity {
         bottom.setPadding(dp(8), dp(6), dp(8), dp(8));
         shell.addView(bottom);
         setContentView(shell);
+        if (saved != null && tab == 0 && saved.getBoolean("searchFocused")) {
+            librarySearch.requestFocus();
+            int end = librarySearch.length();
+            int start = Math.max(0, Math.min(saved.getInt("searchStart", end), end));
+            int finish = Math.max(0, Math.min(saved.getInt("searchEnd", end), end));
+            librarySearch.setSelection(start, finish);
+        }
         render();
         loadCatalog(false);
     }
@@ -155,7 +169,7 @@ public final class MainActivity extends Activity {
             p.setMargins(dp(3), 0, dp(3), 0);
             bottom.addView(btn, p);
         }
-        libraryList.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        libraryPane.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(tab == 0 ? View.GONE : View.VISIBLE);
         if (tab == 0) updateLibrary(false);
         else if (tab == 1) lobbies();
@@ -167,21 +181,29 @@ public final class MainActivity extends Activity {
     private void selectTab(int next) {
         if (tab == next) return;
         if (tab != 0) positions[tab] = scroll.getScrollY();
+        else if (librarySearch.hasFocus()) {
+            android.view.inputmethod.InputMethodManager input = getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (input != null) input.hideSoftInputFromWindow(librarySearch.getWindowToken(), 0);
+            librarySearch.clearFocus();
+        }
         tab = next;
+        shell.requestApplyInsets();
         activityStatus = busy ? activityStatus : "";
         render();
         if (tab != 0) scroll.post(() -> scroll.scrollTo(0, positions[tab]));
     }
 
     private void createLibrary() {
+        libraryPane = column();
+        libraryPane.setFocusableInTouchMode(true);
         libraryList = new ListView(this);
         libraryList.setDivider(null);
         libraryList.setPadding(dp(16), dp(6), dp(16), dp(12));
         libraryList.setClipToPadding(false);
         libraryList.setItemsCanFocus(true);
         LinearLayout header = column();
-        header.setFocusableInTouchMode(true);
-        LinearLayout titleRow = row();
+        header.setPadding(dp(16), dp(4), dp(16), 0);
+        LinearLayout titleRow = libraryHeading = row();
         TextView title = text("Game library", 30, WHITE, true);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -189,7 +211,7 @@ public final class MainActivity extends Activity {
         titleRow.addView(refreshGames);
         header.addView(titleRow);
 
-        EditText search = new EditText(this);
+        EditText search = librarySearch = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(16);
         search.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -247,7 +269,9 @@ public final class MainActivity extends Activity {
         matchCount.setPadding(dp(2), dp(6), 0, dp(9));
         matchCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         header.addView(matchCount);
-        libraryList.addHeaderView(header, null, false);
+        // Keep the focused editor attached while the ListView recycles the result rows.
+        libraryPane.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        libraryPane.addView(libraryList, new LinearLayout.LayoutParams(-1, 0, 1));
 
         libraryAdapter = new BaseAdapter() {
             @Override public int getCount() { return matches.size(); }
@@ -297,9 +321,14 @@ public final class MainActivity extends Activity {
         }
         libraryAdapter.notifyDataSetChanged();
 
-        if (top) libraryList.setSelectionFromTop(0, 0);
-        if (restoreLibraryPosition && !libraryGames.isEmpty()) {
-            libraryList.setSelectionFromTop(Math.min(libraryPosition, matches.size()), libraryOffset);
+        if (top) {
+            restoreLibraryPosition = false;
+            View first = libraryList.getChildAt(0);
+            if (libraryList.getFirstVisiblePosition() != 0 || (first != null && first.getTop() < libraryList.getPaddingTop())) {
+                libraryList.setSelectionFromTop(0, 0);
+            }
+        } else if (restoreLibraryPosition && !libraryGames.isEmpty()) {
+            if (!matches.isEmpty()) libraryList.setSelectionFromTop(Math.min(libraryPosition, matches.size() - 1), libraryOffset);
             restoreLibraryPosition = false;
         }
     }
@@ -750,6 +779,9 @@ public final class MainActivity extends Activity {
         out.putBoolean("autoPlay", autoPlay);
         out.putString("permissionGameId", permissionGameId);
         out.putString("query", libraryQuery);
+        out.putBoolean("searchFocused", librarySearch.hasFocus());
+        out.putInt("searchStart", librarySearch.getSelectionStart());
+        out.putInt("searchEnd", librarySearch.getSelectionEnd());
         out.putInt("libraryPosition", libraryList.getFirstVisiblePosition());
         View first = libraryList.getChildAt(0);
         out.putInt("libraryOffset", first != null ? first.getTop() - libraryList.getPaddingTop() : 0);
