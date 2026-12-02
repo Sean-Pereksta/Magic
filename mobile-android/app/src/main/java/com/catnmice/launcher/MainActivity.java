@@ -143,6 +143,15 @@ public final class MainActivity extends Activity {
 
     private void library() {
         heading("Game library");
+        LinearLayout online = card();
+        online.addView(text("Online catalog", 22, WHITE, true));
+        body(online, "Play from the full CatnMice web catalog inside the launcher. An internet connection is required. Touch and controller support vary by game.");
+        action(online, "Browse online catalog", false, v -> GameActivity.openNetwork(this,
+                "https://www.catnmice.com/lobby/lobby.html#game-library", true));
+        TextView local = text(games.isEmpty() ? "Downloadable games" : "Downloadable games (" + games.size() + ")", 22, WHITE, true);
+        local.setPadding(0, dp(13), 0, dp(1));
+        content.addView(local);
+        body(content, "Install these mobile games for offline play.");
         LinearLayout filters = row();
         Switch installedOnly = new Switch(this);
         installedOnly.setText("Installed games only");
@@ -172,9 +181,13 @@ public final class MainActivity extends Activity {
             card.addView(meta);
             card.addView(text(game.title, 23, WHITE, true));
             body(card, game.description);
-            if (current > 0) action(card, "Play", true, v -> GameActivity.openInstalled(this, game.id, game.title));
+            if (current > 0) {
+                action(card, "Play", true, v -> GameActivity.openInstalled(this, game.id, game.title))
+                        .setContentDescription("Play " + game.title);
+            }
             if (current < game.version) {
                 Button get = action(card, current <= 0 ? "Download" : "Update game", current <= 0, v -> install(game));
+                get.setContentDescription((current <= 0 ? "Download " : "Update ") + game.title);
                 get.setEnabled(!busy);
             }
             if (game.host) action(card, "Host this game", false, v -> selectTab(2));
@@ -273,9 +286,22 @@ public final class MainActivity extends Activity {
         LinearLayout panel = column();
         panel.setPadding(dp(22), dp(8), dp(22), 0);
         panel.addView(input);
+        if (tunnel) {
+            String lan = HostService.state().lanUrl;
+            String authority = lan == null || lan.isEmpty() ? null : Uri.parse(lan).getEncodedAuthority();
+            if (authority != null && authority.matches("[A-Za-z0-9.:\\[\\]-]+")) {
+                String cmd = "cloudflared tunnel --url http://" + authority;
+                Button copy = action(panel, "Copy tunnel command for PC", false, v -> {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Cloudflare Tunnel command", cmd));
+                    Toast.makeText(this, "Command copied", Toast.LENGTH_SHORT).show();
+                });
+                copy.setContentDescription("Copy cloudflared command for a PC on the same Wi-Fi");
+            }
+        }
         AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
                 .setTitle(tunnel ? "Connect a Cloudflare Tunnel" : "Join by invitation")
-                .setMessage(tunnel ? "Enter an existing HTTPS tunnel that forwards to this phone’s port "
+                .setMessage(tunnel ? "Run cloudflared on a PC on the same Wi-Fi and paste its HTTPS address. The tunnel must forward to this phone’s port "
                         + HostService.state().port + ". The launcher checks that it reaches this room." : "Enter the full invitation from your host.")
                 .setView(panel).setPositiveButton(tunnel ? "Verify tunnel" : "Join", null)
                 .setNegativeButton("Cancel", null).create();

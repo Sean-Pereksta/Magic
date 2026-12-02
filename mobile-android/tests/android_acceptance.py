@@ -17,6 +17,7 @@ import tempfile
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -126,6 +127,27 @@ class Android:
             self.tap(node)
         return node
 
+    def scroll_top(self):
+        # The library remembers its previous scroll position between games.
+        sizes = re.findall(r"(\d+)x(\d+)", self.shell("wm", "size"))
+        w, h = map(int, sizes[-1])
+        for _ in range(5):
+            self.shell("input","swipe",str(w//2),str(h//3),str(w//2),str(h*3//4),"80")
+
+    def assert_game_window(self, stage):
+        def immersive():
+            # Query WindowManager's applied display state, including transient system bars.
+            windows = self.shell("dumpsys","window","displays")
+            focus = re.search(r"mCurrentFocus=([^\n]+)", windows)
+            if not focus or not re.search(r"com\.catnmice\.launcher/(?:com\.catnmice\.launcher)?\.GameActivity",focus[1]):
+                return False
+            state = windows.partition("WindowInsetsStateController")[2].partition("Control map:")[0]
+            bars = re.findall(r"InsetsSource[^\n]*?type=(statusBars|navigationBars|ITYPE_STATUS_BAR|ITYPE_NAVIGATION_BAR)\b[^\n]*?\bvisible=(true|false)", state)
+            status = [visible for name,visible in bars if name in ("statusBars","ITYPE_STATUS_BAR")]
+            nav = [visible for name,visible in bars if name in ("navigationBars","ITYPE_NAVIGATION_BAR")]
+            return bool(status and nav and all(v == "false" for v in status + nav))
+        wait(stage + ": focused Launcher GameActivity with both system bars hidden", immersive, timeout=18)
+
     def webview(self, url_matches):
         pid = wait("Launcher process", lambda: self.cmd("shell", "pidof", PACKAGE, check=False))
         port = self.forward("localabstract:webview_devtools_remote_" + pid.split()[0])
@@ -194,8 +216,8 @@ class Page:
                 require("error" not in reply, "DevTools call failed: " + str(reply.get("error")))
                 return reply.get("result", {})
 
-    def js(self, expression):
-        reply = self.command("Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True})
+    def js(self, expression, user_gesture=False):
+        reply = self.command("Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True, "userGesture":user_gesture})
         require("exceptionDetails" not in reply, "Browser evaluation failed: " + str(reply.get("exceptionDetails", {}).get("text")))
         return reply["result"].get("value")
 
@@ -289,6 +311,25 @@ def continuity(guest, identities, seconds, stage):
     return {"samples":samples, "seconds":round(time.monotonic()-start, 1)}
 
 
+def fullscreen_library(host, apk):
+    with zipfile.ZipFile(apk) as bundle:
+        catalog = json.loads(bundle.read("assets/catalog.json"))
+    tested = []
+    for game in catalog["games"]:
+        title = game["title"]
+        host.scroll_top()
+        pointer = "files/mobile-library/games/" + game["id"] + "/active.json"
+        if not host.cmd("exec-out","run-as",PACKAGE,"ls",pointer,check=False).strip().endswith(pointer):
+            host.control("Download " + title, scroll=True)
+        host.control("Play " + title, scroll=True)
+        with contextlib.closing(host.webview(lambda u: urlsplit(u).hostname == game["id"] + ".games.catnmice.invalid")) as page:
+            wait(title + " playable document", lambda:page.js("document.readyState === 'complete' && !!document.body && document.body.childElementCount > 0"))
+            host.assert_game_window(title)
+            tested.append(title)
+        host.shell("input","keyevent","KEYCODE_BACK")
+    return tested
+
+
 def run(args, report):
     with contextlib.ExitStack() as resources:
         host = Android(args.host_serial)
@@ -307,6 +348,7 @@ def run(args, report):
         host.control("Start host & play", scroll=True)
         player = resources.enter_context(contextlib.closing(host.webview(lambda u: "/r/" in u)))
         player.join(HOST)
+        host.assert_game_window("Host & Play")
         room = urlsplit(player.js("location.href"))
         require(bool(re.fullmatch(r"/r/[0-9a-f]{16}/(?:index\.html)?", room.path)), "Unexpected phone room URL")
         path = room.path.split("index.html")[0]
@@ -330,6 +372,8 @@ def run(args, report):
             guest = resources.enter_context(desktop_guest(chrome))
             guest.command("Page.navigate", {"url": join_url})
         guest.join(GUEST)
+        if guest_device:
+            guest_device.assert_game_window("Joined guest")
         joined = wait("both distinct players in the phone-hosted room", lambda:take_seats(guest))
         seats = {n:p["id"] for n,p in joined.items()}
         require(len(set(seats.values())) == 2, "Host and guest share one seat")
@@ -353,6 +397,7 @@ def run(args, report):
         host.shell("wm","dismiss-keyguard")
         host.shell("input","keyevent","KEYCODE_BACK")
         wait("host game visible again", lambda: player.js("!document.hidden"))
+        host.assert_game_window("Resumed host")
         movement(player, guest, HOST, "resumed host")
         require({n:p["id"] for n,p in take_seats(guest).items()} == seats, "Resume changed seats")
         host.notification_stop()
@@ -389,7 +434,20 @@ def run(args, report):
         with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
             wait("upgraded installed game",lambda:solo.js("!!document.getElementById('name')"))
             require(solo.js("document.getElementById('name').value") == SAVE, "Game did not restore its pilot save")
+            host.assert_game_window("Upgraded installed game")
+            # Trigger the HTML5 custom-view path as a user-initiated request, then send a real Android Back.
+            solo.js("document.documentElement.requestFullscreen()",user_gesture=True)
+            wait("HTML5 fullscreen entered",lambda:solo.js("!!document.fullscreenElement"))
+            host.assert_game_window("HTML5 fullscreen")
+            host.shell("input","keyevent","KEYCODE_BACK")
+            wait("HTML5 fullscreen exited",lambda:solo.js("!document.fullscreenElement"))
+            host.assert_game_window("Game restored after exiting HTML5 fullscreen")
         report["update"] = {"from":base_version,"to":new_version,"packSha256":pack_before,"gameSave":True,"filter":True}
+        host.shell("input","keyevent","KEYCODE_BACK")
+        host.scroll_top()
+        host.control("Installed games only")
+        report["fullscreenGames"] = fullscreen_library(host,args.update_apk)
+        report["html5Fullscreen"] = "entered and exited inside Launcher GameActivity"
 
 
 def main():

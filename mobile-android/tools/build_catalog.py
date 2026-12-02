@@ -68,6 +68,18 @@ def build_pack(game, source, truth):
                 if data.count(old) != 1:
                     raise ValueError("Spell Tower pack detection changed; review its offline menu.")
                 data = data.replace(old, b"const isPack = true;")
+                online_menu = (b"  if (isPack) { $('menu-message').textContent = 'Return to the launcher and choose Online on Spell Tower. "
+                               b"Your local run stays saved here.'; toast('Choose Online on Spell Tower in the launcher.'); }\n"
+                               b"  else location.assign(lobbyURL.href);")
+                if data.count(online_menu) != 1:
+                    raise ValueError("Spell Tower online handoff changed; review its multiplayer menu.")
+                data = data.replace(online_menu, b"  location.assign(lobbyURL.href);")
+            if game["id"] == "orbitbloom" and name == "app.mjs":
+                old = b"$('live').addEventListener('click', () => { show('directory'); void refreshRooms(); });"
+                if data.count(old) != 1:
+                    raise ValueError("Orbit Bloom lobby handoff changed; review its multiplayer menu.")
+                data = data.replace(old, b"$('live').addEventListener('click', () => "
+                                    b"location.assign('https://www.catnmice.com/lobby/lobby.html#live-lobbies/orbitbloom'));")
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.create_system = 3
             info.external_attr = 0o100644 << 16

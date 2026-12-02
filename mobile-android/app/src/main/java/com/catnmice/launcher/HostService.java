@@ -228,7 +228,10 @@ public final class HostService extends Service {
         if (host == null) return;
         String suffix = ":" + host.getPort() + host.getJoinPath();
         String address = lanAddress();
-        publish(new Snapshot("running", hostMessage, "http://127.0.0.1" + suffix,
+        String status = address.isEmpty() && "Lobby is open".equals(hostMessage)
+                ? "Server is ready on this phone. Connect to Wi-Fi to invite friends, or join a PC lobby."
+                : hostMessage;
+        publish(new Snapshot("running", status, "http://127.0.0.1" + suffix,
                 address.isEmpty() ? "" : "http://" + address + suffix,
                 verifiedUrl, host.getCode(), host.getPlayerCount(), host.getPort(), directory != null, directoryCode));
     }
@@ -266,7 +269,8 @@ public final class HostService extends Service {
         latest = next;
         if (foreground && "running".equals(next.phase)) {
             String count = next.players + (next.players == 1 ? " player" : " players");
-            String availability = next.tunnelUrl.isEmpty() ? "Local lobby open" : "Internet lobby open";
+            String availability = !next.tunnelUrl.isEmpty() ? "Internet lobby open" :
+                    next.lanUrl.isEmpty() ? "Server running" : "Local lobby open";
             getSystemService(NotificationManager.class).notify(NOTICE,
                     notification(availability + " · " + count));
         }

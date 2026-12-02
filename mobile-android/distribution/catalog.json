@@ -17,7 +17,7 @@
       "version": 1,
       "entry": "game/spelltower.html",
       "host": false,
-      "sha256": "2af20f412a83d0b27b95e8a0d10947aff14496d0a80f5d5d30c78f20246cce73",
+      "sha256": "8fdf6e7708b00fe87196f3080ca70df7457407eb441b773b4ce57836c25cdd92",
       "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/spelltower.zip"
     },
     {
@@ -47,7 +47,7 @@
       "version": 1,
       "entry": "index.html",
       "host": false,
-      "sha256": "0b61a4a3f594ae51cebc76d287a2b4d009f9aa37afa7eaf5895eebe1c2e96792",
+      "sha256": "85af07a8ec188f49f7175f4676318f0063cabbe4018c8611b8e5e45a54cc20ba",
       "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/orbitbloom.zip"
     }
   ]
