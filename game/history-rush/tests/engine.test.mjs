@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  advanceMatch, cancelOrder, createMatch, grantToken, matchView, relocateCapital, setSeatBot, spendToken, submitOrder
+} from '../engine.mjs';
+
+const map = {
+  id: 'test-river',
+  chapters: [{ id: 'test' }],
+  territories: ['a', 'b', 'c', 'ford', 'east', 'd', 'e', 'f', 'g', 'h', 'i'].map(id => ({ id })),
+  routes: [['a', 'b'], ['b', 'c'], ['b', 'ford'], ['ford', 'd'], ['c', 'east'], ['east', 'e'], ['d', 'e'], ['e', 'f'],
+    ['ford', 'g'], ['g', 'h'], ['h', 'i']].map(([from, to]) => ({ from, to, seconds: 5 })),
+  starts: {
+    2: [{ capital: 'a', holdings: ['b', 'c'] }, { capital: 'f', holdings: ['d', 'e'] }],
+    3: [{ capital: 'a', holdings: ['b', 'c'] }, { capital: 'f', holdings: ['d', 'e'] }, { capital: 'i', holdings: ['g', 'h'] }]
+  }
+};
+
+const seats = [{ id: 'red', name: 'Red' }, { id: 'blue', name: 'Blue' }, { id: 'green', name: 'Green' }];
+const arena = options => createMatch({ map, seats: seats.slice(0, 2), ...options });
+
+test('pulses recruit, marches travel, and a neutral claim changes ownership only after the hold', () => {
+  const game = arena({ durationMs: 25_000 });
+  assert.equal(submitOrder(game, 'red', { from: 'a', to: 'ford', troops: 2 }).ok, false);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 3 }).ok, false);
+  assert.deepEqual(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 2 }), { ok: true, dispatchAt: 15_000 });
+  advanceMatch(game, 14_999);
+  assert.equal(matchView(game).territories.b.troops, 3);
+  assert.equal(matchView(game).marches.length, 0);
+  advanceMatch(game, 15_000);
+  assert.equal(matchView(game).territories.b.troops, 2);
+  assert.equal(matchView(game).marches[0].arrivesAt, 20_000);
+  advanceMatch(game, 20_000);
+  assert.equal(matchView(game).territories.ford.owner, null);
+  assert.equal(matchView(game).contests.ford.claimAt, 25_000);
+  advanceMatch(game, 25_000);
+  const view = matchView(game);
+  assert.equal(view.territories.ford.owner, 'red');
+  assert.equal(view.territories.ford.supplied, true);
+  assert.equal(view.winner, 'red');
+  assert.equal(view.score.red.land, 4);
+  assert.equal(view.score.red.territorySeconds, 75);
+});
+
+test('opposing same-tick arrivals are batched regardless of submitted order', () => {
+  const run = reverse => {
+    const game = arena();
+    const orders = [
+      ['red', { from: 'b', to: 'ford', troops: 2 }],
+      ['blue', { from: 'd', to: 'ford', troops: 2 }]
+    ];
+    if (reverse) orders.reverse();
+    for (const args of orders) assert.equal(submitOrder(game, ...args).ok, true);
+    advanceMatch(game, 21_000);
+    return matchView(game);
+  };
+  const result = run(false);
+  assert.deepEqual(run(true), result);
+  assert.deepEqual(result.contests.ford, { forces: { red: 2, blue: 2 }, claimant: null, claimAt: null });
+  assert.equal(result.territories.ford.owner, null);
+});
+
+test('contested routes stop production, and territory tokens cannot duplicate a successful spend', () => {
+  const game = arena({ seats });
+  assert.equal(grantToken(game, 'red').ok, true);
+  assert.equal(grantToken(game, 'red').ok, false);
+  assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'ford' }).ok, false);
+  assert.equal(matchView(game).seats[0].token, true);
+  assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, true);
+  assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, false);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 3 }).ok, true);
+  advanceMatch(game, 26_000);
+  assert.equal(matchView(game).territories.ford.supplied, true);
+  assert.equal(grantToken(game, 'green').ok, true);
+  assert.equal(spendToken(game, 'green', { kind: 'draft', target: 'g' }).ok, true);
+  assert.equal(submitOrder(game, 'green', { from: 'g', to: 'ford', troops: 4 }).ok, true);
+  advanceMatch(game, 35_000);
+  const view = matchView(game);
+  assert.equal(view.territories.ford.owner, 'red');
+  assert.equal(view.territories.ford.supplied, false);
+  assert.equal(view.score.red.land, 4);
+  assert.equal(view.contests.ford.claimAt, null);
+  assert.equal(submitOrder(game, 'green', { from: 'g', to: 'ford', troops: 1 }).ok, true);
+  advanceMatch(game, 45_000);
+  assert.equal(matchView(game).territories.ford.troops, 4);
+  advanceMatch(game, 55_000);
+  assert.equal(matchView(game).territories.ford.owner, 'green');
+});
+
+test('invalid payloads are rejected, queued orders cancel, and transferred seats keep ownership', () => {
+  const game = arena();
+  const invalid = { toString: null };
+  assert.equal(submitOrder(game, 'red', { from: invalid, to: 'ford', troops: 1 }).ok, false);
+  assert.equal(submitOrder(game, 'red', { from: 'a', to: invalid, troops: 1 }).ok, false);
+  assert.equal(relocateCapital(game, 'red', invalid).ok, false);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 2 }).ok, true);
+  assert.equal(cancelOrder(game, 'red').ok, true);
+  assert.equal(cancelOrder(game, 'red').ok, false);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 2 }).ok, true);
+  assert.equal(setSeatBot(game, 'red', true, 'Rival').ok, true);
+  const view = matchView(game);
+  assert.equal(view.orders.red, undefined);
+  assert.equal(view.territories.b.owner, 'red');
+  assert.equal(view.seats[0].name, 'Rival');
+});
+
+test('advancing a complete seeded bot arena in bursts or in one pass produces the same result', () => {
+  const bots = seats.map((seat, index) => ({ ...seat, bot: true, difficulty: ['starter', 'standard', 'veteran'][index] }));
+  const idea = { seats: bots, seed: 'atlas', durationMs: 300_000 };
+  const burst = arena(idea);
+  const full = arena(idea);
+  for (let frame = 799; frame < burst.endsAt; frame += 799) advanceMatch(burst, frame);
+  advanceMatch(burst, burst.endsAt);
+  advanceMatch(full, full.endsAt);
+  assert.deepEqual(matchView(burst), matchView(full));
+  assert.ok(matchView(full).standings.some(standing => standing.land > 3));
+  assert.equal(matchView(full).phase, 'finished');
+});
+
+test('equal match scores remain a draw after final time and allow neither new moves nor tokens', () => {
+  const game = arena({ durationMs: 5_000 });
+  advanceMatch(game, 25_000);
+  const view = matchView(game);
+  assert.equal(view.now, 5_000);
+  assert.equal(view.draw, true);
+  assert.equal(view.winner, null);
+  assert.equal(view.score.red.territorySeconds, 15);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 2 }).ok, false);
+  assert.equal(grantToken(game, 'red').ok, false);
+});
+
+test('a tied land count is broken by how long the territories were held', () => {
+  const game = arena({ durationMs: 45_000 });
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'ford', troops: 2 }).ok, true);
+  advanceMatch(game, 25_000);
+  assert.equal(submitOrder(game, 'blue', { from: 'e', to: 'east', troops: 2 }).ok, true);
+  advanceMatch(game, 45_000);
+  const view = matchView(game);
+  assert.equal(view.score.red.land, 4);
+  assert.equal(view.score.blue.land, 4);
+  assert.equal(view.score.red.territorySeconds, 155);
+  assert.equal(view.score.blue.territorySeconds, 140);
+  assert.equal(view.winner, 'red');
+});
+
+test('capturing a capital pauses connected recruitment until the losing faction can relocate', () => {
+  const addedRoutes = [...map.routes, { from: 'b', to: 'f', seconds: 5 }];
+  const regions = map.territories.map(region => region.id === 'f' ? { ...region, garrisonCap: 2 } : region);
+  const game = arena({ map: { ...map, routes: addedRoutes, territories: regions } });
+  assert.equal(grantToken(game, 'red').ok, true);
+  assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, true);
+  assert.equal(submitOrder(game, 'red', { from: 'b', to: 'f', troops: 3 }).ok, true);
+  advanceMatch(game, 25_000);
+  const occupied = matchView(game);
+  assert.equal(occupied.territories.f.owner, 'red');
+  assert.equal(occupied.territories.e.supplied, false);
+  assert.equal(occupied.seats[1].capital, null);
+  assert.equal(occupied.seats[1].relocateAt, 55_000);
+  assert.equal(relocateCapital(game, 'blue', 'e').ok, false);
+  advanceMatch(game, 55_000);
+  assert.equal(relocateCapital(game, 'blue', 'e').ok, true);
+  const relocated = matchView(game);
+  assert.equal(relocated.territories.d.supplied, true);
+  assert.equal(relocated.seats[1].capital, 'e');
+});
+
+test('host-driven quizzes suppress automatic bot tokens in the same seeded arena', () => {
+  const config = { seed: 'atlas', seats: seats.slice(0, 2).map(seat => ({ ...seat, bot: true, difficulty: 'veteran' })) };
+  const local = arena(config);
+  const hosted = arena({ ...config, autoBotQuiz: false });
+  advanceMatch(local, 69_000);
+  advanceMatch(hosted, 69_000);
+  assert.equal(matchView(local).events.some(event => event.type === 'bot-answer'), true);
+  assert.equal(matchView(hosted).events.some(event => event.type === 'bot-answer'), false);
+});

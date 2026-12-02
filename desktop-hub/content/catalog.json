@@ -1111,19 +1111,35 @@
       "title": "History Rush",
       "emoji": "🏛️",
       "route": "/game/historyrush.html",
-      "category": "Party",
+      "singleRoute": "/game/historyrush.html?mode=solo",
+      "singleLabel": "Solo Arena",
+      "multiplayerRoute": "/game/historyrush.html?online=1",
+      "liveLobbyGame": "historyrush",
+      "liveJoinLabel": "Live Join",
+      "joinLabel": "Online Lobbies",
+      "maxPlayers": 4,
+      "category": "Strategy",
       "modes": [
+        "single",
         "multi"
       ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Race through history with four players.",
+      "guestMultiplayer": true,
+      "launchMode": "matchmaking",
+      "description": "Grow an empire across eight painted battle maps. Answer history questions, play offline against bots, or compete online with up to four players.",
       "tier": "in-production",
       "actions": [
         {
-          "type": "lobby",
-          "label": "Create Lobby"
+          "type": "single",
+          "label": "Solo Arena"
+        },
+        {
+          "type": "online",
+          "label": "Online Lobbies"
+        },
+        {
+          "type": "live",
+          "label": "Live Join",
+          "href": "#live-lobbies"
         }
       ],
       "art": "art/historyrush.webp",

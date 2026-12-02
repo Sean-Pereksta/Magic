@@ -1,0 +1,23 @@
+name: History Rush
+on:
+  pull_request:
+    paths: ['game/historyrush.html', 'game/historyrush-worker.js', 'game/history-rush/**', 'shared/managed-servers.js', 'game/server-manager/host/**', '.github/workflows/history-rush.yml']
+  push:
+    branches: [main]
+    paths: ['game/historyrush.html', 'game/historyrush-worker.js', 'game/history-rush/**', 'shared/managed-servers.js', 'game/server-manager/host/**', '.github/workflows/history-rush.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+      - run: npm run test:history-rush
+      - name: Test solo, practice and managed online play in Chromium
+        run: npm run test:history-rush:browser

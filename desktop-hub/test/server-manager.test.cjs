@@ -18,6 +18,7 @@ test('managed games use their own pack, port, settings and join endpoint', async
     ['lastsignal','Last Signal.exe','manager/supervisor.cjs','Hosting','adapter.mjs','Mobile/index.html'],
     ['mobamania','index.html','moba-mania/server/host.mjs','hub-runtime','adapter.mjs','moba-mania/online-match.mjs'],
     ['orbitbloom','game/index.html','game/server/host.cjs','hub-runtime','adapter.cjs','game/sim.mjs'],
+    ['historyrush','game/historyrush.html','game/history-rush/host/adapter.mjs','hub-runtime','adapter.mjs','game/history-rush/engine.mjs'],
   ];
   const children = new Map(), packs = new Map(), ports = new Set();
   const manager = createServerManager({
@@ -30,6 +31,7 @@ test('managed games use their own pack, port, settings and join endpoint', async
       assert.equal(env.CATNMICE_CLOUDFLARED, path.join(cwd, packs.get(env.CATNMICE_GAME_ID).spec.tunnel));
       if (env.CATNMICE_GAME_ID === 'mobamania') assert.equal(env.CATNMICE_PORT, '8796');
       if (env.CATNMICE_GAME_ID === 'orbitbloom') assert.equal(env.CATNMICE_PORT, '8797');
+      if (env.CATNMICE_GAME_ID === 'historyrush') assert.equal(env.CATNMICE_PORT, '8798');
       ports.add(env.CATNMICE_PORT);
       const child = new EventEmitter();
       child.connected = true;

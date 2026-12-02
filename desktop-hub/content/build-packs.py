@@ -326,5 +326,22 @@ def orbit_bloom(root):
 build('orbitbloom', truth, 'game/index.html', edition=orbit_bloom,
       hosting=('game/server/host.cjs', 'hub-runtime') if args.cloudflared else None,
       adapter='games/orbit-bloom/server/manager-adapter.cjs' if args.cloudflared else None)
+history_rush_folder = 'game/history-rush'
+
+def history_rush(root):
+    copy(magic/'game/historyrush.html', root/'game/historyrush.html')
+    copy(magic/'game/historyrush-worker.js', root/'game/historyrush-worker.js')
+    skip = {'host/manager-adapter.mjs'}
+    if not args.cloudflared:
+        skip.update({'host/adapter.mjs', 'host/room.mjs'})
+    copy_tree(magic/history_rush_folder, root/history_rush_folder, skip=skip)
+    copy(magic/'shared/managed-servers.js', root/'shared/managed-servers.js')
+    if args.cloudflared:
+        bundle_host_runtime(root)
+
+build('historyrush', magic, 'game/historyrush.html', edition=history_rush,
+      hosting=(history_rush_folder + '/host/adapter.mjs', 'hub-runtime') if args.cloudflared else None,
+      adapter=history_rush_folder + '/host/manager-adapter.mjs' if args.cloudflared else None)
+
 (out/'pack-index.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf8')
 print(f'{len(manifest)} offline packs, {sum(g["bytes"] for g in manifest.values()):,} bytes')
