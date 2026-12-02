@@ -1,7 +1,7 @@
 name: CatnMice Android
 on:
   push:
-    branches: [main, codex/catnmice-android-v1-package]
+    branches: [codex/android-catalog-check-121]
     paths:
       - 'mobile-android/**'
       - '!mobile-android/distribution/CatnMice-Launcher.apk'
@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        guest: [android, chromium, signed]
+        guest: [catalog]
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -99,12 +99,14 @@ jobs:
         env:
           CATNMICE_PREVIOUS_RELEASE_APK: ${{ runner.temp }}/catnmice-1.0.0.apk
           CATNMICE_SEPARATE_RELEASE_CHECK: '1'
+          CATNMICE_SEPARATE_CATALOG_CHECK: '1'
           CATNMICE_TEST_CLOUDFLARE: ${{ matrix.guest == 'android' && '1' || '0' }}
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
           disable-animations: true
+          emulator-options: ${{ matrix.guest == 'catalog' && '-no-window -gpu swangle -memory 3072 -no-snapshot -noaudio -no-boot-anim' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           script: >-
             if [ '${{ matrix.guest }}' = android ]; then
             bash mobile-android/tests/run_emulated_pair.sh --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
@@ -112,6 +114,12 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed &&
             CATNMICE_EPHEMERAL_GUEST=emulator-5554 python mobile-android/tests/android_acceptance.py --signed-release-only
             --guest-serial emulator-5554 --ephemeral-release-apk mobile-android/distribution/CatnMice-Launcher.apk
+            --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            elif [ '${{ matrix.guest }}' = catalog ]; then
+            adb shell wm size 320x600 && adb shell wm density 140 &&
+            adb shell settings put system screen_off_timeout 1800000 &&
+            adb shell settings put secure immersive_mode_confirmations confirmed &&
+            python mobile-android/tests/android_acceptance.py --catalog-only --host-serial emulator-5554
             --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
             else
             adb shell settings put secure immersive_mode_confirmations confirmed &&

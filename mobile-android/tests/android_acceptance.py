@@ -460,6 +460,15 @@ def continuity(guest, identities, seconds, stage):
 
 
 def fullscreen_library(host, apk, report):
+    def return_to_library(title):
+        started = time.monotonic()
+        report["fullscreenGames"]["stage"] = "Android Back from " + title
+        host.shell("input","keyevent","KEYCODE_BACK")
+        def returned():
+            state = host.shell("dumpsys","window","displays")
+            return re.search(r"mCurrentFocus=[^\n]+com\.catnmice\.launcher/(?:com\.catnmice\.launcher)?\.MainActivity",state)
+        wait("Android Back returned from " + title + " to the native library", returned, timeout=30)
+        report["fullscreenGames"]["backSeconds"][title] = round(time.monotonic()-started,2)
     with zipfile.ZipFile(apk) as bundle:
         catalog = json.loads(bundle.read("assets/catalog.json"))
         online = json.loads(bundle.read("assets/catalog-online.json"))["games"]
@@ -475,20 +484,22 @@ def fullscreen_library(host, apk, report):
     selected += downloads[:1]
     tested = []
     result = report["fullscreenGames"] = {"installedGamesTested":tested,"embeddedCount":len(bundled),
-        "onDemandCount":len(downloads),"onlineCount":len(online)}
+        "onDemandCount":len(downloads),"onlineCount":len(online),"backSeconds":{}}
     for game in selected:
         title = game["title"]
         result["checking"] = title
+        result["stage"] = "find"
         host.search_game(title)
         pointer = "files/mobile-library/games/" + game["id"] + "/active.json"
         if not host.cmd("exec-out","run-as",PACKAGE,"ls",pointer,check=False).strip().endswith(pointer):
             host.control("Download " + title, scroll=True)
+        result["stage"] = "launch"
         host.control("Play " + title, scroll=True)
         with contextlib.closing(host.webview(lambda u: urlsplit(u).hostname == game["id"] + ".games.catnmice.invalid")) as page:
             wait(title + " playable document", lambda:page.js("document.readyState === 'complete' && !!document.body && document.body.childElementCount > 0"))
             host.assert_game_window(title)
             tested.append(title)
-        host.shell("input","keyevent","KEYCODE_BACK")
+        return_to_library(title)
     require(bool(online), "Online title catalog is empty")
     remote = next((row for row in online if row["id"] == "biblegame"), online[0])
     def normalized(text):
@@ -506,7 +517,7 @@ def fullscreen_library(host, apk, report):
             "document.readyState === 'complete' && document.body?.childElementCount > 0 && "
             "location.protocol === 'https:' && !document.getElementById('main-frame-error')"))
         host.assert_game_window(remote["title"])
-    host.shell("input", "keyevent", "KEYCODE_BACK")
+    return_to_library(label + " online")
     result.pop("checking")
     result["onlineGameTested"] = remote["title"]
 
@@ -823,7 +834,8 @@ def run(args, report):
         host.shell("input","keyevent","KEYCODE_BACK")
         host.scroll_top()
         host.control("Installed games only")
-        fullscreen_library(host,args.update_apk,report)
+        if os.environ.get("CATNMICE_SEPARATE_CATALOG_CHECK") != "1":
+            fullscreen_library(host,args.update_apk,report)
 
 
 def main():
@@ -837,6 +849,7 @@ def main():
     parser.add_argument("--chrome",help="Path to Chromium executable (desktop guest mode)")
     parser.add_argument("--ephemeral-release-apk",help=argparse.SUPPRESS)
     parser.add_argument("--signed-release-only",action="store_true",help=argparse.SUPPRESS)
+    parser.add_argument("--catalog-only",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--lock-seconds",type=int,default=40)
     parser.add_argument("--report",type=Path,default=Path("mobile-acceptance.json"))
     args = parser.parse_args()
@@ -844,7 +857,17 @@ def main():
     report = {"passed":False}
     failures = []
     try:
-        if args.signed_release_only:
+        if args.catalog_only:
+            host = Android(args.host_serial)
+            report["emulator"] = {"size":host.shell("wm","size"),"density":host.shell("wm","density"),
+                                  "renderer":host.shell("getprop","ro.boot.qemu.gltransport"),
+                                  "hwui":host.shell("getprop","ro.boot.debug.hwui.renderer")}
+            try:
+                host.fresh_install(args.base_apk)
+                fullscreen_library(host,args.base_apk,report)
+            finally:
+                host.close()
+        elif args.signed_release_only:
             require(args.ephemeral_release_apk and args.guest_serial
                     and args.guest_serial == os.environ.get("CATNMICE_EPHEMERAL_GUEST")
                     and re.fullmatch(r"emulator-\d+",args.guest_serial),
@@ -888,5 +911,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
