@@ -20,11 +20,16 @@
   async function request(route, data, token) {
     const headers = {'X-Orbit-Client':'1'};
     if (token) headers['X-Orbit-Seat'] = token;
-    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 5000);
+    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), route === 'join' ? 20000 : 5000);
     try {
       const response = await fetch(endpoint + route, {method:data === undefined ? 'GET':'POST', headers, body:data, signal:controller.signal, cache:'no-store'});
       if (!response.ok) throw new Error(response.status === 409 ? 'This room is full.' : response.status === 403 ? 'Reopen the room to claim a seat.' : 'The room is unavailable.');
       return await response.json();
+    } catch (error) {
+      if (route === 'join' && controller.signal.aborted) {
+        throw new Error('The host took too long to respond. Check that the room is still running, then tap Enter arena to try again. You can also join a PC-hosted lobby from the launcher.');
+      }
+      throw error;
     } finally { clearTimeout(timeout); }
   }
   function bloom() { return [35 + Math.random()*930, 35 + Math.random()*530]; }
@@ -35,6 +40,7 @@
   $('crew').addEventListener('submit', async event => {
     event.preventDefault(); if (active || $('launch').disabled) return;
     $('launch').disabled = true; $('error').textContent = '';
+    if (online) $('launch').textContent = 'Joining room…';
     const name = $('name').value.trim() || 'Pilot'; save('orbit-pilot', name);
     try {
       if (online) { seat = await request('join',name,saved(key)); save(key,seat.token); }
@@ -42,7 +48,7 @@
       active = true; $('panel').hidden = true; canvas.focus();
       if (online) await poll(); else updateHud();
     } catch (e) { $('error').textContent = e.message || 'Could not reach the host.'; }
-    finally { $('launch').disabled = false; }
+    finally { $('launch').textContent = 'Enter arena'; $('launch').disabled = false; }
   });
   function updateHud() {
     if (!state) return;

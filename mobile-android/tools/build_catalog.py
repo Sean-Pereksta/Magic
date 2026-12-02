@@ -18,7 +18,7 @@ GAMES = [
     {
         "id": "lantern-relay", "title": "Lantern Relay",
         "description": "Fly through a starfield and gather lantern blooms in 90-second rounds. Play solo or start a private phone-hosted room.",
-        "version": 2, "entry": "index.html", "host": True,
+        "version": 3, "entry": "index.html", "host": True,
         "files": ["index.html", "orbit.css", "orbit.js"],
     }, {
         "id": "spelltower", "title": "Spell Tower",
