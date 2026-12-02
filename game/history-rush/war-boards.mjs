@@ -64,7 +64,7 @@ export const warBoards = [
       ["a1", "a2", "ridge"],
       ["a3", "a4", "ridge"],
       ["b3", "b4", "ridge"],
-      ["c4", "c5", "wall"],
+      ["a2", "a3", "ridge"],
       ["g3", "g4", "river"],
       ["g5", "g6", "ridge"]
     ],
@@ -162,7 +162,7 @@ export const warBoards = [
       ["e4", "f4", 6, "sea"],
       ["f4", "f3", 7, "sea"],
       ["g1", "g2", 7, "sea"],
-      ["f3", "d6", 12, "sea"],
+      ["f4", "f5", 6, "sea"],
       ["f5", "d6", 9, "sea"],
       ["b6", "c6", 5, "ford"],
       ["a5", "a6", 9, "trail"]
