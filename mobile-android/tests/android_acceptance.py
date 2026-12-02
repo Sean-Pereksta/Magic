@@ -125,6 +125,15 @@ class Android:
                             "-n", PACKAGE + "/.MainActivity")
         require("Error:" not in result and "Exception" not in result, "MainActivity launch failed: " + result)
 
+    def return_to_library(self):
+        self.main()
+        def focused():
+            state = self.shell("dumpsys","window","displays")
+            return bool(re.search(r"mCurrentFocus=[^\n]*com\.catnmice\.launcher/(?:com\.catnmice\.launcher)?\.MainActivity",state))
+        wait("native launcher focused",focused)
+        self.control("Library")
+        self.control("Installed games only",tap=False)
+
     def nodes(self):
         self.shell("uiautomator", "dump", "/sdcard/catnmice-qa.xml")
         return list(ET.fromstring(self.cmd("exec-out", "cat", "/sdcard/catnmice-qa.xml")).iter("node"))
@@ -479,16 +488,22 @@ def fullscreen_library(host, apk, report):
     for game in selected:
         title = game["title"]
         result["checking"] = title
+        result["step"] = "search catalog"
         host.search_game(title)
         pointer = "files/mobile-library/games/" + game["id"] + "/active.json"
         if not host.cmd("exec-out","run-as",PACKAGE,"ls",pointer,check=False).strip().endswith(pointer):
+            result["step"] = "install game"
             host.control("Download " + title, scroll=True)
+        result["step"] = "open installed game"
         host.control("Play " + title, scroll=True)
+        host.assert_game_window(title)
+        result["step"] = "read game document"
         with contextlib.closing(host.webview(lambda u: urlsplit(u).hostname == game["id"] + ".games.catnmice.invalid")) as page:
             wait(title + " playable document", lambda:page.js("document.readyState === 'complete' && !!document.body && document.body.childElementCount > 0"))
             host.assert_game_window(title)
             tested.append(title)
-        host.shell("input","keyevent","KEYCODE_BACK")
+        result["step"] = "return to launcher"
+        host.return_to_library()
     require(bool(online), "Online title catalog is empty")
     remote = next((row for row in online if row["id"] == "biblegame"), online[0])
     def normalized(text):
@@ -497,6 +512,7 @@ def fullscreen_library(host, apk, report):
                  or normalized(row["title"]) == normalized(remote["title"])), None)
     label = (pack or remote)["title"]
     result["checking"] = label + " online"
+    result["step"] = "open online game"
     host.search_game(label)
     host.control("Play " + label + " online", scroll=True)
     expected = urlsplit(remote["url"])
@@ -506,8 +522,9 @@ def fullscreen_library(host, apk, report):
             "document.readyState === 'complete' && document.body?.childElementCount > 0 && "
             "location.protocol === 'https:' && !document.getElementById('main-frame-error')"))
         host.assert_game_window(remote["title"])
-    host.shell("input", "keyevent", "KEYCODE_BACK")
+    host.return_to_library()
     result.pop("checking")
+    result.pop("step")
     result["onlineGameTested"] = remote["title"]
 
 
@@ -788,10 +805,26 @@ def run(args, report):
         host.control("Library")
         host.control("Installed games only")
         host.control("Play Lantern Relay",scroll=True)
-        with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
+        pilot_origin = "https://lantern-relay.games.catnmice.invalid"
+        def pilot_page(u):
+            url = urlsplit(u)
+            return (url.scheme + "://" + url.netloc) == pilot_origin
+        with contextlib.closing(host.webview(pilot_page)) as solo:
             solo.join(SAVE)
-            require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE, "Game save was not written")
+            require(solo.js("location.origin") == pilot_origin and solo.js("localStorage.getItem('orbit-pilot')") == SAVE,
+                    "Game save was not written on the installed game's production origin")
         host.shell("input","keyevent","KEYCODE_BACK")
+        host.return_to_library()
+        host.control("Play Lantern Relay",scroll=True)
+        with contextlib.closing(host.webview(pilot_page)) as reopened:
+            wait("saved pilot restored before upgrading",lambda:reopened.js(
+                "document.readyState === 'complete' && document.querySelector('#mode')?.textContent === 'SOLO FLIGHT' && "
+                "document.querySelector('#name')?.value === " + json.dumps(SAVE)))
+            require(reopened.js("location.origin") == pilot_origin and reopened.js("localStorage.getItem('orbit-pilot')") == SAVE,
+                    "Existing game did not restore its save before APK replacement")
+        report["preUpgradeSave"] = {"origin":pilot_origin,"reopened":True}
+        host.shell("input","keyevent","KEYCODE_BACK")
+        host.return_to_library()
         pack_before = host.pack_digest()
         setting = "shared_prefs/launcher.xml"
         require(re.search(r'name="installedOnly"\s+value="true"',host.cmd("exec-out","run-as",PACKAGE,"cat",setting)), "Filter setting not persisted")
@@ -803,10 +836,10 @@ def run(args, report):
         switch = host.control("Installed games only", tap=False)
         require(switch.get("checked") == "true", "User's library filter did not survive update")
         host.control("Play Lantern Relay",scroll=True)
-        with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
+        with contextlib.closing(host.webview(pilot_page)) as solo:
             wait("upgraded installed game initialized its save",lambda:solo.js(
                 "document.readyState === 'complete' && document.querySelector('#mode')?.textContent === 'SOLO FLIGHT'"))
-            require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE,
+            require(solo.js("location.origin") == pilot_origin and solo.js("localStorage.getItem('orbit-pilot')") == SAVE,
                     "Launcher upgrade did not retain the installed game's localStorage value")
             require(solo.js("document.getElementById('name').value") == SAVE, "Game did not restore its pilot save")
             host.assert_game_window("Upgraded installed game")
@@ -820,8 +853,7 @@ def run(args, report):
         report["update"] = {"from":base_version,"to":new_version,"packSha256":pack_before,"gameSave":True,"filter":True}
         report["html5Fullscreen"] = "entered and exited inside Launcher GameActivity"
         report["hostingAndUpgradePassed"] = True
-        host.shell("input","keyevent","KEYCODE_BACK")
-        host.scroll_top()
+        host.return_to_library()
         host.control("Installed games only")
         fullscreen_library(host,args.update_apk,report)
 
@@ -888,5 +920,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
