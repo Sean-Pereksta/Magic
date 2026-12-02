@@ -39,7 +39,8 @@ def wait(description, predicate, timeout=30):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         result = predicate()
-        if result:
+        # Leaf controls in ElementTree are falsey even when UIAutomator found the button.
+        if isinstance(result, ET.Element) or result:
             return result
         time.sleep(0.4)
     raise AssertionError("Timed out waiting for " + description)
@@ -59,7 +60,8 @@ class Android:
     def run(self, *args, check=True):
         result = subprocess.run(self.prefix + list(args), capture_output=True, timeout=45)
         if check and result.returncode:
-            raise RuntimeError("adb " + args[0] + ": " + result.stderr.decode(errors="replace"))
+            details = (result.stderr or result.stdout).decode(errors="replace").strip()[:1000]
+            raise RuntimeError("adb " + args[0] + ": " + details)
         return result.stdout
 
     def cmd(self, *args, check=True):
@@ -96,11 +98,57 @@ class Android:
         self.main()
 
     def main(self):
-        self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        result = self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        require("Error:" not in result and "Exception" not in result, "MainActivity launch failed: " + result)
 
     def nodes(self):
         self.shell("uiautomator", "dump", "/sdcard/catnmice-qa.xml")
         return list(ET.fromstring(self.cmd("exec-out", "cat", "/sdcard/catnmice-qa.xml")).iter("node"))
+
+    def diagnostics(self, artifact):
+        result = {}
+        def capture(key, collect):
+            try:
+                result[key] = collect()
+            except Exception as error:
+                result[key + "Error"] = str(error)[:500]
+        def lines(args, pattern, count=12):
+            output = self.cmd(*args,check=False)
+            return [line.strip()[:350] for line in output.splitlines() if re.search(pattern, line)][:count]
+        capture("adbState",lambda:self.cmd("get-state",check=False))
+        capture("currentUser",lambda:self.shell("am","get-current-user"))
+        capture("bootCompleted",lambda:self.shell("getprop","sys.boot_completed"))
+        capture("deviceProvisioned",lambda:self.shell("settings","get","global","device_provisioned"))
+        capture("userSetupComplete",lambda:self.shell("settings","get","secure","user_setup_complete"))
+        capture("process",lambda:self.cmd("shell","pidof",PACKAGE,check=False))
+        capture("focusedWindow",lambda:lines(("shell","dumpsys","window","displays"),r"mCurrentFocus=|mFocusedApp="))
+        capture("activity",lambda:lines(("shell","dumpsys","activity","activities"),r"(?:mResumedActivity|topResumedActivity|ResumedActivity)[:=]"))
+        capture("power",lambda:lines(("shell","dumpsys","power"),r"mWakefulness=|Display Power: state=|mInteractive="))
+        capture("keyguard",lambda:lines(("shell","dumpsys","window","policy"),r"isKeyguardShowing=|mShowingLockscreen=|showingAndNotOccluded=|inputRestricted=|mKeyguardOccluded="))
+        capture("package",lambda:lines(("shell","dumpsys","package",PACKAGE),r"versionCode=|POST_NOTIFICATIONS: granted=|User \d+:.*installed="))
+        capture("visibleNodes",lambda:[{
+            "text":re.sub(r"/r/[0-9a-f]{16}/","/r/[room]/",n.get("text","")[:100]),
+            "description":n.get("content-desc","")[:80],
+            "class":n.get("class","").rsplit(".",1)[-1],
+            "bounds":n.get("bounds","")
+        } for n in self.nodes() if n.get("package","") in (PACKAGE,"com.android.permissioncontroller","com.android.systemui")
+            and (n.get("text") or n.get("content-desc") or n.get("clickable") == "true")][:35])
+        def crash():
+            logs = self.cmd("logcat","-b","crash","-d","-t","150",check=False).splitlines()
+            for index,line in reversed(list(enumerate(logs))):
+                if "Process: " + PACKAGE in line:
+                    return [line[:480] for line in logs[max(0,index-1):index+28]]
+            return []
+        capture("launcherCrash", crash)
+        if self.shell("getprop","ro.kernel.qemu") == "1" or PACKAGE in str(result.get("focusedWindow",[])):
+            def screenshot():
+                png = self.run("exec-out","screencap","-p")
+                require(png.startswith(b"\x89PNG"), "Screenshot unavailable")
+                artifact.parent.mkdir(parents=True,exist_ok=True)
+                artifact.write_bytes(png)
+                return artifact.name
+            capture("screenshot", screenshot)
+        return result
 
     def tap(self, node):
         values = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
@@ -468,6 +516,13 @@ def main():
         report["passed"] = True
     except Exception as error:
         report["error"] = str(error)
+        for role,serial in (("host",args.host_serial),("guest",args.guest_serial)):
+            if role == "guest" and not serial:
+                continue
+            try:
+                report[role + "Diagnostics"] = Android(serial).diagnostics(args.report.with_suffix("." + role + ".png"))
+            except Exception as diagnostic_error:
+                report[role + "DiagnosticsError"] = str(diagnostic_error)[:500]
         raise
     finally:
         args.report.parent.mkdir(parents=True, exist_ok=True)
