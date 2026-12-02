@@ -8,7 +8,7 @@ const { monitorEventLoopDelay, performance } = require('node:perf_hooks');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createGateway, join, status } = require('./gateway.cjs');
 
-const games = new Set(['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom']);
+const games = new Set(['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush']);
 const wait = (ms, signal) => delay(ms, undefined, { signal });
 
 function readConfig(env) {
@@ -179,7 +179,7 @@ async function main() {
     try {
       await runHost(config, stop.signal, state => { if (state.status === 'online') delay = 1000; send(state); });
     } catch (error) {
-      if (stop.signal.aborted) break;
+      if (stop.signal.aborted || (config.gameId === 'historyrush' && error.code === 'CATNMICE_IDLE')) break;
       if (error.code === 'EADDRINUSE') { process.exitCode = 98; break; }
       send({ type:'game-host-status', status:'starting', resetDiagnostics:true,
         message:'The native game server stopped. Restarting the lobby.' });

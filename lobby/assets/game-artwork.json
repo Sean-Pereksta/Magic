@@ -347,10 +347,11 @@
     "historyrush": {
       "key": "historyrush",
       "title": "History Rush",
-      "desc": "Race through history with four players.",
+      "desc": "Grow an empire across eight painted battle maps. Answer history questions, play offline against bots, or compete online with up to four players.",
       "route": "/game/historyrush.html",
-      "category": "Party",
+      "category": "Strategy",
       "modes": [
+        "single",
         "multi"
       ],
       "originalImagePath": null,

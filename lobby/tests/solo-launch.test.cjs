@@ -193,3 +193,13 @@ test('a started Spell Tower room launches the correct online session and encoded
   context.redirectStartedGame('spell-room',{...data,players:['Other Mage']});
   assert.equal(launches.length,1,'unstarted rooms, other rooms and nonmembers cannot launch');
 });
+
+test('History Rush opens its Solo Arena without a lobby', async () => {
+  const game = registry.find(entry => entry.key === 'historyrush');
+  assert.equal(game.liveLobbyGame, 'historyrush');
+  assert.equal(game.multiplayerRoute, '/game/historyrush.html?online=1');
+  const h = harness();
+  await library.runAction(game, 'single', {playSingle: h.context.playSingle});
+  assert.deepEqual(h.launches, [{url:'/game/historyrush.html?mode=solo', reason:'single-play'}]);
+  assert.deepEqual(h.lobbyCalls, []);
+});

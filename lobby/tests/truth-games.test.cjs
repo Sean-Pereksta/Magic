@@ -119,12 +119,12 @@ test('Windows host editions preserve guest routes and include MOBA Mania in Live
     assert.ok(output.includes(`href="${cat.hostRoute}"`));
     assert.ok(output.includes(`href="${banner.hostRoute}"`));
     assert.match(output, /data-live-filter="all"/);
-    for (const id of ['acornrally', 'bannerlands', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'catandmouse']) {
+    for (const id of ['acornrally', 'bannerlands', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'catandmouse']) {
       assert.ok(output.includes(`data-live-filter="${id}"`));
       assert.ok(output.includes(`data-live-section="${id}"`));
     }
     const hostHelp = [...output.matchAll(/<li data-live-section="([^"]+)">[^<]*<span>[^<]*<\/span><a[^>]*href="\/hub\/download\.html">Get Windows Game Hub<\/a><\/li>/g)];
-    assert.deepEqual(hostHelp.map(([, id]) => id), ['acornrally', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom']);
+    assert.deepEqual(hostHelp.map(([, id]) => id), ['acornrally', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush']);
   }
 });
 

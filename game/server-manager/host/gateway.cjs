@@ -52,7 +52,7 @@ form.addEventListener('submit',enter);
 if(code&&/^[0-9]{4}$/.test(code)){input.value=code;form.requestSubmit();}
 </script></html>`;
 
-function snapshot(native) {
+function snapshot(native, gameId) {
   if (!native || !['waiting', 'playing', 'finished'].includes(native.phase) ||
       !Number.isInteger(native.capacity) || native.capacity < 1 || native.capacity > 256 ||
       !Number.isInteger(native.players) || native.players < 0 || native.players > native.capacity) {
@@ -60,9 +60,10 @@ function snapshot(native) {
   }
   const queued = native.queued ?? 0;
   if (!Number.isInteger(queued) || queued < 0 || queued > 1000) throw Error('Invalid queue length.');
+  const canJoin = (native.joinable ?? native.phase === 'waiting') === true;
+  // History Rush accepts spectators and players queuing for a rematch.
   return { phase: native.phase, players: native.players, capacity: native.capacity, queued,
-    joinable: (native.joinable ?? native.phase === 'waiting') === true &&
-      native.phase !== 'finished' && native.players < native.capacity };
+    joinable: canJoin && (gameId === 'historyrush' || (native.phase !== 'finished' && native.players < native.capacity)) };
 }
 
 function createGateway({ adapter, gameId, hostId, name, visibility, getCode }) {
@@ -75,7 +76,7 @@ function createGateway({ adapter, gameId, hostId, name, visibility, getCode }) {
   const transports = new Set();
   let attempts = 0, windowStart = 0;
 
-  const getStatus = async () => ({ game: gameId, hostId, name, visibility, ...snapshot(await adapter.getStatus()) });
+  const getStatus = async () => ({ game: gameId, hostId, name, visibility, ...snapshot(await adapter.getStatus(), gameId) });
   const cookies = req => (req.headers.cookie || '').split(';').map(s => s.trim()).filter(Boolean);
   const admitted = req => !privateHost || cookies(req).some(s => equal(s, cookie + '=' + secret));
   function sameOrigin(req) {

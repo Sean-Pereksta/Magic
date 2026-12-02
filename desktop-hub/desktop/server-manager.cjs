@@ -40,6 +40,8 @@ const editions = {
     'hub-runtime', 'manager/adapter.mjs', 'moba-mania/online-match.mjs'),
   orbitbloom: managedEdition(8797, 'static', 'game/index.html', 'game/server/host.cjs',
     'hub-runtime', 'manager/adapter.cjs', 'game/sim.mjs'),
+  historyrush: managedEdition(8798, 'static', 'game/historyrush.html', 'game/history-rush/host/adapter.mjs',
+    'hub-runtime', 'manager/adapter.mjs', 'game/history-rush/engine.mjs'),
 };
 const supportsServerManager = id => Object.hasOwn(editions, id);
 

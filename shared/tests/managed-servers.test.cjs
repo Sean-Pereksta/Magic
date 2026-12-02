@@ -149,3 +149,12 @@ test('Acorn uses the native join handoff and can queue for a race in progress', 
   await el('form').onsubmit({preventDefault() {}});
   assert.equal(app.navigations[1], 'https://friends.trycloudflare.com/?room=join#join=1&name=Red+Fox&code=0012');
 });
+
+test('History Rush joins a full match as a spectator', async () => {
+  const game = 'historyrush';
+  const full = listing(game, '0102', 'full-conquest', 4, 'public', 'playing');
+  full.fields.joinable.booleanValue = true;
+  const app = setup(game, [full], { 'full-conquest': { queued: 3 } });
+  app.open({ live: true }); await settle();
+  assert.deepEqual(app.navigations, ['https://full-conquest.trycloudflare.com/__catnmice/join']);
+});
