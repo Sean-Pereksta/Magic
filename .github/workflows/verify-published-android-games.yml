@@ -1,0 +1,24 @@
+name: Check downloadable Android games
+on:
+  push:
+    branches: [codex/catnmice-mobile-pack-build-1-1]
+    paths: ['.github/workflows/verify-published-android-games.yml','mobile-android/tools/verify_published_games.py']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile-android/tools
+      - run: |
+          mkdir -p mobile-android/distribution
+          python mobile-android/tools/verify_published_games.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --sparse mobile-android/distribution/published-game-checks.json
+          git commit -m 'Verify the public Android game downloads and website routes'
+          git push origin HEAD:refs/heads/codex/catnmice-mobile-pack-build-1-1
+          python -c "import json; r=json.load(open('mobile-android/distribution/published-game-checks.json')); assert all(x['ok'] for k in ('packs','online') for x in r[k])"
