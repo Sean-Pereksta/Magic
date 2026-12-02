@@ -205,6 +205,8 @@ dialog > p:not(.eyebrow) { margin: .45rem 0 .65rem; color: var(--muted); }
 }
 #question-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 :root[data-quiz-theme="mediterranean-crossroads"] #question-dialog { --quiz-paint: url('./art/mediterranean-crossroads-painted.jpg'); }
+:root[data-quiz-theme="american-revolution"] #question-dialog { --quiz-paint: url('./art/american-revolution-painted.jpg'); }
+:root[data-quiz-theme="greco-persian-wars"] #question-dialog { --quiz-paint: url('./art/greco-persian-wars-painted.jpg'); }
 :root[data-quiz-theme="northern-seas"] #question-dialog { --quiz-paint: url('./art/northern-seas-painted.jpg'); }
 :root[data-quiz-theme="silk-frontier"] #question-dialog { --quiz-paint: url('./art/silk-frontier-painted.jpg'); }
 :root[data-quiz-theme="andean-passes"] #question-dialog { --quiz-paint: url('./art/andean-passes-painted.jpg'); }

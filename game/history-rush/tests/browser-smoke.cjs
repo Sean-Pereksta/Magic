@@ -97,7 +97,7 @@ function throughHost(handler, url, input) {
   });
 }
 
-async function newPage(debug, { mobile = false, hosted, name } = {}) {
+async function newPage(debug, { mobile = false, hosted, name, mapId } = {}) {
   const context = hosted && (await debug.send('Target.createBrowserContext')).browserContextId;
   const { targetId } = await debug.send('Target.createTarget', { url: 'about:blank', browserContextId: context || undefined });
   const { sessionId } = await debug.send('Target.attachToTarget', { targetId, flatten: true });
@@ -153,6 +153,7 @@ async function newPage(debug, { mobile = false, hosted, name } = {}) {
   });
   const entry = new URL('/game/historyrush.html', site);
   if (hosted) entry.search = new URLSearchParams({ online: '1', hosted: '1', name });
+  if (mapId) entry.search = new URLSearchParams({mode:'solo', map:mapId});
   await send('Page.navigate', { url: entry.href });
 
   async function evaluate(action, value) {
@@ -255,14 +256,15 @@ async function mapGesture(page, mobile, from, to = from) {
 
 async function soloAnswer(page, correct) {
   const prepared = await page.evaluate(async correct => {
-    const { newQuestions } = await import('/game/history-rush/data/new-questions.mjs');
+    const { campaignQuestions } = await import('/game/history-rush/data/campaign-questions.mjs');
     const prompt = document.querySelector('#question-title').textContent;
     const rows = [...document.querySelectorAll('#question-choices .timeline-row')];
     const radios = [...document.querySelectorAll('#question-choices input')];
     const labelFor = input => input.closest('label').querySelector('.choice-writing').textContent;
     const choices = rows.length ? rows.map(row => row.querySelector('.timeline-item').textContent)
       : radios.map(labelFor);
-    const question = Object.values(newQuestions).flat().find(item => item.prompt === prompt
+    const board = document.documentElement.dataset.quizTheme;
+    const question = campaignQuestions.find(item => item.board === board && item.prompt === prompt
       && item.labels.every(label => choices.includes(label)));
     if (!question) return false;
     const answers = question.correctSlots.map(slot => question.labels[slot]);
@@ -281,7 +283,7 @@ async function soloAnswer(page, correct) {
     }
     return true;
   }, correct);
-  assert(prepared, 'found the reviewed question used in the fixture');
+  assert(prepared, 'the territory question belongs to the selected war campaign');
   await page.click('#question-submit:not(:disabled)');
   await page.visible('#question-result .recruitment-result');
 }
@@ -307,16 +309,17 @@ async function phoneQuestionLayout(page, width, height) {
 }
 
 async function verifySolo(debug, mobile) {
-  const page = await newPage(debug, { mobile });
+  const mapId = mobile ? 'greco-persian-wars' : 'american-revolution';
+  const page = await newPage(debug, { mobile, mapId });
   try {
-    await page.click('#open-solo');
     await page.visible('#solo-setup');
     const choices = await page.evaluate(() => [...document.querySelector('#solo-map').options]
       .filter(item => !item.disabled).map(option => option.value));
     assert.equal(choices[0], 'random');
     assert.deepEqual(new Set(choices.slice(1)), new Set([
-      'mediterranean-crossroads', 'northern-seas', 'silk-frontier', 'andean-passes', 'valley-of-lakes'
-    ]), 'the solo rotation offers all five boards');
+      'mediterranean-crossroads', 'northern-seas', 'silk-frontier', 'andean-passes', 'valley-of-lakes',
+      'american-revolution', 'greco-persian-wars'
+    ]), 'the solo rotation offers all seven boards');
     if (!mobile) {
       const missing = await page.evaluate(async () => {
         const { MAPS } = await import('/game/history-rush/maps.mjs');
@@ -327,7 +330,8 @@ async function verifySolo(debug, mobile) {
       });
       assert.deepEqual(missing, [], 'all board backgrounds, previews and chapter portraits resolve');
     }
-    await page.selectIndex('#solo-map', choices.indexOf(mobile ? 'valley-of-lakes' : 'mediterranean-crossroads'));
+    assert.equal(await page.evaluate(() => document.querySelector('#solo-map').value), mapId,
+      'the direct campaign link preselects the requested battlefield');
     await page.wait(() => document.querySelector('#preview-art').naturalWidth > 0, undefined, 'map preview art');
     await page.click('#start-solo');
     await page.visible('#arena');
@@ -425,6 +429,9 @@ async function verifyPractice(debug) {
   try {
     await page.click('#open-practice');
     await page.visible('#practice-start:not(:disabled)');
+    const topics = await page.evaluate(() => [...document.querySelector('#practice-topic').options].map(option => option.value));
+    assert(topics.includes('American Revolution') && topics.includes('Greco-Persian Wars'));
+    await page.selectIndex('#practice-topic', topics.indexOf('American Revolution'));
     await page.selectIndex('#practice-type', 2);
     await page.click('#practice-start');
     await page.visible('#question-dialog');
@@ -465,8 +472,11 @@ async function verifyOnline(debug) {
   const tick = setInterval(() => room.advance(), 125);
   let leader, guest;
   try {
-    const bank = await throughHost(hosted, new URL('/game/history-rush/questions.mjs', site), { method: 'GET', headers: {} });
-    assert.equal(bank.code, 404, 'the managed host keeps the offline answer bank private');
+    for (const name of ['questions.mjs', 'data/campaign-questions.mjs', 'data/american-revolution.mjs',
+      'data/greco-persian-wars.mjs', 'data/frontier-studies.mjs', 'data/andean-mexican-studies.mjs']) {
+      const bank = await throughHost(hosted, new URL('/game/history-rush/' + name, site), { method:'GET', headers:{} });
+      assert.equal(bank.code, 404, 'the managed host keeps ' + name + ' private');
+    }
     leader = await newPage(debug, { hosted, name: 'Host Historian' });
     await leader.visible('#room-start');
     guest = await newPage(debug, { hosted, mobile: true, name: 'Guest Historian' });

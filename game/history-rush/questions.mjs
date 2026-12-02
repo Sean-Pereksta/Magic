@@ -1,10 +1,15 @@
 import { newQuestions } from './data/new-questions.mjs';
 import { legacyQuestions } from './data/legacy-questions.mjs';
 
-export const TOPICS = Object.freeze([
+import { campaignQuestions, campaignTopics } from './data/campaign-questions.mjs';
+
+export const civilizationTopics = Object.freeze([
   'Rome', 'Greece', 'Macedonia', 'Ancient China', 'Ancient Inca', 'Ancient Aztec',
   'Ancient Egypt', 'Ancient Mali', 'Sumer', 'Persia', 'Assyria', 'Scandinavia'
 ]);
+
+export { campaignTopics };
+export const TOPICS = Object.freeze([...civilizationTopics, ...Object.values(campaignTopics)]);
 
 export const questionTypes = Object.freeze(['choice', 'timeline', 'map', 'era']);
 const tiers = ['starter', 'standard', 'challenge'];
@@ -14,15 +19,19 @@ const historicSource = Object.freeze({
   url: 'https://github.com/Sean-Pereksta/Magic/blob/f33f421edf5591344a40efdf66ecc5dd60525ae9/game/historyrush.html#L1599'
 });
 
-const questionsByTopic = Object.fromEntries(TOPICS.map(topic => [topic, {
+const questionsByTopic = Object.fromEntries(civilizationTopics.map((topic, topicIndex) => [topic, {
   modern: newQuestions[topic],
   legacy: legacyQuestions[topic].map(([prompt, answer, wrong, difficulty], index) => ({
-    id: `legacy:${TOPICS.indexOf(topic)}:${index}`,
-    factIds: [`legacy:${TOPICS.indexOf(topic)}:${index}`], topic, type: 'choice',
+    id: `legacy:${topicIndex}:${index}`,
+    factIds: [`legacy:${topicIndex}:${index}`], topic, type: 'choice',
     prompt, labels: [answer, ...wrong], correctSlots: [0], difficulty, source: historicSource,
     sources: [historicSource], explanation: `The original question bank gives ${answer} as the answer.`
   }))
 }]));
+
+for (const [board, topic] of Object.entries(campaignTopics)) {
+  questionsByTopic[topic] = {modern: campaignQuestions.filter(question => question.board === board), legacy: []};
+}
 
 function seededRandom(seed) {
   let state = 2166136261;
@@ -61,15 +70,42 @@ export function createQuestionDeck({seed = 0, topics = TOPICS, difficulty = 'mix
 export function drawQuestion(deck, {topic, difficulty, type} = {}) {
   const topics = topic ? [topic].filter(candidate => TOPICS.includes(candidate)) : deck.topics;
   const groups = topics.map(candidate => questionsByTopic[candidate]);
-  const candidates = groups.flatMap(group => deck.includeLegacy ? [...group.modern, ...group.legacy] : group.modern)
-    .filter(question => !type || question.type === type)
-    .filter(question => !deck.seen.has(question.id));
+  const candidates = groups.flatMap(group => deck.includeLegacy ? [...group.modern, ...group.legacy] : group.modern);
+  return drawFromPools(deck, [candidates], {difficulty, type});
+}
+
+// Both solo and hosted matches use the historical district, even after a conquest.
+export function drawTerritoryQuestion(deck, board, territoryId) {
+  const territory = board.territories.find(region => region.id === territoryId);
+  if (!territory) return null;
+  const campaign = questionsByTopic[campaignTopics[board.id]];
+  const topic = territory.topic ?? board.chapters[0]?.questionTopic;
+  if (!campaign) return drawQuestion(deck, {topic});
+  const place = [], nation = [], shared = [];
+  for (const question of campaign.modern) {
+    if (question.places?.length) {
+      if (question.places.includes(territory.name)) place.push(question);
+    } else if (question.nation) {
+      if (question.nation === territory.nation) nation.push(question);
+    } else shared.push(question);
+  }
+  const classic = civilizationTopics.includes(topic) ? questionsByTopic[topic] : null;
+  const civilization = classic ? (deck.includeLegacy ? [...classic.modern, ...classic.legacy] : classic.modern) : [];
+  const rotation = [place, nation, shared, place, nation, classic ? civilization : shared];
+  const first = rotation[deck.draws % rotation.length];
+  return drawFromPools(deck, [...new Set([first, place, nation, shared, civilization])]);
+}
+
+function drawFromPools(deck, pools, {difficulty, type} = {}) {
   const tier = tiers.includes(difficulty) ? difficulty : deck.difficulty === 'mixed'
     ? mixedTiers[deck.draws % mixedTiers.length] : deck.difficulty;
-  const targetTier = candidates.filter(question => question.difficulty === tier);
+  const unseen = pools.map(pool => pool.filter(question =>
+    !deck.seen.has(question.id) && (!type || question.type === type)));
+  const pool = unseen.map(group => group.filter(question => question.difficulty === tier)).find(group => group.length)
+    ?? unseen.find(group => group.length);
+  if (!pool) return null;
   const avoidRepeatedFacts = pool => pool.filter(question => question.factIds.every(fact => !deck.facts.has(fact)));
   const avoidRecentFacts = pool => pool.filter(question => question.factIds.every(fact => !deck.recentFacts.includes(fact)));
-  const pool = (targetTier.length ? targetTier : candidates);
   const fresh = avoidRepeatedFacts(pool);
   const recent = avoidRecentFacts(pool);
   const eligible = fresh.length ? fresh : recent.length ? recent : pool;

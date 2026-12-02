@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../maps.mjs';
 
-test('the five conquest boards connect every nation through legal routes and preserve blocked borders', () => {
-  assert.equal(MAPS.length, 5);
+test('the seven conquest boards connect every nation through legal routes and preserve blocked borders', () => {
+  assert.equal(MAPS.length, 7);
   for (const board of MAPS) {
     const neighbors = new Map(board.territories.map(territory => [territory.id, new Set()]));
     for (const { from, to } of board.routes) {

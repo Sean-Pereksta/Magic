@@ -72,6 +72,13 @@ function option(value, label) {
   return item;
 }
 
+function optionGroup(label, options) {
+  const group = el('optgroup');
+  group.label = label;
+  group.append(...options);
+  return group;
+}
+
 function showDialog(id) {
   const dialog = $(id);
   if (!dialog.open) dialog.showModal();
@@ -98,8 +105,13 @@ function namedMap(id) { return MAPS.find(item => item.id === id); }
 
 function configureMaps() {
   for (const id of ['solo-map', 'room-map']) {
-    $(id).replaceChildren(option('random', 'Random map'), ...MAPS.map(item => option(item.id, item.name)));
+    const choices = group => group.map(item => option(item.id, item.name));
+    $(id).replaceChildren(option('random', 'Random map'),
+      optionGroup('War campaigns', choices(MAPS.filter(item => item.isWarCampaign))),
+      optionGroup('Regional boards', choices(MAPS.filter(item => !item.isWarCampaign))));
   }
+  const linkedBoard = namedMap(params.get('map'));
+  if (linkedBoard) $('solo-map').value = linkedBoard.id;
   const featured = MAPS[0];
   $('menu-art').style.setProperty('--hero-art', 'url("' + (featured.thumbnailUrl || featured.artUrl) + '")');
   updatePreview();
@@ -112,7 +124,7 @@ function updatePreview() {
   field.replaceChildren(option('', 'Random chapter'), ...(choice?.chapters ?? []).map(item => option(item.id, item.name)));
   $('solo-chapter-field').hidden = !choice || choice.chapters.length < 2;
   text($('preview-title'), choice?.name ?? 'Random map');
-  text($('preview-description'), choice?.description ?? 'Draw one of five historical battlefields, each with four nations and its own crossings.');
+  text($('preview-description'), choice?.description ?? 'Draw one of ' + MAPS.length + ' battlefields. Each has four playable factions and its own questions.');
   text($('preview-nations'), choice ? choice.nations.map(nation=>nation.name).join(' · ') : 'Featured board · ' + preview.name);
   const image = $('preview-art');
   const url = preview.thumbnailUrl || preview.artUrl;
@@ -196,7 +208,14 @@ async function enterPractice() {
   status('practice-status', 'Loading question topics…');
   try {
     const bank = await localBank();
-    $('practice-topic').replaceChildren(...bank.TOPICS.map(item => option(item, item)));
+    const summary = bank.questionBankSummary();
+    const choices = topics => topics.map(topic => {
+      const count = summary[topic].reviewed + summary[topic].legacy;
+      return option(topic, topic + ' · ' + count.toLocaleString() + ' questions');
+    });
+    $('practice-topic').replaceChildren(
+      optionGroup('Battlefield studies', choices(Object.values(bank.campaignTopics))),
+      optionGroup('Civilizations', choices(bank.civilizationTopics)));
     $('practice-topic').disabled = false;
     $('practice-start').disabled = false;
     status('practice-status');
@@ -213,7 +232,8 @@ async function beginPractice() {
     const bank = await localBank();
     if (screen !== 'practice-setup') return;
     const topic = $('practice-topic').value;
-    const themed = MAPS.find(board => board.territories.some(holding => holding.topic === topic));
+    const themed = MAPS.find(board => bank.campaignTopics[board.id] === topic)
+      ?? MAPS.find(board => board.territories.some(holding => holding.topic === topic));
     document.documentElement.dataset.quizTheme = themed?.id ?? '';
     const difficulty = $('practice-difficulty').value;
     const type = $('practice-type').value || undefined;
@@ -279,7 +299,7 @@ async function openTerritoryQuestion(id) {
     if (solo.question?.regionId === id) {
       question = prompt;
     } else {
-      const full = solo.bank.drawQuestion(solo.deck, {topic:region(id).topic ?? chapter.questionTopic});
+      const full = solo.bank.drawTerritoryQuestion(solo.deck, map, id);
       if (!full) {
         status('battle-notice', 'This question pool is complete.', true);
         return;
