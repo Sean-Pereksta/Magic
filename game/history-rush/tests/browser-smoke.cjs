@@ -226,7 +226,14 @@ async function territoryPoints(page) {
         const target = regions.get(start === id ? end : end === id ? start : null);
         if (!target || target.dataset.you === 'true') continue;
         const to = point(target);
-        if (to) return { from, to, id };
+        if (!to) continue;
+        const neighbors = new Set([id, ...board.routes.flatMap(route =>
+          route.from === id ? [route.to] : route.to === id ? [route.from] : [])]);
+        const blocked = board.barriers?.find(edge => edge.from === id || edge.to === id);
+        const alternative = blocked && point(regions.get(blocked.from === id ? blocked.to : blocked.from));
+        const unlinked = alternative || [...regions].filter(([key]) => !neighbors.has(key))
+          .map(([, element]) => point(element)).find(Boolean);
+        return { from, to, unlinked, id, troops };
       }
     }
     return null;
@@ -252,8 +259,9 @@ async function soloAnswer(page, correct) {
     const prompt = document.querySelector('#question-title').textContent;
     const rows = [...document.querySelectorAll('#question-choices .timeline-row')];
     const radios = [...document.querySelectorAll('#question-choices input')];
+    const labelFor = input => input.closest('label').querySelector('.choice-writing').textContent;
     const choices = rows.length ? rows.map(row => row.querySelector('.timeline-item').textContent)
-      : radios.map(input => input.nextElementSibling.textContent);
+      : radios.map(labelFor);
     const question = Object.values(newQuestions).flat().find(item => item.prompt === prompt
       && item.labels.every(label => choices.includes(label)));
     if (!question) return false;
@@ -269,7 +277,7 @@ async function soloAnswer(page, correct) {
         }
       }
     } else {
-      radios.find(input => answers.includes(input.nextElementSibling.textContent) === correct)?.click();
+      radios.find(input => answers.includes(labelFor(input)) === correct)?.click();
     }
     return true;
   }, correct);
@@ -278,13 +286,37 @@ async function soloAnswer(page, correct) {
   await page.visible('#question-result .recruitment-result');
 }
 
+async function phoneQuestionLayout(page, width, height) {
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor:1, mobile:true });
+  await page.wait(({ width, height }) => innerWidth === width && innerHeight === height,
+    { width, height }, 'phone viewport');
+  const layout = await page.evaluate(() => {
+    const dialog = document.querySelector('#question-dialog');
+    const bounds = dialog.getBoundingClientRect();
+    const submit = document.querySelector('#question-submit');
+    submit.scrollIntoView({ block:'nearest' });
+    const button = submit.getBoundingClientRect();
+    const hit = document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2);
+    return { left:bounds.left, top:bounds.top, right:bounds.right, bottom:bounds.bottom,
+      overflow:dialog.scrollWidth > dialog.clientWidth + 1, reachable:submit.contains(hit),
+      choices:[...dialog.querySelectorAll('#question-choices label,.timeline-row')].length };
+  });
+  assert(layout.left >= -1 && layout.top >= -1 && layout.right <= width + 1 && layout.bottom <= height + 1,
+    'the question dialog fits a ' + width + '×' + height + ' viewport');
+  assert(!layout.overflow && layout.reachable && layout.choices >= 2, 'answers and submit stay accessible on the phone');
+}
+
 async function verifySolo(debug, mobile) {
   const page = await newPage(debug, { mobile });
   try {
     await page.click('#open-solo');
     await page.visible('#solo-setup');
-    const count = await page.evaluate(() => [...document.querySelector('#solo-map').options].filter(item => !item.disabled).length);
-    assert.equal(count, 12, 'random selection plus eleven maps');
+    const choices = await page.evaluate(() => [...document.querySelector('#solo-map').options]
+      .filter(item => !item.disabled).map(option => option.value));
+    assert.equal(choices[0], 'random');
+    assert.deepEqual(new Set(choices.slice(1)), new Set([
+      'mediterranean-crossroads', 'northern-seas', 'silk-frontier', 'andean-passes', 'valley-of-lakes'
+    ]), 'the solo rotation offers all five boards');
     if (!mobile) {
       const missing = await page.evaluate(async () => {
         const { MAPS } = await import('/game/history-rush/maps.mjs');
@@ -295,14 +327,24 @@ async function verifySolo(debug, mobile) {
       });
       assert.deepEqual(missing, [], 'all board backgrounds, previews and chapter portraits resolve');
     }
-    await page.selectIndex('#solo-map', mobile ? 10 : 9);
+    await page.selectIndex('#solo-map', choices.indexOf(mobile ? 'valley-of-lakes' : 'mediterranean-crossroads'));
     await page.wait(() => document.querySelector('#preview-art').naturalWidth > 0, undefined, 'map preview art');
     await page.click('#start-solo');
     await page.visible('#arena');
     await page.visible('#battle-map [data-territory]');
+    await page.visible('.battle-frame canvas');
     await page.visible('#pulse-clock');
+    const stageWidth = await page.evaluate(() => document.querySelector('.battle-stage').getBoundingClientRect().width);
+    await page.click('#board-zoom-in');
+    await page.wait(width => document.querySelector('.battle-stage').getBoundingClientRect().width > width * 1.4,
+      stageWidth, 'zoomed board');
+    await page.click('#board-zoom-out');
+    const namesBefore = await page.evaluate(() => document.querySelector('#board-labels').getAttribute('aria-pressed'));
+    await page.click('#board-labels');
+    assert.notEqual(await page.evaluate(() => document.querySelector('#battle-map').dataset.names), namesBefore);
+    await page.click('#board-labels');
     const board = await page.evaluate(() => {
-      const territory = document.querySelector('#battle-map [role="button"][tabindex]');
+      const territory = document.querySelector('#battle-map [role="button"][tabindex][data-you="false"]');
       territory?.focus();
       return {
         focus: document.activeElement === territory,
@@ -318,19 +360,39 @@ async function verifySolo(debug, mobile) {
     await page.visible('#battle-map [data-selected="true"]');
     const gesture = await territoryPoints(page);
     assert(gesture, 'found an owned source and a linked neutral or rival holding');
+    const source = '[data-territory="' + gesture.id + '"]';
+    await page.visible(source + '[data-quiz-state="ready"]');
+    assert(gesture.unlinked, 'found a destination with no direct march route');
+    await mapGesture(page, mobile, gesture.from, gesture.unlinked);
+    const afterInvalid = await page.evaluate(id => {
+      const source = document.querySelector('[data-territory="' + id + '"]');
+      return { troops:Number(source.getAttribute('aria-label').match(/(\d+) troops?/)?.[1]),
+        questionOpen:document.querySelector('#question-dialog').open };
+    }, gesture.id);
+    assert.equal(afterInvalid.troops, gesture.troops, 'an unlinked destination cannot take troops from the source');
+    assert.equal(afterInvalid.questionOpen, false, 'a blocked drag does not recruit');
     await mapGesture(page, mobile, gesture.from, gesture.to);
     await page.wait(id => document.querySelector('[data-territory="' + id + '"]').getAttribute('aria-label').includes('1 troops'),
       gesture.id, 'one troop left at the source');
-    await page.visible('#battle-map [data-march]');
+    await page.wait(() => Boolean(document.querySelector('#battle-map [data-march]')), undefined, 'march summary');
     assert.equal(await page.evaluate(() => document.querySelector('#question-dialog').open), false);
     await mapGesture(page, mobile, gesture.from);
     await page.visible('#question-dialog[open]');
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector('#question-choices input:checked'))),
+      false, 'opening a territory question does not select the answer underneath the pointer');
     await page.wait(() => document.querySelector('#question-meta').textContent.includes('+1 troop'), undefined, 'territory troop reward');
+    if (mobile) {
+      await phoneQuestionLayout(page, 320, 568);
+      await phoneQuestionLayout(page, 390, 844);
+    }
     await soloAnswer(page, !mobile);
     const result = await page.evaluate(() => document.querySelector('#question-result .recruitment-result').textContent);
     if (mobile) {
-      assert.match(result, /10 seconds/);
+      assert.match(result, /20 seconds/);
       await page.visible('[data-territory="' + gesture.id + '"][data-recruiting-paused="true"]');
+      await page.visible(source + '[data-quiz-state="cooldown"]');
+      await page.wait(() => [...document.querySelectorAll('#battle-map .recruit-clock')]
+        .some(clock => /^(?:19|20)s$/.test(clock.textContent.trim())), undefined, 'visible cooldown countdown');
     } else {
       assert.match(result, /\+1 troop/);
       await page.wait(id => document.querySelector('[data-territory="' + id + '"]').getAttribute('aria-label').includes('2 troops'),
@@ -344,6 +406,14 @@ async function verifySolo(debug, mobile) {
     assert.equal(await page.evaluate(() => document.querySelector('#map-clock').textContent), clock);
     await page.click('#resume-match');
     await page.wait(prior => document.querySelector('#map-clock').textContent !== prior, clock, 'the resumed game clock');
+    if (mobile) {
+      // Advance the solo clock through the cooldown and let the real simulation render the next state.
+      await page.evaluate(() => {
+        const read = performance.now.bind(performance);
+        Object.defineProperty(performance, 'now', { configurable:true, value:() => read() + 20_100 });
+      });
+      await page.visible(source + '[data-quiz-state="ready"][data-recruiting-paused="false"]');
+    }
     assert.deepEqual(page.problems, []);
   } finally {
     await page.close();
@@ -359,6 +429,8 @@ async function verifyPractice(debug) {
     await page.click('#practice-start');
     await page.visible('#question-dialog');
     await page.visible('#question-choices [data-choice-id]');
+    await phoneQuestionLayout(page, 568, 320);
+    await phoneQuestionLayout(page, 320, 568);
     const order = await page.evaluate(() => {
       const rows = () => [...document.querySelectorAll('#question-choices [data-choice-id]')];
       const before = rows().map(row => row.dataset.choiceId);
@@ -369,6 +441,15 @@ async function verifyPractice(debug) {
     await page.click('#question-submit:not(:disabled)');
     await page.visible('#question-result');
     await page.visible('#practice-next');
+    const resultControls = await page.evaluate(() => {
+      const button = document.querySelector('#practice-next');
+      button.scrollIntoView({ block:'nearest' });
+      const bounds = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      return { nextReachable:button.contains(hit),
+        overflow:document.querySelector('#question-scroll').scrollWidth > document.querySelector('#question-scroll').clientWidth + 1 };
+    });
+    assert(resultControls.nextReachable && !resultControls.overflow, 'timeline results remain usable on the small phone');
     assert.deepEqual(page.problems, []);
   } finally {
     await page.close();

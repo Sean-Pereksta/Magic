@@ -111,12 +111,12 @@ test('online territory questions are private and the host applies rewards and co
     : secondOpen.choices.find(choice => !gradeQuestion(secondFull, choice.id).correct).id;
   const missed = command(second, 'answer', { questionId: secondOpen.id, response: wrong });
   assert.equal(missed.reveal.correct, false);
-  assert.equal(missed.reveal.recruitmentBlockedUntil, 13_000);
-  assert.equal(view(second).match.territories[secondRegion].recruitmentBlockedUntil, 13_000);
+  assert.equal(missed.reveal.recruitmentBlockedUntil, 23_000);
+  assert.equal(view(second).match.territories[secondRegion].recruitmentBlockedUntil, 23_000);
   assert.equal(view(first).match.territories[firstRegion].recruitmentBlockedUntil, null);
-  setTime(12_999, first, second);
+  setTime(22_999, first, second);
   assert.equal(command(second, 'request-question', { regionId: secondRegion }).status, 409);
-  setTime(13_000, first, second);
+  setTime(23_000, first, second);
   const next = command(second, 'request-question', { regionId: secondRegion }).question;
   assert.ok(next);
   setTime(next.closesAt, first, second);

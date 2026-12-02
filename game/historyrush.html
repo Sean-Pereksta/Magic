@@ -23,7 +23,7 @@
       <div class="hero-content">
         <p class="eyebrow">Conquest Arena</p>
         <h1 id="game-title">History <em>Rush</em></h1>
-        <p class="hero-copy">Raise troops, hold the routes home, and outthink your rivals across eight historical maps.</p>
+        <p class="hero-copy">Command a miniature army across five historical battlefields. Win the crossings, hold your ground, and recruit with history questions.</p>
         <div class="mode-actions">
           <button type="button" id="open-solo" class="button primary">Solo Arena</button>
           <button type="button" id="open-online" class="button secondary">Online Conquest</button>
@@ -50,8 +50,8 @@
         </form>
       </div>
       <figure class="map-preview">
-        <img id="preview-art" alt="">
-        <figcaption><strong id="preview-title"></strong><span id="preview-description"></span></figcaption>
+        <img id="preview-art" alt="Tactical board preview">
+        <figcaption><span id="preview-nations"></span><strong id="preview-title"></strong><span id="preview-description"></span></figcaption>
       </figure>
     </section>
 
@@ -128,15 +128,21 @@
       <div class="battle-layout">
         <div>
           <div class="battle-frame">
-            <svg id="battle-map" xmlns="http://www.w3.org/2000/svg" aria-label="Territory map" role="group"></svg>
-            <div class="compass" aria-hidden="true">✦<span>N</span></div>
+            <div class="board-scroll"><div class="battle-stage">
+              <svg id="battle-map" xmlns="http://www.w3.org/2000/svg" aria-label="Territory map" role="group"></svg>
+            </div></div>
+            <div class="board-tools" role="group" aria-label="Board view">
+              <button type="button" id="board-labels" aria-pressed="true">Names</button>
+              <button type="button" id="board-zoom-out" aria-label="Zoom out" disabled>−</button>
+              <button type="button" id="board-zoom-in" aria-label="Zoom in">+</button>
+            </div>
           </div>
           <div class="legend" aria-label="Map symbols">
             <span><i class="selected"></i>Selected</span><span><i class="route"></i>March route</span>
             <span><i class="contest"></i>Contested</span><span><i class="cut"></i>Supply cut</span>
-            <span><i class="recruiting-paused"></i>Recruiting paused</span>
+            <span><i class="quiz-ready"></i>Question ready</span><span><i class="recruiting-paused"></i>Recruitment cooldown</span>
           </div>
-          <p class="map-instructions">Tap your land to recruit. Drag from it to a linked territory to send troops.</p>
+          <p class="map-instructions">Tap your land to recruit. Drag to a linked territory to march. At higher zoom, drag open ground or use two fingers to pan.</p>
           <label class="territory-control">Territory <select id="territory-select"></select></label>
           <p id="battle-notice" class="message" role="status"></p>
         </div>
@@ -145,6 +151,7 @@
             <p class="eyebrow" id="territory-kind">Territory</p>
             <h2 id="territory-name">Select a territory</h2>
             <p class="muted" id="territory-details"></p>
+            <p id="territory-barriers" hidden></p>
             <div id="regional-factions" class="regional-factions"></div>
             <section id="march-panel" class="order-panel" aria-labelledby="march-heading" hidden>
               <h3 id="march-heading">March order</h3>
@@ -172,21 +179,32 @@
   </main>
 
   <dialog id="question-dialog" class="paper-dialog" aria-labelledby="question-title">
-    <header class="dialog-header">
-      <div><p id="question-meta" class="eyebrow"></p><h2 id="question-title">History question</h2></div>
-      <button type="button" id="close-question" class="button quiet" aria-label="Close question">Close</button>
-    </header>
-    <p id="question-timer" class="question-timer" hidden></p>
-    <form id="question-form">
-      <div id="question-choices" aria-label="Answer choices"></div>
-      <div class="panel-actions">
-        <button type="button" id="question-hint-toggle" class="button quiet" hidden>Show hint</button>
-        <button type="submit" id="question-submit" class="button primary">Submit answer</button>
+    <header class="question-panorama">
+      <div class="question-location">
+        <p id="question-format"></p>
+        <p id="question-place"></p>
       </div>
-      <p id="question-hint" hidden></p>
-    </form>
-    <div id="question-result" class="question-result" role="status" hidden></div>
-    <button type="button" id="practice-next" class="button primary" hidden>Next question</button>
+      <p id="question-timer" class="question-timer" role="timer" hidden></p>
+      <button type="button" id="close-question" class="question-close" aria-label="Close question">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div id="question-scroll">
+      <p id="question-meta"></p>
+      <h2 id="question-title" tabindex="-1">History question</h2>
+      <form id="question-form">
+        <p id="timeline-directions" hidden>Order the events from earliest to latest. Use the arrows, or tap an event and then its new position.</p>
+        <div id="question-choices" role="group" aria-labelledby="question-title"></div>
+        <p id="question-hint" hidden></p>
+      </form>
+      <div id="question-result" class="question-result" role="status" tabindex="-1" hidden></div>
+    </div>
+    <footer class="question-actions">
+      <button type="button" id="question-hint-toggle" class="button quiet" hidden aria-controls="question-hint" aria-expanded="false">Show hint</button>
+      <button type="submit" form="question-form" id="question-submit" class="button primary">Submit answer</button>
+      <button type="button" id="practice-next" class="button primary" hidden>Next question</button>
+      <button type="button" id="question-finish" class="button primary" hidden>Return to board</button>
+    </footer>
   </dialog>
 
   <dialog id="pause-dialog" aria-labelledby="pause-title">
@@ -216,8 +234,9 @@
     <ol class="guide">
       <li><strong>Reinforce.</strong> Your capital and connected holdings can receive automatic troops every 15 seconds, up to six per holding. Cut-off land stops receiving automatic troops.</li>
       <li><strong>March.</strong> Drag from your holding to a linked territory to send all but one troop right away. Use the march panel to queue a smaller force.</li>
-      <li><strong>Capture.</strong> The leading force must hold long enough to secure a claim. Cut a rival’s route home to stop their reinforcements.</li>
-      <li><strong>Recruit.</strong> Click or tap your holding to answer a history question. A correct answer adds one troop there. Challenge questions add two, or three for a challenge timeline. Answers can grow a garrison past six, up to ten. A wrong answer pauses recruiting on that holding for 10 seconds.</li>
+      <li><strong>Capture.</strong> Rival troops clash when they meet. Reinforce a stalemate to tip the fight. A victorious attacker must hold the land for five seconds before its control color changes.</li>
+      <li><strong>Read the terrain.</strong> The paths and marked crossings show where armies can travel. Cliffs, ridges and water can separate neighboring lands. Selecting a holding highlights its routes.</li>
+      <li><strong>Recruit.</strong> Tap a holding with a green question ring. A correct answer adds one troop there. Challenge questions add two, or three for a challenge timeline. Answers can grow a garrison past six, up to ten. A wrong answer starts a red 20-second countdown on that holding.</li>
       <li><strong>Win.</strong> Hold the most territory when time expires. If factions tie, the one that held more territory over the course of the match wins.</li>
     </ol>
     <p class="muted">On the map, arrow keys focus neighboring territories. Press Enter or Space on your own territory to open a question.</p>

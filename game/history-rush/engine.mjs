@@ -1,8 +1,9 @@
 export const PULSE_MS = 15_000;
 export const CLAIM_MS = 5_000;
+export const CLASH_MS = 2_400;
 export const MATCH_MS = 15 * 60_000;
 export const QUIZ_WAVE_MS = 45_000;
-export const QUIZ_RECRUITMENT_BLOCK_MS = 10_000;
+export const QUIZ_RECRUITMENT_BLOCK_MS = 20_000;
 
 const CAPITAL_RELOCATION_MS = 30_000;
 const BOT_QUIZ_WINDOW_MS = 24_000;
@@ -235,20 +236,20 @@ export function cancelOrder(state, seatId) {
   return { ok: true };
 }
 
-function checkQuizTerritory(state, seatId, regionId) {
+function checkQuizTerritory(state, seatId, regionId, now = state.now) {
   const seat = getSeat(state, seatId);
   const territory = typeof regionId === 'string' ? state.territories[regionId] : null;
   if (state.phase !== 'playing' || !seat || seat.eliminated) return error('This faction cannot recruit.');
   if (territory?.owner !== seatId || state.contests[regionId]) return error('Choose an uncontested holding you control.');
-  if (territory.recruitmentBlockedUntil > state.now) return {
+  if (territory.recruitmentBlockedUntil > now) return {
     ...error('This holding is on a recruitment cooldown.'),
     recruitmentBlockedUntil: territory.recruitmentBlockedUntil
   };
   return { ok: true, territory };
 }
 
-export function territoryQuizAvailability(state, seatId, regionId) {
-  const { territory, ...availability } = checkQuizTerritory(state, seatId, regionId);
+export function territoryQuizAvailability(state, seatId, regionId, now = state.now) {
+  const { territory, ...availability } = checkQuizTerritory(state, seatId, regionId, now);
   if (territory && territory.troops >= territory.garrisonCap) return error('This garrison is full.');
   return availability;
 }
@@ -358,8 +359,19 @@ function resolveFight(state, territoryId, arrivals, reinforcements) {
   const forces = keyed(Object.entries(current?.forces ?? {}));
   if (!current && territory.owner && territory.troops) forces[territory.owner] = territory.troops;
   for (const march of arrivals) forces[march.seatId] = (forces[march.seatId] ?? 0) + march.troops;
-  const defenderBonus = territory.owner && forces[territory.owner] > 0 && territory.braceUntil > state.now ? 2 : 0;
+  const defenderBonus = current?.defenderBonus ?? (territory.owner && forces[territory.owner] > 0 && territory.braceUntil > state.now ? 2 : 0);
   territory.braceUntil = null;
+
+  if (Object.keys(forces).length > 1 && arrivals.length) {
+    // Reinforcements join a fight already in progress without resetting its clock.
+    state.contests[territoryId] = {
+      forces, defenderBonus, claimant: null, claimAt: null,
+      resolveAt: current?.resolveAt ?? state.now + CLASH_MS
+    };
+    territory.troops = forces[territory.owner] ?? 0;
+    record(state, { type: 'battle', territoryId, forces: { ...forces } });
+    return;
+  }
 
   const participants = Object.keys(forces).map(seatId => {
     const troops = forces[seatId];
@@ -367,8 +379,6 @@ function resolveFight(state, territoryId, arrivals, reinforcements) {
   }).sort((a, b) => b.effective - a.effective);
   const leader = participants[0];
   const margin = leader.effective - participants.slice(1).reduce((sum, participant) => sum + participant.effective, 0);
-  if (participants.length > 1) record(state, { type: 'battle', territoryId, forces: { ...forces } });
-
   if (margin <= 0) {
     state.contests[territoryId] = { forces, claimant: null, claimAt: null };
     territory.troops = forces[territory.owner] ?? 0;
@@ -428,6 +438,16 @@ function settleClaims(state) {
     captured = true;
   }
   return captured;
+}
+
+function settleClashes(state) {
+  let settled = false;
+  for (const [id, contest] of Object.entries(state.contests)) {
+    if (contest.resolveAt == null || contest.resolveAt > state.now) continue;
+    resolveFight(state, id, [], []);
+    settled = true;
+  }
+  return settled;
 }
 
 function processRecruitment(state, seat) {
@@ -571,15 +591,15 @@ function resolveBotQuiz(state) {
   for (const seat of state.seats) {
     if (!seat.bot || seat.eliminated || seat.token) continue;
     const { answers, answerMin, answerMax } = BOT_SKILL[seat.difficulty];
-    if (randomUnit(state.seed, seat.id, waveAt, 'answer') >= answers) continue;
+    const correct = randomUnit(state.seed, seat.id, waveAt, 'answer') < answers;
     const answerTime = answerMin + Math.floor(randomUnit(state.seed, seat.id, waveAt, 'answer-delay') * (answerMax - answerMin));
     const candidates = Object.keys(state.territories).filter(id => territoryQuizAvailability(state, seat.id, id).ok);
     candidates.sort((a, b) => opponents(state, b, seat.id).length - opponents(state, a, seat.id).length);
     const regionId = candidates[0];
     if (!regionId) continue;
     const difficulty = seat.difficulty === 'veteran' ? 'challenge' : 'standard';
-    resolveTerritoryQuiz(state, seat.id, regionId, { correct: true, difficulty });
-    record(state, { type: 'bot-answer', seatId: seat.id, territoryId: regionId, answeredAt: waveAt + answerTime });
+    resolveTerritoryQuiz(state, seat.id, regionId, { correct, difficulty });
+    record(state, { type: 'bot-answer', seatId: seat.id, territoryId: regionId, correct, answeredAt: waveAt + answerTime });
   }
 }
 
@@ -597,14 +617,15 @@ export function advanceMatch(state, elapsedMs) {
   const stopAt = Math.min(Math.floor(elapsedMs), state.endsAt);
   while (state.now < stopAt) {
     const nextArrival = Math.min(Infinity, ...state.marches.map(march => march.arrivesAt));
-    const nextClaim = Math.min(Infinity, ...Object.values(state.contests).map(contest => contest.claimAt ?? Infinity));
+    const nextClaim = Math.min(Infinity, ...Object.values(state.contests).map(contest => contest.resolveAt ?? contest.claimAt ?? Infinity));
     const next = Math.min(stopAt, state.nextPulseAt, state.nextBotQuizAt, nextArrival, nextClaim);
     accrueScore(state, next);
     state.now = next;
 
     const arrived = resolveArrivals(state);
+    const fought = settleClashes(state);
     const captured = settleClaims(state);
-    if (arrived || captured) {
+    if (arrived || fought || captured) {
       refreshSupply(state);
       ensureEliminations(state);
     }

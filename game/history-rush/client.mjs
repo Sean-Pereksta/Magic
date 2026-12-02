@@ -112,7 +112,8 @@ function updatePreview() {
   field.replaceChildren(option('', 'Random chapter'), ...(choice?.chapters ?? []).map(item => option(item.id, item.name)));
   $('solo-chapter-field').hidden = !choice || choice.chapters.length < 2;
   text($('preview-title'), choice?.name ?? 'Random map');
-  text($('preview-description'), choice?.description ?? 'Draw one of ' + MAPS.length + ' maps with its own routes and historical chapters.');
+  text($('preview-description'), choice?.description ?? 'Draw one of five historical battlefields, each with four nations and its own crossings.');
+  text($('preview-nations'), choice ? choice.nations.map(nation=>nation.name).join(' · ') : 'Featured board · ' + preview.name);
   const image = $('preview-art');
   const url = preview.thumbnailUrl || preview.artUrl;
   if (image.getAttribute('src') !== url) {
@@ -132,7 +133,16 @@ function cacheSolo() {
         ...item.chapters.flatMap(entry => entry.factions.map(group => group.portraitUrl))
       ]);
       assets.push(new URL('./art/menu-painting.jpg', import.meta.url).href);
-      registration.active?.postMessage({type:'history-rush-cache', assets:assets.filter(Boolean)});
+      const message = {type:'history-rush-cache', assets:assets.filter(Boolean)};
+      let requestedWorker;
+      const prime = worker => {
+        if (worker && worker !== requestedWorker) {
+          requestedWorker = worker;
+          worker.postMessage(message);
+        }
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', () => prime(navigator.serviceWorker.controller));
+      prime(navigator.serviceWorker.controller || registration.active);
     }).catch(() => { offlinePromise = null; });
   }
 }
@@ -203,6 +213,8 @@ async function beginPractice() {
     const bank = await localBank();
     if (screen !== 'practice-setup') return;
     const topic = $('practice-topic').value;
+    const themed = MAPS.find(board => board.territories.some(holding => holding.topic === topic));
+    document.documentElement.dataset.quizTheme = themed?.id ?? '';
     const difficulty = $('practice-difficulty').value;
     const type = $('practice-type').value || undefined;
     exercise = {bank, deck:bank.createQuestionDeck({seed:seed(), topics:[topic], difficulty}), topic, type};
@@ -332,7 +344,7 @@ function factionCard(name, detail, crest = '◆', tone, portrait) {
   if (tone) card.style.setProperty('--team', tone);
   const emblem = el('span', undefined, 'faction-avatar');
   emblem.setAttribute('aria-hidden', 'true');
-  emblem.append(el('span', crest));
+  emblem.append(el('span', Array.from(crest).length > 2 ? name.split(/\s+/).slice(0,2).map(word=>word[0]).join('') : crest));
   if (portrait) {
     const image = el('img');
     image.alt = '';
@@ -354,6 +366,7 @@ function mountRound(state, chapterId, stamp) {
     return false;
   }
   map = nextMap;
+  document.documentElement.dataset.quizTheme = map.id;
   chapter = selectChapter(map, {chapterId, seed:state.seed});
   view = state;
   round = stamp;
@@ -371,7 +384,7 @@ function mountRound(state, chapterId, stamp) {
   board = mountMap($('battle-map'), map, {
     onTap:activateTerritory,
     onDrag:sendTerritoryMarch,
-    canDrag:id => Boolean(player() && view?.phase === 'playing' && view.territories[id]?.owner === player())
+    canDrag:id => Boolean(player() && view?.phase === 'playing' && view.territories[id]?.owner === player() && !view.contests[id])
   });
   $('territory-select').replaceChildren(option('', 'Select a territory'), ...map.territories.map(item => option(item.id, item.name)));
   $('territory-select').value = selected;
@@ -408,7 +421,10 @@ function activateTerritory(id) {
 
 function sendTerritoryMarch(from, to) {
   if (!to || !routeBetween(map, from, to)) {
-    status('battle-notice', 'Drop on a neighboring territory linked by a march route.', true);
+    const barrier = map.barriers.find(edge => (edge.from === from && edge.to === to) || (edge.to === from && edge.from === to));
+    status('battle-notice', barrier
+      ? 'A ' + barrier.kind + ' blocks the way to ' + regionName(to) + '. Follow a marked route around it.'
+      : 'Drop on a neighboring territory linked by a march route.', true);
     return;
   }
   origin = from;
@@ -458,16 +474,19 @@ function renderScores() {
   if (scoreKey === key) return;
   scoreKey = key;
   $('faction-scores').replaceChildren(...view.seats.map(seat => {
-    const {tone, crest} = faction(view.seats, seat.id, chapter);
+    const {tone, crest, historical} = faction(view.seats, seat.id, chapter);
     const card = el('div', undefined, 'score-card');
     card.dataset.you = player() === seat.id;
     card.style.setProperty('--team', tone);
-    const label = seat.name + (seat.bot ? ' · Bot' : player() === seat.id && !solo ? ' · You' : '');
+    const label = historical?.name ?? seat.name;
+    const commander = seat.bot ? 'Bot' : player() === seat.id ? 'You' : seat.name;
     const count = view.score[seat.id]?.land ?? 0;
-    card.setAttribute('aria-label', label + ', ' + count + ' territories');
+    card.setAttribute('aria-label', label + ', ' + commander + ', ' + count + ' territories');
     const symbol = el('span', crest, 'crest');
     symbol.setAttribute('aria-hidden','true');
-    card.append(symbol, el('span', label, 'score-name'), el('span', count, 'score-land'));
+    const identity=el('span', undefined, 'score-identity');
+    identity.append(el('strong', label, 'score-name'), el('small', commander));
+    card.append(symbol, identity, el('span', count, 'score-land'));
     return card;
   }));
 }
@@ -485,7 +504,7 @@ function renderTerritory(now) {
   const active = Boolean(seat && !seat.eliminated && view.phase === 'playing');
   const incoming = view.marches.filter(march => march.to === selected);
   const queued = view.orders[seatId];
-  const hasMarch = active && Boolean(route && source?.owner === seatId && source.troops > 1);
+  const hasMarch = active && Boolean(route && source?.owner === seatId && !view.contests[origin] && source.troops > 1);
   const blockedSeconds = Math.max(0, Math.ceil(((target.recruitmentBlockedUntil ?? 0) - now) / 1000));
   const canRelocate = active && !seat.capital && typeof seat.relocateAt === 'number' && now >= seat.relocateAt && target.owner === seatId && !contest;
   const key = JSON.stringify([selected,origin,seatId,seat?.token,seat?.capital,target,source?.troops,contest,queued,incoming,
@@ -497,7 +516,7 @@ function renderTerritory(now) {
   const details = [target.owner ? factionName(target.owner) : 'Neutral', target.troops + ' / ' + target.garrisonCap + ' garrison'];
   if (target.owner) details.push(target.supplied ? 'Supplied' : 'Supply cut');
   if (blockedSeconds) details.push('Recruiting paused · ' + blockedSeconds + ' s');
-  if (contest) details.push(contest.claimAt ? 'Claim in ' + clock(contest.claimAt - now) : 'Contested');
+  if (contest) details.push(contest.claimAt ? 'Claim in ' + clock(contest.claimAt - now) : contest.resolveAt ? 'In combat' : 'Stalemate · reinforce to break the tie');
   else if (!blockedSeconds && view.phase === 'playing') {
     if (target.supplied && target.troops < target.naturalRecruitmentCap) {
       details.push('Reinforcement in ' + clock(view.nextPulseAt - now));
@@ -506,6 +525,10 @@ function renderTerritory(now) {
     }
   }
   text($('territory-details'), details.join(' · '));
+  const barriers = map.barriers.filter(edge=>edge.from===selected || edge.to===selected);
+  const barrierNote = $('territory-barriers');
+  barrierNote.hidden = !barriers.length;
+  if (barriers.length) text(barrierNote,'Blocked approaches · ' + barriers.map(edge=>regionName(edge.from===selected ? edge.to : edge.from) + ' (' + edge.kind + ')').join(', '));
 
   const lineup = new Map();
   if (target.owner) lineup.set(target.owner, (contest ? 'Holding title' : 'Garrison') + ' · ' + target.troops);

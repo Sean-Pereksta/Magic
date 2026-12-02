@@ -1,296 +1,140 @@
-// Arena geography and historical scenarios.
-
+// Boundaries follow adjacent cells. Only the listed ferry, bridge and pass routes connect separated land.
 const DEFINITIONS = [
   {
-    id: "mediterranean-crossroads",
-    name: "Mediterranean Crossroads",
-    description: "Short sea lanes meet long inland roads. Hold a port to open a flank across the island chain.",
-    layout: ["chppphc","phfpfhp","ph...hc","ph.h.hp","ph...hp","chppphc"],
-    areaLayout: ["RRRGGMM", "RRRGGMM", "RR...MM", "RR.G.MM", "RR...GG", "RRRGGGG"],
-    areas: {
-      R: ["Western Mediterranean", "Rome"],
-      G: ["Greek Shores", "Greece"],
-      M: ["Macedonian Coast", "Macedonia"],
+    id: 'mediterranean-crossroads', name: 'Straits of Sicily', theme: 'mediterranean', feature: 'coast',
+    era: '3rd century BCE', chapterId: 'punic-wars', chapterName: 'The Punic Wars', topic: 'Rome',
+    description: 'Ferry a Roman army down the peninsula, sail from Carthage through the western ports, or hold the narrow approach to Syracuse.',
+    sourceUrl: 'https://openstax.org/books/world-history-volume-1/pages/6-4-the-roman-republic',
+    summary: 'Rome and Carthage fought for Sicily. Syracuse held power on the eastern coast, while Numidian kingdoms occupied the North African interior.',
+    palette: {water:'#438b9c', deep:'#173b52', land:'#bf9b64', high:'#b98b64', light:'#e4c790', ink:'#4d3927', rim:'#9e7750'},
+    nations: {
+      R: {name:'Roman Republic', area:'Roman Italy', color:'#a84645', crest:'Eagle', caption:'Legions and ports of the Italian peninsula', portrait:'rome'},
+      C: {name:'Carthage', area:'Punic ports', color:'#3c7e86', crest:'Galley', caption:'Trading cities and naval bases', portrait:'carthage'},
+      S: {name:'Syracuse', area:'Syracusan Sicily', topic:'Greece', color:'#9b7d2f', crest:'Dolphin', caption:'Greek cities of eastern Sicily'},
+      N: {name:'Massylii', area:'Eastern Numidia', color:'#786044', crest:'Horse', caption:'Numidian horsemen of the African highlands'},
     },
-    palette: {"water":"#4c9292","deep":"#244f63","land":"#b7985c","high":"#c6a55f","light":"#dec593","ink":"#463219","rim":"#9b8152"},
-    feature: "coast",
-    chapterIds: ["punic-wars","peloponnesian-war","chaeronea"],
-    gates: [],
-    bridges: [["b3","d4",7,"sea"],["d4","f3",7,"sea"],["b4","f4",12,"sea"],["b5","f5",10,"sea"],["b1","f1",10,"sea"]],
-    routesOverride: [],
-    names: ["Bronze Gate","Ochre Port","Cypress Road","Forum Heights","Pine Bluff","Limestone Quay","Marble Gate","Wax Road","Western Haven","Cypress Ridge","Saffron Plain","Olive Hills","Eastern Haven","Hill Road","Mosaic Fields","Lantern Harbor","Sundial Fort","Salt Garden","Trading Quay","Sunward Grove","Temple Isle","Pilgrim Wharf","Bronze Road","Terrace Fields","Anchor Bay","Sailmaker Coast","Amber Trail","Stone Citadel","White Cliffs","Grape Fields","Dry Plain","Olive Road","Seaward Dock","Aster Fortress"],
-  },
-  {
-    id: "two-rivers",
-    name: "Two Rivers",
-    description: "Irrigated plains sit between two rivers. Multiple fords give a plan B when a rival seals a bank.",
-    layout: ["cwrprwc","pprfrpp","wrrprrw","fprcrpf","prprprp","cwrrrwc"],
-    areaLayout: ["AAAAPPP", "AAAAPPP", "AAASPPP", "SSSSSPP", "SSSSSPP", "SSSSSPP"],
-    areas: {
-      A: ["Upper Tigris", "Assyria"],
-      S: ["Sumerian Plain", "Sumer"],
-      P: ["Persian Borderlands", "Persia"],
-    },
-    palette: {"water":"#648d7a","deep":"#476454","land":"#b7965d","high":"#b28050","light":"#debf80","ink":"#493021","rim":"#8b5f38"},
-    feature: "twin",
-    chapterIds: ["lagash-umma","fall-of-nineveh","cyrus-and-lydia"],
-    gates: [{"axis":"x","lines":[2,2,2,2,2,2],"open":[0,2,4,5],"seconds":7,"kind":"ford"},{"axis":"x","lines":[5,5,5,5,5,5],"open":[0,1,3,5],"seconds":7,"kind":"ford"}],
-    bridges: [],
-    routesOverride: [],
-    names: ["West Gate","Reed Marsh","Silt Landing","Mudbrick Road","East Landing","Bird Marsh","East Gate","Date Fields","Brick Mound","Green Ford","Palm Garden","Copper Ferry","Dune Road","Clay Kilns","Marsh Outpost","Willow Bank","Levee Village","Canal Road","Wheat Landing","Sedge Ford","Thistle Marsh","Black Palm Grove","Ceramic Yard","Middle Ferry","Canal Citadel","Harvest Landing","Salt Flats","Tamarisk Grove","Sand Gate","Granary Bank","Blue Tile Road","Palm Ford","Twin Outlets","Caravan Track","Date Market","South Gate","Pale Marsh","Wetland Terrace","Old Reservoir","Southern Landing","Canal Mouth","Sun Gate"],
-  },
-  {
-    id: "the-nile-ribbon",
-    name: "The Nile Ribbon",
-    threePlayerStarts: [
-      { capital: "b2", holdings: ["a2","b3"] },
-      { capital: "f2", holdings: ["g2","f3"] },
-      { capital: "e5", holdings: ["f5","e6"] },
-    ],
-    description: "Race along the river or cross the slower desert tracks to reconnect a cut-off landing.",
-    layout: ["cdrrdpc","ddrrddd","ddrrrdd","cdrrrdc","ddrrddd","cdrrdpc"],
-    palette: {"water":"#428783","deep":"#23505a","land":"#bd9855","high":"#b7794b","light":"#e6c784","ink":"#553321","rim":"#9d733f"},
-    feature: "nile",
-    chapterIds: ["kadesh"],
-    gates: [{"axis":"x","lines":[3,3,3,4,3,3],"open":[0,2,4,5],"seconds":7,"kind":"ford"}],
-    bridges: [],
-    routesOverride: [],
-    names: ["North Desert Gate","Clay Dunes","West Delta","East Delta","Wind Cut","Date Road","North Oasis","Chalk Flats","Ivory Dunes","Lotus Grove","Reed Landing","Sun Track","Red Barrens","Palm Wells","Gold Sand","Stone Dunes","Western Reach","Flood Terrace","Eastern Reach","Fox Trail","Ochre Waste","West Oasis","Wind Dunes","Crocodile Ford","Blue Landing","Heron Bank","Rock Shelf","Eastern Oasis","Dust Track","Gilded Flats","Scribe Quay","Market Landing","Chert Ridge","Desert Path","Amber Sands","South Oasis","Copper Dunes","Papyrus Bend","South Landing","Caravan Dunes","Warm Valley","Sun Gate"],
-  },
-  {
-    id: "northern-seas",
-    name: "Northern Seas",
-    description: "Fjords divide the coast. Fewer direct routes make ports and clearly timed coastal crossings matter.",
-    layout: ["crf.frc","ffh.hff","pfh.hfp","p.h.h.p","fh...hf","crppprc"],
-    palette: {"water":"#4e7182","deep":"#28435a","land":"#718667","high":"#818c85","light":"#a1aa8a","ink":"#233824","rim":"#516c5f"},
-    feature: "fjords",
-    chapterIds: ["edington"],
-    gates: [],
-    bridges: [["c2","e2",8,"sea"],["c3","e3",9,"sea"],["c4","e4",13,"sea"],["c4","b5",9,"sea"],["e4","f5",9,"sea"],["b5","f5",14,"sea"]],
-    routesOverride: [],
-    names: ["Wester Hall","Snow Ford","Pine Crest","Fir Head","Icy Ford","Eastern Hall","Driftwood","Raven Grove","Sealskin Port","Whale Harbor","Birch Wood","Longhouse Grove","Heather Land","Raven Bluff","West Fjord","East Fjord","Amber Woods","Turf Land","Slate Shelf","Storm Hook","Sleet Hook","East Shelf","Wolf Wood","Longship Sound","Trade Sound","Fir Thicket","Southern Hall","Salmon Bank","Thaw Pasture","Market Heath","Oar Meadow","Ice Bank","Snow Hall"],
-  },
-  {
-    id: "silk-frontier",
-    name: "Silk Frontier",
-    description: "The grasslands favor fast flanks. Walled towns anchor open fronts with larger garrisons.",
-    layout: ["cgmgmgc","gggmggg","pppcppp","gggcggg","ggggggg","cgcgcgc"],
-    palette: {"water":"#5c818c","deep":"#3a4e59","land":"#a0a876","high":"#7e8c80","light":"#c4bd8a","ink":"#3c3e29","rim":"#777e56"},
-    feature: "steppe",
-    chapterIds: ["han-xiongnu"],
-    gates: [],
-    bridges: [["b2","c3",4,"trail"],["e2","f3",4,"trail"],["b5","c4",4,"trail"],["e4","f5",4,"trail"]],
-    routesOverride: [],
-    names: ["West Gate","Wind Downs","Marmot Ridge","High Meadow","Cloud Ridge","Sky Downs","East Gate","Horse Flats","Falcon Plain","Salt Grass","Stone Gate","Green Steppe","Wild Rye","Lark Fields","Dune Trail","Shell Plain","Loom Road","Jade Market","Ink Road","Drum Plain","Gale Trail","Saddle Ground","Amber Steppe","Orchard Path","Silk Garrison","Sheep Run","Grass Crossing","Raven Steppe","Longwind","Twilight Steppe","Larch Steppe","Open Prairie","Fox Prairie","Spear Hollow","Dry Grass","Glass Gate","Cricket Meadow","Western Market","Yellow Grass","Eastern Market","Dawn Field","Gate of Lanterns"],
-  },
-  {
-    id: "andean-passes",
-    name: "Andean Passes",
-    description: "Ridges leave parallel passes. Use terraced towns to support a second route through the cloud forest.",
-    layout: ["cftmtfc","fttmtff","ttcmctt","fftmtff","tttcttt","cftmtfc"],
-    palette: {"water":"#5e8979","deep":"#394e4a","land":"#899366","high":"#7d8068","light":"#b9af83","ink":"#323727","rim":"#657660"},
-    feature: "andes",
-    chapterIds: ["inca-chimu"],
-    gates: [{"axis":"x","lines":[3,3,3,3,3,3],"open":[0,2,4,5],"seconds":9,"kind":"pass"},{"axis":"x","lines":[4,4,4,4,4,4],"open":[0,2,4,5],"seconds":9,"kind":"pass"}],
-    bridges: [],
-    routesOverride: [["c3","d3",7,"pass"],["d3","e3",7,"pass"],["c5","d5",6,"pass"],["d5","e5",6,"pass"]],
-    names: ["Cloud Gate","Condor Grove","Ochre Terrace","North Saddle","Frost Terrace","Fern Grove","Dawn Gate","Green Rise","Stone Steps","Terrace Slope","Cloud Peak","Winter Crofts","Bromeliad Walk","East Grove","High Cornfields","Maize Terrace","West Terrace Town","Wind Pass","East Terrace Town","Ridge Crofts","Dawn Terrace","Cinchona Grove","Orchid Trail","Stone Wall","Cloud Ridge","Llama Trail","Fern Slope","Hummingbird Woods","South Steps","Stone Terraces","Cliff Path","River Pass","Andean Market","Garden Slopes","Qhapaq Road","High Sun Gate","Hanging Forest","Sun Terrace","South Saddle","Twin Terraces","Cloudwood","High Moon Gate"],
-  },
-  {
-    id: "valley-of-lakes",
-    name: "Valley of Lakes",
-    threePlayerStarts: [
-      { capital: "b2", holdings: ["b1","c2"] },
-      { capital: "f2", holdings: ["f1","e2"] },
-      { capital: "c5", holdings: ["b5","c6"] },
-    ],
-    description: "Close a quick causeway or slip across one of the longer canoe routes into the back line.",
-    layout: ["cwpppwc","wwh.hww","ph.h.hp","ph.h.hp","wwh.hww","cwpppwc"],
-    palette: {"water":"#58908a","deep":"#366565","land":"#9fab71","high":"#788b62","light":"#c1b985","ink":"#3b3f28","rim":"#7c825a"},
-    feature: "lakes",
-    chapterIds: ["aztec-tlaxcala"],
-    gates: [],
-    bridges: [["c2","d3",6,"causeway"],["d3","e2",6,"causeway"],["b3","d3",10,"canoe"],["d3","f3",10,"canoe"],["d3","d4",4,"causeway"],["b4","d4",11,"canoe"],["d4","f4",11,"canoe"],["c5","d4",6,"causeway"],["d4","e5",6,"causeway"]],
-    routesOverride: [],
-    names: ["West Market","Marsh Terrace","Hill Fields","North Road","Sunlit Fields","Blue Marsh","East Market","Gourd Marsh","Reed Bend","North Garden Port","Trade Landing","Heron Marsh","Lake Edge","Chili Plots","Eel Bay","Island Market","Bird Bay","Bean Fields","Salt Garden","Canoe Wharf","Stone Temple Isle","Heron Dock","Reed Garden","Green Mat","Stone Reeds","South Quay","South Floating Garden","Canal Wall","Marsh Gate","Ember Market","Sedge Bank","Sunflower Fields","South Road","Pumpkin Fields","Lake Terrace","Dawn Market"],
-  },
-  {
-    id: "niger-bend",
-    name: "Niger Bend",
-    threePlayerStarts: [
-      { capital: "b2", holdings: ["b1","c2"] },
-      { capital: "f2", holdings: ["f1","e2"] },
-      { capital: "c6", holdings: ["c5","b6"] },
-    ],
-    description: "Fast river towns can form a long front. Caravan paths let an army keep its supply through dry country.",
-    layout: ["cgrrrgc","ggrprgg","gprcrpg","rgpccgr","cgrrrgc","cgpggpc"],
-    palette: {"water":"#759775","deep":"#4d6f59","land":"#aa9961","high":"#a37752","light":"#cfbb78","ink":"#513a22","rim":"#8e7647"},
-    feature: "niger",
-    chapterIds: ["mali-songhai"],
-    gates: [],
-    bridges: [["a1","b2",6,"caravan"],["g1","f2",6,"caravan"],["b5","c6",6,"caravan"],["f5","e6",6,"caravan"],["c1","e1",5,"river"],["c3","e3",5,"river"],["c5","e5",5,"river"]],
-    routesOverride: [],
-    names: ["Western Gate","Grain Grass","Date Quay","Northern Bend","Rising Sand Port","Dawn Meadow","Eastern Gate","Baobab Pasture","Cotton Plain","Pottery Quay","Mound Road","Fishing Village","Sahel Grass","Dry Scrub","Lizard Meadow","Trade Field","Clay Landing","River Market","East Wharf","Yellow Road","Millet Meadow","Salt Landing","Thorn Pasture","Net Road","Scholar's Court","Clay Fort","Open Grass","Light Ford","West Caravan Gate","Tall Grass","Fisher Bend","Southern Bend","Stillwater Landing","Dried Outwash","East Caravan Gate","Dust Gate","Soft Grass","Caravan Road","Hare Fields","Palm Pasture","Fallow Track","River Gate"],
-  },
-  {
-    id: "aegean-city-states",
-    name: "Greece · Aegean City-States",
-    capitals: ["e4", "b6", "a1", "g1"],
-    thumbnailUsesBoard: true,
-    description: "March through Central Greece and the Peloponnese or cross the Aegean islands for a sea flank.",
-    layout: ["cfmpphc", "ffp.h.h", "hppch.h", ".hcphh.", "pfmp.hh", "cpmh.hc"],
-    areaLayout: ["NNNNNNI", "CCC.C.I", "CCCCC.I", ".PPCCI.", "PPPP.II", "PPPP.II"],
-    areas: {
-      N: ["Northern Greece", "Greece"],
-      C: ["Central Greece", "Greece"],
-      P: ["Peloponnese", "Greece"],
-      I: ["Aegean Islands", "Greece"],
-    },
-    palette: { water: "#59a099", deep: "#204d63", land: "#b59e63", high: "#caad71", light: "#ecd3a0", ink: "#3a3928", rim: "#91884e" },
-    feature: "coast",
-    chapterIds: ["peloponnesian-war"],
-    gates: [],
-    bridges: [
-      ["a3", "a5", 8, "sea"], ["e2", "g2", 10, "sea"], ["e3", "g3", 9, "sea"],
-      ["f4", "g3", 8, "sea"], ["g3", "g5", 9, "sea"], ["d6", "f6", 10, "sea"],
-    ],
-    routesOverride: [
-      ["f1", "g1", 8, "sea"], ["g1", "g2", 8, "sea"], ["g2", "g3", 7, "sea"],
-      ["e3", "e4", 6, "sea"], ["e4", "f4", 7, "sea"], ["f4", "f5", 6, "sea"],
-      ["f5", "g5", 8, "sea"], ["f5", "f6", 9, "sea"], ["g5", "g6", 10, "sea"],
-    ],
+    layout: ['...fcpm', '.hh.hpf', '.hh..hh', 'cp..hhc', 'ppch.ph', 'cgch..h'],
+    areaLayout: ['...RRRR', '.CC.RRR', '.CC..RR', 'NN..CCS', 'NNCC.SS', 'NNCC..S'],
     names: [
-      "Dodona", "Pindus", "Mount Olympus", "Tempe Pass", "Pherae", "Pagasae", "Thasos",
-      "Ambracia", "Aetolia", "Lamia", "Eretria", "Lesbos",
-      "Naupactus", "Delphi", "Boeotia", "Thebes", "Chalcis", "Chios",
-      "Aegium", "Corinth", "Megara", "Athens", "Andros",
-      "Elis", "Olympia", "Arcadia", "Argos", "Delos", "Kos",
-      "Messenia", "Sparta", "Taygetus", "Gytheion", "Kydonia", "Knossos",
+      'Etruscan Hills|Etruria|Rome|Apennine Gate', 'Aleria|Corsican Anchorage|Ostia|Latium|Samnite Forest',
+      'Tharros|Olbia|Neapolis|Rhegion', 'Numidian Lookout|Cork Oak Plain|Lilybaeum|Panormus|Leontinoi',
+      'Cirta|Medjerda Uplands|Utica|Gulf of Tunis|Akrai|Syracuse', 'Hill Citadel|Numidian Pastures|Bagradas Valley|Carthage|Heloros',
+    ],
+    seats: [['f1','e1','f2'], ['d6','c6','d5'], ['g5','f5','g4'], ['a5','a4','b5']],
+    barriers: [['f2','g2','ridge'], ['b4','b3','river'], ['f3','f4','river'], ['b5','c5','ridge']],
+    crossings: [
+      ['c2','e2',8,'sea'], ['b3','a4',9,'sea'], ['c3','e4',10,'sea'], ['d5','e4',7,'sea'],
+      ['g3','g4',7,'sea'], ['e4','f5',7,'trail'],
     ],
   },
   {
-    id: "punic-sea",
-    name: "Rome · The Punic Sea",
-    capitals: ["f1", "d6", "a3", "g5"],
-    thumbnailUsesBoard: true,
-    description: "Italy and North Africa field armies on opposite shores. Hold Sicily, Sardinia, or the Balearic Islands to open new routes.",
-    layout: ["cfhmccc", "phh.hpc", "ch.h.hc", "ch.h.hh", "ch...hc", "cphchpc"],
-    areaLayout: ["WWWIIII", "WWW.III", "WW.S.II", "WW.S.IZ", "AA...ZZ", "AAAAAAA"],
-    areas: {
-      W: ["Iberia and the Western Coast", "Rome"],
-      I: ["Italy", "Rome"],
-      S: ["Corsica and Sardinia", "Rome"],
-      Z: ["Sicily", "Rome"],
-      A: ["North Africa", "Rome"],
+    id: 'northern-seas', name: 'The Danelaw Marches', theme: 'north-sea', feature: 'fjords',
+    era: 'Late 9th century CE', chapterId: 'edington', chapterName: 'Alfred and Guthrum', topic: 'Scandinavia',
+    description: 'The Severn divides the western hill forts from Mercia. Control the fords or take a slower coastal passage around the marshes.',
+    sourceUrl: 'https://www.english-heritage.org.uk/learn/story-of-england/early-medieval/introduction',
+    summary: 'Alfred of Wessex defeated Guthrum at Edington in 878. Welsh kingdoms, Mercia and Danish settlements shaped the surrounding frontiers.',
+    palette: {water:'#507c8d', deep:'#233e54', land:'#71886b', high:'#818b7e', light:'#b6b795', ink:'#293b36', rim:'#566d66'},
+    nations: {
+      W: {name:'Wessex', area:'West Saxon shires', color:'#687847', crest:'Wyvern', caption:'Alfred’s West Saxon kingdom', portrait:'wessex'},
+      D: {name:'Danish host', area:'Danish settlements', color:'#487c97', crest:'Longship', caption:'Danish forces and settlements in eastern England', portrait:'guthrum'},
+      M: {name:'Mercia', area:'Mercian heartland', color:'#a3843f', crest:'Cross', caption:'Western Mercian towns along the Severn'},
+      G: {name:'Gwynedd', area:'Gwynedd and its marches', color:'#835f77', crest:'Dragon', caption:'A Welsh kingdom of the western hills'},
     },
-    palette: { water: "#478b93", deep: "#203c57", land: "#b48c5c", high: "#c89b6c", light: "#f0d3a0", ink: "#493229", rim: "#a0754b" },
-    feature: "coast",
-    chapterIds: ["punic-wars"],
-    gates: [],
-    bridges: [
-      ["c2", "d3", 9, "sea"], ["d3", "e2", 8, "sea"], ["d4", "f4", 11, "sea"],
-      ["b4", "d4", 12, "sea"], ["d4", "c6", 10, "sea"], ["d4", "e6", 10, "sea"],
-      ["e6", "f5", 8, "sea"],
-    ],
-    routesOverride: [
-      ["a3", "b3", 6, "sea"], ["a4", "b4", 7, "sea"], ["b2", "b3", 7, "sea"],
-      ["b3", "b4", 6, "sea"], ["a4", "a5", 11, "sea"], ["b4", "b5", 9, "sea"],
-      ["d3", "d4", 6, "sea"], ["f4", "g4", 5, "sea"], ["f4", "f5", 8, "sea"],
-      ["f5", "f6", 9, "sea"], ["g5", "g6", 10, "sea"],
-    ],
+    layout: ['mf.c.hc','cprrpph','fmcmcfp','hpprrch','.h.frph','.hpcfhh'],
+    areaLayout: ['GG.M.DD','GGMMMDD','GGMMDDD','GGMMWDD','.W.WWWW','.WWWWWW'],
     names: [
-      "Emporion", "Pyrenees", "Massalia", "Alpine Pass", "Etruria", "Rome", "Samnium",
-      "Ilerda", "Tarraco", "Rhône Mouth", "Ostia", "Latium", "Capua",
-      "Saguntum", "Ebusus", "Corsica", "Neapolis", "Tarentum",
-      "Carthago Nova", "Mallorca", "Sardinia", "Rhegium", "Messana",
-      "Numidia", "Hippo Regius", "Lilybaeum", "Syracuse",
-      "Cirta", "Bagradas", "Utica", "Carthage", "Hadrumetum", "Byzacium", "Thapsus",
+      'Eryri|Conwy Valley|Chester|Humber Mouth|York', 'Aberffraw|Dee Valley|River Dee|Trent Crossing|Repton|Danish Camp|Humber Haven',
+      'Oak Downs|Marcher Ridge|Tamworth|Midland Heights|Derby|Sherwood|Lindsey', 'Welsh Landing|Hill Pastures|Worcester|Severn Ford|Thames Meadows|Thetford|East Anglian Haven',
+      'Bristol Channel|Selwood|Avon Crossing|Winchester|Sussex Shore', 'Somerset Landing|Athelney|Edington|New Forest|Hamble Haven|South Downs',
     ],
+    seats: [['f5','e5','f6'], ['f2','f1','g2'], ['c3','c2','d3'], ['a2','a1','b2']],
+    barriers: [['b2','c2','river'],['b3','c3','ridge'],['d2','d3','river'],['e3','e4','river'],['d4','d5','wall'],['f4','f5','river']],
+    crossings: [['b4','c4',7,'ford'],['c2','d2',6,'ford'],['d3','d4',5,'ford'],['g4','g5',9,'sea'],['a4','b5',9,'sea'],['b5','d5',8,'sea']],
   },
   {
-    id: "macedon-and-boeotia",
-    name: "Macedonia · Road to Chaeronea",
-    capitals: ["d1", "g6", "a6", "g1"],
-    thumbnailUsesBoard: true,
-    description: "Mountain passes link the Macedonian heartland to Thessaly and Boeotia. The Euboean coast offers an eastern bypass.",
-    layout: ["cmfcfhc", "pfcrphp", "fmmp.h.", "ppcrph.", "fmfchhp", "cftcrpc"],
-    areaLayout: ["NNNNNNN", "NNNNNNN", "TTTT.E.", "TTTTTE.", "PPPPPEE", "PPBBBBB"],
-    areas: {
-      N: ["Macedonian Heartland", "Macedonia"],
-      T: ["Thessaly", "Macedonia"],
-      P: ["Phocis and the Passes", "Greece"],
-      E: ["Euboea and the Coast", "Greece"],
-      B: ["Boeotia", "Greece"],
+    id: 'silk-frontier', name: 'Gates of the Silk Road', theme: 'silk-road', feature: 'steppe',
+    era: 'Late 2nd century BCE', chapterId: 'han-xiongnu', chapterName: 'The Western Regions', topic: 'Ancient China',
+    description: 'Follow the oasis chain through Loulan or turn north into the grasslands. The Tian Shan divides both routes until the mountain passes meet.',
+    sourceUrl: 'https://whc.unesco.org/en/list/1442/',
+    summary: 'Han frontier forts linked the Hexi Corridor to the Tarim Basin. Loulan lay near Lop Nur, the Wusun occupied the Ili country, and Xiongnu power extended across the northern steppe.',
+    palette: {water:'#447d83', deep:'#2e4951', land:'#b69c62', high:'#967955', light:'#d6c392', ink:'#4c392a', rim:'#89714d'},
+    nations: {
+      H: {name:'Han Empire', area:'Han frontier', color:'#a65343', crest:'Banner', caption:'Fortified stations along the Hexi Corridor', portrait:'han'},
+      X: {name:'Xiongnu', area:'Xiongnu steppe', color:'#786041', crest:'Horse', caption:'Steppe confederation north of the corridor', portrait:'xiongnu'},
+      L: {name:'Loulan', area:'Loulan oases', color:'#438783', crest:'Reed', caption:'An oasis kingdom beside Lop Nur'},
+      W: {name:'Wusun', area:'Wusun highlands', color:'#756989', crest:'Ibex', caption:'Pastoral communities around the Ili Valley'},
     },
-    palette: { water: "#63858c", deep: "#2e485d", land: "#a49966", high: "#b5a37c", light: "#e3c9a0", ink: "#423a29", rim: "#837d5b" },
-    feature: "coast",
-    chapterIds: ["chaeronea"],
-    gates: [{ axis: "x", lines: [2, 2, 2, 2, 2, 2], open: [0, 2, 4, 5], seconds: 8, kind: "pass" }],
-    bridges: [["d4", "f3", 11, "sea"]],
-    routesOverride: [
-      ["f2", "f3", 9, "sea"], ["f3", "f4", 8, "sea"], ["e4", "f4", 7, "sea"],
-      ["e5", "f5", 6, "sea"], ["f5", "f6", 6, "sea"], ["g5", "g6", 7, "sea"],
-    ],
+    layout: ['mcgmggc','grggcgg','cmmmgmp','ppdcdcf','rcdrdpc','cprcppc'],
+    areaLayout: ['WWWXXXX','WWWXXXX','WWWXXHH','LLLLLHH','LLLLHHH','LLLLHHH'],
     names: [
-      "Edessa", "Vermion", "Lynkestis", "Pella", "Therma", "Acanthus", "Olynthus",
-      "Aegae", "Beroea", "Dion", "Haliacmon", "Pydna", "Potidaea", "Torone",
-      "Upper Pindus", "Olympus", "Tempe", "Larissa", "Skiathos",
-      "Trikka", "Pharsalus", "Pherae", "Pagasai", "Iolcus", "Oreus",
-      "Oeta", "Thermopylae", "Amphissa", "Elateia", "Atalante", "Chalcis", "Eretria",
-      "Delphi", "Parnassus", "Lebadeia", "Chaeronea", "Cephisus", "Orchomenus", "Thebes",
+      'Ili Heights|Ili Camp|Summer Pastures|Altai Approach|North Steppe|Reed Grass|Steppe Encampment',
+      'Horse Fair|Ili River|Wusun Grazing Grounds|Sky Meadow|Northern Ordu|Falcon Grass|East Pastures',
+      'Highland Camp|Western Saddle|Tian Shan Crest|Mountain Gate|Southern Grasslands|Eastern Spur|Frontier Trail',
+      'Tarim Road|Tamarisk Way|Sand Sea|Northern Caravanserai|Dune Crossing|Jade Gate|Poplar Stand',
+      'Tarim Channel|Loulan|Salt Flats|Lop Nur|Gravel Expanse|Beacon Road|Dunhuang',
+      'Oasis Town|Reed Track|Southern Marsh|Southern Oasis|Hexi Road|Post Station|Jiuquan',
+    ],
+    seats: [['g5','f5','g4'], ['e2','e1','f2'], ['b5','a5','b6'], ['b1','a1','b2']],
+    barriers: [['b3','b4','ridge'],['c3','c4','ridge'],['e3','e4','ridge'],['f3','f4','ridge'],['d4','e4','ridge'],['f4','f5','wall']],
+    crossings: [['a3','a4',7,'pass'],['d3','d4',8,'pass'],['g3','g4',6,'pass'],['a4','b5',5,'caravan'],['e5','f5',5,'caravan'],['e2','f3',5,'trail']],
+  },
+  {
+    id: 'andean-passes', name: 'Road of the Condor', theme: 'andes', feature: 'andes',
+    era: '15th century CE', chapterId: 'inca-chimu', chapterName: 'Coast and Cordillera', topic: 'Ancient Inca',
+    description: 'Coastal roads run past the adobe courts of Chan Chan. Only three saddles cross the cordillera to the eastern terraces and cloud forest.',
+    sourceUrl: 'https://www.metmuseum.org/de/toah/ht/08/sanc.html',
+    summary: 'Chimú and Chincha prospered on the Pacific coast, Chachapoya communities lived in the northern cloud forests, and the Inca expanded from Cusco during the fifteenth century.',
+    palette: {water:'#438495', deep:'#274958', land:'#979562', high:'#85816c', light:'#cbb991', ink:'#403d2d', rim:'#746b51'},
+    nations: {
+      I: {name:'Inca Empire', area:'Inca highlands', color:'#9b633e', crest:'Sun', caption:'Stone roads and terraced valleys around Cusco', portrait:'inca'},
+      M: {name:'Chimú', area:'Chimú north coast', color:'#38887f', crest:'Wave', caption:'Irrigated coastal valleys ruled from Chan Chan', portrait:'chimu'},
+      A: {name:'Chachapoya', area:'Northern cloud forest', color:'#707d53', crest:'Condor', caption:'Highland communities of the eastern slopes'},
+      C: {name:'Chincha', area:'Chincha coast', color:'#99686b', crest:'Fish', caption:'A coastal trading polity in the south'},
+    },
+    layout: ['.hcmftf','.pcmtcf','hpdmfft','hpcmtct','.ctmtct','.hpmtcg'],
+    areaLayout: ['.MMMAAA','.MMMAAA','MMMMAAA','CCCIIII','.CCIIII','.CCIIII'],
+    names: [
+      'Northern Landing|Lambayeque Valley|North Saddle|Cloudwood|Upper Terraces|Misty Trail',
+      'Moche Fields|Chan Chan|Cordillera Spine|Hill Terraces|Kuélap|Forest Rise',
+      'Huanchaco|Canal Plain|Dry Ravine|Wind Peak|Orchid Glen|Amazonas Foothills|Cliffside Plots',
+      'Pacific Haven|Coastal Road|River Market|Central Saddle|High Crofts|Urubamba|Sacred Valley',
+      'La Centinela|Chincha Valley|Snow Ridge|Maize Terraces|Cusco|Valley Steps',
+      'Chincha Landing|South Coast Road|Southern Saddle|High Pastures|Highland Storehouses|Puna Grass',
+    ],
+    seats: [['f5','e5','g5'], ['c2','b2','c1'], ['f2','e2','g2'], ['b5','c5','b4']],
+    barriers: [['d2','e2','ridge'],['d3','e3','ridge'],['d5','e5','ridge'],['b3','b4','river'],['f3','f4','ridge'],['c4','c5','river']],
+    crossings: [['d1','e1',8,'pass'],['d4','e4',6,'pass'],['d6','e6',7,'pass'],['b4','b5',6,'ford'],['f4','f5',6,'pass']],
+  },
+  {
+    id: 'valley-of-lakes', name: 'The Obsidian Lake', theme: 'mexico', feature: 'lakes',
+    era: 'Late 15th century CE', chapterId: 'aztec-tlaxcala', chapterName: 'The Triple Alliance and Tlaxcala', topic: 'Ancient Aztec',
+    description: 'Three causeways lead to Tenochtitlan. Canoes cross the lake to Texcoco while the eastern mountain passes guard Tlaxcala.',
+    sourceUrl: 'https://www.metmuseum.org/ja/toah/ht/08/canm.html',
+    summary: 'Tenochtitlan, Texcoco and Tlacopan formed the Triple Alliance. Beyond the mountains east of the basin, Tlaxcala remained independent.',
+    palette: {water:'#418f99', deep:'#1c515e', land:'#98a269', high:'#838465', light:'#cbbe88', ink:'#344332', rim:'#778356'},
+    nations: {
+      M: {name:'Tenochtitlan', area:'Mexica lake towns', color:'#448c87', crest:'Eagle', caption:'The Mexica island capital and its southern approaches', portrait:'triple-alliance'},
+      L: {name:'Tlaxcala', area:'Tlaxcalan highlands', color:'#a96e4b', crest:'Heron', caption:'Independent communities beyond the eastern passes', portrait:'tlaxcala'},
+      T: {name:'Texcoco', area:'Acolhua shore', color:'#8c7299', crest:'Reed', caption:'Acolhua kingdom on the eastern lake shore'},
+      P: {name:'Tlacopan', area:'Tepanec west shore', color:'#93824c', crest:'Flower', caption:'The western partner in the Triple Alliance'},
+    },
+    layout: ['cpw.wcp','pcw.hpf','ph.c.hf','ph.h.hc','wtcwhmp','cpttpcc'],
+    areaLayout: ['PPP.TTT','PPP.TTT','PP.M.TT','PP.M.TL','MMMMTLL','MMMMLLL'],
+    names: [
+      'West Ridge|Maize Plain|North Reeds|Acolhua Marsh|Acolman|East Fields',
+      'Tepanec Road|Tlacopan|Reed Wharf|Texcoco Quay|Texcoco|Eastern Pinewood',
+      'Western Farms|West Causeway|Tenochtitlan|Eastern Landing|Tlaloc Foothills',
+      'Southern Market|Chapultepec|Island Gardens|Coatlinchan|Highland Watch',
+      'Western Marsh|Chinampa Fields|Coyoacan|Iztapalapa|Southern Landing|Mountain Gap|Tlaxcalan Fields',
+      'Xochimilco|Canal Market|Southern Terraces|Chalco Road|Highland Track|Ocotelulco|Tizatlan',
+    ],
+    seats: [['d4','d3','d5'], ['g5','f5','g4'], ['f2','e2','g2'], ['b2','a2','c2']],
+    barriers: [['f3','g3','ridge'],['f4','g4','ridge'],['f5','f6','ridge'],['e5','e6','ridge'],['b1','b2','river']],
+    crossings: [
+      ['b3','d3',5,'causeway'],['d3','f3',8,'canoe'],['d3','e2',7,'canoe'],['d4','b4',6,'causeway'],
+      ['d4','d5',5,'causeway'],['e2','c2',9,'canoe'],['f5','g5',7,'pass'],['e6','f6',6,'pass'],
     ],
   },
-];
-
-const CHAPTERS = [
-  ["punic-wars", "The Punic Wars", "Rome", "264–146 BCE", "https://openstax.org/books/world-history-volume-1/pages/6-4-the-roman-republic", "Rome and Carthage clashed over western Mediterranean power, beginning with a struggle for Sicily.",
-    ["rome","Roman Republic","Italian republic with growing sea power","Eagle","#ad4640","#ffe1a0"],
-    ["carthage","Carthage","North African trading city and maritime power","Galley","#356f9b","#e8d9a7"],
-  ],
-  ["peloponnesian-war", "The Peloponnesian War", "Greece", "431–404 BCE", "https://www.pbs.org/empires/thegreeks/background/37_p1.html", "Athens and Sparta led opposing alliances during the war.",
-    ["athens","Athens","City at the head of the Delian League","Owl","#368f9d","#dcecad"],
-    ["sparta","Sparta","City at the head of the Peloponnesian League","Shield","#b35043","#f6d481"],
-  ],
-  ["chaeronea", "Chaeronea", "Macedonia", "338 BCE", "https://academic.oup.com/edited-volume/61673/chapter-abstract/548753637", "Philip II faced an alliance led by Athens and Thebes at Chaeronea.",
-    ["macedon","Macedon","Kingdom led by Philip II","Star","#7465a3","#f7d691"],
-    ["theban-alliance","Athens & Thebes","Allies in the southern Greek coalition","Hoplite","#ac853f","#e6e6b6"],
-  ],
-  ["lagash-umma", "Lagash and Umma", "Sumer", "Third millennium BCE", "https://oi.uchicago.edu/sites/default/files/uploads/shared/docs/sumerians.pdf#page=68", "Records describe the neighboring city-states’ long dispute over border land.",
-    ["lagash","Lagash","City-state of the southern plain","Vulture","#555e91","#e3c797"],
-    ["umma","Umma","City-state bordering Lagash","Reeds","#a06b28","#f2dd9b"],
-  ],
-  ["fall-of-nineveh", "The Fall of Nineveh", "Assyria", "612 BCE", "https://www.iranicaonline.org/articles/babylonian-chronicles/", "Babylonian and Median armies took Nineveh in 612 BCE.",
-    ["assyria","Neo-Assyrian Empire","Empire whose capital stood at Nineveh","Lion","#983d4b","#f0ce9d"],
-    ["babylon-medes","Babylon & the Medes","Alliance opposing the Assyrian Empire","Gate","#3c7097","#e6c18e"],
-  ],
-  ["cyrus-and-lydia", "Cyrus and Lydia", "Persia", "Mid-6th century BCE", "https://www.iranicaonline.org/articles/croesus/", "Cyrus II and Croesus competed for control of western Anatolia.",
-    ["persia","Achaemenid Persia","Empire of Cyrus II","Sun","#af4c4b","#e9d8a5"],
-    ["lydia","Lydia","Western Anatolian kingdom ruled by Croesus","Coin","#8470aa","#f0c577"],
-  ],
-  ["kadesh", "The Battle of Kadesh", "Ancient Egypt", "13th century BCE", "https://resources.metmuseum.org/resources/metpublications/pdf/Assyria_to_Iberia_Art_and_Culture_in_the_Iron_Age.pdf#page=107", "Egypt under Ramesses II and the Hittite Empire under Muwatalli fought at Kadesh. The match board draws on Nile terrain.",
-    ["egypt","New Kingdom Egypt","Kingdom under Ramesses II","Lotus","#347997","#ffd894"],
-    ["hittites","Hittite Empire","Anatolian empire under Muwatalli","Stag","#a77d43","#fae2aa"],
-  ],
-  ["edington", "Edington", "Scandinavia", "878 CE", "https://historicengland.org.uk/listing/heritage-gateway/results/record/0d636742-8028-4a8c-8b7c-e1f9aaf2d338/212115", "Wessex under Alfred and the Danish army under Guthrum met at Edington. The match board depicts a stylized northern coast.",
-    ["wessex","Wessex","Kingdom led by Alfred","Oak","#458675","#e9df9f"],
-    ["guthrum","Guthrum’s army","Danish army led by Guthrum","Longship","#466c97","#d9e3a7"],
-  ],
-  ["han-xiongnu", "Han and Xiongnu", "Ancient China", "Western Han era", "https://education.asianart.org/resources/an-introduction-to-the-han-dynasty/", "The Han court used diplomacy and military expeditions in dealing with the Xiongnu.",
-    ["han","Han Dynasty","Empire with fortified frontier posts","Banner","#a6463c","#f8d78b"],
-    ["xiongnu","Xiongnu","Steppe confederation on the Han frontier","Horse","#7e6542","#f0db98"],
-  ],
-  ["inca-chimu", "Inca and Chimú", "Ancient Inca", "Late 15th century CE", "https://www.metmuseum.org/de/toah/ht/08/sanc.html", "The Inca conquered the Chimú capital of Chan Chan during their northward expansion.",
-    ["inca","Inca Empire","Andean empire with Cusco at its center","Sun Disc","#bf743b","#ffe29b"],
-    ["chimu","Chimú Kingdom","Coastal kingdom centered at Chan Chan","Wave","#468277","#e9ddac"],
-  ],
-  ["aztec-tlaxcala", "Triple Alliance and Tlaxcala", "Ancient Aztec", "Late Postclassic period", "https://academic.oup.com/edited-volume/34663/chapter-abstract/295349895", "Tlaxcala remained independent despite repeated attempts at conquest by its powerful neighbors.",
-    ["triple-alliance","Aztec Triple Alliance","Coalition including Tenochtitlan, Texcoco and Tlacopan","Turquoise","#2c8785","#f8d89a"],
-    ["tlaxcala","Tlaxcala","Independent rival to the east of the lakes","Heron","#a76e40","#fee3a0"],
-  ],
-  ["mali-songhai", "Mali and Songhai", "Ancient Mali", "15th century CE", "https://www.metmuseum.org/de/exhibitions/sahel-art-empire-sahara/inside-the-exhibition", "Mali’s control of Gao and Timbuktu gave way to Songhai during the fifteenth century.",
-    ["mali","Mali Empire","Empire tied to trans-Saharan trade networks","Baobab","#b5703a","#fce0a4"],
-    ["songhai","Songhai","River power with a center at Gao","River","#487e9b","#f4dfa4"],
-  ],
 ];
 
 const WIDTH = 1000;
@@ -359,165 +203,102 @@ function boardGeometry(definition) {
   return { vertices, horizontal, vertical };
 }
 
-function buildTerritories(definition, geometry) {
-  const { vertices, horizontal, vertical } = geometry;
+function buildTerritories(definition, geography) {
+  const {vertices, horizontal, vertical} = geography;
   const territories = [];
-  for (let row = 0; row < ROWS; row += 1) {
-    for (let column = 0; column < COLUMNS; column += 1) {
-      const terrain = TERRAIN[definition.layout[row][column]];
+  for (let row = 0; row < ROWS; row++) {
+    const names = definition.names[row].split('|');
+    let nameIndex = 0;
+    for (let col = 0; col < COLUMNS; col++) {
+      const terrain = TERRAIN[definition.layout[row][col]];
       if (!terrain) continue;
+      const nation = definition.nations[definition.areaLayout[row][col]];
+      if (!nation || !names[nameIndex]) throw new Error('Incomplete region in ' + definition.id + ' at ' + territoryId(col, row));
       const polygon = [
-        vertices[row][column], horizontal[row][column], vertices[row][column + 1], vertical[row][column + 1],
-        vertices[row + 1][column + 1], horizontal[row + 1][column], vertices[row + 1][column], vertical[row][column],
+        vertices[row][col], horizontal[row][col], vertices[row][col + 1], vertical[row][col + 1],
+        vertices[row + 1][col + 1], horizontal[row + 1][col], vertices[row + 1][col], vertical[row][col],
       ];
-      const [x, y] = polygon.reduce(([sumX, sumY], [px, py]) => [sumX + px / 8, sumY + py / 8], [0, 0]);
-      const area = definition.areas?.[definition.areaLayout[row][column]];
+      const [x, y] = polygon.reduce(([x, y], [px, py]) => [x + px / polygon.length, y + py / polygon.length], [0, 0]);
       territories.push({
-        id: territoryId(column, row),
-        name: definition.names[territories.length],
-        ...(area ? { area: area[0], topic: area[1] } : {}),
-        x: Math.round(x),
-        y: Math.round(y),
-        column,
-        row,
-        polygon,
-        terrain,
+        id: territoryId(col, row), name: names[nameIndex++], terrain, area: nation.area, topic: nation.topic || definition.topic,
+        nation: nation.name, nationColor: nation.color, row, column: col, x: Math.round(x), y: Math.round(y), polygon,
       });
     }
-  }
-  if (territories.length !== definition.names.length || territories.some(({ name }) => !name)) {
-    throw new Error(`Territory names do not match the ${definition.id} layout`);
-  }
-  if (definition.areas && territories.some(({ area }) => !area)) {
-    throw new Error(`Question areas do not match the ${definition.id} layout`);
+    if (nameIndex !== names.length) throw new Error('Extra region names in ' + definition.id + ' row ' + row);
   }
   return territories;
 }
 
-function adjacentRoute(definition, from, to) {
-  if (from.row === to.row) {
-    const gate = definition.gates.find((entry) =>
-      entry.axis === "x" && entry.lines[from.row] === Math.max(from.column, to.column),
-    );
-    if (gate) return gate.open.includes(from.row) ? { seconds: gate.seconds, kind: gate.kind } : null;
-  }
-
-  const pair = [from.terrain, to.terrain];
-  if (definition.feature === "niger" && pair.every((terrain) => terrain === "riverbank" || terrain === "town")) {
-    return { seconds: 4, kind: "river" };
-  }
-  if (definition.feature === "nile" && pair.every((terrain) => terrain === "riverbank")) {
-    return { seconds: 4, kind: "river" };
-  }
-  if (definition.feature === "niger" && pair.includes("grassland")) {
-    return { seconds: 7, kind: "caravan" };
-  }
-  if (pair.includes("ridge")) return { seconds: 9, kind: "pass" };
-  if (pair.includes("desert")) return { seconds: 8, kind: "trail" };
-  if (pair.includes("marsh")) return { seconds: 8, kind: "trail" };
-  if (pair.includes("forest")) return { seconds: 7, kind: "trail" };
-  if (pair.every((terrain) => terrain === "grassland")) return { seconds: 4, kind: "trail" };
-  return { seconds: 6, kind: "road" };
+function roadBetween(a, b) {
+  const terrains = [a.terrain, b.terrain];
+  if (terrains.includes('ridge')) return [9, 'pass'];
+  if (terrains.includes('desert')) return [8, 'caravan'];
+  if (terrains.includes('marsh')) return [8, 'trail'];
+  if (terrains.includes('forest')) return [7, 'trail'];
+  return terrains.every(t => t === 'grassland') ? [4, 'trail'] : [6, 'road'];
 }
 
-function buildRoutes(definition, territories) {
-  const territoryById = new Map(territories.map((territory) => [territory.id, territory]));
+function edgeKey(a, b) {
+  return a < b ? a + ':' + b : b + ':' + a;
+}
+
+function buildConnections(definition, territories) {
+  const byId = new Map(territories.map(t => [t.id, t]));
   const routes = new Map();
-  const connect = (from, to, seconds, kind) => {
-    if (!territoryById.has(from) || !territoryById.has(to)) {
-      throw new Error(`Invalid ${definition.id} route ${from}–${to}`);
+  const barriers = definition.barriers.map(([from, to, kind]) => {
+    const a = byId.get(from);
+    const b = byId.get(to);
+    const shared = a.polygon.filter(p => b.polygon.includes(p));
+    if (shared.length !== 3) throw new Error('Barrier must follow a shared edge in ' + definition.id + ': ' + from + '-' + to);
+    // A corner can wrap around index zero of a polygon. Use the border midpoint to order the three vertices.
+    const midpoint = shared.find(p => a.polygon.indexOf(p) % 2);
+    const ends = shared.filter(p => p !== midpoint);
+    return {from, to, kind, points:[ends[0], midpoint, ends[1]]};
+  });
+  const closed = new Set(barriers.map(b => edgeKey(b.from, b.to)));
+  function connect(from, to, seconds, kind) {
+    const key = edgeKey(from, to);
+    if (!byId.has(from) || !byId.has(to) || closed.has(key)) {
+      throw new Error('Invalid crossing in ' + definition.id + ': ' + from + ' to ' + to);
     }
-    routes.set([from, to].sort().join("-"), { from, to, seconds, kind });
-  };
-  for (const from of territories) {
-    const neighbors = [
-      from.column < COLUMNS - 1 ? territoryById.get(territoryId(from.column + 1, from.row)) : null,
-      from.row < ROWS - 1 ? territoryById.get(territoryId(from.column, from.row + 1)) : null,
-    ];
-    for (const to of neighbors) {
-      if (!to) continue;
-      const route = adjacentRoute(definition, from, to);
-      if (route) connect(from.id, to.id, route.seconds, route.kind);
+    routes.set(key, {from, to, seconds, kind});
+  }
+  for (const a of territories) {
+    const neighbors = [territoryId(a.column + 1, a.row), territoryId(a.column, a.row + 1)];
+    for (const id of neighbors) {
+      const b = byId.get(id);
+      if (b && !closed.has(edgeKey(a.id, id))) connect(a.id, id, ...roadBetween(a, b));
     }
   }
-  for (const bridge of definition.bridges) connect(...bridge);
-  for (const override of definition.routesOverride) connect(...override);
-  return [...routes.values()];
-}
-
-function buildStarts(definition, territories, routes) {
-  const territoryById = new Map(territories.map((territory) => [territory.id, territory]));
-  const connected = (id) => routes.flatMap(({ from, to, seconds }) => {
-    if (from !== id && to !== id) return [];
-    return [{ id: from === id ? to : from, seconds }];
-  });
-  const centrality = ({ id }) => {
-    const { column, row } = territoryById.get(id);
-    return Math.abs(column - 3) + Math.abs(row - 2.5);
-  };
-  const capitalLayouts = {
-    2: ["a1", "g6"],
-    3: ["a1", "g1", "d6"],
-    4: ["a1", "g1", "g6", "a6"],
-  };
-  return Object.fromEntries(Object.entries(capitalLayouts).map(([count, defaults]) => {
-    const capitals = definition.capitals?.slice(0, Number(count)) ?? defaults;
-    const taken = new Set(capitals);
-    const seats = capitals.map((capital) => {
-      const holdings = connected(capital)
-        .filter(({ id }) => !taken.has(id))
-        .sort((a, b) => centrality(a) - centrality(b) || a.seconds - b.seconds || a.id.localeCompare(b.id))
-        .slice(0, 2)
-        .map(({ id }) => id);
-      if (holdings.length !== 2) throw new Error(`Starting capital ${capital} has fewer than two holdings`);
-      holdings.forEach((id) => taken.add(id));
-      return { capital, holdings };
-    });
-    return [count, seats];
-  }));
+  for (const route of definition.crossings) connect(...route);
+  return {routes:[...routes.values()], barriers};
 }
 
 function artHref(name) {
-  return new URL(`./art/${name}`, import.meta.url).href;
+  return new URL('./art/' + name, import.meta.url).href;
 }
-
-const chapterById = new Map(CHAPTERS.map(([id, name, questionTopic, era, sourceUrl, summary, ...factions]) => [id, {
-  id,
-  name,
-  questionTopic,
-  era,
-  sourceUrl,
-  summary,
-  factions: factions.map(([factionId, factionName, caption, crest, background, highlight]) => ({
-    id: factionId,
-    name: factionName,
-    caption,
-    crest,
-    colors: [background, highlight],
-    portraitUrl: artHref(`faction-${factionId}.jpg`),
-  })),
-}]));
 
 function createMap(definition) {
   const geography = boardGeometry(definition);
   const territories = buildTerritories(definition, geography);
-  const routes = buildRoutes(definition, territories);
-  const starts = buildStarts(definition, territories, routes);
-  if (definition.threePlayerStarts) starts[3] = definition.threePlayerStarts;
-  const artUrl = artHref(`${definition.id}.svg`);
+  const {routes, barriers} = buildConnections(definition, territories);
+  const nationEntries = Object.entries(definition.nations);
+  const factions = nationEntries.map(([key, nation]) => ({
+    id: nation.portrait ?? definition.id + '-' + key.toLowerCase(),
+    name: nation.name, caption: nation.caption, crest: nation.crest, colors:[nation.color, definition.palette.light],
+    portraitUrl: nation.portrait ? artHref('faction-' + nation.portrait + '.jpg') : null,
+  }));
+  const seats = definition.seats.map(([capital, ...holdings]) => ({capital, holdings}));
+  const chapter = {
+    id: definition.chapterId, name: definition.chapterName, era: definition.era, questionTopic: definition.topic,
+    summary: definition.summary, sourceUrl: definition.sourceUrl, factions,
+  };
+  const thumbnailUrl = artHref('board-' + definition.id + '.jpg');
   return {
-    id: definition.id,
-    name: definition.name,
-    description: definition.description,
-    viewBox: VIEW_BOX,
-    artUrl,
-    thumbnailUrl: definition.thumbnailUsesBoard ? artUrl : artHref(`${definition.id}-painted.jpg`),
-    palette: definition.palette,
-    chapters: definition.chapterIds.map((id) => chapterById.get(id)),
-    territories,
-    routes,
-    starts,
-    geography,
+    id: definition.id, name: definition.name, theme: definition.theme, era: definition.era, description: definition.description,
+    viewBox: VIEW_BOX, artUrl: thumbnailUrl, thumbnailUrl, palette: definition.palette, territories, routes, barriers, geography,
+    nations: factions.map(({name, colors}) => ({name, color: colors[0]})),
+    chapters:[chapter], starts: {2: seats.slice(0, 2), 3: seats.slice(0, 3), 4: seats},
   };
 }
 

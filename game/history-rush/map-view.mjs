@@ -1,7 +1,12 @@
+import { createTerrain } from './terrain3d.mjs';
+import { drawMiniatures } from './miniatures.mjs';
+import { QUIZ_RECRUITMENT_BLOCK_MS, territoryQuizAvailability } from './engine.mjs';
+
 const SVG = 'http://www.w3.org/2000/svg';
-const COLORS = ['#f6b96b', '#86dbea', '#c6e085', '#f4a5ad'];
-const CRESTS = ['✦', '❖', '▲', '●'];
-const WATER_ROUTES = new Set(['sea', 'river', 'ford', 'canoe']);
+const COLORS = ['#efb64d', '#49bbd8', '#a3c75f', '#e97578'];
+const CRESTS = ['◆', '●', '▲', '✦'];
+const WIDTH = 1000;
+const HEIGHT = 650;
 
 function node(tag, attrs = {}, value) {
   const element = document.createElementNS(SVG, tag);
@@ -24,275 +29,302 @@ export function text(element, value) {
 
 export function faction(seats, seatId, chapter) {
   const index = seats.findIndex(seat => seat.id === seatId);
-  return {seat:seats[index], historical:chapter?.factions?.[index], tone:COLORS[index] ?? '#ecdbab', crest:CRESTS[index] ?? '◆'};
+  const historical = chapter?.factions?.[index];
+  return {seat:seats[index], historical, tone:COLORS[index] ?? '#cabd98', crest:CRESTS[index] ?? '◇'};
 }
 
 export function routeBetween(map, from, to) {
-  return map.routes.find(route => (route.from === from && route.to === to) ||
-    (route.to === from && route.from === to));
+  return map.routes.find(route => (route.from === from && route.to === to) || (route.to === from && route.from === to));
 }
 
 export function mountMap(svg, map, {onTap, onDrag, canDrag}) {
-  const viewBox = Array.isArray(map.viewBox) ? map.viewBox : [0, 0, 1000, 650];
-  const [left, top, width, height] = viewBox;
-  svg.setAttribute('viewBox', viewBox.join(' '));
-  svg.setAttribute('aria-label', 'Territory map · ' + map.name);
-  const defs = node('defs');
-  const background = node('image', {href:map.artUrl, x:left, y:top, width, height, preserveAspectRatio:'none', 'aria-hidden':'true'});
-  const land = node('g');
-  const decorative = {'aria-hidden':'true', 'pointer-events':'none'};
-  const links = node('g', decorative);
-  const labels = node('g', decorative);
-  const moving = node('g', decorative);
-  const dragGuide = node('line', {class:'drag-guide', visibility:'hidden', ...decorative});
-  svg.replaceChildren(defs, background, land, links, labels, moving, dragGuide);
-
-  const territory = new Map(map.territories.map(region => [region.id, region]));
-  const neighbors = new Map(map.territories.map(region => [region.id, []]));
-  const patterns = new Map();
-  const marchIcons = new Map();
-  const routes = [];
-  const regions = new Map();
-  const ownerByRegion = new Map();
-  const captureAt = new Map();
-  const pulseAt = new Map();
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let lastPulse;
-  let roving = map.territories[0].id;
-  let pointer = null;
   const events = new AbortController();
   const listen = {signal:events.signal};
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const stage = svg.parentElement;
+  const scroller = stage.parentElement;
+  const controls = stage.closest('.battle-frame');
+  const zoomOut = controls?.querySelector('#board-zoom-out');
+  const zoomIn = controls?.querySelector('#board-zoom-in');
+  const names = controls?.querySelector('#board-labels');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'board-surface';
+  canvas.setAttribute('aria-hidden','true');
+  stage.insertBefore(canvas, svg);
+  const ctx = canvas.getContext('2d', {alpha:false});
+  svg.setAttribute('viewBox', '0 0 1000 650');
+  svg.setAttribute('aria-label', map.name + ' territory board');
 
+  let previous;
+  let active = true;
+  let zoom = 1;
+  let roving = map.territories[0].id;
+  let pointer = null;
+  let pendingTap = null;
+  let pan = null;
+  let hover = null;
+  const contacts = new Map();
+  const scene = createTerrain(map, () => { if (active && previous) draw(previous.view, previous.options); });
+  const groups = new Map();
+  const neighbors = new Map(map.territories.map(region => [region.id, []]));
+  const land = node('g');
+  const labels = node('g', {'pointer-events':'none','aria-hidden':'true',class:'board-labels'});
+  const routes = node('g', {'pointer-events':'none','aria-hidden':'true'});
+  const movements = node('g', {class:'movement-summary'});
+  const dragGuide = node('line', {class:'drag-guide', visibility:'hidden','pointer-events':'none'});
+  svg.replaceChildren(land, routes, movements, labels, dragGuide);
+  const links = [];
   for (const route of map.routes) {
-    const from = territory.get(route.from);
-    const to = territory.get(route.to);
-    if (!from || !to) continue;
-    neighbors.get(from.id).push(to);
-    neighbors.get(to.id).push(from);
-    const line = node('line', {class:'route-link', x1:from.x, y1:from.y, x2:to.x, y2:to.y});
-    data(line, 'water', WATER_ROUTES.has(route.kind));
-    links.append(line);
-    routes.push({route, line});
+    neighbors.get(route.from).push(route.to);
+    neighbors.get(route.to).push(route.from);
+    const start = scene.center(route.from), end = scene.center(route.to);
+    const points = scene.routePoint ? Array.from({length:17}, (_, i) => scene.routePoint(route.from, route.to, i/16)) : [start,end];
+    const link = node('polyline', {class:'board-route',fill:'none',points:points.map(p=>p.x+','+p.y).join(' ')});
+    routes.append(link);
+    links.push({route,link});
   }
 
   function focusRegion(id) {
-    attr(regions.get(roving).group, 'tabindex', '-1');
+    if (!groups.has(id)) return;
+    attr(groups.get(roving).group,'tabindex',-1);
     roving = id;
-    const {group} = regions.get(id);
-    attr(group, 'tabindex', '0');
+    const group = groups.get(id).group;
+    attr(group,'tabindex',0);
     group.focus({preventScroll:true});
+    if (zoom > 1) group.scrollIntoView({block:'nearest',inline:'nearest'});
   }
 
-  function arrowTarget(region, key) {
-    const horizontal = key === 'ArrowRight' || key === 'ArrowLeft';
-    const sign = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
-    const direction = neighbor => sign * (horizontal ? neighbor.x - region.x : neighbor.y - region.y);
-    const surrounding = neighbors.get(region.id);
-    return surrounding.filter(neighbor => direction(neighbor) > 0)
-      .sort((one, two) => direction(two) / Math.hypot(two.x - region.x, two.y - region.y)
-        - direction(one) / Math.hypot(one.x - region.x, one.y - region.y))[0] ?? surrounding[0];
-  }
-
-  for (const region of map.territories) {
-    const group = node('g', {class:'territory', role:'button', tabindex:region.id === roving ? 0 : -1, 'data-territory':region.id});
-    group.setAttribute('aria-label', region.name);
-    const points = region.polygon.map(point => point.join(',')).join(' ');
-    const shape = node('polygon', {class:'land', points});
-    const contested = node('polygon', {class:'contest-mask', points, visibility:'hidden'});
-    group.append(shape, contested);
-    const name = node('text', {class:'map-name', x:region.x, y:region.y - 14, 'text-anchor':'middle'}, region.name);
-    const marker = node('circle', {class:'troop-mark', cx:region.x, cy:region.y + 5, r:9});
-    const troops = node('text', {class:'troop-count', x:region.x, y:region.y + 5}, '0');
-    const symbol = node('text', {class:'map-symbol', x:region.x + 19, y:region.y + 5}, '');
-    labels.append(name, marker, troops, symbol);
-    land.append(group);
-    group.addEventListener('click', event => {
-      if (event.detail === 0) onTap(region.id);
-    });
-    group.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        onTap(region.id);
-      } else if (event.key.startsWith('Arrow')) {
-        const following = arrowTarget(region, event.key);
-        if (following) {
-          event.preventDefault();
-          focusRegion(following.id);
-        }
-      }
-    });
-    regions.set(region.id, {group, contested, marker, troops, symbol});
-  }
-
-  function hitRegion(element) {
-    const group = element?.closest?.('[data-territory]');
-    return group && svg.contains(group) ? group.dataset.territory : null;
-  }
-
-  function clearPointer() {
-    if (!pointer) return;
-    const {id, from, target} = pointer;
-    pointer = null;
-    if (svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
-    data(regions.get(from).group, 'dragging', false);
-    if (target) data(regions.get(target).group, 'drop', false);
-    attr(dragGuide, 'visibility', 'hidden');
-  }
-
-  svg.addEventListener('pointerdown', event => {
-    if (pointer || !event.isPrimary || event.button !== 0) return;
-    const from = hitRegion(event.target);
-    if (!from) return;
-    pointer = {id:event.pointerId, from, x:event.clientX, y:event.clientY, moved:false, target:null};
-    svg.setPointerCapture(event.pointerId);
-  }, listen);
-
-  svg.addEventListener('pointermove', event => {
-    if (pointer?.id !== event.pointerId) return;
-    if (!pointer.moved && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 8) return;
-    pointer.moved = true;
-    if (!canDrag(pointer.from)) return;
-    const hit = hitRegion(document.elementFromPoint(event.clientX, event.clientY));
-    const target = hit && neighbors.get(pointer.from).some(neighbor => neighbor.id === hit) ? hit : null;
-    if (pointer.target && pointer.target !== target) data(regions.get(pointer.target).group, 'drop', false);
-    pointer.target = target;
-    if (target) data(regions.get(target).group, 'drop', true);
-    data(regions.get(pointer.from).group, 'dragging', true);
-    const start = territory.get(pointer.from);
-    const matrix = svg.getScreenCTM();
-    if (!matrix) return;
-    const end = target ? territory.get(target) : new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    attr(dragGuide, 'x1', start.x);
-    attr(dragGuide, 'y1', start.y);
-    attr(dragGuide, 'x2', end.x);
-    attr(dragGuide, 'y2', end.y);
-    data(dragGuide, 'valid', Boolean(target));
-    attr(dragGuide, 'visibility', 'visible');
-  }, listen);
-
-  svg.addEventListener('pointerup', event => {
-    if (pointer?.id !== event.pointerId) return;
-    const {from, moved, x, y} = pointer;
-    const to = hitRegion(document.elementFromPoint(event.clientX, event.clientY));
-    clearPointer();
-    if (moved || Math.hypot(event.clientX - x, event.clientY - y) >= 8) {
-      if (from !== to && canDrag(from)) onDrag(from, to);
-    } else if (from === to) {
-      focusRegion(from);
-      onTap(from);
+  function arrowTarget(id, key) {
+    const a = scene.center(id);
+    const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+    const sign = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+    let best, bestDot = 0;
+    for (const next of neighbors.get(id)) {
+      const b = scene.center(next);
+      const dx = b.x-a.x, dy = b.y-a.y;
+      const dot = sign * (horizontal ? dx : dy) / Math.hypot(dx, dy);
+      if (dot > bestDot) { bestDot = dot; best = next; }
     }
-  }, listen);
+    return best ?? neighbors.get(id)[0];
+  }
 
-  for (const type of ['pointercancel', 'lostpointercapture']) {
-    svg.addEventListener(type, event => {
-      if (pointer?.id === event.pointerId) clearPointer();
+  // Overlap the same way as the near edges of the projected relief.
+  const ordered = [...map.territories].sort((a,b) => scene.center(a.id).y - scene.center(b.id).y);
+  for (const region of ordered) {
+    const {id} = region;
+    const group = node('g', {class:'territory', role:'button', tabindex:id===roving ? 0 : -1, 'data-territory':id});
+    const points = scene.polygon(id).map(p => p.join(',')).join(' ');
+    const center = scene.center(id);
+    group.append(node('polygon',{class:'land', points}));
+    const ring = node('g',{class:'recruit-marker',transform:'translate('+center.x+' '+(center.y+3)+')','aria-hidden':'true','pointer-events':'none'});
+    ring.append(node('ellipse',{class:'recruit-halo',cx:0,cy:0,rx:19,ry:6.3}));
+    const seal = node('g',{class:'recruit-seal'});
+    const dial = node('circle',{class:'recruit-progress',r:10,pathLength:100,transform:'rotate(-90)'});
+    const clock = node('text',{class:'recruit-clock','text-anchor':'middle',y:3.35});
+    seal.append(node('circle',{class:'recruit-disc',r:10}),dial,node('text',{class:'recruit-question','text-anchor':'middle',y:4.1},'?'),clock);
+    ring.append(seal);
+    group.append(ring);
+    land.append(group);
+    const label = node('g', {class:'board-label', transform:'translate(' + center.x + ' ' + (center.y + 14) + ')'});
+    const name = node('text', {class:'region-name','text-anchor':'middle',y:7}, region.name);
+    const badge = node('g', {class:'board-count'});
+    const badgePlate = node('rect', {x:-10,y:10,width:20,height:13,rx:5});
+    const number = node('text', {'text-anchor':'middle',y:20});
+    badge.append(badgePlate, number);
+    label.append(name,badge);
+    labels.append(label);
+    groups.set(id,{group,label,badge,number,dial,clock});
+    group.addEventListener('click', e => { if (e.detail === 0) onTap(id); }, listen);
+    group.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(id); }
+      if (e.key.startsWith('Arrow')) {
+        const next = arrowTarget(id,e.key);
+        if (next) { e.preventDefault(); focusRegion(next); }
+      }
     }, listen);
   }
 
-  function contestPattern(seats, forces) {
-    const ids = Object.keys(forces ?? {}).filter(id => forces[id] > 0).sort();
-    if (!ids.length) return '';
-    const key = ids.map(id => seats.findIndex(seat => seat.id === id)).join('-');
-    if (patterns.has(key)) return patterns.get(key);
-    const id = 'contest-pattern-' + patterns.size;
-    const stripe = 5;
-    const width = ids.length * stripe + stripe;
-    const pattern = node('pattern', {id, width, height:width, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)'});
-    for (const [index, factionId] of ids.entries()) {
-      pattern.append(node('rect', {x:index * stripe, width:stripe, height:width, fill:faction(seats, factionId).tone}));
-    }
-    defs.append(pattern);
-    const value = 'url(#' + id + ')';
-    patterns.set(key, value);
-    return value;
+  function hit(clientX,clientY) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return null;
+    const screenPoint = new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+    if (screenPoint.x < 0 || screenPoint.y < 0 || screenPoint.x > WIDTH || screenPoint.y > HEIGHT) return null;
+    return scene.hitTest(screenPoint.x,screenPoint.y);
   }
-
-  function paintMarches(view, now) {
-    const current = new Set(view.marches.map(march => march.id));
-    for (const [id, icon] of marchIcons) {
-      if (!current.has(id)) { icon.group.remove(); marchIcons.delete(id); }
+  function mark(id,key,val) { if (groups.has(id)) data(groups.get(id).group,key,val); }
+  function clearDrag() {
+    if (pointer) {
+      mark(pointer.from,'dragging',false);
+      mark(pointer.target,'drop',false);
     }
-    for (const march of view.marches) {
-      const from = territory.get(march.from);
-      const to = territory.get(march.to);
-      if (!from || !to) continue;
-      if (!marchIcons.has(march.id)) {
-        const group = node('g', {class:'march-marker', 'data-march':march.id});
-        group.style.setProperty('--team', faction(view.seats, march.seatId).tone);
-        const water = WATER_ROUTES.has(routeBetween(map, march.from, march.to)?.kind);
-        group.append(node('circle', {r:10}), node('path', {d:water ? 'M -6 3 H 6 L 3 6 H -3 Z M 0 2 V -6 L 4 0' : 'M -4 1 L 0 -3 L 4 1 M -4 5 L 0 1 L 4 5'}));
-        const count = node('text', {class:'march-count', x:0, y:17}, march.troops);
-        group.append(count);
-        moving.append(group);
-        marchIcons.set(march.id, {group, count});
-      }
-      const progress = reducedMotion.matches ? .5 : Math.max(0, Math.min(1, (now - march.startedAt) / Math.max(1, march.arrivesAt - march.startedAt)));
-      const {group, count} = marchIcons.get(march.id);
-      attr(group, 'transform', 'translate(' + (from.x + (to.x - from.x) * progress).toFixed(1) + ' ' + (from.y + (to.y - from.y) * progress).toFixed(1) + ')');
-      text(count, march.troops);
-    }
+    pointer = null;
+    attr(dragGuide,'visibility','hidden');
   }
-
-  function draw(view, {selected, origin, seatId, now}) {
-    const queued = view.orders[seatId];
-    const byCapital = new Set(view.seats.filter(seat => seat.capital).map(seat => seat.capital));
-    const legal = new Set((neighbors.get(origin) ?? []).map(neighbor => neighbor.id));
-    if (lastPulse !== undefined && lastPulse !== view.nextPulseAt) {
-      for (const [id, state] of Object.entries(view.territories)) {
-        if (state.supplied) pulseAt.set(id, now);
+  function centroid() {
+    const points = [...contacts.values()];
+    return {x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length};
+  }
+  function startPan() {
+    clearDrag();
+    const p = centroid();
+    pan = {x:p.x,y:p.y,left:scroller.scrollLeft,top:scroller.scrollTop};
+  }
+  svg.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    pendingTap = null;
+    const from = hit(e.clientX,e.clientY);
+    if (!from && zoom === 1 && !contacts.size) return;
+    contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    svg.setPointerCapture(e.pointerId);
+    if (contacts.size > 1 || !from) { startPan(); return; }
+    pointer = {id:e.pointerId,from,x:e.clientX,y:e.clientY,moved:false,target:null};
+  }, listen);
+  svg.addEventListener('pointermove', e => {
+    if (!contacts.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') {
+        const next = hit(e.clientX,e.clientY);
+        if (next !== hover) { mark(hover,'hover',false); hover=next; mark(hover,'hover',true); }
+      }
+      return;
+    }
+    contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (pan) {
+      const p = centroid();
+      scroller.scrollLeft = pan.left + pan.x-p.x;
+      scroller.scrollTop = pan.top + pan.y-p.y;
+      return;
+    }
+    if (!pointer || pointer.id !== e.pointerId) return;
+    if (!pointer.moved && Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<8) return;
+    pointer.moved = true;
+    if (!canDrag(pointer.from)) return;
+    const id = hit(e.clientX,e.clientY);
+    const target = neighbors.get(pointer.from).includes(id) ? id : null;
+    mark(pointer.target,'drop',false);
+    pointer.target=target;
+    mark(target,'drop',true);
+    mark(pointer.from,'dragging',true);
+    const a=scene.center(pointer.from);
+    const b=target ? scene.center(target) : new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    for (const [key,value] of Object.entries({x1:a.x,y1:a.y,x2:b.x,y2:b.y,visibility:'visible'})) attr(dragGuide,key,value);
+    data(dragGuide,'valid',Boolean(target));
+  }, listen);
+  svg.addEventListener('pointerleave', () => {mark(hover,'hover',false); hover=null;},listen);
+  function endPointer(e, canceled) {
+    if (!contacts.delete(e.pointerId)) return;
+    if (pan) {
+      if (contacts.size) startPan(); else pan=null;
+    } else if (pointer?.id === e.pointerId) {
+      const {from,moved,x,y} = pointer;
+      clearDrag();
+      if (!canceled) {
+        const to=hit(e.clientX,e.clientY);
+        if (moved || Math.hypot(e.clientX-x,e.clientY-y)>=8) {
+          if (from !== to && canDrag(from)) onDrag(from,to);
+        } else if (from === to) pendingTap = from;
       }
     }
-    lastPulse = view.nextPulseAt;
+    if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
+  }
+  svg.addEventListener('pointerup', e=>endPointer(e,false),listen);
+  function activatePendingTap(e) {
+    if (!pendingTap) return;
+    const id=pendingTap;
+    pendingTap=null;
+    e.preventDefault();
+    focusRegion(id);
+    onTap(id);
+  }
+  // Consume the touch before opening a modal. Browsers may synthesize a click on
+  // the new dialog, or omit it entirely after a drag.
+  svg.addEventListener('touchend',activatePendingTap,{...listen,passive:false});
+  svg.addEventListener('click',e=>{if (e.detail) activatePendingTap(e);},listen);
+  svg.addEventListener('pointercancel', e=>endPointer(e,true),listen);
+  svg.addEventListener('lostpointercapture', e=>endPointer(e,true),listen);
 
-    for (const [id, artwork] of regions) {
-      const state = view.territories[id];
+  function changeZoom(next) {
+    const x=(scroller.scrollLeft+scroller.clientWidth/2)/(stage.offsetWidth||1);
+    const y=(scroller.scrollTop+scroller.clientHeight/2)/(stage.offsetHeight||1);
+    zoom=Math.min(2.5,Math.max(1,next));
+    stage.style.width=zoom*100+'%';
+    scroller.scrollLeft=stage.offsetWidth*x-scroller.clientWidth/2;
+    scroller.scrollTop=stage.offsetHeight*y-scroller.clientHeight/2;
+    if (zoomIn) zoomIn.disabled=zoom>=2.5;
+    if (zoomOut) zoomOut.disabled=zoom<=1;
+  }
+  zoomIn?.addEventListener('click',()=>changeZoom(zoom+.5),listen);
+  zoomOut?.addEventListener('click',()=>changeZoom(zoom-.5),listen);
+  data(svg,'names',names?.getAttribute('aria-pressed') !== 'false');
+  names?.addEventListener('click',()=>{
+    const enabled=names.getAttribute('aria-pressed')!=='true';
+    attr(names,'aria-pressed',enabled);
+    data(svg,'names',enabled);
+  },listen);
+  changeZoom(1);
+  const marchNodes = new Map();
+
+  function draw(view, options) {
+    previous = {view, options};
+    const {selected,origin,seatId,now} = options;
+    const ratio = Math.min(2, Math.max(.75, stage.clientWidth * (window.devicePixelRatio || 1) / WIDTH));
+    const w = Math.round(WIDTH*ratio), h = Math.round(HEIGHT*ratio);
+    if (canvas.width!==w || canvas.height!==h) { canvas.width=w; canvas.height=h; }
+    ctx.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
+    const chapter = map.chapters.find(item=>item.id===view.chapterId) ?? map.chapters[0];
+    const tones = new Map(view.seats.map(seat=>[seat.id, faction(view.seats,seat.id,chapter).tone]));
+    const colors = {};
+    const byCapital=new Set(view.seats.map(seat=>seat.capital));
+    const legal = neighbors.get(pointer?.moved ? pointer.from : origin) ?? [];
+    for (const region of map.territories) {
+      const id=region.id, state=view.territories[id];
       if (!state) continue;
-      const {group, contested, marker, troops, symbol} = artwork;
-      const owner = faction(view.seats, state.owner);
-      const priorOwner = ownerByRegion.get(id);
-      if (priorOwner !== state.owner) {
-        group.style.setProperty('--team', owner.tone);
-        marker.style.setProperty('--team', owner.tone);
-        if (priorOwner !== undefined && state.owner !== null) captureAt.set(id, now);
-        ownerByRegion.set(id, state.owner);
+      const {group,label,badge,number,dial,clock}=groups.get(id);
+      const owner=view.seats.find(seat=>seat.id===state.owner);
+      const conflict=view.contests[id];
+      const tone=tones.get(state.owner);
+      if (tone) colors[id]=tone;
+      const capital=byCapital.has(id), cut=Boolean(state.owner && !state.supplied), blocked=state.recruitmentBlockedUntil>now;
+      const mine = Boolean(seatId && state.owner===seatId && view.phase==='playing');
+      const secondsLeft = blocked ? Math.ceil((state.recruitmentBlockedUntil-now)/1000) : 0;
+      const ready = mine && territoryQuizAvailability(view,seatId,id,now).ok;
+      data(group,'quizState',ready ? 'ready' : mine && blocked ? 'cooldown' : 'idle');
+      if (mine && blocked) {
+        text(clock,secondsLeft+'s');
+        attr(dial,'stroke-dasharray',Math.min(100,100*secondsLeft/(QUIZ_RECRUITMENT_BLOCK_MS/1000))+' 100');
       }
-      const capital = byCapital.has(id);
-      const cut = Boolean(state.owner && !state.supplied);
-      const conflict = view.contests[id];
-      const blocked = state.recruitmentBlockedUntil > now;
-      data(group, 'selected', selected === id);
-      data(group, 'origin', origin === id);
-      data(group, 'target', legal.has(id));
-      data(group, 'owner', Boolean(state.owner));
-      data(group, 'you', Boolean(seatId && state.owner === seatId));
-      data(group, 'capital', capital);
-      data(group, 'cut', cut);
-      data(group, 'recruitingPaused', blocked);
-      data(group, 'capture', captureAt.has(id) && now - captureAt.get(id) < 850);
-      data(marker, 'pulse', pulseAt.has(id) && now - pulseAt.get(id) < 700);
-      attr(group, 'aria-pressed', selected === id);
-      attr(group, 'aria-label', [territory.get(id).name, owner.seat?.name ?? 'Neutral', state.troops + ' troops',
-        capital ? 'capital' : '', cut ? 'supply cut' : '', conflict ? 'contested' : '',
-        blocked ? 'recruiting paused for ' + Math.ceil((state.recruitmentBlockedUntil - now) / 1000) + ' seconds' : ''].filter(Boolean).join(', '));
-      const pattern = conflict ? contestPattern(view.seats, conflict.forces) : '';
-      attr(contested, 'visibility', pattern ? 'visible' : 'hidden');
-      if (pattern) attr(contested, 'fill', pattern);
-      text(troops, state.troops);
-      text(symbol, conflict ? '⚔' : capital ? '✧' : cut ? '×' : state.owner ? owner.crest : '');
+      for (const [key,val] of Object.entries({selected:id===selected,origin:id===origin,target:legal.includes(id),owner:Boolean(owner),you:Boolean(owner && state.owner===seatId),capital,cut,recruitingPaused:blocked,contest:Boolean(conflict)})) data(group,key,val);
+      attr(group,'aria-pressed',id===selected);
+      attr(group,'aria-label',[region.name,region.nation,owner?.name ?? 'Neutral',state.troops+' troops',capital?'capital':'',cut?'supply cut':'',conflict?'contested':'',ready?'ready for a question':'',blocked?'recruiting paused, '+secondsLeft+' seconds':''].filter(Boolean).join(', '));
+      const team=tone ?? '#e9d8b0';
+      if (label.style.getPropertyValue('--team')!==team) label.style.setProperty('--team',team);
+      data(label,'selected',id===selected);
+      const present=Boolean(owner || conflict);
+      attr(badge,'visibility',present?'visible':'hidden');
+      const total=conflict ? Object.values(conflict.forces).reduce((a,b)=>a+b,0) : state.troops;
+      text(number,(conflict ? '⚔ ' : capital ? '♛ ' : '')+total);
+      attr(badge.firstChild,'width',conflict || capital ? 32 : 20);
+      attr(badge.firstChild,'x',conflict || capital ? -16 : -10);
     }
-    for (const {route, line} of routes) {
-      const from = view.territories[route.from];
-      const to = view.territories[route.to];
-      data(line, 'queued', Boolean(queued) && (queued.from === route.from && queued.to === route.to || queued.to === route.from && queued.from === route.to));
-      data(line, 'cut', Boolean(from.owner && from.owner === to.owner && from.supplied !== to.supplied));
+    for (const {route,link} of links) {
+      const queued=view.orders[seatId];
+      const ordered=queued && ((route.from===queued.from&&route.to===queued.to)||(route.to===queued.from&&route.from===queued.to));
+      const from=pointer?.moved ? pointer.from : origin;
+      data(link,'lit',from===route.from || from===route.to);
+      data(link,'queued',Boolean(ordered));
     }
-    paintMarches(view, now);
+    scene.draw(ctx,{colors,selected,origin,reachable:legal,hover});
+    drawMiniatures(ctx,map,view,scene,{now,reducedMotion:motion.matches,toneForSeat:id=>tones.get(id) ?? '#cabd98'});
+    for (const [id,element] of marchNodes) {
+      if (!view.marches.some(m=>m.id===id)) {element.remove(); marchNodes.delete(id);}
+    }
+    for (const m of view.marches) if (!marchNodes.has(m.id)) {
+      const marker=node('desc',{'data-march':m.id},m.troops+' troops marching from '+m.from+' to '+m.to);
+      movements.append(marker);
+      marchNodes.set(m.id,marker);
+    }
   }
   return {
-    draw, focusRegion,
-    destroy() {
-      clearPointer();
-      events.abort();
-    }
+    draw, scene, focusRegion,
+    destroy() { active=false; events.abort(); canvas.remove(); scene.destroy?.(); previous=null; stage.style.width=''; }
   };
 }

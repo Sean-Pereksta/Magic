@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  advanceMatch, cancelOrder, createMatch, grantToken, matchView, relocateCapital, resolveTerritoryQuiz,
+  advanceMatch, cancelOrder, CLAIM_MS, CLASH_MS, createMatch, grantToken, matchView, relocateCapital, resolveTerritoryQuiz,
   sendMarch, setSeatBot, spendToken, submitOrder, territoryQuizAvailability
 } from '../engine.mjs';
 import { MAPS } from '../maps.mjs';
@@ -53,7 +53,7 @@ test('opposing same-tick arrivals are batched regardless of submitted order', ()
     ];
     if (reverse) orders.reverse();
     for (const args of orders) assert.equal(submitOrder(game, ...args).ok, true);
-    advanceMatch(game, 21_000);
+    advanceMatch(game, 20_000 + CLASH_MS);
     return matchView(game);
   };
   const result = run(false);
@@ -135,21 +135,23 @@ test('every shipped map uses the six troop reinforcement limit and ten troop gar
   }
 });
 
-test('a wrong answer pauses recruitment only in its holding for ten seconds', () => {
+test('a wrong answer pauses only its holding for twenty seconds and production resumes on the expiry pulse', () => {
   const game = arena();
   advanceMatch(game, 10_000);
   assert.deepEqual(resolveTerritoryQuiz(game, 'red', 'b', { correct: false }), {
-    ok: true, troopsAdded: 0, recruitmentBlockedUntil: 20_000
+    ok: true, troopsAdded: 0, recruitmentBlockedUntil: 30_000
   });
   assert.equal(resolveTerritoryQuiz(game, 'red', 'b', { correct: true }).ok, false);
   assert.equal(resolveTerritoryQuiz(game, 'red', 'a', { correct: true }).ok, true);
   assert.equal(grantToken(game, 'red').ok, true);
   assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, false);
-  advanceMatch(game, 19_999);
+  advanceMatch(game, 29_999);
   assert.equal(territoryQuizAvailability(game, 'red', 'b').ok, false);
+  assert.equal(territoryQuizAvailability(matchView(game), 'red', 'b', 30_000).ok, true);
   assert.equal(matchView(game).territories.b.troops, 3);
   assert.equal(matchView(game).territories.c.troops, 4);
-  advanceMatch(game, 20_000);
+  advanceMatch(game, 30_000);
+  assert.equal(matchView(game).territories.b.troops, 4);
   assert.equal(territoryQuizAvailability(game, 'red', 'b').ok, true);
   assert.equal(matchView(game).territories.b.recruitmentBlockedUntil, null);
   assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, true);
@@ -168,8 +170,16 @@ test('a captured holding clears its former owner’s recruitment cooldown', () =
   assert.equal(sendMarch(game, 'blue', { from: 'f', to: 'e' }).ok, true);
   advanceMatch(game, 4_000);
   assert.equal(territoryQuizAvailability(game, 'blue', 'f').ok, true);
-  assert.equal(resolveTerritoryQuiz(game, 'blue', 'f', { correct: false }).recruitmentBlockedUntil, 14_000);
-  advanceMatch(game, 10_000);
+  assert.equal(resolveTerritoryQuiz(game, 'blue', 'f', { correct: false }).recruitmentBlockedUntil, 24_000);
+  advanceMatch(game, 5_000);
+  const contact = matchView(game);
+  assert.deepEqual(contact.contests.f.forces, { blue: 1, red: 4 });
+  assert.equal(contact.territories.f.owner, 'blue');
+  assert.equal(territoryQuizAvailability(game, 'blue', 'f').ok, false);
+  advanceMatch(game, 5_000 + CLASH_MS);
+  assert.equal(matchView(game).contests.f.claimant, 'red');
+  assert.equal(matchView(game).territories.f.owner, 'blue');
+  advanceMatch(game, 5_000 + CLASH_MS + CLAIM_MS);
   const view = matchView(game);
   assert.equal(view.territories.f.owner, 'red');
   assert.equal(view.territories.f.recruitmentBlockedUntil, null);
@@ -199,7 +209,7 @@ test('contested routes stop production, and territory tokens cannot duplicate a 
   assert.equal(submitOrder(game, 'green', { from: 'g', to: 'ford', troops: 1 }).ok, true);
   advanceMatch(game, 45_000);
   assert.equal(matchView(game).territories.ford.troops, 4);
-  advanceMatch(game, 55_000);
+  advanceMatch(game, 55_000 + CLASH_MS);
   assert.equal(matchView(game).territories.ford.owner, 'green');
 });
 
@@ -266,27 +276,31 @@ test('capturing a capital pauses connected recruitment until the losing faction 
   assert.equal(grantToken(game, 'red').ok, true);
   assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, true);
   assert.equal(submitOrder(game, 'red', { from: 'b', to: 'f', troops: 3 }).ok, true);
-  advanceMatch(game, 25_000);
+  advanceMatch(game, 25_000 + CLASH_MS);
   const occupied = matchView(game);
   assert.equal(occupied.territories.f.owner, 'red');
   assert.equal(occupied.territories.e.supplied, false);
   assert.equal(occupied.seats[1].capital, null);
-  assert.equal(occupied.seats[1].relocateAt, 55_000);
+  assert.equal(occupied.seats[1].relocateAt, 55_000 + CLASH_MS);
   assert.equal(relocateCapital(game, 'blue', 'e').ok, false);
-  advanceMatch(game, 55_000);
+  advanceMatch(game, 55_000 + CLASH_MS);
   assert.equal(relocateCapital(game, 'blue', 'e').ok, true);
   const relocated = matchView(game);
   assert.equal(relocated.territories.d.supplied, true);
   assert.equal(relocated.seats[1].capital, 'e');
 });
 
-test('automatic bots can recruit through quizzes in a seeded arena', () => {
-  const config = { seed: 'atlas', seats: seats.slice(0, 2).map(seat => ({ ...seat, bot: true, difficulty: 'veteran' })) };
+test('automatic bots gain recruits for correct answers and take the same local penalty for misses', () => {
+  const config = { seed: 'atlas', seats: seats.slice(0, 2).map(seat => ({ ...seat, bot: true, difficulty: 'starter' })) };
   const local = arena(config);
   const hosted = arena({ ...config, autoBotQuiz: false });
   advanceMatch(local, 69_000);
   advanceMatch(hosted, 69_000);
-  assert.equal(matchView(local).events.some(event => event.type === 'bot-answer'), true);
-  assert.equal(matchView(local).events.some(event => event.type === 'quiz-recruited'), true);
+  const snapshot = matchView(local);
+  const missed = snapshot.events.find(event => event.type === 'bot-answer' && !event.correct);
+  assert.ok(missed);
+  assert.equal(snapshot.territories[missed.territoryId].recruitmentBlockedUntil, missed.at + 20_000);
+  assert.deepEqual(Object.keys(snapshot.territories).filter(id => snapshot.territories[id].recruitmentBlockedUntil), [missed.territoryId]);
+  assert.equal(snapshot.events.some(event => event.type === 'quiz-recruited'), true);
   assert.equal(matchView(hosted).events.some(event => event.type === 'bot-answer'), false);
 });
