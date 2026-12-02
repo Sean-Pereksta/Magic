@@ -1,0 +1,39 @@
+name: Compare mobile game payloads
+on:
+  push:
+    branches: [codex/catnmice-mobile-pack-build-1-1]
+    paths: ['.github/workflows/check-mobile-game-payloads.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile-android/distribution/packs
+      - run: python -m pip install Pillow
+      - name: Record uncompressed content and decoded PNG pixels
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, pathlib, zipfile
+          from PIL import Image
+          root = pathlib.Path('mobile-android/distribution')
+          rows = {}
+          for game in ['bannerlands','operationwhiskerfall']:
+              sumhash = hashlib.sha256()
+              with zipfile.ZipFile(root/'packs'/(game+'.zip')) as z:
+                  for path in sorted(z.namelist()):
+                      if path.endswith('/'): continue
+                      data=z.read(path)
+                      if path.lower().endswith('.png'):
+                          data=Image.open(io.BytesIO(data)).convert('RGBA').tobytes()
+                      sumhash.update(path.encode()+b'\0'+hashlib.sha256(data).digest())
+              rows[game]=sumhash.hexdigest()
+          (root/'phone-pack-equivalence.json').write_text(json.dumps(rows,indent=2)+'\n')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mobile-android/distribution/phone-pack-equivalence.json
+          git commit -m 'Verify decoded game assets and source bytes'
+          git push origin HEAD:refs/heads/codex/catnmice-mobile-pack-build-1-1
