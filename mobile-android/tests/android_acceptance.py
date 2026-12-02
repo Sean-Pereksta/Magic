@@ -119,7 +119,10 @@ class Android:
         wait("unobstructed CatnMice MainActivity after initial install", ready)
 
     def main(self):
-        result = self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        # Plain am start may bring the existing task (including its current game)
+        # to the front without switching to the launcher activity.
+        result = self.shell("am", "start", "-W", "--activity-clear-top", "--activity-single-top",
+                            "-n", PACKAGE + "/.MainActivity")
         require("Error:" not in result and "Exception" not in result, "MainActivity launch failed: " + result)
 
     def nodes(self):
