@@ -40,11 +40,21 @@ export default [
   {
     board: "greco-persian-wars",
     nation: "Achaemenid Persia",
+    places: ["Royal Road"],
     source: ["Encyclopaedia Iranica · Achaemenid royal communication","https://www.iranicaonline.org/articles/achaemenid-royal-communication/"],
     type: "choice",
     tier: "standard",
     rows: [
-      ["How were urgent royal messages carried along Persian roads?","By relays of mounted couriers","Changing riders and horses helped messages cover long distances.",["By a seasonal sea voyage","By a traveling citizen assembly","By an annual procession"]],
+      ["How did urgent royal messages travel along the Persian Royal Road?","By relays of mounted couriers","Stations along the road supplied fresh horses and riders to carry a message through the empire.",["On merchant ships sailing by season","In the baggage of visiting ambassadors","With tax collectors on annual rounds"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Achaemenid Persia",
+    source: ["Encyclopaedia Iranica · Achaemenid royal communication","https://www.iranicaonline.org/articles/achaemenid-royal-communication/"],
+    type: "choice",
+    tier: "standard",
+    rows: [
       ["Which monument tells Darius's own story of his rise to power?","Bisotun","Its royal relief and multilingual text depict Darius defeating challengers.",["The Lion Gate at Mycenae","The Erechtheion","The altar at Delphi"]],
       ["What can an image of subject peoples at the Persian court show historians?","How the monarchy presented imperial power","Royal art communicates an official image of the empire.",["The private thoughts of each subject","An exact fleet muster","The wording of Athenian laws"]],
       ["What medium allowed royal proclamations to remain visible for generations?","Carved inscriptions","Stone texts proclaimed royal achievements to audiences beyond the king's lifetime.",["An unrecorded order","A single audience","A spoken oath"]]
@@ -83,9 +93,19 @@ export default [
     type: "map",
     tier: "starter",
     rows: [
-      ["On which side of Anatolia did the Ionian cities face the Aegean?","The western coast","Their maritime ties reached across the sea toward mainland Greece.",["The northern Caspian coast","The eastern Caspian coast","The southern Red Sea coast"]],
-      ["Which sea linked the rebels in Ionia with Athens and Eretria?","The Aegean Sea","Ships could carry aid from mainland Greece to the western Anatolian coast.",["The Caspian Sea","The Adriatic Sea","The Red Sea"]],
-      ["Which former Lydian capital housed a Persian governor near Ionia?","Sardis","Sardis became an important imperial center in the west.",["Sparta","Plataea","Delos"]]
+      ["On which side of Anatolia did the Ionian cities face the Aegean?","The western coast","Their maritime ties reached across the sea toward mainland Greece.",["The northern coast","The southern coast","Both the northern and southern coasts"]],
+      ["Which sea linked the rebels in Ionia with Athens and Eretria?","The Aegean Sea","Ships could carry aid from mainland Greece to the western Anatolian coast.",["The Caspian Sea","The Adriatic Sea","The Red Sea"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Ionian Greeks",
+    places: ["Hermus Valley","Sardis"],
+    source: ["Herodotus · Histories 5.97–126, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/5D%2A.html"],
+    type: "map",
+    tier: "starter",
+    rows: [
+      ["Which former Lydian capital was the Persian governor's seat in the Hermus Valley?","Sardis","Sardis overlooked the valley. The Pactolus, which flowed through the city, joined the Hermus.",["Gordium","Ecbatana","Miletus"]]
     ]
   },
   {
@@ -116,12 +136,22 @@ export default [
   {
     board: "greco-persian-wars",
     nation: "Ionian Greeks",
+    places: ["Naxos"],
     source: ["Herodotus · Histories, Book 5","https://classics.mit.edu/Herodotus/history.5.v.html"],
     type: "choice",
     tier: "standard",
     rows: [
       ["What did the Naxian exiles ask Aristagoras to help them do?","Return to power on Naxos","Their displacement started the chain of events leading to the expedition.",["Bring Naxos under Athenian rule","Relocate their community to Miletus","Negotiate a permanent exile in Sardis"]],
-      ["What happened to the attempted conquest of Naxos?","It failed after a long siege","The costly failure endangered Aristagoras's own standing.",["The besiegers captured the island immediately","The Naxians installed Aristagoras as king","The defenders abandoned the island"]],
+      ["What happened to the expedition Aristagoras organized against Naxos before the Ionian Revolt?","It failed after a long siege","The costly failure endangered Aristagoras's own standing.",["The besiegers captured the island immediately","The Naxians installed Aristagoras as king","The defenders abandoned the island"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Ionian Greeks",
+    source: ["Herodotus · Histories, Book 5","https://classics.mit.edu/Herodotus/history.5.v.html"],
+    type: "choice",
+    tier: "standard",
+    rows: [
       ["What did Aristagoras publicly give up to rally support in Miletus?","His tyranny","He presented a political change at home alongside revolt against Persia.",["Citizenship at Miletus","Membership in the Ionian league","Command of a Spartan fleet"]],
       ["Where did Histiaeus hide a message in Herodotus's story?","On a messenger's scalp","The story says the man's hair grew back before he traveled to Miletus.",["On a bronze shield","Inside a gold coin","On a temple wall"]],
       ["Which sanctuary's wealth did Hecataeus suggest using if the revolt went ahead?","The sanctuary at Branchidae","He thought its offerings might support Milesian sea power.",["The temple at Olympia","Artemis Orthia at Sparta","The sanctuary at Delphi"]]
@@ -130,13 +160,14 @@ export default [
   {
     board: "greco-persian-wars",
     nation: "Sparta",
+    places: ["Sparta"],
     source: ["Herodotus · Histories, Book 5","https://classics.mit.edu/Herodotus/history.5.v.html"],
     type: "choice",
     tier: "standard",
     rows: [
       ["Which king heard Aristagoras's appeal on his visit to Sparta?","Cleomenes I","The appeal came during Cleomenes's reign.",["Leonidas","Pausanias","Leotychidas"]],
-      ["What did Aristagoras use to illustrate the size and geography of Asia?","An engraved bronze map","The tablet depicted land, seas and rivers.",["A royal coin","A model ship","A clay theater mask"]],
-      ["What fact discouraged Cleomenes from joining an expedition inland?","The journey from the coast would take months","The great distance to the Persian royal center put him off.",["Susa was on an island","Sparta had no roads","The king lived in Egypt"]],
+      ["What did Aristagoras show the Spartan king to illustrate the lands under Persian rule?","An engraved bronze map","The tablet depicted land, seas and rivers.",["A royal coin","A model ship","A clay theater mask"]],
+      ["What detail discouraged Cleomenes when Aristagoras asked Sparta to march against Persia?","The journey from the coast would take months","The great distance to the Persian royal center put him off.",["The army would have to cross Crete","The campaign would begin in winter","The Athenians had already occupied Sardis"]],
       ["Who warned Cleomenes concerning Aristagoras's attempted bribe in Herodotus's account?","Gorgo","Herodotus presents this as an incident from his daughter's childhood.",["Artemisia","Atossa","Tomyris"]]
     ]
   },
@@ -160,9 +191,9 @@ export default [
     type: "map",
     tier: "standard",
     rows: [
-      ["Which Ionian port served as the expedition's starting point for the march inland to Sardis?","Ephesus","The allies left their ships in the Ephesian area.",["Abydos","Tegea","Sestos"]],
+      ["Which Ionian city's guides led the expedition inland to Sardis?","Ephesus","The expedition left its ships at Coresus, in Ephesian territory, before heading up the Cayster valley.",["Priene","Phocaea","Clazomenae"]],
       ["Which mountains lay on the final approach to Sardis from Ephesus?","Mount Tmolus","Herodotus places the expedition's approach over Tmolus.",["Mount Athos","Mount Cithaeron","Mount Olympus"]],
-      ["Which part of Sardis remained in Persian hands during the rebels' incursion?","The citadel","Artaphernes held the fortified heights above the lower city.",["The harbor of Lade","The dockyards at Piraeus","The island of Psyttaleia"]],
+      ["Which part of Sardis remained in Persian hands during the rebels' incursion?","The citadel","Artaphernes held the fortified heights above the lower city.",["The marketplace","The lower town","The temple district"]],
       ["Where did Persian troops catch the expedition retreating from Sardis?","Near Ephesus","The retreating expedition was defeated on its way back to the Ionian coast.",["Near Sparta","On Delos","At the Isthmus of Corinth"]]
     ]
   },
@@ -180,15 +211,54 @@ export default [
   },
   {
     board: "greco-persian-wars",
-    places: ["Lade","Miletus","Samos","Chios","Priene"],
+    places: ["Maeander Plain","Lade","Miletus"],
     source: ["Herodotus · Histories 6.1–42, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6A%2A.html"],
     type: "map",
     tier: "standard",
     rows: [
-      ["At which island did the Ionian allies assemble their fleet to defend Miletus?","Lade","The island then stood off the city's coast."],
-      ["Which city supplied the largest single contingent in Herodotus's list of rebel ships at Lade?","Chios","He credits the Chians with one hundred ships."],
-      ["Which island's crews occupied the western end of the allied line at Lade?","Samos","Herodotus places the Samians on the western wing."],
-      ["Which city supplied the contingent holding the eastern wing at Lade?","Miletus","The Milesians took responsibility for one end of the line defending their own city."],
+      ["Which former island on the Maeander Plain sheltered the Ionian fleet off Miletus in 494 BCE?","Lade","Lade was then an island off the port. The river delta has since grown around it.",["Chios","Samos","Patmos"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Lade","Chios"],
+    source: ["Herodotus · Histories 6.1–42, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6A%2A.html"],
+    type: "map",
+    tier: "standard",
+    options: ["Lade","Chios","Samos","Miletus","Phocaea","Lesbos","Sicily"],
+    rows: [
+      ["Which city supplied the largest single contingent in Herodotus's list of rebel ships at Lade?","Chios","He credits the Chians with one hundred ships."]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Lade","Samos"],
+    source: ["Herodotus · Histories 6.1–42, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6A%2A.html"],
+    type: "map",
+    tier: "standard",
+    options: ["Lade","Chios","Samos","Miletus","Phocaea","Lesbos","Sicily"],
+    rows: [
+      ["Which island's crews occupied the western end of the allied line at Lade?","Samos","Herodotus places the Samians on the western wing."]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Lade","Miletus","Priene"],
+    source: ["Herodotus · Histories 6.1–42, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6A%2A.html"],
+    type: "map",
+    tier: "standard",
+    rows: [
+      ["Which city sent twelve ships to stand beside the Milesians at Lade?","Priene","Herodotus places the eighty Milesian ships on the eastern wing, with Priene's twelve ships next in line.",["Teos","Erythrae","Myus"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Lade"],
+    source: ["Herodotus · Histories 6.1–42, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6A%2A.html"],
+    type: "map",
+    tier: "standard",
+    options: ["Lade","Chios","Samos","Miletus","Phocaea","Lesbos","Sicily"],
+    rows: [
       ["From which Ionian city did the commander Dionysius come?","Phocaea","Phocaea sent few ships but supplied a commander the allies briefly followed."],
       ["Which large island supplied Aeolian crews that joined the Ionians at Lade?","Lesbos","Herodotus distinguishes the Lesbians from the Ionian contingents."],
       ["Where did Dionysius eventually make his base after the defeat at Lade?","Sicily","Herodotus says he sailed west and became a raider there."]
@@ -229,7 +299,7 @@ export default [
     type: "era",
     tier: "starter",
     rows: [
-      ["About when did the Ionian Revolt begin?","499 BCE","The uprising at the end of the sixth century BCE preceded the mainland invasions."],
+      ["About when did the Ionian Revolt begin?","499 BCE","The revolt began in 499 BCE, early in the fifth century BCE."],
       ["In which year did the crucial defeat at Lade bring about the fall of Miletus?","494 BCE","The fall of the leading rebel city crippled the Ionian cause."],
       ["When did Mardonius lead the northern expedition that suffered naval losses off Athos?","492 BCE","The campaign came between the Ionian Revolt and the invasion that reached Marathon."],
       ["In what year did Darius send messengers to Greece to demand earth and water before Marathon?","491 BCE","The symbolic demand preceded the 490 expedition."],
@@ -285,12 +355,41 @@ export default [
     rows: [
       ["How was Eretria captured in Herodotus's account?","Two townsmen betrayed the city","Its defenders resisted before the city was handed over.",["It surrendered at Olympia","A flood swept away its walls","The population bought complete immunity"]],
       ["Which mainland community joined the Athenians in the field at Marathon?","Plataea","The Plataeans came to support their Athenian allies.",["Corinth","Argos","Thessaly"]],
-      ["Why did Spartan reinforcements reach Attica after the fighting at Marathon?","A religious restriction delayed their departure","Herodotus says the Spartans waited for the full moon.",["They were already at Salamis","They had no road to Attica","They had sworn loyalty to Hippias"]],
-      ["What political outcome did Miltiades fear if the Athenians yielded at Marathon?","Restoration of Hippias","The exiled tyrant had come with the Persian expedition.",["Rule by the Delian League","A Spartan victory at Mycale","Foundation of a new colony"]],
-      ["What office did Callimachus hold at Marathon?","Polemarch","This Athenian officer held a vote in the decision to fight.",["Ephor","Satrap","Persian herald"]],
+      ["Why did Spartan reinforcements reach Attica after the fighting at Marathon?","A religious restriction delayed their departure","Herodotus says the Spartans waited for the full moon. They reached Attica after the battle and went to see the field.",["They were already at Salamis","They had no road to Attica","They had sworn loyalty to Hippias"]],
+      ["What political outcome did Miltiades fear if the Athenians yielded at Marathon?","Restoration of Hippias","The exiled tyrant had come with the Persian expedition.",["Rule by the Delian League","A Spartan victory at Mycale","Foundation of a new colony"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Sparta",
+    places: ["Argos","Sparta"],
+    source: ["Herodotus · Histories 7.138–174, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/7C%2A.html"],
+    type: "choice",
+    tier: "standard",
+    rows: [
+      ["What role in the Greek alliance did Argos ask for, according to the Argive account recorded by Herodotus?","Half of the allied command","Argive envoys also wanted a long truce with Sparta. Negotiations ended without Argos joining the coalition.",["Command only of the Athenian fleet","Custody of the sanctuary at Delphi","The right to collect all allied tribute"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Athens",
+    source: ["Herodotus · Histories 6.94–140, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6C%2A.html"],
+    type: "choice",
+    tier: "standard",
+    rows: [
       ["Which unit of Athenian civic organization structured their deployment at Marathon?","The tribes","Herodotus describes the tribes taking their assigned places in the line.",["The satrapies","The Delian tax districts","The Spartan royal houses"]],
-      ["What happened to Callimachus during the battle at Marathon?","He was killed","The polemarch was among the Athenian dead.",["He became king at Sardis","He deserted to Hippias","He founded the Delian League"]],
-      ["According to Herodotus, what arrived in Attica after the Athenians had already won?","The Spartan relief force","The Spartans visited the battlefield and praised the Athenians.",["Xerxes's royal court","The Delian treasury","The army of Cyrus the Great"]]
+      ["What happened to Callimachus during the battle at Marathon?","He was killed","The polemarch was among the Athenian dead.",["He became king at Sardis","He deserted to Hippias","He founded the Delian League"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Sparta",
+    places: ["Amyclae","Sparta"],
+    source: ["Oxford Classical Dictionary · Spartan cults","https://academic.oup.com/edited-volume/61673/chapter-abstract/550499911"],
+    type: "choice",
+    tier: "standard",
+    rows: [
+      ["Which Spartan festival at Amyclae honored Apollo and the youth Hyacinthus?","The Hyacinthia","The festival at Apollo's sanctuary included singing and feasting as well as mourning for Hyacinthus.",["The Carneia","The Gymnopaedia","The Panathenaea"]]
     ]
   },
   {
@@ -303,8 +402,18 @@ export default [
     rows: [
       ["Where did the Athenians hurry immediately after the victory at Marathon?","Back toward Athens","They returned to defend their home city against a possible arrival by sea.",["North to Thermopylae","West to Delphi","South to Sparta"]],
       ["Which Athenian coastal district did the Persian fleet approach after rounding Cape Sounion?","Phaleron","The fleet appeared off the old harbor before returning to Asia."],
-      ["Where did Darius settle captive Eretrians brought to him after the expedition?","Ardericca","Herodotus places this royal estate in the region around Susa."],
-      ["At which island did Miltiades's later expedition fail, damaging his Athenian career?","Paros","An unsuccessful island campaign followed the victory at Marathon."]
+      ["Where did Darius settle captive Eretrians brought to him after the expedition?","Ardericca","Herodotus places this royal estate in the region around Susa."]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Lemnos","Athens"],
+    source: ["Herodotus · Histories 6.94–140, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/6C%2A.html"],
+    type: "map",
+    tier: "standard",
+    options: ["Chios","Naxos","Corinth","Tegea"],
+    rows: [
+      ["Which two islands mark a success and a failure, in that order, in Miltiades's career?","Lemnos, then Paros","Miltiades gained Lemnos for Athens before Marathon. His later expedition to Paros failed and brought him to trial.",["Paros, then Lemnos","Naxos, then Lemnos","Lemnos, then Aegina"]]
     ]
   },
   {
@@ -327,7 +436,7 @@ export default [
     tier: "starter",
     rows: [
       ["Whose son was Xerxes I, the king who invaded Greece in 480 BCE?","Darius I","Xerxes inherited his father's throne and resumed preparations against Greece."],
-      ["Which queen linked Xerxes to Cyrus the Great through his mother's family?","Atossa","Atossa was Cyrus's daughter and Xerxes's mother."],
+      ["Which queen linked Xerxes to Cyrus the Great through his mother's family?","Atossa","Atossa was Cyrus's daughter and Xerxes's mother.",["Artystone","Amestris","Parysatis"]],
       ["Which Persian noble urged Xerxes to carry the war into Greece in Herodotus's account?","Mardonius","Herodotus depicts Mardonius as an advocate of the expedition."],
       ["Which uncle of Xerxes voiced doubts about the invasion in Herodotus's council scene?","Artabanus","His speech expresses concerns about the campaign's risks."],
       ["Which exiled Spartan king accompanied Xerxes and explained Spartan customs to him?","Demaratus","The former king appears as an adviser in Herodotus's narrative."]
@@ -355,8 +464,28 @@ export default [
     tier: "starter",
     options: ["The Strait of Gibraltar","Corinth","The Ionian Sea","The Isthmus of Corinth"],
     rows: [
-      ["Which strait did Xerxes bridge to cross from Asia to Europe?","The Hellespont","The strait separated the two continents along his army's route.",["The Bosporus","The Strait of Messina","The Strait of Gibraltar"]],
-      ["From which Asian-side town did Xerxes's bridges start?","Abydos","Herodotus describes the bridges extending from Abydos across to Europe.",["Miletus","Chalcedon","Ephesus"]],
+      ["Which strait did Xerxes bridge to cross from Asia to Europe?","The Hellespont","The strait separated the two continents along his army's route.",["The Bosporus","The Strait of Messina","The Strait of Gibraltar"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Dardanus","Abydos"],
+    source: ["Herodotus · Histories 7.43–44, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/7A%2A.html"],
+    type: "map",
+    tier: "starter",
+    options: ["The Strait of Gibraltar","Corinth","The Ionian Sea","The Isthmus of Corinth"],
+    rows: [
+      ["After passing Dardanus on the Asian shore, at which neighboring town did Xerxes reach his bridges?","Abydos","Herodotus describes the march past Dardanus to Abydos, where the pontoon bridges began.",["Miletus","Chalcedon","Ephesus"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Abydos","Sestos"],
+    source: ["Herodotus · Histories, Book 7","https://classics.mit.edu/Herodotus/history.7.vii.html"],
+    type: "map",
+    tier: "starter",
+    options: ["The Strait of Gibraltar","Corinth","The Ionian Sea","The Isthmus of Corinth"],
+    rows: [
       ["Which body of water lay northeast of the Hellespont along the route toward the Black Sea?","The Sea of Marmara","Ancient writers called the sea the Propontis.",["The Adriatic Sea","The Ionian Sea","The Sea of Crete"]],
       ["Which European region did Xerxes enter after crossing the strait?","Thrace","The expedition continued through northern lands before reaching Thessaly.",["Attica","Boeotia","Arcadia"]]
     ]
@@ -384,7 +513,17 @@ export default [
     rows: [
       ["Which Athenian urged investment of silver revenues in warships before Xerxes arrived?","Themistocles","He persuaded the Athenians to invest in expanding the fleet.",["Leonidas","Mardonius","Aristagoras"]],
       ["What natural resource from Laurion helped finance Athens's ships?","Silver","Revenue from the mines provided funds for shipbuilding.",["Amber","Ivory","Tin"]],
-      ["Which nearby island rival was an immediate reason for Athens to build more ships?","Aegina","Herodotus connects the naval program with the war against Aegina.",["Cyprus","Sicily","Lemnos"]],
+      ["Which nearby island rival was an immediate reason for Athens to build more ships?","Aegina","Herodotus connects the naval program with the war against Aegina.",["Cyprus","Sicily","Lemnos"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Athens",
+    places: ["Delphi","Athens"],
+    source: ["Herodotus · Histories, Book 7","https://classics.mit.edu/Herodotus/history.7.vii.html"],
+    type: "choice",
+    tier: "starter",
+    rows: [
       ["What did Themistocles identify as the protective wooden wall in the Delphic oracle?","The Athenian fleet","Herodotus says he interpreted the wood as ships rather than a physical enclosure.",["A timber fence at Sparta","A wooden sanctuary at Sardis","The gates of Corinth"]],
       ["Who issued the oracle about a wooden wall in the narrative of the invasion?","The priestess at Delphi","Athenians consulted the oracle as the Persian advance drew near.",["The governor of Sardis","The king at Susa","The Spartan polemarch"]]
     ]
@@ -421,9 +560,9 @@ export default [
     rows: [
       ["Which Spartan king died commanding the defenders at Thermopylae?","Leonidas","He commanded a mixed force of Greek allies at the pass.",["Xerxes","Aristides","Datis"]],
       ["Which number is traditionally associated with Leonidas's Spartan royal contingent?","Three hundred","Other Greek contingents also fought alongside these Spartans.",["Thirty","Three thousand","Ten thousand"]],
-      ["Which Boeotian city's men famously remained with the Spartans at the end?","Thespiae","Herodotus singles out the Thespians among those who stayed.",["Eretria","Syracuse","Miletus"]],
+      ["Which Boeotian city's contingent chose to stay with Leonidas at Thermopylae?","Thespiae","Herodotus singles out the Thespians among those who stayed.",["Plataea","Tanagra","Orchomenus"]],
       ["Which ruler commanded the invading empire at Thermopylae?","Xerxes I","This was the 480 invasion led by the king in person.",["Darius III","Cyrus the Great","Croesus"]],
-      ["What was the immediate outcome at the pass?","The invading army gained passage south","The defenders were overcome after the route around them was revealed.",["The invasion ended at once","Athens annexed Persia","Persia surrendered its entire fleet"]]
+      ["What was the immediate outcome of the battle at Thermopylae?","The invading army gained passage south","The defenders were overcome after the route around them was revealed.",["The invasion ended at once","Athens annexed Persia","Persia surrendered its entire fleet"]]
     ]
   },
   {
@@ -448,9 +587,19 @@ export default [
     tier: "standard",
     rows: [
       ["Which religious festival affected the timing of Sparta's general mobilization in 480 BCE?","The Carneia","Herodotus says the Spartans expected further troops to follow after the festival.",["The Panathenaea","The City Dionysia","The Anthesteria"]],
-      ["What major games coincided with the campaign and affected other Greeks' timetables?","The Olympic Games","Herodotus links the timing of the first contingent to religious observances.",["The Roman Ludi","The Alexandrian Games","The Panionian League elections"]],
+      ["Which athletic festival coincided with the allied defense at Thermopylae?","The Olympic Games","Herodotus links the timing of the first contingent to religious observances.",["The Isthmian Games","The Nemean Games","The Pythian Games"]],
       ["Which community supplied men to watch the mountain track above Thermopylae?","The Phocians","Their assigned position lay on the upland route.",["The Milesians","The Egyptians","The Phoenicians"]],
-      ["According to Herodotus, what did a Persian scout see some Spartans doing before the fighting?","Arranging their hair","Demaratus explained the action as a custom before facing danger.",["Choosing an Athenian archon","Building warships","Holding a dramatic contest"]],
+      ["According to Herodotus, what did a Persian scout see some Spartans doing before the fighting?","Arranging their hair","Demaratus explained the action as a custom before facing danger.",["Choosing an Athenian archon","Building warships","Holding a dramatic contest"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Sparta",
+    places: ["Corinth","Thermopylae"],
+    source: ["Herodotus · Histories 7.175–239, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/7D%2A.html"],
+    type: "choice",
+    tier: "standard",
+    rows: [
       ["Why did some Greeks consider withdrawing toward the Peloponnese at Thermopylae?","They hoped to defend the Isthmus of Corinth","A line farther south seemed more attractive to some Peloponnesian contingents.",["Their navy had captured Susa","Athens had abolished the alliance","The war was already over"]]
     ]
   },
@@ -462,7 +611,7 @@ export default [
     tier: "challenge",
     rows: [
       ["What natural feature gave Thermopylae its association with the name “Hot Gates”?","Hot springs","Herodotus describes warm bathing places near the pass.",["A volcanic eruption during the battle","A palace furnace","A copper smelter"]],
-      ["Which group had earlier built the defensive wall at the pass, according to Herodotus?","The Phocians","The allies repaired an existing wall in the narrow corridor.",["The Carthaginians","The Ionians of Miletus","The Egyptians"]],
+      ["Which people built the wall the Greeks repaired at Thermopylae, according to Herodotus?","The Phocians","The allies repaired an existing wall in the narrow corridor.",["The Carthaginians","The Ionians of Miletus","The Egyptians"]],
       ["How did the final stand at Thermopylae affect the Greek fleet's position at Artemisium?","News of the loss prompted withdrawal","The land and sea positions had been chosen as a connected defense.",["It cut the fleet off from every port","It forced the fleet to surrender to Leonidas","It ended all naval resistance"]],
       ["How does the tradition of the epitaph for the Spartans frame their deaths?","As obedience to their community's commands","The memorial addressed travelers and recalled Sparta's public obligations.",["As a search for Persian citizenship","As a dispute about silver mines","As a naval mutiny"]],
       ["Why is a description of Thermopylae as an exclusively Spartan battle misleading?","Several other Greek communities contributed troops","Herodotus lists allies from the Peloponnese, Boeotia and central Greece.",["Sparta sent no commander","The fighting all occurred at sea","It took place before Sparta existed"]]
@@ -492,7 +641,20 @@ export default [
       ["What natural hazard repeatedly affected the Persian fleet approaching Euboea?","Storms","The ships suffered losses before and during the Artemisium campaign.",["A frozen Aegean","An erupting volcano at Athens","Desert sandstorms at sea"]],
       ["What type of vessel did the Locrians of Opus contribute according to Herodotus's list?","Penteconters","The name denotes fifty-oared vessels, smaller than triremes.",["Roman quinqueremes","Viking longships","Medieval galleons"]],
       ["What did Themistocles leave at places where drinking water was available when the Greek fleet withdrew?","Inscribed appeals to Ionian crews","Herodotus says the messages urged the Ionians in Persian service to reconsider their role.",["Lists of Spartan kings","Orders to mint coins","A transcript of a peace treaty"]],
-      ["Which commanders did the messages at the watering places also aim to influence indirectly?","Persian commanders","Even if Ionian crews stayed loyal, Persian leaders might doubt their reliability.",["Roman consuls","Egyptian pyramid builders","Macedonian successors of Alexander"]]
+      ["Whose trust did Themistocles hope to shake by leaving messages for the Ionian crews at Artemisium?","Persian commanders","Herodotus says the Persian commanders who saw the appeals might begin to doubt their Ionian crews.",["The Athenian commanders","The Spartan commanders","The Corinthian commanders"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Athens","Salamis"],
+    source: ["Herodotus · Histories 8.40–96, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/8B%2A.html"],
+    type: "map",
+    tier: "starter",
+    options: ["Salamis","Troezen","The Acropolis","Phaleron","Psyttaleia"],
+    rows: [
+      ["Where did the Greek fleet regroup after withdrawing from Artemisium?","Salamis","The island offered a place to assemble while Attica was evacuated."],
+      ["Which Peloponnesian city sheltered many Athenian evacuees in 480 BCE?","Troezen","Herodotus lists it among the destinations for families leaving Attica."],
+      ["Which fortified height in Athens did a small group try to defend as Xerxes approached?","The Acropolis","Some Athenians remained in the citadel after the general evacuation."]
     ]
   },
   {
@@ -502,10 +664,17 @@ export default [
     type: "map",
     tier: "starter",
     rows: [
-      ["Where did the Greek fleet regroup after withdrawing from Artemisium?","Salamis","The island offered a place to assemble while Attica was evacuated."],
-      ["Which Peloponnesian city sheltered many Athenian evacuees in 480 BCE?","Troezen","Herodotus lists it among the destinations for families leaving Attica."],
-      ["Which fortified height in Athens did a small group try to defend as Xerxes approached?","The Acropolis","Some Athenians remained in the citadel after the general evacuation."],
-      ["Which Athenian harbor was used by Xerxes's fleet before Salamis?","Phaleron","The invaders anchored off the Attic coastline there."],
+      ["Which bay east of Piraeus did Xerxes's fleet use before Salamis?","Phaleron","The fleet gathered at Phaleron, the older anchorage on the Attic coast near the harbors of Piraeus.",["Eleusis","Sounion","Marathon"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    places: ["Athens","Salamis"],
+    source: ["Herodotus · Histories 8.40–96, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/8B%2A.html"],
+    type: "map",
+    tier: "starter",
+    options: ["Salamis","Troezen","The Acropolis","Phaleron","Psyttaleia"],
+    rows: [
       ["Which islet in the Salamis channel held a Persian detachment during the battle?","Psyttaleia","Its position connected the islet to events in the surrounding waters."]
     ]
   },
@@ -558,8 +727,19 @@ export default [
     tier: "standard",
     options: ["Datis","Xerxes II","Demaratus","Alexander I of Macedon","Mardonius"],
     rows: [
-      ["Which Macedonian ruler carried peace proposals from Mardonius to the Athenians?","Alexander I of Macedon","He acted as an intermediary during the winter after Salamis.",["Philip II of Macedon","Perdiccas II of Macedon","Archelaus of Macedon"]],
-      ["Where did Mardonius spend the winter after Salamis before advancing south again?","Thessaly","With Xerxes on his way back to Asia, the army under Mardonius wintered in northern Greece.",["Attica","Laconia","Euboea"]]
+      ["Which Macedonian ruler carried peace proposals from Mardonius to the Athenians?","Alexander I of Macedon","He acted as an intermediary during the winter after Salamis.",["Philip II of Macedon","Perdiccas II of Macedon","Archelaus of Macedon"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Achaemenid Persia",
+    places: ["Larisa"],
+    source: ["Herodotus · Histories 9.1–89, University of Chicago","https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Herodotus/9A%2A.html"],
+    type: "choice",
+    tier: "standard",
+    options: ["Datis","Xerxes II","Demaratus","Alexander I of Macedon","Mardonius"],
+    rows: [
+      ["Which Thessalian city was home to Thorax, who supported Mardonius's renewed advance on Athens?","Larisa","Mardonius marched south from his winter quarters in Thessaly in 479 BCE. Herodotus names Thorax of Larisa among his local supporters.",["Pharsalus","Pherae","Crannon"]]
     ]
   },
   {
@@ -631,7 +811,7 @@ export default [
       ["What local duty had Persian commanders assigned to the Milesians at Mycale?","Watching mountain passes","Herodotus says they knew the surrounding terrain and were kept away from the camp.",["Guarding the Acropolis at Athens","Minting coins at Susa","Judging the Olympic Games"]],
       ["Which mainland Greek victory does Herodotus pair with Mycale on the same day?","Plataea","Herodotus reports the coincidence and describes news spreading among the Greeks.",["Marathon","Chaeronea","The Granicus"]],
       ["What did the victors do to the Persian ships after the fighting at Mycale?","Burned them","Herodotus describes the fleet and fortifications being burned after the camp fell.",["Moved them overland to Delphi","Sent all of them to Egypt","Buried the entire fleet"]],
-      ["What difficult question did the allies debate at Samos after the victory?","How the Ionian communities could be protected","A proposal to resettle them arose from fears about their future security.",["Where to crown Darius","How to settle Attica with Phoenicians","Which city had founded Rome"]],
+      ["What did the allies debate at Samos after the victory at Mycale?","How the Ionian communities could be protected","A proposal to resettle them arose from fears about their future security.",["Where to crown Darius","How to settle Attica with Phoenicians","Which city had founded Rome"]],
       ["Which Greek city objected to the proposal to remove the Ionians from their homeland?","Athens","Herodotus reports that the Athenians rejected a Peloponnesian plan for resettlement.",["Thebes","Argos","Eretria"]]
     ]
   },
@@ -673,10 +853,29 @@ export default [
       ["Why did many Aegean states join the Delian League after Xerxes's invasion?","For common defense and further action against Persia","The league continued maritime cooperation after the invaders were driven from mainland Greece.",["To place Xerxes on the Spartan throne","To invade Italy for Rome","To abolish all Greek fleets"]],
       ["Which city supplied the leadership of the Delian League?","Athens","Athenian naval strength gave it a central role in the alliance.",["Sparta","Corinth","Thebes"]],
       ["What could member states contribute in place of a contingent of ships?","Money as tribute","Contributions supported the cost of maintaining and operating the fleet.",["A Persian satrap","A hereditary king","A seat at the Olympic Games"]],
-      ["What island originally housed the league treasury?","Delos","The island was a sacred and central meeting place in the Aegean.",["Salamis","Cyprus","Lesbos"]],
-      ["Which deity's sanctuary was an important setting for the league on Delos?","Apollo","The sanctuary gave the island importance beyond its size.",["Ares","Hephaestus","Pan"]],
-      ["Where was the league treasury eventually moved?","Athens","The transfer into the leading city's own custody emphasized the growing imbalance of power.",["Susa","Sardis","Marathon"]],
-      ["What happened when Naxos tried to leave the league?","Athens forced it back into the alliance","The episode illustrates the shrinking freedom of member states.",["Sparta became league treasurer","Persia admitted Naxos as a co-ruler","The entire league disbanded"]],
+      ["What island originally housed the Delian League's treasury?","Delos","The island was a sacred and central meeting place in the Aegean.",["Salamis","Cyprus","Lesbos"]],
+      ["Which deity's sanctuary hosted the Delian League's meetings on Delos?","Apollo","The sanctuary gave the island importance beyond its size.",["Ares","Hephaestus","Pan"]],
+      ["Where was the Delian League treasury eventually moved?","Athens","The transfer into the leading city's own custody emphasized the growing imbalance of power.",["Susa","Sardis","Marathon"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Athens",
+    places: ["Naxos","Athens"],
+    source: ["World History Encyclopedia · Delian League","https://www.worldhistory.org/Delian_League/"],
+    type: "choice",
+    tier: "standard",
+    rows: [
+      ["What happened when Naxos tried to leave the Delian League?","Athens forced it back into the alliance","The episode illustrates the shrinking freedom of member states.",["Sparta became league treasurer","Persia admitted Naxos as a co-ruler","The entire league disbanded"]]
+    ]
+  },
+  {
+    board: "greco-persian-wars",
+    nation: "Athens",
+    source: ["World History Encyclopedia · Delian League","https://www.worldhistory.org/Delian_League/"],
+    type: "choice",
+    tier: "standard",
+    rows: [
       ["Which Athenian led notable league campaigns at Eion and the Eurymedon?","Cimon","He commanded expeditions against Persian positions after the great invasion.",["Cleomenes","Ephialtes of Malis","Eurybiades"]],
       ["Which northern stronghold did Cimon capture from Persian control?","Eion","The campaign took the allies to the Thracian coast.",["Sparta","Tegea","Plataea"]],
       ["Which river gave its name to a later league victory over Persian forces in southern Anatolia?","The Eurymedon","Cimon's victory there carried league operations well beyond the original invasion route.",["The Eurotas","The Tiber","The Seine"]],
@@ -800,7 +999,8 @@ export default [
     type: "timeline",
     tier: "challenge",
     rows: [
-      ["Order the changes in how the Delian League handled its common funds.",["The league is founded","Contributions are kept on Delos","The treasury is transferred to Athens"],"The treasury's move followed a period of collection and storage at the island sanctuary."]
+      ["Order the changes in how the Delian League handled its common funds.",["The league is founded","The first tribute payments reach Delos","The treasury is transferred to Athens"],"Members paid tribute into the original treasury on Delos. The transfer to Athens came in the mid-fifth century BCE."]
     ]
   }
 ];
+
