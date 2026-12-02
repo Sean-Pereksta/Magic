@@ -8,7 +8,8 @@ const CAPITAL_RELOCATION_MS = 30_000;
 const BOT_QUIZ_WINDOW_MS = 24_000;
 const BRACE_MS = PULSE_MS * 2;
 const FACTION_DRAFT_CAP = 6;
-const DEFAULT_GARRISON_CAP = 6;
+const NATURAL_RECRUITMENT_CAP = 6;
+const DEFAULT_GARRISON_CAP = 10;
 const MAX_EVENTS = 24;
 const SHORTER_MARCH_MS = 2_000;
 const BOT_SKILL = {
@@ -135,7 +136,9 @@ export function createMatch({
     const garrisonCap = Number.isInteger(region.garrisonCap) && region.garrisonCap >= 2
       ? region.garrisonCap : DEFAULT_GARRISON_CAP;
     territories[region.id] = {
-      owner: null, troops: 0, supplied: false, garrisonCap, braceUntil: null, recruitmentBlockedUntil: null
+      owner: null, troops: 0, supplied: false, garrisonCap,
+      naturalRecruitmentCap: Math.min(garrisonCap, NATURAL_RECRUITMENT_CAP),
+      braceUntil: null, recruitmentBlockedUntil: null
     };
     neighbors[region.id] = [];
   }
@@ -286,8 +289,11 @@ export function spendToken(state, seatId, action = {}) {
   if (typeof target !== 'string') return error('Choose a valid command target.');
   const territory = state.territories[target];
   if (kind === 'draft') {
-    if (territory?.owner !== seatId || !territory.supplied || territory.troops >= territory.garrisonCap) {
-      return error('Choose a supplied holding with room for another troop.');
+    if (territory?.owner !== seatId || !territory.supplied) {
+      return error('Choose a supplied holding you control.');
+    }
+    if (territory.troops >= territory.naturalRecruitmentCap) {
+      return error('This holding has reached its draft limit.');
     }
     if (territory.recruitmentBlockedUntil > state.now) return error('This holding is on a recruitment cooldown.');
     territory.troops += 1;
@@ -433,7 +439,7 @@ function processRecruitment(state, seat) {
   while (checked < candidates.length && drafted < FACTION_DRAFT_CAP) {
     const territory = state.territories[candidates[(start + checked) % candidates.length]];
     checked += 1;
-    if (territory.troops >= territory.garrisonCap || territory.recruitmentBlockedUntil > state.now) continue;
+    if (territory.troops >= territory.naturalRecruitmentCap || territory.recruitmentBlockedUntil > state.now) continue;
     territory.troops += 1;
     drafted += 1;
   }
@@ -507,7 +513,7 @@ function spendBotToken(state, seat) {
   if (target && spendToken(state, seat.id, { kind: 'hasten', target }).ok) return;
   const draft = Object.keys(state.territories).find(id => {
     const territory = state.territories[id];
-    return territory.supplied && territoryQuizAvailability(state, seat.id, id).ok;
+    return territory.supplied && territory.troops < territory.naturalRecruitmentCap && territoryQuizAvailability(state, seat.id, id).ok;
   });
   if (draft) spendToken(state, seat.id, { kind: 'draft', target: draft });
 }

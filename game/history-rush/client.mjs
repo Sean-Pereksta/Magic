@@ -498,7 +498,13 @@ function renderTerritory(now) {
   if (target.owner) details.push(target.supplied ? 'Supplied' : 'Supply cut');
   if (blockedSeconds) details.push('Recruiting paused · ' + blockedSeconds + ' s');
   if (contest) details.push(contest.claimAt ? 'Claim in ' + clock(contest.claimAt - now) : 'Contested');
-  else if (!blockedSeconds && target.supplied && view.phase === 'playing') details.push('Reinforcement in ' + clock(view.nextPulseAt - now));
+  else if (!blockedSeconds && view.phase === 'playing') {
+    if (target.supplied && target.troops < target.naturalRecruitmentCap) {
+      details.push('Reinforcement in ' + clock(view.nextPulseAt - now));
+    } else if (active && target.owner === seatId && target.troops >= target.naturalRecruitmentCap && target.troops < target.garrisonCap) {
+      details.push('Answer a question to recruit');
+    }
+  }
   text($('territory-details'), details.join(' · '));
 
   const lineup = new Map();
@@ -538,7 +544,7 @@ function renderTerritory(now) {
   const canHastenOrder = queued && !queued.hastened && (queued.from === selected || queued.to === selected);
   const canHastenMarch = incoming.some(march => march.seatId === seatId && !march.hastened && march.arrivesAt - now > 1000);
   const available = {
-    draft:!blockedSeconds && target.owner === seatId && target.supplied && target.troops < target.garrisonCap,
+    draft:!blockedSeconds && target.owner === seatId && target.supplied && target.troops < target.naturalRecruitmentCap,
     hasten:canHastenOrder || canHastenMarch,
     brace:target.owner === seatId && !contest && !target.braceUntil
   };

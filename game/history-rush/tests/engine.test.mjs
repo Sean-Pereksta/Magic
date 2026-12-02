@@ -4,6 +4,7 @@ import {
   advanceMatch, cancelOrder, createMatch, grantToken, matchView, relocateCapital, resolveTerritoryQuiz,
   sendMarch, setSeatBot, spendToken, submitOrder, territoryQuizAvailability
 } from '../engine.mjs';
+import { MAPS } from '../maps.mjs';
 
 const map = {
   id: 'test-river',
@@ -96,7 +97,42 @@ test('territory questions award one to three troops within the selected garrison
   assert.equal(view.territories.a.troops, 4);
   assert.equal(view.territories.b.troops, 6);
   assert.equal(view.territories.c.troops, 6);
-  assert.equal(territoryQuizAvailability(game, 'red', 'c').ok, false);
+  assert.equal(territoryQuizAvailability(game, 'red', 'c').ok, true);
+});
+
+test('automatic recruitment and drafts stop at six, and correct answers can fill to ten', () => {
+  const game = arena({ autoBotQuiz: false });
+  const holding = () => matchView(game).territories.b;
+  advanceMatch(game, 60_000);
+  assert.equal(holding().troops, 6);
+  assert.equal(holding().naturalRecruitmentCap, 6);
+  assert.equal(holding().garrisonCap, 10);
+  assert.equal(grantToken(game, 'red').ok, true);
+  assert.equal(spendToken(game, 'red', { kind: 'draft', target: 'b' }).ok, false);
+
+  const challenge = { correct: true, difficulty: 'challenge', type: 'timeline' };
+  assert.equal(resolveTerritoryQuiz(game, 'red', 'b', challenge).troopsAdded, 3);
+  assert.equal(holding().troops, 9);
+  advanceMatch(game, 75_000);
+  assert.equal(holding().troops, 9);
+  assert.equal(resolveTerritoryQuiz(game, 'red', 'b', challenge).troopsAdded, 1);
+  assert.equal(holding().troops, 10);
+  assert.equal(territoryQuizAvailability(game, 'red', 'b').ok, false);
+
+  assert.equal(sendMarch(game, 'red', { from: 'b', to: 'ford' }).troops, 9);
+  assert.equal(holding().troops, 1);
+  advanceMatch(game, 85_000);
+  assert.equal(matchView(game).territories.ford.troops, 9);
+});
+
+test('every shipped map uses the six troop reinforcement limit and ten troop garrison', () => {
+  for (const board of MAPS) {
+    const { territories } = matchView(arena({ map: board }));
+    for (const [id, holding] of Object.entries(territories)) {
+      assert.equal(holding.naturalRecruitmentCap, 6, board.id + '/' + id);
+      assert.equal(holding.garrisonCap, 10, board.id + '/' + id);
+    }
+  }
 });
 
 test('a wrong answer pauses recruitment only in its holding for ten seconds', () => {
