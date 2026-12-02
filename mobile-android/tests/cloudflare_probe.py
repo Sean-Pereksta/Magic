@@ -60,12 +60,8 @@ def reason(error):
 def tunnel(executable, local_origin):
     with tempfile.TemporaryDirectory(prefix="catnmice-tunnel-") as folder:
         output = Path(folder, "cloudflared.log")
-        # An empty explicit config avoids inadvertently using a runner's named tunnel.
-        config = Path(folder, "ci.yml")
-        config.write_text("{}\n", encoding="utf-8")
         with output.open("wb") as log:
-            process = subprocess.Popen([executable, "tunnel", "--config", str(config), "--no-autoupdate",
-                                        "--protocol", "http2", "--url", local_origin],
+            process = subprocess.Popen([executable, "tunnel", "--url", local_origin],
                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             try:
                 deadline = time.monotonic() + 50
@@ -75,8 +71,20 @@ def tunnel(executable, local_origin):
                         yield match[0].decode("ascii")
                         return
                     if process.poll() is not None:
-                        raise AssertionError("Quick Tunnel exited before returning a public hostname (exit "
-                                             + str(process.returncode) + ")")
+                        detail = output.read_bytes()[-16000:].decode("utf-8", "replace").lower()
+                        # Log a bounded category, keeping temporary URLs and room data local.
+                        status = re.search(r"provisioning failed with status (\d{3})", detail)
+                        category = next((label for phrase,label in (
+                            ("no such host","DNS resolution"), ("i/o timeout","connection timed out"),
+                            ("certificate","certificate validation"),("connection refused","connection refused"),
+                            ("flag provided but not defined","unsupported client flag"),
+                            ("failed to request quick tunnel","Cloudflare provisioning connection"),
+                            ("quick tunnel provisioning failed","Cloudflare provisioning response"))
+                            if phrase in detail), "unclassified cloudflared startup error")
+                        if status:
+                            category = "Cloudflare provisioning HTTP " + status[1]
+                        raise AssertionError("Quick Tunnel could not allocate a public hostname (exit "
+                                             + str(process.returncode) + ", " + category + ")")
                     time.sleep(.4)
                 raise AssertionError("Quick Tunnel did not allocate a public hostname within 50 seconds")
             finally:

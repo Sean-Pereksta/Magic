@@ -39,8 +39,7 @@ jobs:
         working-directory: mobile-android
         run: |
           set -eu
-          gradle :app:assembleRelease
-          gradle :app:assembleDebug -PlauncherVersionCode=1 -PlauncherVersionName=1.0-test
+          gradle :app:assembleRelease :app:assembleDebug
           mkdir -p "$RUNNER_TEMP/mobile"
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/mobile/launcher-unsigned.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mobile/base.apk"

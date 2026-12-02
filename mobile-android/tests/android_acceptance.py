@@ -148,7 +148,7 @@ class Android:
         capture("keyguard",lambda:lines(("shell","dumpsys","window","policy"),r"isKeyguardShowing=|mShowingLockscreen=|showingAndNotOccluded=|inputRestricted=|mKeyguardOccluded="))
         capture("package",lambda:lines(("shell","dumpsys","package",PACKAGE),r"versionCode=|POST_NOTIFICATIONS: granted=|User \d+:.*installed="))
         capture("visibleNodes",lambda:[{
-            "text":re.sub(r"/r/[0-9a-f]{16}/","/r/[room]/",n.get("text","")[:100]),
+            "text":re.sub(r"/r/[0-9a-f]+/?","/r/[room]/",n.get("text","")[:100]),
             "description":n.get("content-desc","")[:80],
             "class":n.get("class","").rsplit(".",1)[-1],
             "bounds":n.get("bounds","")
@@ -203,20 +203,6 @@ class Android:
         for _ in range(5):
             self.shell("input","swipe",str(w//2),str(h//3),str(w//2),str(h*3//4),"80")
 
-    def assert_game_window(self, stage):
-        def immersive():
-            # Query WindowManager's applied display state, including transient system bars.
-            windows = self.shell("dumpsys","window","displays")
-            focus = re.search(r"mCurrentFocus=([^\n]+)", windows)
-            if not focus or not re.search(r"com\.catnmice\.launcher/(?:com\.catnmice\.launcher)?\.GameActivity",focus[1]):
-                return False
-            state = windows.partition("WindowInsetsStateController")[2].partition("Control map:")[0]
-            bars = re.findall(r"InsetsSource[^\n]*?type=(statusBars|navigationBars|ITYPE_STATUS_BAR|ITYPE_NAVIGATION_BAR)\b[^\n]*?\bvisible=(true|false)", state)
-            status = [visible for name,visible in bars if name in ("statusBars","ITYPE_STATUS_BAR")]
-            nav = [visible for name,visible in bars if name in ("navigationBars","ITYPE_NAVIGATION_BAR")]
-            return bool(status and nav and all(v == "false" for v in status + nav))
-        wait(stage + ": focused Launcher GameActivity with both system bars hidden", immersive, timeout=18)
-
     def enter_field(self, value):
         """Read back the real EditText and retry dropped emulated keyboard events."""
         def field_text():
@@ -250,6 +236,20 @@ class Android:
         self.scroll_top()
         if any(n.get("content-desc") == "Search games" for n in self.nodes()):
             self.search_game("Lantern Relay")
+
+    def assert_game_window(self, stage):
+        def immersive():
+            # Query WindowManager's applied display state, including transient system bars.
+            windows = self.shell("dumpsys","window","displays")
+            focus = re.search(r"mCurrentFocus=([^\n]+)", windows)
+            if not focus or not re.search(r"com\.catnmice\.launcher/(?:com\.catnmice\.launcher)?\.GameActivity",focus[1]):
+                return False
+            state = windows.partition("WindowInsetsStateController")[2].partition("Control map:")[0]
+            bars = re.findall(r"InsetsSource[^\n]*?type=(statusBars|navigationBars|ITYPE_STATUS_BAR|ITYPE_NAVIGATION_BAR)\b[^\n]*?\bvisible=(true|false)", state)
+            status = [visible for name,visible in bars if name in ("statusBars","ITYPE_STATUS_BAR")]
+            nav = [visible for name,visible in bars if name in ("navigationBars","ITYPE_NAVIGATION_BAR")]
+            return bool(status and nav and all(v == "false" for v in status + nav))
+        wait(stage + ": focused Launcher GameActivity with both system bars hidden", immersive, timeout=18)
 
     def webview(self, url_matches):
         pid = wait("Launcher process", lambda: self.cmd("shell", "pidof", PACKAGE, check=False))
@@ -494,39 +494,12 @@ def distributed_release_smoke(guest, args):
         return guest.shell("sha256sum",paths[0]).split()[0]
     base_digest = hashlib.sha256(Path(args.base_apk).read_bytes()).hexdigest()
     require(installed_digest() == base_digest, "Guest does not contain the QA fixture installed by this run")
-    release_digest = hashlib.sha256(Path(args.ephemeral_release_apk).read_bytes()).hexdigest()
-    require("Success" in guest.cmd("uninstall", PACKAGE), "QA fixture uninstall failed on ephemeral guest")
-    previous = os.environ.get("CATNMICE_PREVIOUS_RELEASE_APK")
-    signed_upgrade = None
-    if previous:
-        previous_digest = hashlib.sha256(Path(previous).read_bytes()).hexdigest()
-        guest.fresh_install(previous)
-        previous_version = guest.version()
-        require(installed_digest() == previous_digest, "Previous signed release bytes differ from the installed APK")
-        guest.find_release_game()
-        guest.control("Download Lantern Relay",scroll=True)
-        guest.control("Play Lantern Relay",scroll=True,tap=False)
-        guest.scroll_top()
-        guest.control("Installed games only",scroll=True)
-        require("Success" in guest.cmd("install","-r",args.ephemeral_release_apk),
-                "Android refused in-place upgrade of the published release")
-        require(guest.version() > previous_version, "Published signed release did not increase its version code")
-        guest.main()
-        saved_filter = guest.control("Installed games only",scroll=True,tap=False)
-        require(saved_filter.get("checked") == "true", "Library filter lost on published signed release upgrade")
-        signed_upgrade = {"from":previous_version,"to":guest.version(),"previousSha256":previous_digest,
-                          "filter":True,"installedGame":True}
-    else:
-        guest.fresh_install(args.ephemeral_release_apk)
-        guest.find_release_game()
-        guest.control("Download Lantern Relay",scroll=True)
-    require(installed_digest() == release_digest, "Installed APK differs from the distributed binary")
-    package = guest.shell("dumpsys","package",PACKAGE)
-    require("DEBUGGABLE" not in package, "Distributed APK unexpectedly allows debugging")
-    guest.control("Play Lantern Relay",scroll=True)
-    guest.assert_game_window("Distributed Lantern Relay")
-    # Release has no DevTools. Observe the actual rendered button, tap it, and
-    # observe the first player's ship in the arena when the form disappears.
+    release = Path(args.ephemeral_release_apk)
+    descriptor = json.loads(release.with_name("launcher.json").read_text(encoding="utf-8"))
+    release_digest = hashlib.sha256(release.read_bytes()).hexdigest()
+    require(release_digest == descriptor["sha256"], "Distributed APK checksum disagreement")
+
+    # Use release UI on the disposable device. Neither signed release exposes DevTools.
     from PIL import Image, ImageChops
     def colored_bounds(color):
         with Image.open(io.BytesIO(guest.run("exec-out","screencap","-p"))) as image:
@@ -539,8 +512,108 @@ def distributed_release_smoke(guest, args):
         if bounds and count > 1350:
             left,top,right,bottom = bounds
             if right-left > w*.34 and bottom-top < h*.14:
-                return ((left+right)//2,(top+bottom)//2)
-    x,y = wait("rendered release Enter arena button",button_and_frame)
+                return ((left+right)//2,(top+bottom)//2,bottom-top)
+
+    def hide_keyboard():
+        if re.search(r"mInputShown=true\b", guest.shell("dumpsys","input_method")):
+            guest.shell("input","keyevent","KEYCODE_BACK")
+
+    def focus_pilot():
+        x,y,h = wait("rendered release Enter arena button",button_and_frame)
+        # The name field is the same height, directly above the button.
+        guest.shell("input","tap",str(x),str(round(y-h*1.30)))
+        guest.shell("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_A")
+
+    expected_signer = "f7e8b9a74e6c0b0d45622ad09506f7dc4426a8ff2cabb2d39daf9d38ba13f299"
+    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
+    signer = sdk / "build-tools" / "35.0.0" / "apksigner"
+    def verify_signer(apk):
+        certificate = subprocess.check_output([str(signer),"verify","--print-certs",str(apk)], text=True)
+        require(("Signer #1 certificate SHA-256 digest: " + expected_signer) in certificate.splitlines(),
+                "APK is not signed by the original CatnMice release certificate")
+    verify_signer(release)
+    require("Success" in guest.cmd("uninstall", PACKAGE), "QA fixture uninstall failed on ephemeral guest")
+    saved_pilot = "Keeper742"
+    upgraded = descriptor["versionCode"] > 1
+    previous_codes = []
+    if upgraded:
+        old_commit = "4aae71d200a51f5118290536c4c1bbf7daf24e70"
+        old_digest = "e1639be910b0eef4c0cacc56bf539f70004c12b3e9ba7e63b644754167ada3d4"
+        old_url = ("https://raw.githubusercontent.com/Sean-Pereksta/Magic/" + old_commit
+                   + "/mobile-android/distribution/CatnMice-Launcher.apk")
+        with tempfile.TemporaryDirectory() as work:
+            old = Path(work) / "CatnMice-1.0.0.apk"
+            previous = os.environ.get("CATNMICE_PREVIOUS_RELEASE_APK")
+            if previous:
+                old = Path(previous)
+            else:
+                with urllib.request.urlopen(old_url, timeout=30) as original:
+                    old.write_bytes(original.read(3_000_000))
+            require(hashlib.sha256(old.read_bytes()).hexdigest() == old_digest, "Previous release checksum disagreement")
+            verify_signer(old)
+            guest.fresh_install(str(old))
+        require(guest.version() == 1 and installed_digest() == old_digest, "Could not identify the v1 release")
+        previous_codes.append(guest.version())
+        guest.find_release_game()
+        guest.control("Download Lantern Relay",scroll=True)
+        guest.scroll_top()
+        guest.control("Installed games only")
+        guest.control("Play Lantern Relay",scroll=True)
+        guest.assert_game_window("Original signed Lantern Relay")
+        focus_pilot()
+        guest.shell("input","text",saved_pilot)
+        hide_keyboard()
+        x,y,_ = wait("v1 release Enter arena button",button_and_frame)
+        guest.shell("input","tap",str(x),str(y))
+        wait("v1 release saved its pilot and entered play",lambda:button_and_frame() is None)
+        guest.shell("input","keyevent","KEYCODE_BACK")
+        if descriptor["versionCode"] > 3:
+            # Exercise the published 1.1.0 installation before installing this release.
+            middle_digest = "51151c5501b0a9aff498e33599a8d980519076123da3fdd9f740d1fa50314309"
+            middle_url = ("https://raw.githubusercontent.com/Sean-Pereksta/Magic/"
+                          "c9716396ea93e94d6906ba78c26008bc4e88c96b/mobile-android/distribution/CatnMice-Launcher.apk")
+            with tempfile.TemporaryDirectory() as work:
+                middle = Path(work) / "CatnMice-1.1.0.apk"
+                with urllib.request.urlopen(middle_url, timeout=30) as previous_release:
+                    middle.write_bytes(previous_release.read(10_000_000))
+                require(hashlib.sha256(middle.read_bytes()).hexdigest() == middle_digest, "1.1.0 release checksum disagreement")
+                verify_signer(middle)
+                require("Success" in guest.cmd("install","-r",str(middle)), "Signed upgrade to 1.1.0 failed")
+            require(guest.version() == 3 and installed_digest() == middle_digest, "1.1.0 release installation mismatch")
+            previous_codes.append(guest.version())
+            guest.main()
+            require(guest.control("Installed games only",tap=False).get("checked") == "true",
+                    "1.1.0 did not retain the installed-only filter")
+            guest.control("Play Lantern Relay",scroll=True,tap=False)
+        require("Success" in guest.cmd("install","-r",str(release)), "Signed in-place release upgrade failed")
+        guest.main()
+        switch = guest.control("Installed games only",tap=False)
+        require(switch.get("checked") == "true", "Signed update lost installed-only filter")
+    else:
+        guest.fresh_install(str(release))
+        guest.control("Download Lantern Relay",scroll=True)
+
+    require(guest.version() == descriptor["versionCode"] and installed_digest() == release_digest,
+            "Installed APK differs from the distributed release")
+    require("DEBUGGABLE" not in guest.shell("dumpsys","package",PACKAGE), "Distributed release allows debugging")
+    guest.control("Play Lantern Relay",scroll=True)
+    guest.assert_game_window("Distributed Lantern Relay")
+    if upgraded:
+        # Copy the restored name out of the game's visible input and read it using
+        # the launcher's native search. The old installation never copied this text.
+        focus_pilot()
+        guest.shell("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_C")
+        hide_keyboard()
+        guest.main()
+        guest.scroll_top()
+        guest.control("Search games")
+        guest.shell("input","keyevent","KEYCODE_PASTE")
+        restored = guest.control("Search games",tap=False)
+        require(restored.get("text") == saved_pilot, "Signed release did not restore the v1 pilot save")
+        hide_keyboard()
+        guest.search_game("Lantern Relay")
+        guest.control("Play Lantern Relay",scroll=True)
+    x,y,_ = wait("rendered release Enter arena button",button_and_frame)
     guest.shell("input","tap",str(x),str(y))
     wait("release Enter arena overlay dismissed",lambda:button_and_frame() is None)
     def ship_in_arena():
@@ -551,8 +624,17 @@ def distributed_release_smoke(guest, args):
         return w*.38 < (left+right)/2 < w*.62 and h*.12 < (top+bottom)/2 < h*.72
     wait("rendered active first player in the release arena", ship_in_arena)
     guest.assert_game_window("Distributed Lantern Relay arena")
+    # Reopen the game through the launcher after dismissing the entry overlay.
+    guest.shell("input","keyevent","KEYCODE_BACK")
+    guest.control("Play Lantern Relay",scroll=True)
+    guest.assert_game_window("Reopened release game")
+    wait("reopened release solo entry form",button_and_frame)
     return {"sha256":release_digest,"versionCode":guest.version(),"debuggable":False,
-            "game":"Lantern Relay","fullscreen":True,"enteredArena":True,"signedUpgrade":signed_upgrade}
+            "game":"Lantern Relay","fullscreen":True,"enteredArena":True,
+            "signedUpgrade":{"from":1,"to":guest.version(),"versions":previous_codes + [guest.version()],
+                             "previousSha256":old_digest,"filter":True,
+                             "installedGame":True,"pilotSave":True,
+                                     "installedOnlyFilter":True} if upgraded else None}
 
 
 def try_emulated_wifi(host, guest, player, path, port):
@@ -687,8 +769,8 @@ def run(args, report):
         require(switch.get("checked") == "true", "User's library filter did not survive update")
         host.control("Play Lantern Relay",scroll=True)
         with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
-            wait("upgraded installed game initialized",lambda:solo.js(
-                "document.readyState === 'complete' && document.querySelector('#status')?.textContent === 'Solo flight'"))
+            wait("upgraded installed game initialized its save",lambda:solo.js(
+                "document.readyState === 'complete' && document.querySelector('#mode')?.textContent === 'SOLO FLIGHT'"))
             require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE,
                     "Launcher upgrade did not retain the installed game's localStorage value")
             require(solo.js("document.getElementById('name').value") == SAVE, "Game did not restore its pilot save")

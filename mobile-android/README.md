@@ -1,25 +1,40 @@
 # CatnMice Launcher for Android
 
-Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. The searchable **Library** lists 75 distinct games. Use **Online play** for the 74 web editions or **Offline packs** for the five installable titles. Four games offer both options. The catalog displays the available information about touch, keyboard and controller support. Games render inside the launcher. Use Android Back to return to the library. **Updates** checks for launcher releases. Install the newer APK over the current app to keep the game packs, settings, and local saves.
+Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. To upgrade an existing launcher, open the new APK on the same device and choose **Update**. The package name, signing certificate and per-game storage origins carry forward from version 1.0.0.
+
+## Game library
+
+Version 1.2.0 lists 75 games and editions from Magic and Truth. Search by title or control type, or use the **Offline packs**, **Online play** and **Installed games only** filters. Games play full-screen inside the launcher. Android Back returns to the library.
+
+| Available in 1.2.0 | How to play |
+| --- | --- |
+| 12 included packs | Tap **Install**, then **Play**. The first install works offline. |
+| 28 additional downloadable packs | Tap **Download** while connected. The game becomes available offline after installation. |
+| 35 online-only entries | Tap **Play online**. Internet access is required. |
+
+There are 74 online editions in total. A game that supports both installed and online play appears once. Controls vary by title. For example, Acorn Rally supports touch steering, Cinder Relay has touch twin sticks, and Academy Standards requires an external mouse and keyboard. Look under **Updates** for a new launcher APK. **Refresh games** checks the pack feed. Installing a newer pack switches the active files after checksum verification and keeps the game's storage origin.
 
 ## Play together
 
-* **Host & Play** starts Lantern Relay on this phone. Allow notifications, then share its Wi-Fi invitation with another player on the same network. The host plays through loopback. Friends can paste the link under **Lobbies**. The notification shows the running room and offers **Stop Server**.
-* **Lobbies** opens the existing CatnMice Live Lobbies directory inside the app. Join there to play games running on a PC Server Manager. The other bundled games can play locally. Orbit Bloom also supports a managed PC room.
-* For an internet invitation, forward a Cloudflare Tunnel to the phone's displayed LAN address and port from a machine that can reach the phone. Enter its public HTTPS URL in the launcher. The launcher verifies the endpoint against the running room before sharing it. A private invitation works without a public listing. Optional public Lantern Relay listing requires a compatible trycloudflare.com origin and the matching managed-server rules in this repository. The Android package does not include cloudflared.
-* Phone hosting is experimental across Android devices. To check a particular phone, join it from a second device, play from both, switch the host to another app, and lock its screen. The guest should continue moving. Wake the host, resume the same seat, and stop the room using its notification.
+- Open **Host & Play** to start a Lantern Relay room on the phone, then allow notifications. A friend on the same Wi-Fi can paste the invitation under **Lobbies**. The persistent notification shows the room status and includes **Stop Server**.
+- Open **Lobbies** to join an existing CatnMice PC Server Manager room. The game opens in the launcher.
+- To share a phone room over the internet, run the **Copy tunnel command for PC** command on a computer on the same Wi-Fi. Paste the public HTTPS address into **Connect a Cloudflare Tunnel**. The app checks that it reaches the running phone room. The phone hosts the game and the computer runs the tunnel.
+- Sharing a direct invitation works independently of the public directory. Public Lantern Relay listing requires the matching managed-server client and Firestore rules to be deployed.
 
 ## Build and update
 
-Use JDK 17, Android SDK 35, and Gradle 8.9. From this folder run `gradle :app:assembleRelease`. The build embeds the online and offline catalogs and the packs selected by `distribution/bundled-packs.json`. To rebuild packs from the original games, run `python tools/build_catalog.py --source PATH_TO_MAGIC --truth PATH_TO_TRUTH`. Increase a game's catalog version for content changes. Each pack is checked against its catalog SHA-256 before the active install changes.
+Use JDK 17, Android SDK 35 and Gradle 8.9. In this folder run `gradle :app:assembleRelease`. The pack index is `distribution/catalog.json`. The build embeds the ZIPs selected in `distribution/bundled-packs.json`. Online entries live in `distribution/catalog-online.json`.
 
-For a new launcher release, increment the Android version code and name, for example `gradle :app:assembleRelease -PlauncherVersionCode=4 -PlauncherVersionName=1.1.1`. Sign with the original release key for package `com.catnmice.launcher`. Keep private credentials off GitHub. On the Windows account that owns the signer, `tools/Sign-Launcher.ps1` accepts the unsigned APK, the Android build-tools apksigner.jar, the private key directory, and the output APK. Publish the verified APK and matching version descriptor together on the distribution branch `codex/catnmice-android-v1-package`.
+To rebuild from source, first use `tools/build_catalog.py` for the original five games. Save that catalog as the base input. Use `tools/build_magic_packs.py` for additional Magic games and `tools/build_truth_packs.py` for Truth games. Each builder accepts `--help` and emits a JSON fragment. Merge them with `tools/expand_catalog.py --base BASE.json --add MAGIC.json TRUTH.json`. Supply `--built BUILT.json` to take archive sizes and checksums from the production pack build. Run `tools/build-online-catalog.mjs` to regenerate the online entries. The game packs for 1.2.0 use the Magic Hub release `catnmice-hub-68-4b9cb565` and Truth commit `5f76c6a3f5231b2d5b719680cb3c6f87c1cb0dbe`.
 
-The foreground-host acceptance test supports two authorized Android devices. With two debuggable APKs of this package signed by the same test key and with increasing version codes, run:
+For the next release, increment the Android version code above 3. Sign package `com.catnmice.launcher` with the existing release key. `tools/Sign-Launcher.ps1` takes the unsigned APK, Android apksigner.jar, private signing directory and output APK. Publish the verified APK, version descriptor, pack index and changed packs together on `codex/catnmice-android-v1-package`.
+
+## Hosting acceptance test
+
+For two clean test devices on the same Wi-Fi, build debug fixtures signed with the same test key and increasing version codes. The harness exercises host and guest activity, backgrounding, screen lock, notification stop and upgrade persistence.
 
 ```sh
 python -m pip install websocket-client==1.8.0
 python tests/android_acceptance.py --base-apk base.apk --update-apk update.apk --host-serial HOST --guest-serial GUEST --lan --report result.json
 ```
 
-This acceptance test performs fresh installs on both test devices. Use test devices without launcher saves to keep. It exercises actual clients, the host notification, screen-off play, and reinstall-over-update.

@@ -8,7 +8,8 @@
       "entry": "index.html",
       "host": true,
       "sha256": "ef4f5f317f5b741c4509a9d0426c6ee910bf9cc8e779755a5d1a2171c88fc152",
-      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/lantern-relay.zip"
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/lantern-relay.zip",
+      "bytes": 12632
     },
     {
       "id": "spelltower",
@@ -18,7 +19,8 @@
       "entry": "game/spelltower.html",
       "host": false,
       "sha256": "8fdf6e7708b00fe87196f3080ca70df7457407eb441b773b4ce57836c25cdd92",
-      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/spelltower.zip"
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/spelltower.zip",
+      "bytes": 174587
     },
     {
       "id": "balatlesolo",
@@ -28,7 +30,8 @@
       "entry": "game/balatlesolo.html",
       "host": false,
       "sha256": "95a856552c98d506133d8ff6168b36979d6ae606b84c88d254fceb0f610a792e",
-      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/balatlesolo.zip"
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/balatlesolo.zip",
+      "bytes": 264296
     },
     {
       "id": "cardrealms",
@@ -38,7 +41,8 @@
       "entry": "game/cardrealms.html",
       "host": false,
       "sha256": "17987e99a92c55e1e325126511f5094421b7f9c43eb64ceff3dba33a5293b1b2",
-      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/cardrealms.zip"
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/cardrealms.zip",
+      "bytes": 631158
     },
     {
       "id": "orbitbloom",
@@ -48,7 +52,393 @@
       "entry": "index.html",
       "host": false,
       "sha256": "85af07a8ec188f49f7175f4676318f0063cabbe4018c8611b8e5e45a54cc20ba",
-      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/orbitbloom.zip"
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/orbitbloom.zip",
+      "bytes": 1019548
+    },
+    {
+      "id": "circuitbound",
+      "title": "Circuitbound",
+      "description": "Explore the foundry, gather resources and assemble machines using the on-screen controls.",
+      "version": 1,
+      "entry": "game/circuitbound.html",
+      "host": false,
+      "sha256": "ffa037b964f99e7ef7ca79006a425b062bab799c518f8503c20bf231b0e9f866",
+      "bytes": 6114318,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/circuitbound.zip"
+    },
+    {
+      "id": "basketball2",
+      "title": "Basketball 2",
+      "description": "Use the on-screen basketball controls in landscape.",
+      "version": 1,
+      "entry": "game/basketball2/index.html",
+      "host": false,
+      "sha256": "4d6fb5a50fd88ccb674e1d2d5f6a3097837f35d979ee69f17730cd64bc02aa17",
+      "bytes": 3210876,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/basketball2.zip"
+    },
+    {
+      "id": "bramblebound",
+      "title": "Bramblebound",
+      "description": "Tap expedition choices, equipment and battles. Journeys save on this device.",
+      "version": 1,
+      "entry": "game/bramblebound/index.html",
+      "host": false,
+      "sha256": "932994f5b41539b00358d21f546223d97aa45781156cbcaa3eb5b170570ebf56",
+      "bytes": 806081,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/bramblebound.zip"
+    },
+    {
+      "id": "deepsea",
+      "title": "Deep Sea",
+      "description": "Steer, sprint and chomp with touch controls as your fish grows.",
+      "version": 1,
+      "entry": "game/deep_sea.html",
+      "host": false,
+      "sha256": "2ebae77a82462575bbce7fcf6abf34f41419d19ff383002c02eda5b790550345",
+      "bytes": 55491,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/deepsea.zip"
+    },
+    {
+      "id": "dwarfworld",
+      "title": "DwarfWorld",
+      "description": "Use the touch controls to manage your fortress and its dwarves.",
+      "version": 1,
+      "entry": "game/DwarfWorld.html",
+      "host": false,
+      "sha256": "6f3e986f2c616d7f35ac8bce7a22796d087af402923cfd36983d0c9e2fd4adc9",
+      "bytes": 1834321,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/dwarfworld.zip"
+    },
+    {
+      "id": "flag",
+      "title": "Flag Capture: Riftbound",
+      "description": "Use touch controls to contest the flags.",
+      "version": 1,
+      "entry": "game/Flag.html",
+      "host": false,
+      "sha256": "b77ea6e26eb1ac743e69b3fcc9238b16c17512d8bbc8195bb1435ee35944ec8c",
+      "bytes": 2758569,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/flag.zip"
+    },
+    {
+      "id": "gateguard",
+      "title": "The Last Five",
+      "description": "Tap to command five defenders through an endless tactical last stand.",
+      "version": 1,
+      "entry": "game/gateguard.html",
+      "host": false,
+      "sha256": "2781b0c14caa6308fd835742f15ad3cbe8fa697d8ac208abd6f058e79c95844d",
+      "bytes": 10958635,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/gateguard.zip"
+    },
+    {
+      "id": "hearthmouse",
+      "title": "Hearthmouse",
+      "description": "Use the touch controls to forage for your family and evade the cat.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "4bb5508fa7c9a6356a766d4e7b885026ce5701c8449aa6a03c8a55bdb606dfbe",
+      "bytes": 3715715,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/hearthmouse.zip"
+    },
+    {
+      "id": "ironfield",
+      "title": "IRONFIELD",
+      "description": "Tap and drag to deploy troops and command formations.",
+      "version": 1,
+      "entry": "game/ironfield/IRONFIELD.html",
+      "host": false,
+      "sha256": "ae3a874301797557f80d559eea9d3d8316271b8ab06ebfbe6bc4f6a77fc7b560",
+      "bytes": 289931,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/ironfield.zip"
+    },
+    {
+      "id": "matchwars",
+      "title": "Match Wars",
+      "description": "Tap the board to match elements and command your party.",
+      "version": 1,
+      "entry": "game/matchwars.html",
+      "host": false,
+      "sha256": "35c3baff53f8c8f8bcbd34cb24a8505903f07508a666e1da3644b9e4a8345dc8",
+      "bytes": 7865440,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/matchwars.zip"
+    },
+    {
+      "id": "microwars4",
+      "title": "Micro Wars Nexus",
+      "description": "Tap to move your hero, defend your base and select upgrades.",
+      "version": 1,
+      "entry": "game/microwaves4.html",
+      "host": false,
+      "sha256": "91e2a5939f2ec8afdc2d86f5975972f1d002453e8491f9dccd644ce606e3626a",
+      "bytes": 17352,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/microwars4.zip"
+    },
+    {
+      "id": "mobamania",
+      "title": "MOBA Mania",
+      "description": "Move with the joystick and tap abilities in solo MOBA battles.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "337686a250fd90d6d15cba259784d62681020a66f644f7a914cc7ca96d2580d3",
+      "bytes": 80695,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/mobamania.zip"
+    },
+    {
+      "id": "mountain",
+      "title": "Mountain Blade",
+      "description": "Use the touch controls to command troops on a medieval battlefield.",
+      "version": 1,
+      "entry": "game/mountainblade.html",
+      "host": false,
+      "sha256": "df22e54c69d1d56a44912592f687f156461e0f78f09ff884e1c11b08c85c4d0a",
+      "bytes": 61867,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/mountain.zip"
+    },
+    {
+      "id": "spacetyrants",
+      "title": "Space Tyrants: Galactic Mandate",
+      "description": "Tap planets, fleets and imperial commands.",
+      "version": 1,
+      "entry": "game/space-tyrants.html",
+      "host": false,
+      "sha256": "09293b7af882c49ccd3d671823300971848dddba0cd95e19dc7106ab38c0eb52",
+      "bytes": 387323,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/spacetyrants.zip"
+    },
+    {
+      "id": "splinters",
+      "title": "Splinters",
+      "description": "Tap to flip cards, hold to take them and assemble sets at the table.",
+      "version": 1,
+      "entry": "game/Splinters.html",
+      "host": false,
+      "sha256": "336445d8aa20419a56633c9b5198597eadb87c84014c20c3af6c30715d1254c4",
+      "bytes": 260391,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/splinters.zip"
+    },
+    {
+      "id": "swarm",
+      "title": "Swarm Wars",
+      "description": "Tap to command armies across the battlefield.",
+      "version": 1,
+      "entry": "game/swarms.html",
+      "host": false,
+      "sha256": "b5d859fe244020dc74104745dbd4772acc60ab95815ed3467a8ec4c963e11aa9",
+      "bytes": 15593,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/swarm.zip"
+    },
+    {
+      "id": "cat",
+      "title": "Cat & Mouse",
+      "description": "Use the on-screen controls to gather cheese and build defenses.",
+      "version": 1,
+      "entry": "game/catandmouse/edition/index.html",
+      "host": false,
+      "sha256": "0be1b8739679d06fc4849b6c8e1cca918864afb9370e1dbb7ca0c66f628c6a99",
+      "bytes": 1330559,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/cat.zip"
+    },
+    {
+      "id": "trashtactics",
+      "title": "Trash Tactics",
+      "description": "Tap units, upgrades and buildings in a solo skirmish.",
+      "version": 1,
+      "entry": "game/trash-tactics/index.html",
+      "host": false,
+      "sha256": "4d6c48565f71bac2ff08167f60db13c3283fbfab4939d85881f9362afa12f752",
+      "bytes": 24344868,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/trashtactics.zip"
+    },
+    {
+      "id": "apestogetherstrong",
+      "title": "Apes Together Strong",
+      "description": "Play with the on-screen movement and action controls.",
+      "version": 1,
+      "entry": "game/apes-together-strong.html",
+      "host": false,
+      "sha256": "11ab4aad3c40e63eebdb2ef40135397aeca394352daae5e043a1b3f1726b4f93",
+      "bytes": 72428341,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/apestogetherstrong.zip"
+    },
+    {
+      "id": "chesswarlordsolo",
+      "title": "Faction Chess: Vastboard Warlords",
+      "description": "Tap pieces and destinations in a solo match.",
+      "version": 1,
+      "entry": "game/chess_warlord_solo.html",
+      "host": false,
+      "sha256": "a15e515d555b58b3e9bfca8e7688d31ddd7adb8a4786b0ab65c29c3242b9c7ae",
+      "bytes": 21100,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/chesswarlordsolo.zip"
+    },
+    {
+      "id": "arcanewilds",
+      "title": "Arcane Wilds",
+      "description": "Explore and cast spells with on-screen movement and spell controls.",
+      "version": 1,
+      "entry": "game/arcane-wilds.html",
+      "host": false,
+      "sha256": "ffef7a33acaf7289ac7a8b584b377cd3826bff2f225d04cbc077379f39aa9e54",
+      "bytes": 295065,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/arcanewilds.zip"
+    },
+    {
+      "id": "receiverwindowqb",
+      "title": "Receiver Window QB",
+      "description": "Read the defense and aim throws with the split touch controls.",
+      "version": 1,
+      "entry": "game/receiver-window-qb.html",
+      "host": false,
+      "sha256": "80637f29c18030a020aefb77f7c39ddd841291040878953e035c95cd3a615b74",
+      "bytes": 290720,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/receiverwindowqb.zip"
+    },
+    {
+      "id": "jesusjumper",
+      "title": "Jesus Run",
+      "description": "Use the touch controls to move and jump through platforming stages.",
+      "version": 1,
+      "entry": "game/jesus/index.html",
+      "host": false,
+      "sha256": "c3ae239e4855ac125c2c48392a126cdecc25f153bf989cb5559283bd844eb9ac",
+      "bytes": 44266,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/jesusjumper.zip"
+    },
+    {
+      "id": "warspan",
+      "title": "Warspan",
+      "description": "Tap to forage, recruit and battle in local turn-based hot-seat matches.",
+      "version": 1,
+      "entry": "game/Warspan.html",
+      "host": false,
+      "sha256": "16fe8403e13e173fa4046d28935994f7d7e01e16fa814c5fa3e1ab377c514745",
+      "bytes": 24486,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/warspan.zip"
+    },
+    {
+      "id": "academystandards",
+      "title": "Academy Standards",
+      "description": "Command students and capture banners in a tactical contest between ten houses. An external mouse and keyboard are required.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "006875495a58e19b74b3e40882be489aa377fc055dcb7334b4b850c66f6728c3",
+      "bytes": 108401480,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/academystandards.zip"
+    },
+    {
+      "id": "acornrally",
+      "title": "Acorn Rally",
+      "description": "Drift through woodland kart races, time trials and cups. Touch steering or controller.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "9f78723813a9e0dfefce0c7fc4168f49581cd48beb1e4e7ec0dee7eba33a818b",
+      "bytes": 87698374,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/acornrally.zip"
+    },
+    {
+      "id": "bannerlands",
+      "title": "Bannerlands: The War of Crowns",
+      "description": "Command armies and capture land in real-time battles. Tap to select and order units.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "6f8bf019766fe91f7a8a7613118fd9247f9df2c2ca4157889cdc61dc3b05f66d",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/bannerlands.zip",
+      "bytes": 69377849
+    },
+    {
+      "id": "cinderrelay",
+      "title": "Cinder Relay",
+      "description": "Explore a labyrinth, collect guns and battle bosses. Touch twin sticks or connect a controller.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "48acc5c5027e2a14544e4ee0ef915b69d3d7956988f5d04221ffbfa79766d083",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/cinderrelay.zip",
+      "bytes": 318255
+    },
+    {
+      "id": "critteratlas",
+      "title": "Critter Atlas",
+      "description": "Explore regions, collect creatures and fight in local arenas with tap controls.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "22c17d8e7a2df0de166a35b7e326d6b3bae45ad4ed63ca67344fc06187f6771d",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/critteratlas.zip",
+      "bytes": 13613642
+    },
+    {
+      "id": "lastsignal",
+      "title": "Last Signal",
+      "description": "Fight to survive a wilderness arena against bots. Touch movement, aiming and combat controls.",
+      "version": 1,
+      "entry": "source/Mobile/index.html",
+      "host": false,
+      "sha256": "91bcd411340a0a3d09df990f8bfefd70ccedb47bcce5c1e1bdf1b0fdcb4617a2",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/lastsignal.zip",
+      "bytes": 5216695
+    },
+    {
+      "id": "monstermallexpanded",
+      "title": "Monster Mall: Expanded Edition",
+      "description": "Survive five difficulty levels in a deserted shopping mall. Touch or controller.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "37d5b5491a136f08752e0398511e9d3c93a52b4e028df9a8e909899b06ca392d",
+      "bytes": 17695005,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/monstermallexpanded.zip"
+    },
+    {
+      "id": "operationwhiskerfall",
+      "title": "Operation Whiskerfall",
+      "description": "Explore animal kingdoms and liberate towns in this action adventure. Connect a controller or a keyboard and mouse.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "b0502f428c038b129c7b45c90d65c7d3607212ec2c303eec1db26fa394c4c3a8",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/operationwhiskerfall.zip",
+      "bytes": 66597380
+    },
+    {
+      "id": "pacmanblackout",
+      "title": "Pac-Man: Blackout",
+      "description": "Build a base, train units and fight through fog of war. Tap the battlefield to issue orders.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "7d7ae0152d38d194ab748a51d16efd37cfb323e7e55e39033c54788b6ec94683",
+      "bytes": 10820410,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/pacmanblackout.zip"
+    },
+    {
+      "id": "pirates",
+      "title": "Pirates: Crown of the Tides",
+      "description": "Sail, trade and board rival ships on the open sea.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "9d280162337ac7c3a6e2176193893f163368e9e248029d4c274e4b2b84d0c4d2",
+      "bytes": 3096349,
+      "url": "https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/pirates.zip"
+    },
+    {
+      "id": "warofthegoldhouses",
+      "title": "War of the Gold Houses",
+      "description": "Lead a house through a planetary war. Tap map regions, assemble fleets and resolve battles.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "3319024895b23f4429eaed64adc1634e675a86a9bedf5e24b558a32cb939d961",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/warofthegoldhouses.zip",
+      "bytes": 1498551
     }
   ]
 }
