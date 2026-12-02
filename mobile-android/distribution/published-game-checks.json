@@ -1,0 +1,617 @@
+{
+  "commit": "e5a563dd5c130cd35081163192725f2ef72071c2",
+  "packs": [
+    {
+      "id": "lantern-relay",
+      "ok": true,
+      "bytes": 12632,
+      "entries": 3
+    },
+    {
+      "id": "spelltower",
+      "ok": true,
+      "bytes": 174587,
+      "entries": 10
+    },
+    {
+      "id": "balatlesolo",
+      "ok": true,
+      "bytes": 264296,
+      "entries": 5
+    },
+    {
+      "id": "cardrealms",
+      "ok": true,
+      "bytes": 631158,
+      "entries": 7
+    },
+    {
+      "id": "orbitbloom",
+      "ok": true,
+      "bytes": 1019548,
+      "entries": 25
+    },
+    {
+      "id": "circuitbound",
+      "ok": true,
+      "bytes": 6114318,
+      "entries": 36
+    },
+    {
+      "id": "basketball2",
+      "ok": true,
+      "bytes": 3210876,
+      "entries": 102
+    },
+    {
+      "id": "bramblebound",
+      "ok": true,
+      "bytes": 806081,
+      "entries": 26
+    },
+    {
+      "id": "deepsea",
+      "ok": true,
+      "bytes": 55491,
+      "entries": 1
+    },
+    {
+      "id": "dwarfworld",
+      "ok": true,
+      "bytes": 1834321,
+      "entries": 37
+    },
+    {
+      "id": "flag",
+      "ok": true,
+      "bytes": 2758569,
+      "entries": 21
+    },
+    {
+      "id": "gateguard",
+      "ok": true,
+      "bytes": 10958635,
+      "entries": 24
+    },
+    {
+      "id": "hearthmouse",
+      "ok": true,
+      "bytes": 3715715,
+      "entries": 12
+    },
+    {
+      "id": "ironfield",
+      "ok": true,
+      "bytes": 289931,
+      "entries": 2
+    },
+    {
+      "id": "matchwars",
+      "ok": true,
+      "bytes": 7865440,
+      "entries": 19
+    },
+    {
+      "id": "microwars4",
+      "ok": true,
+      "bytes": 17352,
+      "entries": 1
+    },
+    {
+      "id": "mobamania",
+      "ok": true,
+      "bytes": 80695,
+      "entries": 9
+    },
+    {
+      "id": "mountain",
+      "ok": true,
+      "bytes": 61867,
+      "entries": 1
+    },
+    {
+      "id": "spacetyrants",
+      "ok": true,
+      "bytes": 387323,
+      "entries": 52
+    },
+    {
+      "id": "splinters",
+      "ok": true,
+      "bytes": 260391,
+      "entries": 11
+    },
+    {
+      "id": "swarm",
+      "ok": true,
+      "bytes": 15593,
+      "entries": 1
+    },
+    {
+      "id": "cat",
+      "ok": true,
+      "bytes": 1330559,
+      "entries": 23
+    },
+    {
+      "id": "trashtactics",
+      "ok": true,
+      "bytes": 24344868,
+      "entries": 138
+    },
+    {
+      "id": "apestogetherstrong",
+      "ok": true,
+      "bytes": 72428341,
+      "entries": 2
+    },
+    {
+      "id": "chesswarlordsolo",
+      "ok": true,
+      "bytes": 21100,
+      "entries": 1
+    },
+    {
+      "id": "arcanewilds",
+      "ok": true,
+      "bytes": 295065,
+      "entries": 64
+    },
+    {
+      "id": "receiverwindowqb",
+      "ok": true,
+      "bytes": 290720,
+      "entries": 18
+    },
+    {
+      "id": "jesusjumper",
+      "ok": true,
+      "bytes": 44266,
+      "entries": 24
+    },
+    {
+      "id": "warspan",
+      "ok": true,
+      "bytes": 24486,
+      "entries": 1
+    },
+    {
+      "id": "academystandards",
+      "ok": true,
+      "bytes": 108401480,
+      "entries": 104
+    },
+    {
+      "id": "acornrally",
+      "ok": true,
+      "bytes": 87698374,
+      "entries": 267
+    },
+    {
+      "id": "bannerlands",
+      "ok": true,
+      "bytes": 69377849,
+      "entries": 217
+    },
+    {
+      "id": "cinderrelay",
+      "ok": true,
+      "bytes": 318255,
+      "entries": 34
+    },
+    {
+      "id": "critteratlas",
+      "ok": true,
+      "bytes": 13613642,
+      "entries": 89
+    },
+    {
+      "id": "lastsignal",
+      "ok": true,
+      "bytes": 5216695,
+      "entries": 24
+    },
+    {
+      "id": "monstermallexpanded",
+      "ok": true,
+      "bytes": 17695005,
+      "entries": 5
+    },
+    {
+      "id": "operationwhiskerfall",
+      "ok": true,
+      "bytes": 66597380,
+      "entries": 813
+    },
+    {
+      "id": "pacmanblackout",
+      "ok": true,
+      "bytes": 10820410,
+      "entries": 21
+    },
+    {
+      "id": "pirates",
+      "ok": true,
+      "bytes": 3096349,
+      "entries": 9
+    },
+    {
+      "id": "warofthegoldhouses",
+      "ok": true,
+      "bytes": 1498551,
+      "entries": 63
+    }
+  ],
+  "online": [
+    {
+      "id": "academystandards",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/academy-standards/"
+    },
+    {
+      "id": "acornrally",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/acorn-rally/"
+    },
+    {
+      "id": "apestogetherstrong",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/apes-together-strong.html"
+    },
+    {
+      "id": "arcanewilds",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/arcane-wilds.html"
+    },
+    {
+      "id": "bannerlands",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/bannerlands/"
+    },
+    {
+      "id": "trumprev",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/donrevenge.html"
+    },
+    {
+      "id": "basketball2",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Basketball%202.html"
+    },
+    {
+      "id": "biblegame",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/biblegame.html"
+    },
+    {
+      "id": "bibleroguelike",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/biblegame.html?mode=roguelike"
+    },
+    {
+      "id": "border",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/border.html"
+    },
+    {
+      "id": "bramblebound",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/bramblebound/"
+    },
+    {
+      "id": "cat",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/catandmouse/edition/index.html"
+    },
+    {
+      "id": "catmobile",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/catmousemobile.html"
+    },
+    {
+      "id": "cheesehold",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Cheesehold_3D_Progression_Upgrade.html"
+    },
+    {
+      "id": "chesswarlord",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/chess_warlord.html"
+    },
+    {
+      "id": "chesswarlordsolo",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/chess_warlord_solo.html"
+    },
+    {
+      "id": "chrisrunner",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/chrisrunner.html"
+    },
+    {
+      "id": "cinderrelay",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/cinder-relay/"
+    },
+    {
+      "id": "circuitbound",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/circuitbound.html"
+    },
+    {
+      "id": "critteratlas",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/critter-atlas/"
+    },
+    {
+      "id": "crownlands",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/crownlands.html"
+    },
+    {
+      "id": "deepsea",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/deep_sea.html"
+    },
+    {
+      "id": "dwarfworld",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/DwarfWorld.html"
+    },
+    {
+      "id": "estate",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/estatedefense.html"
+    },
+    {
+      "id": "crowncouncil",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/crowncouncil.html?mode=solo"
+    },
+    {
+      "id": "balatlesolo",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/balatlesolo.html"
+    },
+    {
+      "id": "flag",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Flag.html"
+    },
+    {
+      "id": "forgeflight",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/forge&flight.html"
+    },
+    {
+      "id": "goofywizard",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Goofy%20Wizard.html"
+    },
+    {
+      "id": "gridbound",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Gridbound_RPG_MMO.html"
+    },
+    {
+      "id": "hearthmouse",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/hearthmouse/"
+    },
+    {
+      "id": "historyrush",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/historyrush.html?mode=solo"
+    },
+    {
+      "id": "starcraft2",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/starcraft2.html"
+    },
+    {
+      "id": "ironthrone",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/iron-throne/index.html"
+    },
+    {
+      "id": "ironfield",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/ironfield/index.html"
+    },
+    {
+      "id": "jesusjumper",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/jesus/"
+    },
+    {
+      "id": "killerqueen",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Killer%20Queen.html"
+    },
+    {
+      "id": "lastsignal",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/last-signal/source/Mobile/?mode=solo"
+    },
+    {
+      "id": "matchwars",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/matchwars.html"
+    },
+    {
+      "id": "microwars",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/microwars.html"
+    },
+    {
+      "id": "microwars4",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/microwaves4.html"
+    },
+    {
+      "id": "mobamania",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/CatLanes.html"
+    },
+    {
+      "id": "monkeytrails",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/monkey-trails.html"
+    },
+    {
+      "id": "monstermallexpanded",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/monster-mall-expanded/"
+    },
+    {
+      "id": "microwars2",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/microwaves2.html"
+    },
+    {
+      "id": "mountain",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/mountainblade.html"
+    },
+    {
+      "id": "mountonline",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/mountonline.html"
+    },
+    {
+      "id": "neonbreach",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/neon-arena/"
+    },
+    {
+      "id": "onehitknight",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/onehitknight.html"
+    },
+    {
+      "id": "operationwhiskerfall",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/"
+    },
+    {
+      "id": "orbitbloom",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/orbit-bloom/"
+    },
+    {
+      "id": "cardrealms",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/cardrealms.html"
+    },
+    {
+      "id": "cardrealmsmulti",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/cardrealmsmulti.html"
+    },
+    {
+      "id": "pacmanblackout",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/pacman/"
+    },
+    {
+      "id": "pirates",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/pirates/"
+    },
+    {
+      "id": "quipclash",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/quip-clash.html"
+    },
+    {
+      "id": "receiverwindowqb",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/receiver-window-qb.html"
+    },
+    {
+      "id": "warofthegoldhouses",
+      "ok": true,
+      "url": "https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/"
+    },
+    {
+      "id": "rogueworld",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/rogueworld.html"
+    },
+    {
+      "id": "spacetyrants",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/space-tyrants.html"
+    },
+    {
+      "id": "spelltower",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/spelltower.html?mode=solo"
+    },
+    {
+      "id": "splinters",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Splinters.html"
+    },
+    {
+      "id": "stockkings",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/stockkings.html"
+    },
+    {
+      "id": "swarm",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/swarms.html"
+    },
+    {
+      "id": "gateguard",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/gateguard.html"
+    },
+    {
+      "id": "roguecards",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/roguecard.html"
+    },
+    {
+      "id": "trashtactics",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/trash-tactics/index.html"
+    },
+    {
+      "id": "trials",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/trials.html"
+    },
+    {
+      "id": "turncraft",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/turncraft.html"
+    },
+    {
+      "id": "village",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/villagelobby.html"
+    },
+    {
+      "id": "warrealms",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/warrealms.html?mode=singleplayer"
+    },
+    {
+      "id": "warspan",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Warspan.html"
+    },
+    {
+      "id": "knightwarfare",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/Knight.html"
+    },
+    {
+      "id": "zombiezone",
+      "ok": true,
+      "url": "https://www.catnmice.com/game/zombiezone.html"
+    }
+  ]
+}
