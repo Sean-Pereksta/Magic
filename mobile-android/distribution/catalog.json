@@ -1,0 +1,54 @@
+{
+  "games": [
+    {
+      "id": "lantern-relay",
+      "title": "Lantern Relay",
+      "description": "Fly through a starfield and gather lantern blooms in 90-second rounds. Play solo or start a private phone-hosted room.",
+      "version": 1,
+      "entry": "index.html",
+      "host": true,
+      "sha256": "a2b5d6db6e36744a1bfe05953a874ff4640528d1596e7d14441a7bb8096163c1",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/lantern-relay.zip"
+    },
+    {
+      "id": "spelltower",
+      "title": "Spell Tower",
+      "description": "Defend the glade with spell combinations in a solo run or pass the phone for hot-seat co-op.",
+      "version": 1,
+      "entry": "game/spelltower.html",
+      "host": false,
+      "sha256": "2af20f412a83d0b27b95e8a0d10947aff14496d0a80f5d5d30c78f20246cce73",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/spelltower.zip"
+    },
+    {
+      "id": "balatlesolo",
+      "title": "Felt & Fortune",
+      "description": "Build a poker deck, discover Jesters and spend your winnings between boss blinds at the solo table.",
+      "version": 1,
+      "entry": "game/balatlesolo.html",
+      "host": false,
+      "sha256": "95a856552c98d506133d8ff6168b36979d6ae606b84c88d254fceb0f610a792e",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/balatlesolo.zip"
+    },
+    {
+      "id": "cardrealms",
+      "title": "Orbital Rivals",
+      "description": "Draft a star fleet for solo battles, a gauntlet or two-player hot-seat duels.",
+      "version": 1,
+      "entry": "game/cardrealms.html",
+      "host": false,
+      "sha256": "17987e99a92c55e1e325126511f5094421b7f9c43eb64ceff3dba33a5293b1b2",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/cardrealms.zip"
+    },
+    {
+      "id": "orbitbloom",
+      "title": "Orbit Bloom",
+      "description": "Raise celestial flowers through ten greenhouses, or join a four-player shift through CatnMice Live Lobbies.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "0b61a4a3f594ae51cebc76d287a2b4d009f9aa37afa7eaf5895eebe1c2e96792",
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/orbitbloom.zip"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.catnmice.launcher'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.catnmice.launcher'
+        minSdk 26
+        targetSdk 35
+        versionCode providers.gradleProperty('launcherVersionCode').getOrElse('1').toInteger()
+        versionName providers.gradleProperty('launcherVersionName').getOrElse('1.0.0')
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('game-assets')]
+}
+
+def packAssets = tasks.register('packAssets', Sync) {
+    from(rootProject.file('distribution')) {
+        include 'catalog.json', 'packs/*.zip'
+    }
+    into layout.buildDirectory.dir('game-assets')
+}
+tasks.named('preBuild').configure { dependsOn packAssets }

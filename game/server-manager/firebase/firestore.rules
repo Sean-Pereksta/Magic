@@ -48,7 +48,7 @@ service cloud.firestore {
     }
 
     function managedGame(game) {
-      return game in ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush'];
+      return game in ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'lanternrelay'];
     }
 
     function validManagedListing(game, code) {
@@ -62,6 +62,7 @@ service cloud.firestore {
         && data.phase in ['waiting', 'playing', 'finished']
         && (game != 'mobamania' || (data.capacity == 6 && data.queued == 0))
         && (game != 'orbitbloom' || (data.capacity == 4 && data.queued == 0))
+        && (game != 'lanternrelay' || (data.capacity == 8 && data.queued == 0))
           && (game != 'historyrush' || (data.capacity >= 2 && data.capacity <= 4 && data.queued <= 12))
         && data.joinable is bool
         && (game == 'historyrush' || !data.joinable || (data.players < data.capacity && data.phase != 'finished'));

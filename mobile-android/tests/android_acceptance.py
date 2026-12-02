@@ -1,0 +1,422 @@
+"""Exercise real Launcher UI, multiplayer, lifecycle and signed upgrade on a fresh Android device.
+
+Requires adb, Python 3.9+, websocket-client, and a Chromium binary for desktop guest mode.
+Pass --guest-serial to use a second Android device and --lan to use real Wi-Fi transport.
+The harness refuses to overwrite an existing installation on either test device.
+"""
+
+import argparse
+import contextlib
+import hashlib
+import json
+import math
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+import websocket
+
+PACKAGE = "com.catnmice.launcher"
+HOST = "QA Host"
+GUEST = "QA Guest"
+SAVE = "Keeper Nine"
+GAME = "lantern-relay"
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def wait(description, predicate, timeout=30):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.4)
+    raise AssertionError("Timed out waiting for " + description)
+
+
+def http_json(url):
+    with urllib.request.urlopen(url, timeout=4) as response:
+        return json.load(response)
+
+
+class Android:
+    def __init__(self, serial=None):
+        self.prefix = ["adb"] + (["-s", serial] if serial else [])
+        self.forwards = []
+        self.reverses = []
+
+    def run(self, *args, check=True):
+        result = subprocess.run(self.prefix + list(args), capture_output=True, timeout=45)
+        if check and result.returncode:
+            raise RuntimeError("adb " + args[0] + ": " + result.stderr.decode(errors="replace"))
+        return result.stdout
+
+    def cmd(self, *args, check=True):
+        return self.run(*args, check=check).decode(errors="replace").strip()
+
+    def shell(self, *args):
+        return self.cmd("shell", *args)
+
+    def forward(self, endpoint):
+        port = self.cmd("forward", "tcp:0", endpoint)
+        require(port.isdigit(), "ADB did not allocate a forwarding port")
+        self.forwards.append(port)
+        return port
+
+    def reverse(self, host_port):
+        port = self.cmd("reverse", "tcp:0", "tcp:" + host_port)
+        require(port.isdigit(), "ADB did not allocate a guest port")
+        self.reverses.append(port)
+        return port
+
+    def close(self):
+        for port in self.forwards:
+            self.cmd("forward", "--remove", "tcp:" + port, check=False)
+        for port in self.reverses:
+            self.cmd("reverse", "--remove", "tcp:" + port, check=False)
+
+    def fresh_install(self, apk):
+        require(not self.cmd("shell", "pm", "path", PACKAGE, check=False), "Use a fresh device. CatnMice Launcher is already installed.")
+        require("Success" in self.cmd("install", "-t", apk), "Initial APK installation failed")
+        if int(self.shell("getprop", "ro.build.version.sdk")) >= 33:
+            self.shell("pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        self.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        self.shell("wm", "dismiss-keyguard")
+        self.main()
+
+    def main(self):
+        self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+
+    def nodes(self):
+        self.shell("uiautomator", "dump", "/sdcard/catnmice-qa.xml")
+        return list(ET.fromstring(self.cmd("exec-out", "cat", "/sdcard/catnmice-qa.xml")).iter("node"))
+
+    def tap(self, node):
+        values = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+        require(len(values) == 4, "Control has no screen coordinates")
+        l, t, r, b = values
+        self.shell("input", "tap", str((l + r) // 2), str((t + b) // 2))
+
+    def control(self, label, scroll=False, tap=True):
+        expected = label.casefold()
+        def find():
+            nodes = self.nodes()
+            found = [n for n in nodes if expected in (n.get("text", "").casefold(), n.get("content-desc", "").casefold())
+                     and n.get("enabled") == "true"]
+            if found:
+                # The tab and the page title may have identical text.
+                return next((n for n in found if n.get("clickable") == "true"), found[0])
+            if scroll:
+                sizes = re.findall(r"(\d+)x(\d+)", self.shell("wm", "size"))
+                w, h = map(int, sizes[-1])
+                self.shell("input", "swipe", str(w//2), str(h*3//4), str(w//2), str(h//3), "320")
+            return None
+        node = wait("UI control " + label, find)
+        if tap:
+            self.tap(node)
+        return node
+
+    def webview(self, url_matches):
+        pid = wait("Launcher process", lambda: self.cmd("shell", "pidof", PACKAGE, check=False))
+        port = self.forward("localabstract:webview_devtools_remote_" + pid.split()[0])
+        return devtools(port, url_matches)
+
+    def version(self):
+        return int(re.search(r"versionCode=(\d+)", self.shell("dumpsys", "package", PACKAGE))[1])
+
+    def pack_digest(self):
+        base = "files/mobile-library/games/" + GAME
+        def read(path):
+            return self.run("exec-out", "run-as", PACKAGE, "cat", path)
+        raw = read(base + "/active.json")
+        info = json.loads(raw)
+        directory = base + "/releases/" + str(info["version"]) + "-" + info["sha256"] + "/"
+        entry = read(directory + info["entry"])
+        require(b"<html" in entry.lower(), "Installed game entry is missing")
+        return hashlib.sha256(raw + entry).hexdigest()
+
+    def is_asleep(self):
+        power = self.shell("dumpsys", "power")
+        return bool(re.search(r"mWakefulness=Asleep|Display Power: state=OFF|mInteractive=false", power))
+
+    def wifi_address(self):
+        routes = self.shell("ip", "-4", "addr", "show", "wlan0")
+        ip = re.search(r"\binet (\d+\.\d+\.\d+\.\d+)/", routes)
+        require(ip is not None, "No Wi-Fi IPv4 address on the Android host")
+        return ip[1]
+
+    def notification_stop(self):
+        self.shell("cmd", "statusbar", "expand-notifications")
+        def action():
+            nodes = self.nodes()
+            for node in nodes:
+                if any("stop server" == node.get(field, "").casefold() for field in ("text","content-desc")):
+                    self.tap(node)
+                    return True
+            # Android groups a collapsed service notification's chevron with its status text.
+            template = next((n for n in nodes if any("catnmice game server" in c.get("text", "").casefold()
+                            for c in n.iter("node")) and n.get("resource-id","").endswith("/expandableNotificationRow")), None)
+            scope = template.iter("node") if template is not None else nodes
+            expand = next((n for n in scope if n.get("resource-id","").rsplit("/",1)[-1] in
+                           ("expand_button", "expand_button_container") or
+                           "expand" in n.get("content-desc","").casefold() and n.get("clickable") == "true"), None)
+            if expand is not None:
+                self.tap(expand)
+            return False
+        wait("Stop Server notification action", action, timeout=25)
+        self.shell("cmd", "statusbar", "collapse")
+
+
+class Page:
+    def __init__(self, url):
+        self.socket = websocket.create_connection(url, timeout=10, suppress_origin=True)
+        self.seq = 0
+
+    def close(self):
+        self.socket.close()
+
+    def command(self, method, params):
+        self.seq += 1
+        self.socket.send(json.dumps({"id": self.seq, "method": method, "params": params}))
+        while True:
+            reply = json.loads(self.socket.recv())
+            if reply.get("id") == self.seq:
+                require("error" not in reply, "DevTools call failed: " + str(reply.get("error")))
+                return reply.get("result", {})
+
+    def js(self, expression):
+        reply = self.command("Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True})
+        require("exceptionDetails" not in reply, "Browser evaluation failed: " + str(reply.get("exceptionDetails", {}).get("text")))
+        return reply["result"].get("value")
+
+    def join(self, name):
+        wait("game join form", lambda: self.js("!!document.getElementById('launch')"))
+        self.js("document.getElementById('name').value=" + json.dumps(name) + ";document.getElementById('launch').click()")
+        wait("player entering the arena", lambda: self.js("document.getElementById('panel').hidden"))
+
+    def fly(self, x):
+        coords = self.js(f"(() => {{ const r=document.getElementById('arena').getBoundingClientRect(); "
+                         f"return {{x:r.x+r.width*{x}, y:r.y+r.height*.55}}; }})()")
+        for action in ("mousePressed", "mouseReleased"):
+            self.command("Input.dispatchMouseEvent", {"type":action, **coords, "button":"left","clickCount":1})
+
+    def state(self):
+        return self.js("""(async () => {
+          const key = 'orbit-seat-' + location.pathname.split('/')[2];
+          const response = await fetch('state', {headers:{'X-Orbit-Seat':localStorage.getItem(key)}});
+          if (!response.ok) throw Error('state ' + response.status);
+          return response.json();
+        })()""")
+
+
+def devtools(port, acceptable):
+    def target():
+        try:
+            pages = http_json("http://127.0.0.1:" + port + "/json/list")
+            return next((p for p in pages if p.get("type") == "page" and acceptable(p.get("url",""))), None)
+        except (OSError, ValueError):
+            return None
+    info = wait("debuggable game WebView", target)
+    parts = urlsplit(info["webSocketDebuggerUrl"])
+    return Page(urlunsplit(("ws", "127.0.0.1:" + port, parts.path, parts.query, "")))
+
+
+@contextlib.contextmanager
+def desktop_guest(chrome):
+    with tempfile.TemporaryDirectory() as profile:
+        args = [chrome, "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-port=0",
+                "--no-first-run", "--user-data-dir=" + profile, "--window-size=1000,740", "about:blank"]
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            marker = Path(profile, "DevToolsActivePort")
+            wait("desktop guest Chrome", lambda: marker.exists() and marker.stat().st_size)
+            with contextlib.closing(devtools(marker.read_text().splitlines()[0], lambda _: True)) as page:
+                yield page
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def take_seats(page):
+    players = {p["name"]:p for p in page.state()["players"]}
+    return players if HOST in players and GUEST in players else None
+
+
+def movement(actor, observer, name, stage):
+    before = take_seats(observer)[name]
+    actor.fly(.80 if before["x"] < 500 else .15)
+    def moved():
+        after = take_seats(observer)[name]
+        require(after["id"] == before["id"], stage + ": player seat changed")
+        return math.dist((before["x"], before["y"]), (after["x"], after["y"])) > 50
+    wait(stage + " movement in shared state", moved, timeout=8)
+
+
+def continuity(guest, identities, seconds, stage):
+    """Exercise the real guest page throughout, with a bounded gap between successful polls."""
+    start = time.monotonic()
+    samples = 0
+    last = start
+    first_clock = None
+    while time.monotonic() - start < seconds:
+        state = guest.state()
+        require({p["name"]:p["id"] for p in state["players"]} == identities, stage + ": a player dropped or rejoined")
+        now = time.monotonic()
+        require(now - last < 5, stage + ": guest updates stalled")
+        last = now
+        clock = (state["round"], state["left"])
+        if first_clock is None:
+            first_clock = clock
+        if samples % 10 == 0:
+            movement(guest, guest, GUEST, stage)
+        samples += 1
+        time.sleep(.6)
+    require(samples >= 3 and first_clock != clock, stage + ": game clock did not advance")
+    return {"samples":samples, "seconds":round(time.monotonic()-start, 1)}
+
+
+def run(args, report):
+    with contextlib.ExitStack() as resources:
+        host = Android(args.host_serial)
+        resources.callback(host.close)
+        guest_device = Android(args.guest_serial) if args.guest_serial else None
+        if guest_device:
+            require(host.cmd("get-serialno") != guest_device.cmd("get-serialno"), "Host and guest must be different devices")
+            resources.callback(guest_device.close)
+            guest_device.fresh_install(args.base_apk)
+        host.fresh_install(args.base_apk)
+        base_version = host.version()
+        report["host"] = host.shell("getprop", "ro.product.model")
+        report["guest"] = guest_device.shell("getprop", "ro.product.model") if guest_device else "Independent desktop Chromium"
+        report["transport"] = "LAN" if args.lan else "ADB forwarding"
+        host.control("Host & Play")
+        host.control("Start host & play", scroll=True)
+        player = resources.enter_context(contextlib.closing(host.webview(lambda u: "/r/" in u)))
+        player.join(HOST)
+        room = urlsplit(player.js("location.href"))
+        require(bool(re.fullmatch(r"/r/[0-9a-f]{16}/(?:index\.html)?", room.path)), "Unexpected phone room URL")
+        path = room.path.split("index.html")[0]
+        if args.lan:
+            authority = host.wifi_address() + ":" + str(room.port)
+        else:
+            port = host.forward("tcp:" + str(room.port))
+            authority = "127.0.0.1:" + (guest_device.reverse(port) if guest_device else port)
+        join_url = "http://" + authority + path
+        if guest_device:
+            guest_device.control("Lobbies")
+            guest_device.control("Join with a link", scroll=True)
+            field = wait("invitation input",lambda: next((n for n in guest_device.nodes() if n.get("class") == "android.widget.EditText"), None))
+            guest_device.tap(field)
+            guest_device.shell("input", "text", join_url)
+            guest_device.control("Join")
+            guest = resources.enter_context(contextlib.closing(guest_device.webview(lambda u: "/r/" in u)))
+        else:
+            chrome = args.chrome or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+            require(chrome, "Install Chromium or pass --chrome")
+            guest = resources.enter_context(desktop_guest(chrome))
+            guest.command("Page.navigate", {"url": join_url})
+        guest.join(GUEST)
+        joined = wait("both distinct players in the phone-hosted room", lambda:take_seats(guest))
+        seats = {n:p["id"] for n,p in joined.items()}
+        require(len(set(seats.values())) == 2, "Host and guest share one seat")
+        movement(player, guest, HOST, "foreground host")
+        movement(guest, player, GUEST, "foreground guest")
+        report["foreground"] = "both clients moved and the other client observed movement"
+        require("isForeground=true" in host.shell("dumpsys","activity","services", PACKAGE + "/.HostService"),
+                "HostService is not running in foreground")
+        notification = host.shell("dumpsys","notification","--noredact")
+        require("catnmice_host" in notification and "Stop Server" in notification, "Hosting notification/action missing")
+        host.shell("am","start","-W","-a","android.settings.SETTINGS")
+        activities = host.shell("dumpsys","activity","activities")
+        require(re.search(r"(?:mResumedActivity|topResumedActivity|ResumedActivity).*com\.android\.settings",activities),
+                "Settings did not take foreground")
+        report["anotherApp"] = continuity(guest, seats, 10, "background")
+        host.shell("input","keyevent","KEYCODE_SLEEP")
+        wait("confirmed screen sleep", host.is_asleep)
+        report["screenOff"] = continuity(guest, seats, args.lock_seconds, "screen off")
+        require(host.is_asleep(), "Host screen unexpectedly woke up")
+        host.shell("input","keyevent","KEYCODE_WAKEUP")
+        host.shell("wm","dismiss-keyguard")
+        host.shell("input","keyevent","KEYCODE_BACK")
+        wait("host game visible again", lambda: player.js("!document.hidden"))
+        movement(player, guest, HOST, "resumed host")
+        require({n:p["id"] for n,p in take_seats(guest).items()} == seats, "Resume changed seats")
+        host.notification_stop()
+        def stopped():
+            service = host.shell("dumpsys","activity","services",PACKAGE + "/.HostService")
+            if re.search(r"ServiceRecord\{[^}]+\.HostService", service):
+                return False
+            try:
+                return bool(guest.js("fetch('probe',{cache:'no-store'}).then(()=>false).catch(()=>true)"))
+            except (OSError, ValueError):
+                return False
+        wait("Stop Server removing the foreground service and closing the guest endpoint", stopped)
+        report["stop"] = "notification stopped service and guest endpoint"
+        host.shell("input","keyevent","KEYCODE_BACK")
+        host.main()
+        host.control("Library")
+        host.control("Installed games only")
+        host.control("Play",scroll=True)
+        with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
+            solo.join(SAVE)
+            require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE, "Game save was not written")
+        host.shell("input","keyevent","KEYCODE_BACK")
+        pack_before = host.pack_digest()
+        setting = "shared_prefs/launcher.xml"
+        require(re.search(r'name="installedOnly"\s+value="true"',host.cmd("exec-out","run-as",PACKAGE,"cat",setting)), "Filter setting not persisted")
+        require("Success" in host.cmd("install","-r","-t",args.update_apk), "Android rejected signed in-place update")
+        new_version = host.version()
+        require(new_version > base_version, "Update APK must have a higher versionCode")
+        require(host.pack_digest() == pack_before, "Installed game pointer or content changed across launcher upgrade")
+        host.main()
+        switch = host.control("Installed games only", tap=False)
+        require(switch.get("checked") == "true", "User's library filter did not survive update")
+        host.control("Play",scroll=True)
+        with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
+            wait("upgraded installed game",lambda:solo.js("!!document.getElementById('name')"))
+            require(solo.js("document.getElementById('name').value") == SAVE, "Game did not restore its pilot save")
+        report["update"] = {"from":base_version,"to":new_version,"packSha256":pack_before,"gameSave":True,"filter":True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-apk",required=True)
+    parser.add_argument("--update-apk",required=True)
+    parser.add_argument("--host-serial")
+    parser.add_argument("--guest-serial")
+    parser.add_argument("--lan",action="store_true",help="Join via host Wi-Fi IPv4 instead of ADB forwarding")
+    parser.add_argument("--chrome",help="Path to Chromium executable (desktop guest mode)")
+    parser.add_argument("--lock-seconds",type=int,default=40)
+    parser.add_argument("--report",type=Path,default=Path("mobile-acceptance.json"))
+    args = parser.parse_args()
+    require(args.lock_seconds >= 10, "A screen-off test requires at least ten seconds")
+    report = {"passed":False}
+    try:
+        run(args, report)
+        report["passed"] = True
+    except Exception as error:
+        report["error"] = str(error)
+        raise
+    finally:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report,indent=2),encoding="utf-8")
+        print(json.dumps(report,indent=2),flush=True)
+
+
+if __name__ == "__main__":
+    main()
+
