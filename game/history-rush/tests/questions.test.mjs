@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOPICS, questionTypes, createQuestionDeck, drawQuestion, publicQuestion, gradeQuestion, questionBankSummary } from '../questions.mjs';
 
-test('all twelve modern topic decks have 100 sourced questions and every format', () => {
+test('all twelve modern topic decks have at least 115 sourced questions and every format', () => {
   const summary = questionBankSummary();
   assert.equal(TOPICS.length, 12);
   for (const topic of TOPICS) {
-    assert.equal(summary[topic].reviewed, 100, topic);
-    assert.equal(summary[topic].types.timeline, 25, topic);
+    assert.ok(summary[topic].reviewed >= 115, topic);
+    assert.ok(summary[topic].types.timeline >= 27, topic);
     for (const type of questionTypes) {
       assert.ok(summary[topic].types[type] > 0, `${topic}: ${type}`);
     }
@@ -21,6 +21,8 @@ test('all twelve modern topic decks have 100 sourced questions and every format'
       assert.equal(question.topic, topic);
       assert.equal(question.labels.length, new Set(question.labels).size, question.id);
       assert.match(question.source.url, /^https:\/\//, question.id);
+      assert.ok(question.sources.every(source => source.title && source.url.startsWith('https://')), question.id);
+      assert.ok(question.explanation, question.id);
       assert.deepEqual(Object.keys(publicQuestion(question)).sort(),
         ['choices', 'difficulty', 'id', 'prompt', 'topic', 'type'], question.id);
       const response = question.type === 'timeline' ? question.answerIds : question.answerIds[0];

@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" width="1000" height="650">
+  <defs>
+    <radialGradient id="water" cx="48%" cy="38%" r="75%"><stop stop-color="#478b93"/><stop offset="1" stop-color="#203c57"/></radialGradient>
+    <linearGradient id="plain" x2="0" y2="1"><stop stop-color="#c89b6c"/><stop offset="1" stop-color="#b48c5c"/></linearGradient>
+    <linearGradient id="town" x2="0" y2="1"><stop stop-color="#f0d3a0"/><stop offset="1" stop-color="#b48c5c"/></linearGradient>
+    <linearGradient id="port" x2="0" y2="1"><stop stop-color="#c89b6c"/><stop offset="1" stop-color="#829572"/></linearGradient>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#bca87e"/><stop offset="1" stop-color="#877856"/></linearGradient>
+    <pattern id="waves" width="56" height="32" patternUnits="userSpaceOnUse"><path d="M3 8q5-4 10 0t10 0m9 15q5-4 10 0t10 0" stroke="#e8f3dc" stroke-width=".8" fill="none" opacity=".18"/></pattern>
+    <g id="peaks"><path d="m-15 8 9-17 12 17m-1 0 7-12 9 12" fill="currentColor" opacity=".52"/><path d="m-9-3 3-6 5 7-5-2m15 5 3-5 4 6" fill="#efddbc"/></g>
+    <g id="trees" fill="currentColor"><path d="m-12 5 7-14 7 14zM-4 6l8-10 7 10zm12 0 6-10 6 10z"/><path d="M-5 3v6M4 4v5m10-4v4" stroke="currentColor"/></g>
+    <g id="settlement" fill="none" stroke="currentColor"><path d="M-8 7V-4h3v3h3v-3h4v3h3v-3h3V7zM-3 7V3h6v4"/></g>
+    <g id="anchor" fill="none" stroke="currentColor" stroke-width="1.3"><circle cy="-6" r="2"/><path d="M0-4V8m-4-9h8M-7 3a7 5 0 0 0 14 0"/></g>
+    <g id="river" fill="none" stroke="#3c6a76" stroke-width="1.4"><path d="M-12-5q5-4 12 0t12 0m-24 6q5-4 12 0t12 0"/></g>
+  </defs>
+  <path d="M0 0h1000v650H0z" fill="url(#water)"/>
+  <path d="M0 0h1000v650H0z" fill="url(#waves)"/>
+  <g stroke="#493229" stroke-width="6" stroke-linejoin="round" opacity=".25" transform="translate(0 4)">
+    <polygon points="82,43 145,53 201,42 188,100 158,143 111,132 40,133 51,98" fill="#493229"/>
+    <polygon points="201,42 247,59 317,58 297,88 287,132 235,125 158,143 188,100" fill="#493229"/>
+    <polygon points="317,58 367,64 438,50 441,92 419,141 347,134 287,132 297,88" fill="#493229"/>
+    <polygon points="438,50 512,73 561,74 554,131 539,174 490,149 419,141 441,92" fill="#493229"/>
+    <polygon points="561,74 614,79 662,79 672,127 657,171 593,181 539,174 554,131" fill="#493229"/>
+    <polygon points="662,79 721,80 802,71 800,116 798,164 719,159 657,171 672,127" fill="#493229"/>
+    <polygon points="802,71 863,73 926,54 928,109 932,153 859,159 798,164 800,116" fill="#493229"/>
+    <polygon points="40,133 111,132 158,143 172,186 165,230 92,230 41,215 51,179" fill="#493229"/>
+    <polygon points="158,143 235,125 287,132 299,179 288,238 226,237 173,225 172,186" fill="#493229"/>
+    <polygon points="287,132 347,134 419,141 424,184 415,243 354,243 296,245 299,179" fill="#493229"/>
+    <polygon points="539,174 593,181 657,171 674,217 686,239 613,262 553,261 547,206" fill="#493229"/>
+    <polygon points="657,171 719,159 798,164 817,197 819,243 763,237 686,239 674,217" fill="#493229"/>
+    <polygon points="798,164 859,159 932,153 942,184 944,221 878,231 819,243 817,197" fill="#493229"/>
+    <polygon points="41,215 92,230 157,235 147,270 158,323 110,321 46,302 31,258" fill="#493229"/>
+    <polygon points="172,236 226,249 288,250 284,295 288,321 224,316 173,324 162,272" fill="#493229"/>
+    <polygon points="415,243 480,255 553,261 571,298 559,330 516,340 450,346 434,304" fill="#493229"/>
+    <polygon points="686,239 763,237 819,243 820,290 810,313 771,318 710,332 688,289" fill="#493229"/>
+    <polygon points="819,243 878,231 944,221 960,253 954,310 879,306 810,313 820,290" fill="#493229"/>
+    <polygon points="46,302 110,321 161,334 179,367 184,418 141,398 76,401 68,350" fill="#493229"/>
+    <polygon points="176,335 227,326 291,332 310,373 314,426 268,414 198,420 194,369" fill="#493229"/>
+    <polygon points="453,356 518,351 561,340 582,371 587,431 520,436 467,439 442,385" fill="#493229"/>
+    <polygon points="710,332 771,318 805,319 818,353 836,404 784,404 715,415 705,372" fill="#493229"/>
+    <polygon points="820,318 879,306 954,310 959,348 958,403 900,394 851,402 833,351" fill="#493229"/>
+    <polygon points="79,413 143,410 186,431 204,477 221,517 168,512 93,510 71,471" fill="#493229"/>
+    <polygon points="201,432 271,426 317,438 336,482 332,529 281,522 221,517 204,477" fill="#493229"/>
+    <polygon points="717,426 785,414 837,414 852,438 829,487 775,498 727,490 723,462" fill="#493229"/>
+    <polygon points="845,409 900,394 958,403 960,431 950,471 886,490 844,486 852,438" fill="#493229"/>
+    <polygon points="93,510 168,512 221,517 211,557 219,617 155,611 81,603 95,545" fill="#493229"/>
+    <polygon points="221,517 281,522 332,529 338,577 332,605 283,598 219,617 211,557" fill="#493229"/>
+    <polygon points="332,529 397,524 461,518 457,562 460,604 389,601 332,605 338,577" fill="#493229"/>
+    <polygon points="461,518 512,519 587,525 582,554 558,608 519,599 460,604 457,562" fill="#493229"/>
+    <polygon points="587,525 664,516 720,495 694,535 675,594 605,607 558,608 582,554" fill="#493229"/>
+    <polygon points="725,501 773,508 827,498 839,524 827,581 745,601 675,594 694,535" fill="#493229"/>
+    <polygon points="842,496 884,500 948,481 934,516 926,567 888,567 827,581 839,524" fill="#493229"/>
+  </g>
+  <g stroke="#a0754b" stroke-width="2.4" stroke-linejoin="round">
+    <polygon points="82,43 145,53 201,42 188,100 158,143 111,132 40,133 51,98" fill="url(#town)"/>
+    <polygon points="201,42 247,59 317,58 297,88 287,132 235,125 158,143 188,100" fill="#819162"/>
+    <polygon points="317,58 367,64 438,50 441,92 419,141 347,134 287,132 297,88" fill="url(#port)"/>
+    <polygon points="438,50 512,73 561,74 554,131 539,174 490,149 419,141 441,92" fill="url(#ridge)"/>
+    <polygon points="561,74 614,79 662,79 672,127 657,171 593,181 539,174 554,131" fill="url(#town)"/>
+    <polygon points="662,79 721,80 802,71 800,116 798,164 719,159 657,171 672,127" fill="url(#town)"/>
+    <polygon points="802,71 863,73 926,54 928,109 932,153 859,159 798,164 800,116" fill="url(#town)"/>
+    <polygon points="40,133 111,132 158,143 172,186 165,230 92,230 41,215 51,179" fill="url(#plain)"/>
+    <polygon points="158,143 235,125 287,132 299,179 288,238 226,237 173,225 172,186" fill="url(#port)"/>
+    <polygon points="287,132 347,134 419,141 424,184 415,243 354,243 296,245 299,179" fill="url(#port)"/>
+    <polygon points="539,174 593,181 657,171 674,217 686,239 613,262 553,261 547,206" fill="url(#port)"/>
+    <polygon points="657,171 719,159 798,164 817,197 819,243 763,237 686,239 674,217" fill="url(#plain)"/>
+    <polygon points="798,164 859,159 932,153 942,184 944,221 878,231 819,243 817,197" fill="url(#town)"/>
+    <polygon points="41,215 92,230 157,235 147,270 158,323 110,321 46,302 31,258" fill="url(#town)"/>
+    <polygon points="172,236 226,249 288,250 284,295 288,321 224,316 173,324 162,272" fill="url(#port)"/>
+    <polygon points="415,243 480,255 553,261 571,298 559,330 516,340 450,346 434,304" fill="url(#port)"/>
+    <polygon points="686,239 763,237 819,243 820,290 810,313 771,318 710,332 688,289" fill="url(#port)"/>
+    <polygon points="819,243 878,231 944,221 960,253 954,310 879,306 810,313 820,290" fill="url(#town)"/>
+    <polygon points="46,302 110,321 161,334 179,367 184,418 141,398 76,401 68,350" fill="url(#town)"/>
+    <polygon points="176,335 227,326 291,332 310,373 314,426 268,414 198,420 194,369" fill="url(#port)"/>
+    <polygon points="453,356 518,351 561,340 582,371 587,431 520,436 467,439 442,385" fill="url(#port)"/>
+    <polygon points="710,332 771,318 805,319 818,353 836,404 784,404 715,415 705,372" fill="url(#port)"/>
+    <polygon points="820,318 879,306 954,310 959,348 958,403 900,394 851,402 833,351" fill="url(#port)"/>
+    <polygon points="79,413 143,410 186,431 204,477 221,517 168,512 93,510 71,471" fill="url(#town)"/>
+    <polygon points="201,432 271,426 317,438 336,482 332,529 281,522 221,517 204,477" fill="url(#port)"/>
+    <polygon points="717,426 785,414 837,414 852,438 829,487 775,498 727,490 723,462" fill="url(#port)"/>
+    <polygon points="845,409 900,394 958,403 960,431 950,471 886,490 844,486 852,438" fill="url(#town)"/>
+    <polygon points="93,510 168,512 221,517 211,557 219,617 155,611 81,603 95,545" fill="url(#town)"/>
+    <polygon points="221,517 281,522 332,529 338,577 332,605 283,598 219,617 211,557" fill="url(#plain)"/>
+    <polygon points="332,529 397,524 461,518 457,562 460,604 389,601 332,605 338,577" fill="url(#port)"/>
+    <polygon points="461,518 512,519 587,525 582,554 558,608 519,599 460,604 457,562" fill="url(#town)"/>
+    <polygon points="587,525 664,516 720,495 694,535 675,594 605,607 558,608 582,554" fill="url(#port)"/>
+    <polygon points="725,501 773,508 827,498 839,524 827,581 745,601 675,594 694,535" fill="url(#plain)"/>
+    <polygon points="842,496 884,500 948,481 934,516 926,567 888,567 827,581 839,524" fill="url(#town)"/>
+  </g>
+  <g fill="none" stroke="#f0d3a0" stroke-width="1.6" stroke-dasharray="2 6" opacity=".52">
+    <path d="M230 186L226 283"/>
+    <path d="M101 270L226 283"/>
+    <path d="M226 283L246 374"/>
+    <path d="M498 299L516 387"/>
+    <path d="M123 363L246 374"/>
+    <path d="M123 363L145 465"/>
+    <path d="M246 374L270 476"/>
+    <path d="M770 366L891 354"/>
+    <path d="M770 366L781 454"/>
+    <path d="M781 454L764 541"/>
+    <path d="M899 442L886 527"/>
+    <path d="M355 188L498 299"/>
+    <path d="M498 299L608 214"/>
+    <path d="M516 387L770 366"/>
+    <path d="M246 374L516 387"/>
+    <path d="M516 387L396 565"/>
+    <path d="M516 387L636 554"/>
+    <path d="M636 554L781 454"/>
+  </g>
+  <g color="#493229" opacity=".58">
+    <use href="#settlement" x="100" y="110"/>
+    <use href="#trees" x="219" y="110"/>
+    <use href="#anchor" x="342" y="112"/>
+    <use href="#peaks" x="472" y="128"/>
+    <use href="#settlement" x="585" y="144"/>
+    <use href="#settlement" x="707" y="138"/>
+    <use href="#settlement" x="842" y="129"/>
+    <use href="#anchor" x="208" y="203"/>
+    <use href="#anchor" x="333" y="205"/>
+    <use href="#anchor" x="586" y="231"/>
+    <use href="#settlement" x="852" y="211"/>
+    <use href="#settlement" x="79" y="287"/>
+    <use href="#anchor" x="204" y="300"/>
+    <use href="#anchor" x="476" y="316"/>
+    <use href="#anchor" x="736" y="300"/>
+    <use href="#settlement" x="861" y="288"/>
+    <use href="#settlement" x="101" y="380"/>
+    <use href="#anchor" x="224" y="391"/>
+    <use href="#anchor" x="494" y="404"/>
+    <use href="#anchor" x="748" y="383"/>
+    <use href="#anchor" x="869" y="371"/>
+    <use href="#settlement" x="123" y="482"/>
+    <use href="#anchor" x="248" y="493"/>
+    <use href="#anchor" x="759" y="471"/>
+    <use href="#settlement" x="877" y="459"/>
+    <use href="#settlement" x="133" y="576"/>
+    <use href="#anchor" x="374" y="582"/>
+    <use href="#settlement" x="495" y="578"/>
+    <use href="#anchor" x="614" y="571"/>
+    <use href="#settlement" x="864" y="544"/>
+  </g>
+  <g fill="none" stroke="#f0d3a0" opacity=".64">
+    <rect x="12" y="12" width="976" height="626" rx="9"/>
+    <rect x="18" y="18" width="964" height="614" rx="7" opacity=".36"/>
+    <path d="M958 582v36m-18-18h36m-28-10 20 20m-20 0 20-20"/><circle cx="958" cy="600" r="12"/>
+  </g>
+</svg>

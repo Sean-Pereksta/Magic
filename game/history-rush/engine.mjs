@@ -2,6 +2,7 @@ export const PULSE_MS = 15_000;
 export const CLAIM_MS = 5_000;
 export const MATCH_MS = 15 * 60_000;
 export const QUIZ_WAVE_MS = 45_000;
+export const QUIZ_RECRUITMENT_BLOCK_MS = 10_000;
 
 const CAPITAL_RELOCATION_MS = 30_000;
 const BOT_QUIZ_WINDOW_MS = 24_000;
@@ -133,7 +134,9 @@ export function createMatch({
     if (typeof region.id !== 'string' || !region.id || territories[region.id]) throw new Error('Region IDs must be distinct strings.');
     const garrisonCap = Number.isInteger(region.garrisonCap) && region.garrisonCap >= 2
       ? region.garrisonCap : DEFAULT_GARRISON_CAP;
-    territories[region.id] = { owner: null, troops: 0, supplied: false, garrisonCap, braceUntil: null };
+    territories[region.id] = {
+      owner: null, troops: 0, supplied: false, garrisonCap, braceUntil: null, recruitmentBlockedUntil: null
+    };
     neighbors[region.id] = [];
   }
 
@@ -190,8 +193,8 @@ function checkOrder(state, seatId, { from, to, troops }) {
   const target = state.territories[to];
   if (!source || source.owner !== seatId || state.contests[from]) return error('Choose an uncontested holding you control.');
   if (!target || !getRoute(state, from, to)) return error('Choose a neighboring territory connected by a route.');
-  if (!Number.isInteger(troops) || troops < 1 || troops >= source.troops) return error('Leave at least one troop behind.');
   if (target.owner === seatId && !state.contests[to] && target.troops >= target.garrisonCap) return error('That friendly garrison is full.');
+  if (!Number.isInteger(troops) || troops < 1 || troops >= source.troops) return error('Leave at least one troop behind.');
   return { ok: true };
 }
 
@@ -206,10 +209,66 @@ export function submitOrder(state, seatId, order = {}) {
   return { ok: true, dispatchAt: state.nextPulseAt };
 }
 
+export function sendMarch(state, seatId, order = {}) {
+  const { from, to } = order ?? {};
+  if (typeof from !== 'string' || typeof to !== 'string') return error('Choose a valid route.');
+  const source = state.territories[from];
+  const target = state.territories[to];
+  const movable = (source?.troops ?? 0) - 1;
+  const troops = target && target.owner === seatId && !state.contests[to]
+    ? Math.min(movable, target.garrisonCap - target.troops) : movable;
+  const valid = checkOrder(state, seatId, { from, to, troops });
+  if (!valid.ok) return valid;
+  const queued = state.orders[seatId];
+  const hastened = queued?.from === from && queued.to === to && queued.hastened;
+  if (queued?.from === from) delete state.orders[seatId];
+  const march = startMarch(state, seatId, { from, to, troops, hastened });
+  return { ok: true, troops, arrivesAt: march.arrivesAt };
+}
+
 export function cancelOrder(state, seatId) {
   if (state.phase !== 'playing' || !state.orders[seatId]) return error('No march is queued.');
   delete state.orders[seatId];
   return { ok: true };
+}
+
+function checkQuizTerritory(state, seatId, regionId) {
+  const seat = getSeat(state, seatId);
+  const territory = typeof regionId === 'string' ? state.territories[regionId] : null;
+  if (state.phase !== 'playing' || !seat || seat.eliminated) return error('This faction cannot recruit.');
+  if (territory?.owner !== seatId || state.contests[regionId]) return error('Choose an uncontested holding you control.');
+  if (territory.recruitmentBlockedUntil > state.now) return {
+    ...error('This holding is on a recruitment cooldown.'),
+    recruitmentBlockedUntil: territory.recruitmentBlockedUntil
+  };
+  return { ok: true, territory };
+}
+
+export function territoryQuizAvailability(state, seatId, regionId) {
+  const { territory, ...availability } = checkQuizTerritory(state, seatId, regionId);
+  if (territory && territory.troops >= territory.garrisonCap) return error('This garrison is full.');
+  return availability;
+}
+
+export function territoryQuestionReward({ difficulty, type } = {}) {
+  if (difficulty !== 'challenge') return 1;
+  return type === 'timeline' ? 3 : 2;
+}
+
+export function resolveTerritoryQuiz(state, seatId, regionId, { correct, difficulty, type } = {}) {
+  const result = checkQuizTerritory(state, seatId, regionId);
+  if (!result.ok) return result;
+  const { territory } = result;
+  if (correct === true) {
+    const troopsAdded = Math.min(territoryQuestionReward({ difficulty, type }), territory.garrisonCap - territory.troops);
+    territory.troops += troopsAdded;
+    if (troopsAdded > 0) record(state, { type: 'quiz-recruited', seatId, territoryId: regionId, troops: troopsAdded });
+    return { ok: true, troopsAdded };
+  }
+  if (correct !== false) return error('Submit a valid answer.');
+  territory.recruitmentBlockedUntil = state.now + QUIZ_RECRUITMENT_BLOCK_MS;
+  record(state, { type: 'quiz-cooldown', seatId, territoryId: regionId });
+  return { ok: true, troopsAdded: 0, recruitmentBlockedUntil: territory.recruitmentBlockedUntil };
 }
 
 export function grantToken(state, seatId) {
@@ -230,6 +289,7 @@ export function spendToken(state, seatId, action = {}) {
     if (territory?.owner !== seatId || !territory.supplied || territory.troops >= territory.garrisonCap) {
       return error('Choose a supplied holding with room for another troop.');
     }
+    if (territory.recruitmentBlockedUntil > state.now) return error('This holding is on a recruitment cooldown.');
     territory.troops += 1;
   } else if (kind === 'hasten') {
     const order = state.orders[seatId];
@@ -356,6 +416,7 @@ function settleClaims(state) {
     }
     territory.owner = contest.claimant;
     territory.troops = Math.min(territory.garrisonCap, contest.forces[contest.claimant]);
+    territory.recruitmentBlockedUntil = null;
     delete state.contests[id];
     record(state, { type: 'captured', seatId: contest.claimant, territoryId: id, previousOwner, troops: territory.troops });
     captured = true;
@@ -372,7 +433,7 @@ function processRecruitment(state, seat) {
   while (checked < candidates.length && drafted < FACTION_DRAFT_CAP) {
     const territory = state.territories[candidates[(start + checked) % candidates.length]];
     checked += 1;
-    if (territory.troops >= territory.garrisonCap) continue;
+    if (territory.troops >= territory.garrisonCap || territory.recruitmentBlockedUntil > state.now) continue;
     territory.troops += 1;
     drafted += 1;
   }
@@ -446,9 +507,23 @@ function spendBotToken(state, seat) {
   if (target && spendToken(state, seat.id, { kind: 'hasten', target }).ok) return;
   const draft = Object.keys(state.territories).find(id => {
     const territory = state.territories[id];
-    return territory.owner === seat.id && territory.supplied && territory.troops < territory.garrisonCap;
+    return territory.supplied && territoryQuizAvailability(state, seat.id, id).ok;
   });
   if (draft) spendToken(state, seat.id, { kind: 'draft', target: draft });
+}
+
+function startMarch(state, seatId, { from, to, troops, hastened = false }) {
+  const route = getRoute(state, from, to);
+  const travelMs = Math.max(1_000, route.travelMs - (hastened ? SHORTER_MARCH_MS : 0));
+  const march = {
+    id: 'march-' + state.nextMarchId, seatId,
+    from, to, troops, startedAt: state.now, arrivesAt: state.now + travelMs, hastened
+  };
+  state.nextMarchId += 1;
+  state.territories[from].troops -= troops;
+  state.marches.push(march);
+  record(state, { type: 'marched', ...march });
+  return march;
 }
 
 function dispatchOrders(state) {
@@ -456,22 +531,13 @@ function dispatchOrders(state) {
     const order = state.orders[seat.id];
     if (!order) continue;
     delete state.orders[seat.id];
-    const { from, to, troops, hastened } = order;
+    const { from, to } = order;
     const valid = checkOrder(state, seat.id, order);
     if (!valid.ok) {
       record(state, { type: 'order-canceled', seatId: seat.id, from, to, reason: valid.error });
       continue;
     }
-    const route = getRoute(state, from, to);
-    const travelMs = Math.max(1_000, route.travelMs - (hastened ? SHORTER_MARCH_MS : 0));
-    const march = {
-      id: `march-${state.nextMarchId}`, seatId: seat.id,
-      from, to, troops, startedAt: state.now, arrivesAt: state.now + travelMs, hastened
-    };
-    state.nextMarchId += 1;
-    state.territories[from].troops -= troops;
-    state.marches.push(march);
-    record(state, { type: 'marched', ...march });
+    startMarch(state, seat.id, order);
   }
 }
 
@@ -501,7 +567,13 @@ function resolveBotQuiz(state) {
     const { answers, answerMin, answerMax } = BOT_SKILL[seat.difficulty];
     if (randomUnit(state.seed, seat.id, waveAt, 'answer') >= answers) continue;
     const answerTime = answerMin + Math.floor(randomUnit(state.seed, seat.id, waveAt, 'answer-delay') * (answerMax - answerMin));
-    if (grantToken(state, seat.id).ok) record(state, { type: 'bot-answer', seatId: seat.id, answeredAt: waveAt + answerTime });
+    const candidates = Object.keys(state.territories).filter(id => territoryQuizAvailability(state, seat.id, id).ok);
+    candidates.sort((a, b) => opponents(state, b, seat.id).length - opponents(state, a, seat.id).length);
+    const regionId = candidates[0];
+    if (!regionId) continue;
+    const difficulty = seat.difficulty === 'veteran' ? 'challenge' : 'standard';
+    resolveTerritoryQuiz(state, seat.id, regionId, { correct: true, difficulty });
+    record(state, { type: 'bot-answer', seatId: seat.id, territoryId: regionId, answeredAt: waveAt + answerTime });
   }
 }
 
@@ -555,7 +627,11 @@ export function matchView(state) {
     pulseMs: PULSE_MS, claimMs: CLAIM_MS, phase: state.phase, winner: state.winner, draw: state.draw,
     seats: state.seats.map(seat => ({ ...seat })),
     territories: Object.fromEntries(Object.entries(state.territories).map(([id, territory]) => [
-      id, { ...territory, braceUntil: territory.braceUntil > state.now ? territory.braceUntil : null }
+      id, {
+        ...territory,
+        braceUntil: territory.braceUntil > state.now ? territory.braceUntil : null,
+        recruitmentBlockedUntil: territory.recruitmentBlockedUntil > state.now ? territory.recruitmentBlockedUntil : null
+      }
     ])),
     marches: state.marches.map(march => ({ ...march })),
     contests: Object.fromEntries(Object.entries(state.contests).map(([id, contest]) => [

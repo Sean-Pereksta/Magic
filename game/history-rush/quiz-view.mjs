@@ -133,7 +133,8 @@ export function makeQuizView({onSubmit, onNext}) {
     hint.textContent = next.hint ?? '';
     hintToggle.textContent = 'Show hint';
     text($('question-title'), next.prompt);
-    text($('question-meta'), [next.topic, title(next.difficulty), LABELS[next.type]].filter(Boolean).join(' · '));
+    text($('question-meta'), [next.regionName, next.topic, title(next.difficulty), LABELS[next.type],
+      next.reward ? '+' + next.reward + (next.reward === 1 ? ' troop' : ' troops') : null].filter(Boolean).join(' · '));
     drawChoices();
   }
 
@@ -145,10 +146,18 @@ export function makeQuizView({onSubmit, onNext}) {
     timer.hidden = true;
     result.hidden = false;
     result.replaceChildren(
-      element('strong', value.correct ? 'Correct' : 'Answer revealed'),
+      element('strong', value.correct ? 'Correct' : value.correct === false ? 'Incorrect' : 'Answer revealed'),
       element('p', value.answer),
       element('p', value.explanation)
     );
+    if (value.troopsAdded !== undefined && value.correct) {
+      const added = value.troopsAdded;
+      const message = added ? '+' + added + (added === 1 ? ' troop at ' : ' troops at ') + value.regionName + '.'
+        : value.regionName + ' has a full garrison.';
+      result.prepend(element('p', message, 'recruitment-result'));
+    } else if (value.recruitmentBlockedUntil) {
+      result.prepend(element('p', 'Recruiting paused at ' + value.regionName + ' for 10 seconds.', 'recruitment-result'));
+    }
     const links = (value.sources ?? [value.source]).map(makeSourceLink).filter(Boolean);
     for (const [index, link] of links.entries()) {
       if (index) result.append(document.createTextNode(' · '));
@@ -161,9 +170,7 @@ export function makeQuizView({onSubmit, onNext}) {
   function refresh(now) {
     if (!question?.closesAt || revealed || !dialog.open) return;
     const remaining = Math.max(0, Math.ceil((question.closesAt - now) / 1000));
-    const message = submitted
-      ? remaining ? 'Answer recorded · reveal in ' + remaining + ' s' : 'Answer recorded · revealing…'
-      : remaining ? remaining + ' s to answer' : 'Answer window closed';
+    const message = remaining ? remaining + ' s to answer' : 'Answer window closed';
     text(timer, message);
     if (!remaining && !submitted) {
       submitted = true;

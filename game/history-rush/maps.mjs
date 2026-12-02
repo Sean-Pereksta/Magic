@@ -6,6 +6,12 @@ const DEFINITIONS = [
     name: "Mediterranean Crossroads",
     description: "Short sea lanes meet long inland roads. Hold a port to open a flank across the island chain.",
     layout: ["chppphc","phfpfhp","ph...hc","ph.h.hp","ph...hp","chppphc"],
+    areaLayout: ["RRRGGMM", "RRRGGMM", "RR...MM", "RR.G.MM", "RR...GG", "RRRGGGG"],
+    areas: {
+      R: ["Western Mediterranean", "Rome"],
+      G: ["Greek Shores", "Greece"],
+      M: ["Macedonian Coast", "Macedonia"],
+    },
     palette: {"water":"#4c9292","deep":"#244f63","land":"#b7985c","high":"#c6a55f","light":"#dec593","ink":"#463219","rim":"#9b8152"},
     feature: "coast",
     chapterIds: ["punic-wars","peloponnesian-war","chaeronea"],
@@ -19,6 +25,12 @@ const DEFINITIONS = [
     name: "Two Rivers",
     description: "Irrigated plains sit between two rivers. Multiple fords give a plan B when a rival seals a bank.",
     layout: ["cwrprwc","pprfrpp","wrrprrw","fprcrpf","prprprp","cwrrrwc"],
+    areaLayout: ["AAAAPPP", "AAAAPPP", "AAASPPP", "SSSSSPP", "SSSSSPP", "SSSSSPP"],
+    areas: {
+      A: ["Upper Tigris", "Assyria"],
+      S: ["Sumerian Plain", "Sumer"],
+      P: ["Persian Borderlands", "Persia"],
+    },
     palette: {"water":"#648d7a","deep":"#476454","land":"#b7965d","high":"#b28050","light":"#debf80","ink":"#493021","rim":"#8b5f38"},
     feature: "twin",
     chapterIds: ["lagash-umma","fall-of-nineveh","cyrus-and-lydia"],
@@ -119,6 +131,114 @@ const DEFINITIONS = [
     bridges: [["a1","b2",6,"caravan"],["g1","f2",6,"caravan"],["b5","c6",6,"caravan"],["f5","e6",6,"caravan"],["c1","e1",5,"river"],["c3","e3",5,"river"],["c5","e5",5,"river"]],
     routesOverride: [],
     names: ["Western Gate","Grain Grass","Date Quay","Northern Bend","Rising Sand Port","Dawn Meadow","Eastern Gate","Baobab Pasture","Cotton Plain","Pottery Quay","Mound Road","Fishing Village","Sahel Grass","Dry Scrub","Lizard Meadow","Trade Field","Clay Landing","River Market","East Wharf","Yellow Road","Millet Meadow","Salt Landing","Thorn Pasture","Net Road","Scholar's Court","Clay Fort","Open Grass","Light Ford","West Caravan Gate","Tall Grass","Fisher Bend","Southern Bend","Stillwater Landing","Dried Outwash","East Caravan Gate","Dust Gate","Soft Grass","Caravan Road","Hare Fields","Palm Pasture","Fallow Track","River Gate"],
+  },
+  {
+    id: "aegean-city-states",
+    name: "Greece · Aegean City-States",
+    capitals: ["e4", "b6", "a1", "g1"],
+    thumbnailUsesBoard: true,
+    description: "March through Central Greece and the Peloponnese or cross the Aegean islands for a sea flank.",
+    layout: ["cfmpphc", "ffp.h.h", "hppch.h", ".hcphh.", "pfmp.hh", "cpmh.hc"],
+    areaLayout: ["NNNNNNI", "CCC.C.I", "CCCCC.I", ".PPCCI.", "PPPP.II", "PPPP.II"],
+    areas: {
+      N: ["Northern Greece", "Greece"],
+      C: ["Central Greece", "Greece"],
+      P: ["Peloponnese", "Greece"],
+      I: ["Aegean Islands", "Greece"],
+    },
+    palette: { water: "#59a099", deep: "#204d63", land: "#b59e63", high: "#caad71", light: "#ecd3a0", ink: "#3a3928", rim: "#91884e" },
+    feature: "coast",
+    chapterIds: ["peloponnesian-war"],
+    gates: [],
+    bridges: [
+      ["a3", "a5", 8, "sea"], ["e2", "g2", 10, "sea"], ["e3", "g3", 9, "sea"],
+      ["f4", "g3", 8, "sea"], ["g3", "g5", 9, "sea"], ["d6", "f6", 10, "sea"],
+    ],
+    routesOverride: [
+      ["f1", "g1", 8, "sea"], ["g1", "g2", 8, "sea"], ["g2", "g3", 7, "sea"],
+      ["e3", "e4", 6, "sea"], ["e4", "f4", 7, "sea"], ["f4", "f5", 6, "sea"],
+      ["f5", "g5", 8, "sea"], ["f5", "f6", 9, "sea"], ["g5", "g6", 10, "sea"],
+    ],
+    names: [
+      "Dodona", "Pindus", "Mount Olympus", "Tempe Pass", "Pherae", "Pagasae", "Thasos",
+      "Ambracia", "Aetolia", "Lamia", "Eretria", "Lesbos",
+      "Naupactus", "Delphi", "Boeotia", "Thebes", "Chalcis", "Chios",
+      "Aegium", "Corinth", "Megara", "Athens", "Andros",
+      "Elis", "Olympia", "Arcadia", "Argos", "Delos", "Kos",
+      "Messenia", "Sparta", "Taygetus", "Gytheion", "Kydonia", "Knossos",
+    ],
+  },
+  {
+    id: "punic-sea",
+    name: "Rome · The Punic Sea",
+    capitals: ["f1", "d6", "a3", "g5"],
+    thumbnailUsesBoard: true,
+    description: "Italy and North Africa field armies on opposite shores. Hold Sicily, Sardinia, or the Balearic Islands to open new routes.",
+    layout: ["cfhmccc", "phh.hpc", "ch.h.hc", "ch.h.hh", "ch...hc", "cphchpc"],
+    areaLayout: ["WWWIIII", "WWW.III", "WW.S.II", "WW.S.IZ", "AA...ZZ", "AAAAAAA"],
+    areas: {
+      W: ["Iberia and the Western Coast", "Rome"],
+      I: ["Italy", "Rome"],
+      S: ["Corsica and Sardinia", "Rome"],
+      Z: ["Sicily", "Rome"],
+      A: ["North Africa", "Rome"],
+    },
+    palette: { water: "#478b93", deep: "#203c57", land: "#b48c5c", high: "#c89b6c", light: "#f0d3a0", ink: "#493229", rim: "#a0754b" },
+    feature: "coast",
+    chapterIds: ["punic-wars"],
+    gates: [],
+    bridges: [
+      ["c2", "d3", 9, "sea"], ["d3", "e2", 8, "sea"], ["d4", "f4", 11, "sea"],
+      ["b4", "d4", 12, "sea"], ["d4", "c6", 10, "sea"], ["d4", "e6", 10, "sea"],
+      ["e6", "f5", 8, "sea"],
+    ],
+    routesOverride: [
+      ["a3", "b3", 6, "sea"], ["a4", "b4", 7, "sea"], ["b2", "b3", 7, "sea"],
+      ["b3", "b4", 6, "sea"], ["a4", "a5", 11, "sea"], ["b4", "b5", 9, "sea"],
+      ["d3", "d4", 6, "sea"], ["f4", "g4", 5, "sea"], ["f4", "f5", 8, "sea"],
+      ["f5", "f6", 9, "sea"], ["g5", "g6", 10, "sea"],
+    ],
+    names: [
+      "Emporion", "Pyrenees", "Massalia", "Alpine Pass", "Etruria", "Rome", "Samnium",
+      "Ilerda", "Tarraco", "Rhône Mouth", "Ostia", "Latium", "Capua",
+      "Saguntum", "Ebusus", "Corsica", "Neapolis", "Tarentum",
+      "Carthago Nova", "Mallorca", "Sardinia", "Rhegium", "Messana",
+      "Numidia", "Hippo Regius", "Lilybaeum", "Syracuse",
+      "Cirta", "Bagradas", "Utica", "Carthage", "Hadrumetum", "Byzacium", "Thapsus",
+    ],
+  },
+  {
+    id: "macedon-and-boeotia",
+    name: "Macedonia · Road to Chaeronea",
+    capitals: ["d1", "g6", "a6", "g1"],
+    thumbnailUsesBoard: true,
+    description: "Mountain passes link the Macedonian heartland to Thessaly and Boeotia. The Euboean coast offers an eastern bypass.",
+    layout: ["cmfcfhc", "pfcrphp", "fmmp.h.", "ppcrph.", "fmfchhp", "cftcrpc"],
+    areaLayout: ["NNNNNNN", "NNNNNNN", "TTTT.E.", "TTTTTE.", "PPPPPEE", "PPBBBBB"],
+    areas: {
+      N: ["Macedonian Heartland", "Macedonia"],
+      T: ["Thessaly", "Macedonia"],
+      P: ["Phocis and the Passes", "Greece"],
+      E: ["Euboea and the Coast", "Greece"],
+      B: ["Boeotia", "Greece"],
+    },
+    palette: { water: "#63858c", deep: "#2e485d", land: "#a49966", high: "#b5a37c", light: "#e3c9a0", ink: "#423a29", rim: "#837d5b" },
+    feature: "coast",
+    chapterIds: ["chaeronea"],
+    gates: [{ axis: "x", lines: [2, 2, 2, 2, 2, 2], open: [0, 2, 4, 5], seconds: 8, kind: "pass" }],
+    bridges: [["d4", "f3", 11, "sea"]],
+    routesOverride: [
+      ["f2", "f3", 9, "sea"], ["f3", "f4", 8, "sea"], ["e4", "f4", 7, "sea"],
+      ["e5", "f5", 6, "sea"], ["f5", "f6", 6, "sea"], ["g5", "g6", 7, "sea"],
+    ],
+    names: [
+      "Edessa", "Vermion", "Lynkestis", "Pella", "Therma", "Acanthus", "Olynthus",
+      "Aegae", "Beroea", "Dion", "Haliacmon", "Pydna", "Potidaea", "Torone",
+      "Upper Pindus", "Olympus", "Tempe", "Larissa", "Skiathos",
+      "Trikka", "Pharsalus", "Pherae", "Pagasai", "Iolcus", "Oreus",
+      "Oeta", "Thermopylae", "Amphissa", "Elateia", "Atalante", "Chalcis", "Eretria",
+      "Delphi", "Parnassus", "Lebadeia", "Chaeronea", "Cephisus", "Orchomenus", "Thebes",
+    ],
   },
 ];
 
@@ -251,9 +371,11 @@ function buildTerritories(definition, geometry) {
         vertices[row + 1][column + 1], horizontal[row + 1][column], vertices[row + 1][column], vertical[row][column],
       ];
       const [x, y] = polygon.reduce(([sumX, sumY], [px, py]) => [sumX + px / 8, sumY + py / 8], [0, 0]);
+      const area = definition.areas?.[definition.areaLayout[row][column]];
       territories.push({
         id: territoryId(column, row),
         name: definition.names[territories.length],
+        ...(area ? { area: area[0], topic: area[1] } : {}),
         x: Math.round(x),
         y: Math.round(y),
         column,
@@ -263,6 +385,12 @@ function buildTerritories(definition, geometry) {
         garrisonCap: terrain.capacity,
       });
     }
+  }
+  if (territories.length !== definition.names.length || territories.some(({ name }) => !name)) {
+    throw new Error(`Territory names do not match the ${definition.id} layout`);
+  }
+  if (definition.areas && territories.some(({ area }) => !area)) {
+    throw new Error(`Question areas do not match the ${definition.id} layout`);
   }
   return territories;
 }
@@ -318,7 +446,7 @@ function buildRoutes(definition, territories) {
   return [...routes.values()];
 }
 
-function buildStarts(territories, routes) {
+function buildStarts(definition, territories, routes) {
   const territoryById = new Map(territories.map((territory) => [territory.id, territory]));
   const connected = (id) => routes.flatMap(({ from, to, seconds }) => {
     if (from !== id && to !== id) return [];
@@ -333,7 +461,8 @@ function buildStarts(territories, routes) {
     3: ["a1", "g1", "d6"],
     4: ["a1", "g1", "g6", "a6"],
   };
-  return Object.fromEntries(Object.entries(capitalLayouts).map(([count, capitals]) => {
+  return Object.fromEntries(Object.entries(capitalLayouts).map(([count, defaults]) => {
+    const capitals = definition.capitals?.slice(0, Number(count)) ?? defaults;
     const taken = new Set(capitals);
     const seats = capitals.map((capital) => {
       const holdings = connected(capital)
@@ -374,15 +503,16 @@ function createMap(definition) {
   const geography = boardGeometry(definition);
   const territories = buildTerritories(definition, geography);
   const routes = buildRoutes(definition, territories);
-  const starts = buildStarts(territories, routes);
+  const starts = buildStarts(definition, territories, routes);
   if (definition.threePlayerStarts) starts[3] = definition.threePlayerStarts;
+  const artUrl = artHref(`${definition.id}.svg`);
   return {
     id: definition.id,
     name: definition.name,
     description: definition.description,
     viewBox: VIEW_BOX,
-    artUrl: artHref(`${definition.id}.svg`),
-    thumbnailUrl: artHref(`${definition.id}-painted.jpg`),
+    artUrl,
+    thumbnailUrl: definition.thumbnailUsesBoard ? artUrl : artHref(`${definition.id}-painted.jpg`),
     palette: definition.palette,
     chapters: definition.chapterIds.map((id) => chapterById.get(id)),
     territories,
