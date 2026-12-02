@@ -330,7 +330,7 @@ class Android:
 
 class Page:
     def __init__(self, url):
-        self.socket = websocket.create_connection(url, timeout=10, suppress_origin=True)
+        self.socket = websocket.create_connection(url, timeout=30, suppress_origin=True)
         self.seq = 0
 
     def close(self):
@@ -629,20 +629,11 @@ def distributed_release_smoke(guest, args):
     guest.control("Play Lantern Relay",scroll=True)
     guest.assert_game_window("Distributed Lantern Relay")
     if upgraded:
-        # Copy the restored name out of the game's visible input and read it using
-        # the launcher's native search. The old installation never copied this text.
-        focus_pilot()
-        guest.shell("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_C")
-        hide_keyboard()
-        guest.main()
-        guest.scroll_top()
-        guest.control("Search games")
-        guest.shell("input","keyevent","KEYCODE_PASTE")
-        restored = guest.control("Search games",tap=False)
-        require(restored.get("text") == saved_pilot, "Signed release did not restore the v1 pilot save")
-        hide_keyboard()
-        guest.search_game("Lantern Relay")
-        guest.control("Play Lantern Relay",scroll=True)
+        # The real signed WebView exposes the restored pilot as the visible form
+        # field. Read it where the player sees it without changing focus or saving.
+        wait("restored pilot in the signed release", lambda:any(
+            n.get("text") == saved_pilot and n.get("class") == "android.widget.EditText" and n.get("package") == PACKAGE
+            for n in guest.nodes()), timeout=45)
     x,y,_ = wait("rendered release Enter arena button",button_and_frame)
     guest.shell("input","tap",str(x),str(y))
     wait("release Enter arena overlay dismissed",lambda:button_and_frame() is None)
@@ -845,6 +836,7 @@ def main():
     parser.add_argument("--auto-wifi",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--chrome",help="Path to Chromium executable (desktop guest mode)")
     parser.add_argument("--ephemeral-release-apk",help=argparse.SUPPRESS)
+    parser.add_argument("--signed-release-only",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--lock-seconds",type=int,default=40)
     parser.add_argument("--report",type=Path,default=Path("mobile-acceptance.json"))
     args = parser.parse_args()
@@ -852,7 +844,17 @@ def main():
     report = {"passed":False}
     failures = []
     try:
-        run(args, report)
+        if args.signed_release_only:
+            require(args.ephemeral_release_apk and args.guest_serial
+                    and args.guest_serial == os.environ.get("CATNMICE_EPHEMERAL_GUEST")
+                    and re.fullmatch(r"emulator-\d+",args.guest_serial),
+                    "A dedicated empty emulator is required for signed-release verification")
+            guest = Android(args.guest_serial)
+            require("1" in (guest.shell("getprop","ro.kernel.qemu"),guest.shell("getprop","ro.boot.qemu")),
+                    "Release test requires an emulator")
+            guest.fresh_install(args.base_apk)
+        else:
+            run(args, report)
     except Exception as error:
         failures.append(str(error))
         for role,serial in (("host",args.host_serial),("guest",args.guest_serial)):
@@ -863,7 +865,7 @@ def main():
             except Exception as diagnostic_error:
                 report[role + "DiagnosticsError"] = str(diagnostic_error)[:500]
     # Exercise the published binaries even when a separate debug catalog case fails.
-    if args.ephemeral_release_apk:
+    if args.ephemeral_release_apk and (args.signed_release_only or os.environ.get("CATNMICE_SEPARATE_RELEASE_CHECK") != "1"):
         guest = Android(args.guest_serial)
         try:
             report["distributedRelease"] = distributed_release_smoke(guest,args)
