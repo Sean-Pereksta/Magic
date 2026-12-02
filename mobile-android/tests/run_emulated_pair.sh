@@ -20,11 +20,19 @@ if adb devices | awk 'NR > 1 {print $1}' | grep -Fxq "$guest_serial"; then
     exit 1
 fi
 host_avd=$(adb -s "$host_serial" emu avd name | tr -d '\r' | head -n 1)
-if ! "$emulator" -list-avds | tr -d '\r' | grep -Fxq "$host_avd"; then
-    echo "Could not locate the running host AVD '$host_avd' in the installed AVD list." >&2
+avd_home=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+host_dir=$(sed -n 's/^path=//p' "$avd_home/$host_avd.ini" | tr -d '\r')
+image=$(sed -n 's/^image.sysdir.1[[:space:]]*=[[:space:]]*//p' "$host_dir/config.ini" | tr -d '\r')
+image=${image%/}
+image=${image#"$sdk_dir/"}
+if [[ "$image" != system-images/android-* ]] || [[ ! -d "$sdk_dir/$image" ]]; then
+    echo "Could not resolve the installed host system image: $image" >&2
     exit 1
 fi
-"$emulator" -avd "$host_avd" -port "$guest_port" -read-only -no-window -no-audio \
+avdmanager=$(command -v avdmanager || find "$sdk_dir/cmdline-tools" -type f -name avdmanager | sort -V | tail -n 1)
+guest_avd="catnmice_guest_${GITHUB_RUN_ID:-local}_$$"
+printf 'no\n' | "$avdmanager" create avd --name "$guest_avd" --package "${image//\//;}" --device pixel_2
+"$emulator" -avd "$guest_avd" -port "$guest_port" -no-window -no-audio -no-metrics \
     -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 1536 -cores 2 \
     -camera-front none -camera-back none >"$guest_log" 2>&1 &
 guest_pid=$!
