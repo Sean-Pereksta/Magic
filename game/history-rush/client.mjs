@@ -413,7 +413,8 @@ function mountRound(state, chapterId, stamp) {
   text($('arena-chapter'), [chapter?.name, chapter?.era].filter(Boolean).join(' · '));
   const cards = (chapter?.factions ?? []).map(team => factionCard(team.name, team.caption, team.crest, team.colors?.[0], team.portraitUrl));
   const link = makeSourceLink(chapter?.sourceUrl ? {title:'Historical source', url:chapter.sourceUrl} : chapter?.source);
-  $('historical-factions').replaceChildren(...cards, ...(link ? [link] : []));
+  const background = chapter?.summary ? [el('p', chapter.summary, 'muted')] : [];
+  $('historical-factions').replaceChildren(...background, ...cards, ...(link ? [link] : []));
   $('chapter-panel').hidden = !cards.length;
 
   status('arena-status');
