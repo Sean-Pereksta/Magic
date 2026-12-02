@@ -80,7 +80,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: python -m pip install websocket-client==1.8.0
+      - name: Install Cloudflare Tunnel for public invitation check
+        if: matrix.guest == 'android'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflared
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CATNMICE_TEST_CLOUDFLARE: ${{ matrix.guest == 'android' && '1' || '0' }}
         with:
           api-level: 35
           arch: x86_64
@@ -93,6 +104,9 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed &&
             python mobile-android/tests/android_acceptance.py --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
             fi
+      - name: Verify the public invitation result
+        if: matrix.guest == 'android' && success()
+        run: python mobile-android/tests/cloudflare_probe.py --check-report mobile-acceptance.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'android-acceptance-report-${{ matrix.guest }}', path: 'mobile-acceptance*'}

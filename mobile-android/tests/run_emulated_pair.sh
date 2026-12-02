@@ -52,6 +52,7 @@ while [[ $(adb -s "$guest_serial" shell getprop sys.boot_completed 2>/dev/null |
     sleep 2
 done
 for serial in "$host_serial" "$guest_serial"; do
+    adb -s "$serial" shell svc wifi enable
     # Keep an unattended guest visible; the test explicitly puts only the host to sleep.
     adb -s "$serial" shell settings put system screen_off_timeout 1800000
     adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
@@ -62,4 +63,4 @@ for serial in "$host_serial" "$guest_serial"; do
     adb -s "$serial" shell wm dismiss-keyguard
 done
 CATNMICE_EPHEMERAL_GUEST="$guest_serial" python "$script_dir/android_acceptance.py" \
-    --host-serial "$host_serial" --guest-serial "$guest_serial" --ephemeral-release-apk "$release_apk" "$@"
+    --host-serial "$host_serial" --guest-serial "$guest_serial" --auto-wifi --ephemeral-release-apk "$release_apk" "$@"

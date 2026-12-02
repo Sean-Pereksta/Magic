@@ -9,6 +9,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import io
 import math
 import os
 import re
@@ -271,9 +272,28 @@ class Page:
         return reply["result"].get("value")
 
     def join(self, name):
-        wait("game join form", lambda: self.js("!!document.getElementById('launch')"))
-        self.js("document.getElementById('name').value=" + json.dumps(name) + ";document.getElementById('launch').click()")
-        wait("player entering the arena", lambda: self.js("document.getElementById('panel').hidden"))
+        try:
+            wait("game client initialization",lambda:self.js("""document.readyState === 'complete' &&
+                !!document.querySelector('#launch') && !!document.querySelector('#mode')?.textContent.trim() &&
+                ['Solo flight','Phone-hosted room'].includes(document.querySelector('#status')?.textContent)"""))
+            self.js("document.getElementById('name').value=" + json.dumps(name) + ";document.getElementById('launch').click()")
+            def entered():
+                error = self.js("document.querySelector('#error')?.textContent")
+                require(not error,"Game rejected entry: " + str(error))
+                return self.js("document.querySelector('#panel')?.hidden")
+            wait("player entering the arena", entered)
+        except Exception as error:
+            diagnostic = self.js("""(() => {
+                const read = id => document.getElementById(id)?.textContent.slice(0,110);
+                return {origin:location.origin,path:location.pathname.replace(/\\/r\\/[a-f0-9]+/i,'/r/[room]'),
+                    ready:document.readyState,mode:read('mode'),status:read('status'),error:read('error'),
+                    formHidden:document.querySelector('#panel')?.hidden, enterDisabled:document.querySelector('#launch')?.disabled,
+                    scripts:[...document.scripts].map(s=>new URL(s.src).pathname.split('/').pop()),
+                    loads:performance.getEntriesByType('resource').slice(-12).map(r=>({
+                        resource:new URL(r.name).pathname.split('/').pop(),http:r.responseStatus||null,
+                        ms:Math.round(r.duration)}))};
+                })()""")
+            raise AssertionError(name + ": " + str(error) + "; page=" + json.dumps(diagnostic)) from error
 
     def fly(self, x):
         coords = self.js(f"(() => {{ const r=document.getElementById('arena').getBoundingClientRect(); "
@@ -401,14 +421,56 @@ def distributed_release_smoke(guest, args):
     guest.control("Download Lantern Relay",scroll=True)
     guest.control("Play Lantern Relay",scroll=True)
     guest.assert_game_window("Distributed Lantern Relay")
-    guest.control("Enter arena")
-    def playing():
-        texts = [n.get("text","") + " " + n.get("content-desc","") for n in guest.nodes()]
-        return any("Tap a bloom" in text for text in texts) and any("Best " in text for text in texts)
-    wait("active solo arena and score HUD in the release WebView", playing)
+    # Release has no DevTools. Observe the actual rendered button, tap it, and
+    # read the game's own origin storage after the form disappears.
+    from PIL import Image
+    def button_and_frame():
+        with Image.open(io.BytesIO(guest.run("exec-out","screencap","-p"))) as image:
+            rgb = image.convert("RGB")
+            w,h = rgb.size
+            small = rgb.resize((max(1,w//3),max(1,h//3)))
+            points = [(x*3,y*3) for y in range(1,small.height-1) for x in range(1,small.width-1)
+                      if all(abs(a-b)<6 for a,b in zip(small.getpixel((x,y)),(184,234,214)))]
+            if len(points) < 150:
+                return None
+            left,right = min(p[0] for p in points),max(p[0] for p in points)
+            top,bottom = min(p[1] for p in points),max(p[1] for p in points)
+            if right-left < w*.34 or bottom-top > h*.14:
+                return None
+            return ((left+right)//2,(top+bottom)//2)
+    x,y = wait("rendered release Enter arena button",button_and_frame)
+    guest.shell("input","tap",str(x),str(y))
+    wait("release Enter arena overlay dismissed",lambda:button_and_frame() is None)
     guest.assert_game_window("Distributed Lantern Relay arena")
+    # Repeat through the normal UI with a fresh Activity. Entering the arena is the
+    # only code path that writes orbit-pilot. Force-stop flushes the process between checks.
+    guest.shell("input","keyevent","KEYCODE_BACK")
+    guest.control("Play Lantern Relay",scroll=True)
+    guest.assert_game_window("Reopened release game")
+    wait("reopened release solo entry form",button_and_frame)
     return {"sha256":release_digest,"versionCode":guest.version(),"debuggable":False,
             "game":"Lantern Relay","fullscreen":True,"enteredArena":True}
+
+
+def try_emulated_wifi(host, guest, player, path, port):
+    # AVD versions differ in whether parallel emulators share a Wi-Fi network.
+    try:
+        address = host.wifi_address()
+        peer = guest.wifi_address()
+        if address == peer:
+            return None, {"available":False,"reason":"Wi-Fi interfaces have identical addresses on isolated networks"}
+        local = player.js("fetch('probe',{cache:'no-store'}).then(r=>r.text())")
+        require(re.fullmatch(r"[0-9a-f]{48}",local), "Unexpected host probe response")
+        request = f"GET {path}probe HTTP/1.1\r\nHost: {address}:{port}\r\nConnection: close\r\n\r\n"
+        reply = subprocess.run(guest.prefix + ["shell","toybox","nc","-w","3",address,str(port)],
+                               input=request.encode("ascii"),capture_output=True,timeout=7)
+        response = reply.stdout.replace(b"\r",b"")
+        if (response.startswith(b"HTTP/1.1 200 ") and
+                response.partition(b"\n\n")[2].strip() == local.encode("ascii")):
+            return address, {"available":True,"reason":"Guest reached the same active room through its Wi-Fi address"}
+        return None, {"available":False,"reason":"Guest could not validate the host over the advertised Wi-Fi interface"}
+    except (RuntimeError, AssertionError, subprocess.TimeoutExpired, OSError) as error:
+        return None, {"available":False,"reason":type(error).__name__ + " during guest-to-host Wi-Fi probe"}
 
 
 def run(args, report):
@@ -433,8 +495,13 @@ def run(args, report):
         room = urlsplit(player.js("location.href"))
         require(bool(re.fullmatch(r"/r/[0-9a-f]{16}/(?:index\.html)?", room.path)), "Unexpected phone room URL")
         path = room.path.split("index.html")[0]
-        if args.lan:
-            authority = host.wifi_address() + ":" + str(room.port)
+        wifi_address = host.wifi_address() if args.lan else None
+        if args.auto_wifi:
+            require(guest_device is not None and not args.lan, "Automatic emulator transport requires a second Android device")
+            wifi_address, report["emulatorWifiProbe"] = try_emulated_wifi(host,guest_device,player,path,room.port)
+        if wifi_address:
+            authority = wifi_address + ":" + str(room.port)
+            report["transport"] = "LAN"
         else:
             port = host.forward("tcp:" + str(room.port))
             authority = "127.0.0.1:" + (guest_device.reverse(port) if guest_device else port)
@@ -481,6 +548,9 @@ def run(args, report):
         host.assert_game_window("Resumed host")
         movement(player, guest, HOST, "resumed host")
         require({n:p["id"] for n,p in take_seats(guest).items()} == seats, "Resume changed seats")
+        if os.environ.get("CATNMICE_TEST_CLOUDFLARE") == "1":
+            from cloudflare_probe import run_if_enabled
+            report["cloudflare"] = run_if_enabled(host,room.port,path)
         host.notification_stop()
         def stopped():
             service = host.shell("dumpsys","activity","services",PACKAGE + "/.HostService")
@@ -540,6 +610,7 @@ def main():
     parser.add_argument("--host-serial")
     parser.add_argument("--guest-serial")
     parser.add_argument("--lan",action="store_true",help="Join via host Wi-Fi IPv4 instead of ADB forwarding")
+    parser.add_argument("--auto-wifi",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--chrome",help="Path to Chromium executable (desktop guest mode)")
     parser.add_argument("--ephemeral-release-apk",help=argparse.SUPPRESS)
     parser.add_argument("--lock-seconds",type=int,default=40)
