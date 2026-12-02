@@ -72,6 +72,7 @@ export function makeQuizView({onSubmit, onNext}) {
       const controls = [-1, 1].map(direction => {
         const button = element('button', direction === -1 ? '↑' : '↓', 'timeline-move');
         button.type = 'button';
+        button.dataset.direction = String(direction);
         button.setAttribute('aria-label', 'Move ' + item.label + (direction === -1 ? ' earlier' : ' later'));
         if (!order[index + direction]) button.dataset.unavailable = '';
         button.addEventListener('click', () => {
