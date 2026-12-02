@@ -1,0 +1,48 @@
+{
+  "games": [
+    {
+      "id": "bannerlands",
+      "title": "Bannerlands: The War of Crowns",
+      "description": "Command armies and capture land in real-time battles. Tap to select and order units.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "6f8bf019766fe91f7a8a7613118fd9247f9df2c2ca4157889cdc61dc3b05f66d",
+      "bytes": 69377849,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/bannerlands.zip"
+    },
+    {
+      "id": "operationwhiskerfall",
+      "title": "Operation Whiskerfall",
+      "description": "Explore animal kingdoms and liberate towns in this action adventure. Connect a controller or a keyboard and mouse.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "b0502f428c038b129c7b45c90d65c7d3607212ec2c303eec1db26fa394c4c3a8",
+      "bytes": 66597380,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/operationwhiskerfall.zip"
+    },
+    {
+      "id": "critteratlas",
+      "title": "Critter Atlas",
+      "description": "Explore regions, collect creatures and fight in local arenas with tap controls.",
+      "version": 1,
+      "entry": "index.html",
+      "host": false,
+      "sha256": "22c17d8e7a2df0de166a35b7e326d6b3bae45ad4ed63ca67344fc06187f6771d",
+      "bytes": 13613642,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/critteratlas.zip"
+    },
+    {
+      "id": "trashtactics",
+      "title": "Trash Tactics",
+      "description": "Tap units, upgrades and buildings in a solo skirmish.",
+      "version": 1,
+      "entry": "game/trash-tactics/index.html",
+      "host": false,
+      "sha256": "4d6c48565f71bac2ff08167f60db13c3283fbfab4939d85881f9362afa12f752",
+      "bytes": 24344868,
+      "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/trashtactics.zip"
+    }
+  ]
+}
