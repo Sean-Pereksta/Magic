@@ -11,7 +11,7 @@ export default [
       ["Where would a traveler find the plaza from which roads led to all four Inca regions?","Cusco","Cusco's main plaza linked the imperial center to all four regions.",["Chan Chan","Kuélap","La Centinela"]],
       ["In Inca ideas about space, what did calling Cusco the chawpi mean?","Center","The capital stood at the spiritual and political center of the Inca world.",["Border","Harbor","Island"]],
       ["Which official made Cusco his seat of government?","The Sapa Inca","The imperial ruler lived in Cusco alongside other members of the nobility.",["The king of Chimor","The Chincha lord","A Spanish viceroy"]],
-      ["Which language connects the early Inca capital to many Andean speakers today?","Quechua","Quechua was spoken at Cusco and remains a living Andean language.",["Maya K'iche'","Nahuatl","Mixtec"]],
+      ["Which language was spoken in imperial Cusco and is still widely spoken in the Andes today?","Quechua","Quechua was spoken at Cusco and remains a living Andean language.",["Maya K'iche'","Nahuatl","Mixtec"]],
       ["Why did travelers wash and pray when entering Cusco through its gateways?","They were entering a sacred city","The approach to the capital had ceremonial as well as political significance.",["They had finished the harvest","They were boarding a raft","They were starting a market day"]],
     ],
   },
