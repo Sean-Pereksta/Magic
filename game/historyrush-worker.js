@@ -1,13 +1,16 @@
 'use strict';
 
 const cachePrefix = 'catnmice.history-rush.';
-const cacheName = cachePrefix + '1';
+const cacheName = cachePrefix + '2';
 const directory = new URL('./', self.location.href);
 const entry = new URL('historyrush.html', directory);
 const runtime = new URL('history-rush/', directory);
 const initialPaths = [
   entry.href,
   ...['client.mjs', 'styles.css', 'engine.mjs', 'maps.mjs', 'map-view.mjs',
+    'terrain3d.mjs', 'scenery3d.mjs', 'signature3d.mjs', 'board-paint.mjs', 'miniatures.mjs',
+    'art/terrain-materials.jpg', 'art/mediterranean-crossroads-painted.jpg', 'art/northern-seas-painted.jpg',
+    'art/silk-frontier-painted.jpg', 'art/andean-passes-painted.jpg', 'art/valley-of-lakes-painted.jpg',
     'quiz-view.mjs', 'questions.mjs', 'online-client.mjs',
     'data/new-questions.mjs', 'data/legacy-questions.mjs'].map(file => new URL(file, runtime).href)
 ];
@@ -29,7 +32,7 @@ function cacheKey(url) {
 
 async function fill(assetUrls) {
   const selected = new Set(initialPaths);
-  for (const value of Array.isArray(assetUrls) ? assetUrls.slice(0, 96) : []) {
+  for (const value of Array.isArray(assetUrls) ? [...new Set(assetUrls)].slice(0, 96) : []) {
     if (typeof value !== 'string') continue;
     try {
       const key = cacheKey(new URL(value, directory));

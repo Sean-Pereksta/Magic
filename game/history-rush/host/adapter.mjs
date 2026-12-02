@@ -16,6 +16,13 @@ const staticTypes = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.woff2': 'font/woff2'
 };
+// Online serves only the client bundle. The host owns questions, grading and room state.
+const clientFiles = new Set([
+  'client.mjs', 'online-client.mjs', 'online-ui.mjs', 'map-view.mjs', 'quiz-view.mjs',
+  'engine.mjs', 'maps.mjs', 'terrain3d.mjs', 'scenery3d.mjs', 'signature3d.mjs', 'board-paint.mjs',
+  'miniatures.mjs', 'styles.css'
+]);
+const publicArt = /^art\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:png|svg|webp|jpe?g|woff2)$/i;
 const fileHeaders = {
   'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer'
@@ -47,8 +54,9 @@ function externalOrigin(request) {
 function routeFile(pathname) {
   if (pathname === '/game/historyrush.html' || pathname === '/historyrush.html') return 'game/historyrush.html';
   if (pathname === '/shared/managed-servers.js' || pathname === '/hub/play-signal.mjs') return pathname.slice(1);
-  const asset = pathname.match(/^\/(?:game\/)?(history-rush\/(?:art\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:png|svg|webp|jpe?g|woff2)|(?:client|online-client|online-ui|map-view|quiz-view|engine|maps)\.mjs|styles\.css))$/i);
-  return asset ? 'game/' + asset[1] : null;
+  const asset = pathname.match(/^\/(?:game\/)?history-rush\/(.+)$/i)?.[1];
+  if (!asset || !(clientFiles.has(asset.toLowerCase()) || publicArt.test(asset))) return null;
+  return 'game/history-rush/' + asset;
 }
 
 async function serveFile(request, response, pathname, packRoot) {

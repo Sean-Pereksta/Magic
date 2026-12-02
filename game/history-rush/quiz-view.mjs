@@ -1,4 +1,5 @@
 import {text} from './map-view.mjs';
+import {QUIZ_RECRUITMENT_BLOCK_MS} from './engine.mjs';
 
 const LABELS = {choice:'Multiple choice', timeline:'Timeline', map:'Map and landmark', era:'Date window'};
 const title = value => typeof value === 'string' ? value.charAt(0).toUpperCase() + value.slice(1) : '';
@@ -35,6 +36,9 @@ export function makeQuizView({onSubmit, onNext}) {
   const submit = $('question-submit');
   const hint = $('question-hint');
   const hintToggle = $('question-hint-toggle');
+  const scroll = $('question-scroll');
+  const directions = $('timeline-directions');
+  const finish = $('question-finish');
   let question = null;
   let order = [];
   let tapOrigin = null;
@@ -42,6 +46,7 @@ export function makeQuizView({onSubmit, onNext}) {
   let practice = false;
   let submitted = false;
   let revealed = false;
+  let recruitmentBlockedUntil = null;
 
   function refreshSubmit() {
     submit.disabled = !question || submitted || (question.type !== 'timeline' && radioValue === null);
@@ -96,14 +101,18 @@ export function makeQuizView({onSubmit, onNext}) {
       drawTimeline();
       return;
     }
-    const rows = question.choices.map(choice => {
+    const rows = question.choices.map((choice, index) => {
       const label = element('label', undefined, 'question-choice');
       const input = element('input');
       input.type = 'radio';
       input.name = 'history-answer';
       input.value = choice.id;
       input.addEventListener('change', () => { radioValue = choice.id; refreshSubmit(); });
-      label.append(input, element('span', choice.label));
+      const letter = String.fromCharCode(65 + index);
+      const token = element('span', letter, 'choice-letter');
+      token.setAttribute('aria-hidden', 'true');
+      input.setAttribute('aria-keyshortcuts', letter);
+      label.append(input, token, element('span', choice.label, 'choice-writing'));
       return label;
     });
     choices.replaceChildren(...rows);
@@ -116,26 +125,41 @@ export function makeQuizView({onSubmit, onNext}) {
     practice = Boolean(options.practice);
     submitted = Boolean(options.submitted);
     revealed = false;
+    recruitmentBlockedUntil = null;
     radioValue = null;
     tapOrigin = null;
     order = next?.choices.slice() ?? [];
     result.hidden = true;
     result.replaceChildren();
     $('practice-next').hidden = true;
+    finish.hidden = true;
     hint.hidden = true;
+    hintToggle.setAttribute('aria-expanded', 'false');
     hintToggle.hidden = !next?.hint;
     timer.hidden = !next?.closesAt;
+    timer.textContent = '';
+    timer.removeAttribute('data-ending');
+    timer.removeAttribute('aria-label');
+    timer.removeAttribute('title');
     form.hidden = !next;
+    submit.hidden = !next;
     if (!next) {
       dialog.close();
       return;
     }
     hint.textContent = next.hint ?? '';
     hintToggle.textContent = 'Show hint';
+    text($('question-format'), LABELS[next.type] ?? 'History question');
+    text($('question-place'), next.regionName || next.topic || 'Question practice');
     text($('question-title'), next.prompt);
-    text($('question-meta'), [next.regionName, next.topic, title(next.difficulty), LABELS[next.type],
+    text($('question-meta'), [next.regionName && next.topic !== next.regionName ? next.topic : null, title(next.difficulty),
       next.reward ? '+' + next.reward + (next.reward === 1 ? ' troop' : ' troops') : null].filter(Boolean).join(' · '));
+    directions.hidden = next.type !== 'timeline';
+    if (directions.hidden) choices.removeAttribute('aria-describedby');
+    else choices.setAttribute('aria-describedby','timeline-directions');
     drawChoices();
+    scroll.scrollTop = 0;
+    if (dialog.open) $('question-title').focus({preventScroll:true});
   }
 
   function reveal(value) {
@@ -143,8 +167,11 @@ export function makeQuizView({onSubmit, onNext}) {
     submitted = true;
     revealed = true;
     form.hidden = true;
+    submit.hidden = true;
+    hintToggle.hidden = true;
     timer.hidden = true;
     result.hidden = false;
+    result.dataset.outcome = value.correct === true ? 'correct' : value.correct === false ? 'incorrect' : 'revealed';
     result.replaceChildren(
       element('strong', value.correct ? 'Correct' : value.correct === false ? 'Incorrect' : 'Answer revealed'),
       element('p', value.answer),
@@ -156,7 +183,13 @@ export function makeQuizView({onSubmit, onNext}) {
         : value.regionName + ' has a full garrison.';
       result.prepend(element('p', message, 'recruitment-result'));
     } else if (value.recruitmentBlockedUntil) {
-      result.prepend(element('p', 'Recruiting paused at ' + value.regionName + ' for 10 seconds.', 'recruitment-result'));
+      const seconds = QUIZ_RECRUITMENT_BLOCK_MS / 1000;
+      recruitmentBlockedUntil = value.recruitmentBlockedUntil;
+      result.prepend(element('p', 'Recruiting paused at ' + value.regionName + ' for ' + seconds + ' seconds.', 'recruitment-result'));
+      timer.hidden = false;
+      timer.dataset.ending = 'true';
+      timer.title = 'Time until recruiting resumes';
+      text(timer, seconds + 's cooldown');
     }
     const links = (value.sources ?? [value.source]).map(makeSourceLink).filter(Boolean);
     for (const [index, link] of links.entries()) {
@@ -164,14 +197,23 @@ export function makeQuizView({onSubmit, onNext}) {
       result.append(link);
     }
     $('practice-next').hidden = !practice;
-    if (dialog.open && practice) $('practice-next').focus();
+    finish.hidden = practice;
+    scroll.scrollTop = 0;
+    if (dialog.open) (practice ? $('practice-next') : finish).focus({preventScroll:true});
   }
 
   function refresh(now) {
+    if (recruitmentBlockedUntil && dialog.open) {
+      const seconds = Math.max(0, Math.ceil((recruitmentBlockedUntil - now) / 1000));
+      text(timer, seconds ? seconds + 's cooldown' : 'Ready');
+      timer.dataset.ending = String(Boolean(seconds));
+      return;
+    }
     if (!question?.closesAt || revealed || !dialog.open) return;
     const remaining = Math.max(0, Math.ceil((question.closesAt - now) / 1000));
-    const message = remaining ? remaining + ' s to answer' : 'Answer window closed';
+    const message = remaining ? remaining + 's left' : 'Time up';
     text(timer, message);
+    timer.dataset.ending = String(remaining <= 5);
     if (!remaining && !submitted) {
       submitted = true;
       refreshSubmit();
@@ -205,12 +247,30 @@ export function makeQuizView({onSubmit, onNext}) {
   hintToggle.addEventListener('click', () => {
     hint.hidden = !hint.hidden;
     hintToggle.textContent = hint.hidden ? 'Show hint' : 'Hide hint';
+    hintToggle.setAttribute('aria-expanded', String(!hint.hidden));
+    if (!hint.hidden) hint.scrollIntoView({block:'nearest'});
   });
   $('close-question').addEventListener('click', () => dialog.close());
+  finish.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('keydown', event => {
+    if (submitted || question?.type === 'timeline' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!/^[a-d]$/i.test(event.key)) return;
+    const radios = choices.querySelectorAll('input[type="radio"]');
+    const radio = radios[event.key.toLowerCase().charCodeAt(0) - 97];
+    if (radio && !radio.disabled) {
+      event.preventDefault();
+      radio.focus();
+      radio.click();
+    }
+  });
   $('practice-next').addEventListener('click', onNext);
   return {
     set, reveal, refresh,
-    open() { if (question && !dialog.open) dialog.showModal(); },
+    open() {
+      if (!question || dialog.open) return;
+      dialog.showModal();
+      if (!revealed) $('question-title').focus({preventScroll:true});
+    },
     close() { dialog.close(); }
   };
 }
