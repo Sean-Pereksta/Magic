@@ -5,6 +5,8 @@ import {makeScenery,vessel} from './scenery3d.mjs';
 // shoreline geometry, sunlight, roads, ownership and objects stay independent.
 const MATERIAL_SOURCE=new URL('./art/terrain-materials.jpg',import.meta.url).href;
 const THEMES={
+  aegean:{grass:'#a5ad69',forest:'#65834e',dust:'#d3bc87',rock:'#bbad92',sea:'#388d9d',deep:'#17586f',wood:'#735438',field:1,land:0,compass:'#ead4a0'},
+  revolution:{grass:'#88a769',forest:'#527a51',dust:'#c4af86',rock:'#8f998d',sea:'#557f94',deep:'#29465d',wood:'#684d39',field:1,land:0,compass:'#e0d6ac'},
   mediterranean:{grass:'#a2ad60',forest:'#637e43',dust:'#d0b277',rock:'#bcaf8d',sea:'#258f9a',deep:'#144263',wood:'#6a482f',field:1,land:0,compass:'#f3d58b'},
   'north-sea':{grass:'#79a279',forest:'#497b60',dust:'#af9f77',rock:'#8c9a8b',sea:'#467d94',deep:'#213e57',wood:'#50483d',field:0,land:4,compass:'#d0dac4'},
   'silk-road':{grass:'#a1a658',forest:'#849657',dust:'#d6a966',rock:'#b39d7e',sea:'#aa914f',deep:'#6c6744',wood:'#735237',field:1,land:5,compass:'#f2d291'},
@@ -231,7 +233,7 @@ export function createTerrain(map,onTexturesReady) {
     const x=a.x+dx*.47-dy/len*14,y=a.y+dy*.47+dx/len*14;
     scenery.push(vessel(x,y,theme,1.04,Math.atan2(dy,dx)));
   }
-  if(theme==='mediterranean') {
+  if(theme==='mediterranean' || theme==='aegean') {
     scenery.push(vessel(157,109,theme,1.4,-.27),vessel(182,129,theme,.84,-.22));
   }
   scenery.sort((a,b)=>a.sortKey-b.sortKey);

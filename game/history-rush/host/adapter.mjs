@@ -19,7 +19,7 @@ const staticTypes = {
 // Online serves only the client bundle. The host owns questions, grading and room state.
 const clientFiles = new Set([
   'client.mjs', 'online-client.mjs', 'online-ui.mjs', 'map-view.mjs', 'quiz-view.mjs',
-  'engine.mjs', 'maps.mjs', 'terrain3d.mjs', 'scenery3d.mjs', 'signature3d.mjs', 'board-paint.mjs',
+  'engine.mjs', 'maps.mjs', 'war-boards.mjs', 'terrain3d.mjs', 'scenery3d.mjs', 'signature3d.mjs', 'board-paint.mjs',
   'miniatures.mjs', 'styles.css'
 ]);
 const publicArt = /^art\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:png|svg|webp|jpe?g|woff2)$/i;

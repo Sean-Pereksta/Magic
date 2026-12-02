@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { test } from 'node:test';
 import { MAPS, MAP_BY_ID } from '../maps.mjs';
-import { createQuestionDeck, drawQuestion, gradeQuestion } from '../questions.mjs';
+import { createQuestionDeck, drawTerritoryQuestion, gradeQuestion } from '../questions.mjs';
 import { createRoom } from '../host/room.mjs';
 import { createRequestHandler } from '../host/adapter.mjs';
 import gatewayModule from '../../server-manager/host/gateway.cjs';
@@ -69,13 +69,12 @@ test('online territory questions are private and the host applies rewards and co
   assert.equal(command(first, 'start').ok, true);
   const initialized = view(first);
   const map = MAP_BY_ID[initialized.mapId];
-  const chapter = map.chapters.find(item => item.id === initialized.chapterId);
   const [firstSeat, secondSeat] = initialized.match.seats;
   const firstRegion = firstSeat.capital;
   const secondRegion = secondSeat.capital;
   const expectedQuestion = (seat, regionId) => {
-    const topic = map.territories.find(territory => territory.id === regionId).topic ?? chapter.questionTopic;
-    return drawQuestion(createQuestionDeck({ seed: questionSeed + ':' + seat.id, difficulty: 'starter' }), { topic });
+    const deck = createQuestionDeck({ seed: questionSeed + ':' + seat.id, difficulty: 'starter' });
+    return drawTerritoryQuestion(deck, map, regionId);
   };
   assert.equal(initialized.question, null);
   assert.equal(command(first, 'request-question').status, 409);

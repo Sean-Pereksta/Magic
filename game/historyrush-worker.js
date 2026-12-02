@@ -1,18 +1,21 @@
 'use strict';
 
 const cachePrefix = 'catnmice.history-rush.';
-const cacheName = cachePrefix + '2';
+const cacheName = cachePrefix + '3';
 const directory = new URL('./', self.location.href);
 const entry = new URL('historyrush.html', directory);
 const runtime = new URL('history-rush/', directory);
 const initialPaths = [
   entry.href,
-  ...['client.mjs', 'styles.css', 'engine.mjs', 'maps.mjs', 'map-view.mjs',
+  ...['client.mjs', 'styles.css', 'engine.mjs', 'maps.mjs', 'war-boards.mjs', 'map-view.mjs',
     'terrain3d.mjs', 'scenery3d.mjs', 'signature3d.mjs', 'board-paint.mjs', 'miniatures.mjs',
     'art/terrain-materials.jpg', 'art/mediterranean-crossroads-painted.jpg', 'art/northern-seas-painted.jpg',
     'art/silk-frontier-painted.jpg', 'art/andean-passes-painted.jpg', 'art/valley-of-lakes-painted.jpg',
+    'art/american-revolution-painted.jpg', 'art/greco-persian-wars-painted.jpg',
     'quiz-view.mjs', 'questions.mjs', 'online-client.mjs',
-    'data/new-questions.mjs', 'data/legacy-questions.mjs'].map(file => new URL(file, runtime).href)
+    'data/new-questions.mjs', 'data/legacy-questions.mjs', 'data/campaign-questions.mjs',
+    'data/american-revolution.mjs', 'data/greco-persian-wars.mjs', 'data/frontier-studies.mjs',
+    'data/andean-mexican-studies.mjs'].map(file => new URL(file, runtime).href)
 ];
 
 function isOnline(url) {

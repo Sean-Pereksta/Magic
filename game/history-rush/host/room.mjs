@@ -4,7 +4,7 @@ import {
   setSeatBot, spendToken, submitOrder, territoryQuestionReward, territoryQuizAvailability
 } from '../engine.mjs';
 import { MAP_BY_ID, selectChapter, selectMap } from '../maps.mjs';
-import { createQuestionDeck, drawQuestion, gradeQuestion, publicQuestion } from '../questions.mjs';
+import { createQuestionDeck, drawTerritoryQuestion, gradeQuestion, publicQuestion } from '../questions.mjs';
 
 const reconnectMs = 45_000;
 const connectionMs = 12_000;
@@ -157,9 +157,8 @@ export function createRoom({
     if (member.question && member.question.prompt.regionId === regionId) return ok({ question: member.question.prompt });
     const availability = territoryQuizAvailability(match, member.seatId, regionId);
     if (!availability.ok) return { ...availability, status: 409 };
-    const topic = map.territories.find(territory => territory.id === regionId).topic ?? chapter.questionTopic;
     member.questionDeck ??= createQuestionDeck({ seed: questionSeed + ':' + member.seatId, difficulty: settings.difficulty });
-    const entry = drawQuestion(member.questionDeck, { topic });
+    const entry = drawTerritoryQuestion(member.questionDeck, map, regionId);
     if (!entry) return error('You have answered all available questions for this region.', 409);
     const closesAt = Math.min(match.endsAt, match.now + (entry.type === 'timeline' ? 24_000 : 18_000));
     const prompt = { ...publicQuestion(entry), regionId, closesAt, reward: territoryQuestionReward(entry) };

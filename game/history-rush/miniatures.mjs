@@ -9,6 +9,8 @@ const WOOD = '#74503a';
 const OCHRE = '#ebc877';
 const sceneCaches = new WeakMap();
 const themes = {
+  aegean:['greek','persian','greek','greek'],
+  revolution:['continental','british','french','oneida'],
   mediterranean: ['roman', 'punic', 'greek', 'numidian'],
   'north-sea': ['saxon', 'norse', 'saxon', 'briton'],
   'silk-road': ['han', 'steppe', 'oasis', 'steppe'],
@@ -61,6 +63,7 @@ function rod(ctx, a, b, fill, width) {
 }
 
 function cultureFor(map, seat, i, chapter) {
+  if (map.theme === 'aegean' || map.theme === 'revolution') return themes[map.theme][i % 4];
   const capital = map.territories.find(t => t.id === seat.capital);
   const faction = chapter?.factions?.[i];
   const id = [faction?.id, faction?.name, capital?.nation].filter(Boolean).join(' ').toLowerCase();
@@ -93,12 +96,14 @@ function makeProfile(culture, color) {
   const america = ['inca','chimu','mexica','tlaxcalan'].includes(culture);
   const feathered = culture === 'mexica' || culture === 'tlaxcalan';
   const armored = ['roman', 'greek', 'punic', 'han', 'norse', 'saxon'].includes(culture);
+  const coats = {continental:'#345471',british:'#994e45',french:'#d7d4bf',oneida:'#826b53'};
+  const coat = coats[culture];
   return {
-    culture, color, america, feathered, armored, mounted:culture === 'steppe' || culture === 'numidian',
+    firearm:Boolean(coat), culture, color, america, feathered, armored, mounted:culture === 'steppe' || culture === 'numidian',
     metal:['greek','punic','roman'].includes(culture) ? BRONZE : IRON,
-    skin:america || culture === 'numidian' ? '#b77950' : ['han','steppe','oasis','punic'].includes(culture) ? '#cb936d' : '#dfaa82',
+    skin:america || culture === 'numidian' || culture === 'oneida' ? '#b77950' : ['han','steppe','oasis','punic','persian'].includes(culture) ? '#cb936d' : '#dfaa82',
     armor:culture === 'han' ? '#564b42' : culture === 'greek' || culture === 'punic' ? '#c7b593' : '#7c8380',
-    trim:dye(color,.28), textile:dye(color,-.29), shade:dye(color,-.53)
+    trim:coat ? dye(coat,.23) : dye(color,.28), textile:coat ?? dye(color,-.29), shade:dye(coat ?? color,-.53)
   };
 }
 
@@ -160,6 +165,22 @@ function headgear(ctx, p, h, kit, facing, forward) {
       polygon(ctx,[[x-2.13,y+.65],[x-.35,y+1.45],[x+1.95,y+.64],[x+1.50,y+2.38],[x+.1,y+3.03],[x-1.75,y+2.14]],'#73513e');
     }
   }
+  if (kit.firearm) {
+    if(culture === 'oneida') {
+      polygon(ctx,[[x-2.4,y-1],[x-1.8,y-2.8],[x+1.2,y-3.1],[x+2.3,y-1.6],[x+1.8,y-.8]],'#493629',INK,.45);
+      stroke(ctx,[[x-2.2,y-.9],[x,y-1.35],[x+2.2,y-.95]],color,.78);
+    } else {
+      polygon(ctx,[[x-3.8,y-2.2],[x-1.2,y-2.5],[x,y-4.7],[x+1.8,y-2.7],[x+3.65,y-2.4],[x+2.05,y-.7],[x-1.6,y-.7]],'#3d3933',INK,.6);
+      stroke(ctx,[[x-3.4,y-2.15],[x-1.5,y-.9],[x+1.9,y-.95],[x+3.5,y-2.25]],culture==='french'?'#e9d8ae':'#c6ad79',.5);
+      oval(ctx,x-1.65,y-1.45,.67,.73,color,INK,.25);
+    }
+    return;
+  }
+  if (culture === 'persian') {
+    polygon(ctx,[[x-2.65,y+.4],[x-2.3,y-2.65],[x-.6,y-4.5],[x+1.4,y-4],[x+1.4,y-2.95],[x+2.35,y-1.55],[x+2.25,y+2.2],[x+.95,y+.45]],'#c69e73',INK,.58);
+    stroke(ctx,[[x-2.2,y-.75],[x,y-1.2],[x+1.9,y-.9]],color,.72);
+    return;
+  }
   if (kit.america || ['oasis','steppe','briton','numidian'].includes(culture)) {
     polygon(ctx,[[x-2.5,y-.3],[x-2.2,y-2.1],[x-.8,y-3.1],[x+1.6,y-2.7],[x+2.4,y-1.2],[x+2.5,y-.15]], '#47362c',INK,.45);
     if(culture === 'briton' || culture === 'numidian'){
@@ -198,12 +219,14 @@ function shield(ctx, hand, kit, facing) {
   const [x,y]=hand;
   const rx = (kit.culture === 'roman' ? 3.0 : 3.65) * (.69 + .31 * Math.abs(Math.sin(facing)));
   const ry = kit.culture === 'roman' ? 4.5 : 3.75;
-  const box = ['roman','inca','chimu','han'].includes(kit.culture);
+  const box = ['roman','inca','chimu','han','persian'].includes(kit.culture);
   const base = kit.textile;
   if (box) {
     polygon(ctx,[[x-rx,y-ry+.65],[x-.4,y-ry],[x+rx,y-ry+.45],[x+rx-.2,y+ry-.8],[x,y+ry],[x-rx+.25,y+ry-.45]],base,INK,.9);
     stroke(ctx,[[x-rx+.3,y-ry+.8],[x-.3,y-ry+.3],[x+rx-.5,y-ry+.65]],OCHRE,.65);
-    if (kit.america) {
+    if (kit.culture==='persian') {
+      for(let s=-2;s<=2;s++) stroke(ctx,[[x-rx+.55,y+s*1.2],[x+rx-.55,y+s*1.2]],'#ceb489',.46);
+    } else if (kit.america) {
       for (const s of [-1,1]) polygon(ctx,[[x-rx+.5,y+s*1.65],[x,y+s*3.35],[x+rx-.5,y+s*1.65],[x,y+s*2.4]],kit.trim);
     } else {
       for (const s of [-1,1]) stroke(ctx,[[x,y-.1],[x+s*rx*.7,y-2.75],[x+s*rx*.35,y-.9]],OCHRE,.6);
@@ -227,6 +250,11 @@ function weapon(ctx, hand, tip, kind, kit) {
   const dx=tip[0]-x, dy=tip[1]-y, len=Math.hypot(dx,dy)||1;
   const ex=dx/len, ey=dy/len, sx=-ey, sy=ex;
   const w=(n,side=0)=>[x+ex*n+sx*side,y+ey*n+sy*side];
+  if (kind === 'musket') {
+    polygon(ctx,[w(-3.5,-.8),w(-1,-.75),w(1,-.3),w(len*.55,-.35),w(len*.55,.48),w(1,.62),w(-2.8,1.15)],'#926b4d',INK,.45);
+    rod(ctx,w(1,-.5),w(len,-.5),'#a6aea1',.68);
+    return;
+  }
   rod(ctx,w(-1.2), w(len-.6), WOOD, kind==='spear'?.9:1.15);
   if (kind === 'spear') {
     polygon(ctx,[w(len+1.2),w(len-2.8,1),w(len-3.35),w(len-2.8,-.9)],'#d6d9cb',INK,.48);
@@ -271,10 +299,10 @@ function paintSoldier(ctx, kit, heading, action, pose, variant) {
     stroke(ctx,[foot,[foot[0]+cs*1.4,foot[1]+sn*.55]],'#46372c',1.55);
   }
   leg(far); leg(near);
-  const kind=kit.feathered?'club':kit.america?(variant?'spear':'mace'):
+  const kind=kit.firearm?'musket':kit.feathered?'club':kit.america?(variant?'spear':'mace'):
     ['roman','saxon'].includes(kit.culture)&&!variant?'sword':kit.culture==='norse'&&!variant?'axe':'spear';
   function arm(side) {
-    const shieldArm=side===-1 && !kit.mounted;
+    const shieldArm=side===-1 && !kit.mounted && !kit.firearm;
     const swing=walk?-beat*side*.95:0;
     const thrust=fight&&!shieldArm?lunge*2.8:0;
     const shoulder=up(side*2.1,0,10.4);
@@ -285,17 +313,22 @@ function paintSoldier(ctx, kit, heading, action, pose, variant) {
     if (shieldArm) {
       shield(ctx,[hand[0],hand[1]+.2],kit,face);
     } else if (side===1) {
-      const pole=kind==='spear';
+      const pole=kind==='spear' || kit.firearm;
       const run=fight?2.2+lunge*(pole?8.5:4.6):pole?2.1:2.8;
       const rise=fight?(pole?7.8:5)*(1-lunge)+1.4:pole?10.8:5.3;
-      weapon(ctx,hand,[hand[0]+cs*run,hand[1]+sn*run*.5-rise],kind,kit);
+      const extension=kit.firearm && fight ? 9-lunge : run;
+      const height=kit.firearm && fight ? 2.8+lunge : rise;
+      weapon(ctx,hand,[hand[0]+cs*extension,hand[1]+sn*extension*.5-height],kind,kit);
     }
     oval(ctx,...hand,.72,.66,kit.skin);
   }
   arm(far);
   taper(ctx,up,5.05,8.5,[2.60,1.72],[1.63,1.32],[kit.trim,kit.textile,kit.shade]);
   taper(ctx,up,7.4,10.90,[1.72,1.33],[2.20,1.45],kit.armored?[dye(kit.armor,.12),kit.armor,dye(kit.armor,-.26)]:[kit.trim,kit.textile,kit.shade]);
-  if (kit.america && sn>-.5) {
+  if (kit.firearm && sn>-.55) {
+    stroke(ctx,[up(-1.85,1.38,10.5),up(1.6,1.42,7.3)],'#e8dac0',.83);
+    if(kit.culture!=='oneida') stroke(ctx,[up(1.8,1.37,10.5),up(-1.55,1.42,7.4)],'#cbbda7',.7);
+  } else if (kit.america && sn>-.5) {
     for(let i=0;i<3;i++) for(let j=0;j<2;j++) if((i+j)%2===0) {
       const u=-1.75+i*1.13, h=8.30+j*.86;
       polygon(ctx,[up(u,1.36,h),up(u+1.05,1.36,h),up(u+1.05,1.36,h+.82),up(u,1.36,h+.82)],OCHRE);
