@@ -2,6 +2,9 @@ import com.catnmice.launcher.GameServer;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
 import java.util.regex.*;
 
 /** Two independent HTTP clients exercise the same API as the mobile game. */
@@ -51,7 +54,25 @@ public final class HostTest {
             check(request(origin+"/__catnmice/status",null,null).status==404,"Private lobby status is hidden");
             check(request(origin+"/__catnmice/join",null,null).status==404,"Private room code is hidden");
             check(request(room+"%2e%2e%2findex.html",null,null).status==404,"Only approved assets");
-            String host=token(request(room+"join","Host",null)),guest=token(request(room+"join","Guest",null));
+            String host,guest;
+            List<Socket> preconnects = new ArrayList<>();
+            ExecutorService joiners = Executors.newFixedThreadPool(2);
+            try {
+                for(int i=0;i<12;i++) preconnects.add(new Socket("127.0.0.1",server.getPort()));
+                String[] names={"Host","Guest"};
+                List<Future<String>> joined=new ArrayList<>();
+                for(String name:names) joined.add(joiners.submit(() -> {
+                    String t=token(request(room+"join",name,null));
+                    check(request(room+"state",null,t).status==200,"Seat reaches state under speculative browser connections");
+                    return t;
+                }));
+                long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
+                host=joined.get(0).get(limit-System.nanoTime(),TimeUnit.NANOSECONDS);
+                guest=joined.get(1).get(limit-System.nanoTime(),TimeUnit.NANOSECONDS);
+            } finally {
+                for(Socket idle:preconnects) idle.close();
+                joiners.shutdownNow();
+            }
             check(!host.equals(guest),"Distinct seats");
             check(request(room+"state",null,null).status==403,"Private state");
             check(request(room+"move","50,50","bad-token").status==403,"Unknown seat cannot move");
@@ -82,6 +103,6 @@ public final class HostTest {
         }
         boolean stopped=false;try{request(room+"probe",null,null);}catch(IOException expected){stopped=true;}
         check(stopped,"Stop closes listener");
-        System.out.println("PASS: 2 independent clients moved; guest continued during 18s host-client pause; seats survived; private/public handoff, capacity and shutdown verified.");
+        System.out.println("PASS: 2 concurrent joins and state reads amid 12 speculative browser sockets; guest continued during 18s host-client pause; seats survived; private/public handoff, capacity and shutdown verified.");
     }
 }

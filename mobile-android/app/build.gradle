@@ -8,7 +8,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode providers.gradleProperty('launcherVersionCode').getOrElse('2').toInteger()
-        versionName providers.gradleProperty('launcherVersionName').getOrElse('1.1.0')
+        versionName providers.gradleProperty('launcherVersionName').getOrElse('1.0.1')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -17,25 +17,9 @@ android {
     sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('game-assets')]
 }
 
-def selectionFile = rootProject.layout.projectDirectory.file('distribution/bundled-packs.json')
-def selected = new groovy.json.JsonSlurper().parseText(providers.fileContents(selectionFile).asText.get()).ids
-if (!(selected instanceof List) || selected.isEmpty() || selected.toSet().size() != selected.size()) {
-    throw new GradleException('Expected a nonempty unique ids list in distribution/bundled-packs.json')
-}
-def selectedPacks = selected.collect { id ->
-    if (!(id instanceof String) || !(id ==~ /[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/)) {
-        throw new GradleException("Invalid bundled game ID: ${id}")
-    }
-    String path = "packs/${id}.zip"
-    if (!rootProject.file("distribution/${path}").isFile()) {
-        throw new GradleException("Missing bundled game: ${path}")
-    }
-    path
-}
 def packAssets = tasks.register('packAssets', Sync) {
     from(rootProject.file('distribution')) {
-        include 'catalog.json', 'catalog-online.json', 'bundled-packs.json'
-        include selectedPacks
+        include 'catalog.json', 'packs/*.zip'
     }
     into layout.buildDirectory.dir('game-assets')
 }

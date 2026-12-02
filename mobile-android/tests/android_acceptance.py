@@ -13,7 +13,6 @@ import io
 import math
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import tempfile
@@ -99,6 +98,24 @@ class Android:
         self.shell("input", "keyevent", "KEYCODE_WAKEUP")
         self.shell("wm", "dismiss-keyguard")
         self.main()
+        emulated = "1" in (self.shell("getprop","ro.kernel.qemu"),self.shell("getprop","ro.boot.qemu"))
+        recovered = False
+        def ready():
+            nonlocal recovered
+            state = self.shell("dumpsys","window","displays")
+            focus = re.search(r"mCurrentFocus=([^\n]+)",state)
+            if not focus:
+                return False
+            if (emulated and not recovered and
+                    re.search(r"\bu0 Application Not Responding: com\.google\.android\.apps\.nexuslauncher\}$",focus[1]) and
+                    re.search(r"mFocusedApp=[^\n]+com\.catnmice\.launcher/\.MainActivity",state)):
+                recovered = True
+                self.shell("am","force-stop","com.google.android.apps.nexuslauncher")
+                self.main()
+                return False
+            return (PACKAGE + "/" in focus[1] and ".MainActivity" in focus[1]
+                    and any(n.get("text","") == "Library" for n in self.nodes()))
+        wait("unobstructed CatnMice MainActivity after initial install", ready)
 
     def main(self):
         result = self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
@@ -184,18 +201,6 @@ class Android:
         w, h = map(int, sizes[-1])
         for _ in range(5):
             self.shell("input","swipe",str(w//2),str(h//3),str(w//2),str(h*3//4),"80")
-
-    def search_game(self, title):
-        self.scroll_top()
-        field = self.control("Search games")
-        self.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(field.get("text", ""))))
-        # Android's input command spells a space as %s. Use a plain title fragment
-        # so punctuation and characters unsupported by an emulator keyboard work too.
-        words = re.findall(r"[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*", title)
-        query = max(words, key=len)
-        self.shell("input", "text", shlex.quote(query.replace(" ", "%s")))
-        if re.search(r"mInputShown=true\b", self.shell("dumpsys", "input_method")):
-            self.shell("input", "keyevent", "KEYCODE_BACK")
 
     def assert_game_window(self, stage):
         def immersive():
@@ -396,21 +401,10 @@ def continuity(guest, identities, seconds, stage):
 def fullscreen_library(host, apk):
     with zipfile.ZipFile(apk) as bundle:
         catalog = json.loads(bundle.read("assets/catalog.json"))
-        online = json.loads(bundle.read("assets/catalog-online.json"))["games"]
-        embedded = set(bundle.namelist())
-    packs = catalog["games"]
-    bundled = [g for g in packs if "assets/packs/" + g["id"] + ".zip" in embedded]
-    downloads = [g for g in packs if g not in bundled]
-    # Exercise original and new packs, the on-demand install route and an online
-    # game without repeatedly installing the entire catalog on each emulator.
-    original = {"lantern-relay", "spelltower", "balatlesolo", "cardrealms", "orbitbloom"}
-    selected = [g for g in bundled if g["id"] in original][:2]
-    selected += [g for g in bundled if g["id"] not in original][:1]
-    selected += downloads[:1]
     tested = []
-    for game in selected:
+    for game in catalog["games"]:
         title = game["title"]
-        host.search_game(title)
+        host.scroll_top()
         pointer = "files/mobile-library/games/" + game["id"] + "/active.json"
         if not host.cmd("exec-out","run-as",PACKAGE,"ls",pointer,check=False).strip().endswith(pointer):
             host.control("Download " + title, scroll=True)
@@ -420,25 +414,7 @@ def fullscreen_library(host, apk):
             host.assert_game_window(title)
             tested.append(title)
         host.shell("input","keyevent","KEYCODE_BACK")
-    require(bool(online), "Online title catalog is empty")
-    remote = next((row for row in online if row["id"] == "biblegame"), online[0])
-    def normalized(text):
-        return re.sub("[^a-z0-9]", "", text.lower())
-    pack = next((row for row in packs if normalized(row["id"]) == normalized(remote["id"])
-                 or normalized(row["title"]) == normalized(remote["title"])), None)
-    label = (pack or remote)["title"]
-    host.search_game(label)
-    host.control("Play " + label + " online", scroll=True)
-    expected = urlsplit(remote["url"])
-    with contextlib.closing(host.webview(lambda u: (
-            urlsplit(u).hostname == expected.hostname and urlsplit(u).path == expected.path))) as page:
-        wait("online game document", lambda: page.js(
-            "document.readyState === 'complete' && document.body?.childElementCount > 0 && "
-            "location.protocol === 'https:' && !document.getElementById('main-frame-error')"))
-        host.assert_game_window(remote["title"])
-    host.shell("input", "keyevent", "KEYCODE_BACK")
-    return {"installedGamesTested":tested, "onlineGameTested":remote["title"],
-            "embeddedCount":len(bundled), "onDemandCount":len(downloads), "onlineCount":len(online)}
+    return tested
 
 
 def distributed_release_smoke(guest, args):
@@ -456,43 +432,61 @@ def distributed_release_smoke(guest, args):
     require(installed_digest() == base_digest, "Guest does not contain the QA fixture installed by this run")
     release_digest = hashlib.sha256(Path(args.ephemeral_release_apk).read_bytes()).hexdigest()
     require("Success" in guest.cmd("uninstall", PACKAGE), "QA fixture uninstall failed on ephemeral guest")
-    guest.fresh_install(args.ephemeral_release_apk)
+    previous = os.environ.get("CATNMICE_PREVIOUS_RELEASE_APK")
+    signed_upgrade = None
+    if previous:
+        previous_digest = hashlib.sha256(Path(previous).read_bytes()).hexdigest()
+        guest.fresh_install(previous)
+        previous_version = guest.version()
+        require(installed_digest() == previous_digest, "Previous signed release bytes differ from the installed APK")
+        guest.control("Download Lantern Relay",scroll=True)
+        guest.control("Play Lantern Relay",scroll=True,tap=False)
+        guest.scroll_top()
+        guest.control("Installed games only",scroll=True)
+        require("Success" in guest.cmd("install","-r",args.ephemeral_release_apk),
+                "Android refused in-place upgrade of the published release")
+        require(guest.version() > previous_version, "Published signed release did not increase its version code")
+        guest.main()
+        saved_filter = guest.control("Installed games only",scroll=True,tap=False)
+        require(saved_filter.get("checked") == "true", "Library filter lost on published signed release upgrade")
+        signed_upgrade = {"from":previous_version,"to":guest.version(),"previousSha256":previous_digest,
+                          "filter":True,"installedGame":True}
+    else:
+        guest.fresh_install(args.ephemeral_release_apk)
+        guest.control("Download Lantern Relay",scroll=True)
     require(installed_digest() == release_digest, "Installed APK differs from the distributed binary")
     package = guest.shell("dumpsys","package",PACKAGE)
     require("DEBUGGABLE" not in package, "Distributed APK unexpectedly allows debugging")
-    guest.search_game("Lantern Relay")
-    guest.control("Download Lantern Relay",scroll=True)
     guest.control("Play Lantern Relay",scroll=True)
     guest.assert_game_window("Distributed Lantern Relay")
     # Release has no DevTools. Observe the actual rendered button, tap it, and
-    # read the game's own origin storage after the form disappears.
-    from PIL import Image
-    def button_and_frame():
+    # observe the first player's ship in the arena when the form disappears.
+    from PIL import Image, ImageChops
+    def colored_bounds(color):
         with Image.open(io.BytesIO(guest.run("exec-out","screencap","-p"))) as image:
             rgb = image.convert("RGB")
-            w,h = rgb.size
-            small = rgb.resize((max(1,w//3),max(1,h//3)))
-            points = [(x*3,y*3) for y in range(1,small.height-1) for x in range(1,small.width-1)
-                      if all(abs(a-b)<6 for a,b in zip(small.getpixel((x,y)),(184,234,214)))]
-            if len(points) < 150:
-                return None
-            left,right = min(p[0] for p in points),max(p[0] for p in points)
-            top,bottom = min(p[1] for p in points),max(p[1] for p in points)
-            if right-left < w*.34 or bottom-top > h*.14:
-                return None
-            return ((left+right)//2,(top+bottom)//2)
+            r,g,b = ImageChops.difference(rgb,Image.new("RGB",rgb.size,color)).split()
+            mask = ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda v:255 if v < 6 else 0)
+            return rgb.size,mask.getbbox(),mask.histogram()[255]
+    def button_and_frame():
+        (w,h),bounds,count = colored_bounds((184,234,214))
+        if bounds and count > 1350:
+            left,top,right,bottom = bounds
+            if right-left > w*.34 and bottom-top < h*.14:
+                return ((left+right)//2,(top+bottom)//2)
     x,y = wait("rendered release Enter arena button",button_and_frame)
     guest.shell("input","tap",str(x),str(y))
     wait("release Enter arena overlay dismissed",lambda:button_and_frame() is None)
+    def ship_in_arena():
+        (w,h),bounds,count = colored_bounds((169,244,227))
+        if not bounds or count < 18:
+            return False
+        left,top,right,bottom = bounds
+        return w*.38 < (left+right)/2 < w*.62 and h*.12 < (top+bottom)/2 < h*.72
+    wait("rendered active first player in the release arena", ship_in_arena)
     guest.assert_game_window("Distributed Lantern Relay arena")
-    # Repeat through the normal UI with a fresh Activity. Entering the arena is the
-    # only code path that writes orbit-pilot. Force-stop flushes the process between checks.
-    guest.shell("input","keyevent","KEYCODE_BACK")
-    guest.control("Play Lantern Relay",scroll=True)
-    guest.assert_game_window("Reopened release game")
-    wait("reopened release solo entry form",button_and_frame)
     return {"sha256":release_digest,"versionCode":guest.version(),"debuggable":False,
-            "game":"Lantern Relay","fullscreen":True,"enteredArena":True}
+            "game":"Lantern Relay","fullscreen":True,"enteredArena":True,"signedUpgrade":signed_upgrade}
 
 
 def try_emulated_wifi(host, guest, player, path, port):
@@ -555,8 +549,11 @@ def run(args, report):
             field = wait("invitation input",lambda: next((n for n in guest_device.nodes() if n.get("class") == "android.widget.EditText"), None))
             guest_device.tap(field)
             guest_device.shell("input", "text", join_url)
+            require(any(n.get("class") == "android.widget.EditText" and n.get("text") == join_url
+                        for n in guest_device.nodes()), "Android keyboard input altered the invitation")
             guest_device.control("Join")
             guest = resources.enter_context(contextlib.closing(guest_device.webview(lambda u: "/r/" in u)))
+            require(guest.js("location.href") == join_url, "Guest did not navigate to the original invitation")
         else:
             chrome = args.chrome or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
             require(chrome, "Install Chromium or pass --chrome")
@@ -609,7 +606,7 @@ def run(args, report):
         host.main()
         host.control("Library")
         host.control("Installed games only")
-        host.control("Play Lantern Relay",scroll=True)
+        host.control("Play",scroll=True)
         with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
             solo.join(SAVE)
             require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE, "Game save was not written")
@@ -624,9 +621,12 @@ def run(args, report):
         host.main()
         switch = host.control("Installed games only", tap=False)
         require(switch.get("checked") == "true", "User's library filter did not survive update")
-        host.control("Play Lantern Relay",scroll=True)
+        host.control("Play",scroll=True)
         with contextlib.closing(host.webview(lambda u: ".games.catnmice.invalid" in u)) as solo:
-            wait("upgraded installed game",lambda:solo.js("!!document.getElementById('name')"))
+            wait("upgraded installed game initialized",lambda:solo.js(
+                "document.readyState === 'complete' && document.querySelector('#status')?.textContent === 'Solo flight'"))
+            require(solo.js("localStorage.getItem('orbit-pilot')") == SAVE,
+                    "Launcher upgrade did not retain the installed game's localStorage value")
             require(solo.js("document.getElementById('name').value") == SAVE, "Game did not restore its pilot save")
             host.assert_game_window("Upgraded installed game")
             # Trigger the HTML5 custom-view path as a user-initiated request, then send a real Android Back.

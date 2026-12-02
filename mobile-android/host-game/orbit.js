@@ -130,5 +130,6 @@
     }
     requestAnimationFrame(draw);
   }
+  $('launch').disabled = false;
   requestAnimationFrame(draw);
 })();

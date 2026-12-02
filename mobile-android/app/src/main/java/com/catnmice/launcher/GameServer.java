@@ -17,10 +17,9 @@ public final class GameServer implements Closeable {
     private volatile boolean publicListing;
     private final Map<String,byte[]> files = new HashMap<>();
     private final LinkedHashMap<String,Seat> seats = new LinkedHashMap<>();
-    // WebViews preconnect while fetching the game and polling its room. Let a ready
-    // request get a worker even when other browser sockets have not sent headers yet.
-    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
-            2, 24, 15, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
+    // Chromium preconnects before it has HTTP bytes to send. Give each accepted
+    // socket a reader immediately so those idle connections cannot queue a join.
+    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(0, 32, 15, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
     private final Set<Socket> clients = Collections.newSetFromMap(new ConcurrentHashMap<Socket,Boolean>());
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile ServerSocket listener;
@@ -64,7 +63,16 @@ public final class GameServer implements Closeable {
     public int getCapacity() { return 8; }
     public void setPublicListing(boolean visible) { publicListing=visible; }
     public String getJoinPath() { return "/r/"+code+"/"; }
-    public synchronized int getPlayerCount() { return seats.size(); }
+    public synchronized int getPlayerCount() {
+        pruneExpiredSeats();
+        return seats.size();
+    }
+
+    private void pruneExpiredSeats() {
+        long cutoff = System.nanoTime() - 1800 * SECOND;
+        Iterator<Seat> it = seats.values().iterator();
+        while (it.hasNext()) if (it.next().seen < cutoff) it.remove();
+    }
 
     private void acceptLoop(ServerSocket bound) {
         while (!closed.get()) {
@@ -79,10 +87,11 @@ public final class GameServer implements Closeable {
     }
     private void serve(Socket socket) {
         try {
-            socket.setSoTimeout(4000);
+            socket.setSoTimeout(1200);
             InputStream in = new BufferedInputStream(socket.getInputStream());
             OutputStream out = new BufferedOutputStream(socket.getOutputStream());
             String line = readLine(in,1024);
+            socket.setSoTimeout(4000);
             String[] request = line.split(" ",3);
             if(request.length!=3) return;
             Map<String,String> headers = new HashMap<>();
@@ -173,15 +182,11 @@ public final class GameServer implements Closeable {
         int id, score; String name; double x,y,targetX,targetY; long seen;
     }
     private synchronized Response join(String name,String token) {
+        pruneExpiredSeats();
         tick();
         Seat seat=seats.get(token);
         if(seat==null) {
-            if(seats.size()>=getCapacity()) {
-                long cutoff=System.nanoTime()-1800*SECOND;
-                Iterator<Seat> old=seats.values().iterator();
-                while(old.hasNext()) if(old.next().seen<cutoff){old.remove();break;}
-                if(seats.size()>=getCapacity()) return new Response(409,"Room is full");
-            }
+            if(seats.size()>=getCapacity()) return new Response(409,"Room is full");
             seat=new Seat(); seat.id=nextId++; seat.name=name.replaceAll("[^a-zA-Z0-9 _-]","").trim();
             if(seat.name.isEmpty()) seat.name="Pilot "+seat.id;
             if(seat.name.length()>16) seat.name=seat.name.substring(0,16);

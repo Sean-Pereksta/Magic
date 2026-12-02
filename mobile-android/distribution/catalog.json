@@ -4,10 +4,10 @@
       "id": "lantern-relay",
       "title": "Lantern Relay",
       "description": "Fly through a starfield and gather lantern blooms in 90-second rounds. Play solo or start a private phone-hosted room.",
-      "version": 1,
+      "version": 2,
       "entry": "index.html",
       "host": true,
-      "sha256": "a2b5d6db6e36744a1bfe05953a874ff4640528d1596e7d14441a7bb8096163c1",
+      "sha256": "ef4f5f317f5b741c4509a9d0426c6ee910bf9cc8e779755a5d1a2171c88fc152",
       "url": "https://raw.githubusercontent.com/Sean-Pereksta/Magic/codex/catnmice-android-v1-package/mobile-android/distribution/packs/lantern-relay.zip"
     },
     {
