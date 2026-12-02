@@ -378,6 +378,8 @@ async function verifySolo(debug, mobile) {
     assert.equal(await page.evaluate(() => document.querySelector('#question-dialog').open), false);
     await mapGesture(page, mobile, gesture.from);
     await page.visible('#question-dialog[open]');
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector('#question-choices input:checked'))),
+      false, 'opening a territory question does not select the answer underneath the pointer');
     await page.wait(() => document.querySelector('#question-meta').textContent.includes('+1 troop'), undefined, 'territory troop reward');
     if (mobile) {
       await phoneQuestionLayout(page, 320, 568);

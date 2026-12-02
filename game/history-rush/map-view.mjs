@@ -60,6 +60,7 @@ export function mountMap(svg, map, {onTap, onDrag, canDrag}) {
   let zoom = 1;
   let roving = map.territories[0].id;
   let pointer = null;
+  let pendingTap = null;
   let pan = null;
   let hover = null;
   const contacts = new Map();
@@ -170,6 +171,7 @@ export function mountMap(svg, map, {onTap, onDrag, canDrag}) {
   }
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
+    pendingTap = null;
     const from = hit(e.clientX,e.clientY);
     if (!from && zoom === 1 && !contacts.size) return;
     contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -219,12 +221,24 @@ export function mountMap(svg, map, {onTap, onDrag, canDrag}) {
         const to=hit(e.clientX,e.clientY);
         if (moved || Math.hypot(e.clientX-x,e.clientY-y)>=8) {
           if (from !== to && canDrag(from)) onDrag(from,to);
-        } else if (from === to) { focusRegion(from); onTap(from); }
+        } else if (from === to) pendingTap = from;
       }
     }
     if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
   }
   svg.addEventListener('pointerup', e=>endPointer(e,false),listen);
+  function activatePendingTap(e) {
+    if (!pendingTap) return;
+    const id=pendingTap;
+    pendingTap=null;
+    e.preventDefault();
+    focusRegion(id);
+    onTap(id);
+  }
+  // Consume the touch before opening a modal. Browsers may synthesize a click on
+  // the new dialog, or omit it entirely after a drag.
+  svg.addEventListener('touchend',activatePendingTap,{...listen,passive:false});
+  svg.addEventListener('click',e=>{if (e.detail) activatePendingTap(e);},listen);
   svg.addEventListener('pointercancel', e=>endPointer(e,true),listen);
   svg.addEventListener('lostpointercapture', e=>endPointer(e,true),listen);
 
