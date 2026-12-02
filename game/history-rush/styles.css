@@ -84,7 +84,6 @@ select { background: #142820; color: var(--paper); border: 1px solid #7b8a6d; bo
 .clocks div { min-width: 5.1rem; padding: .47rem .7rem; border-left: 2px solid #8b835e; background: #162823a8; font-variant-numeric: tabular-nums; }
 .clocks span { display: block; color: var(--muted); font-size: .7rem; }
 .clocks strong { display: block; color: var(--gold); font-size: 1.16rem; }
-#open-quiz[data-fresh="true"] { border-color: #f6d387; color: #ffdb94; }
 .faction-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr)); gap: .4rem; margin-bottom: .65rem; }
 .score-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .48rem; padding: .43rem .55rem; border: 1px solid #586950; border-left: 3px solid var(--team, var(--gold)); background: #1b342ccb; border-radius: 4px; }
 .score-card .crest { font: 700 1.25rem/1 var(--display); color: var(--team, var(--gold)); }
@@ -94,7 +93,7 @@ select { background: #142820; color: var(--paper); border: 1px solid #7b8a6d; bo
 #arena-status { margin: .35rem 0 .7rem; }
 .battle-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 18rem); align-items: start; gap: .75rem; }
 .battle-frame { position: relative; overflow: hidden; border: 1px solid #ab9968; border-radius: 7px; box-shadow: 0 12px 32px #0b1713b5; background: #243d35; }
-#battle-map { display: block; width: 100%; height: auto; background: #30483a; }
+#battle-map { display: block; width: 100%; height: auto; background: #30483a; touch-action: none; user-select: none; }
 .compass { position: absolute; right: .65rem; bottom: .65rem; width: clamp(1.6rem, 4vw, 3.3rem); aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #f3e9be8a; border-radius: 50%; background: #15251e9c; color: var(--gold); font: 700 clamp(1.2rem, 4vw, 2.8rem)/1 var(--display); pointer-events: none; }
 .compass span { position: absolute; top: .08rem; color: var(--paper); font: 700 .55rem var(--body); }
 .territory { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
@@ -104,6 +103,11 @@ select { background: #142820; color: var(--paper); border: 1px solid #7b8a6d; bo
 .territory[data-target="true"] .land { stroke: #ffecae; stroke-dasharray: 4 4; stroke-width: 2; }
 .territory:hover .land, .territory:focus-visible .land, .territory[data-selected="true"] .land { stroke: #fff1b1; stroke-width: 3; fill-opacity: .44; }
 .territory[data-origin="true"] .land { stroke: #f1ce76; stroke-width: 3; fill-opacity: .46; }
+.territory[data-recruiting-paused="true"] .land { stroke: #ffad92; stroke-dasharray: 3 3; stroke-width: 3; }
+.territory[data-dragging="true"] .land,
+.territory[data-drop="true"] .land { stroke: #fff1b1; stroke-width: 4; fill-opacity: .58; }
+.drag-guide { stroke: #ffad92; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.drag-guide[data-valid="true"] { stroke: #fff1b1; }
 .territory[data-capture="true"] .land { animation: capture-wash 850ms ease-out both; }
 .troop-mark[data-pulse="true"] { animation: recruit 550ms ease-out both; }
 @keyframes capture-wash { 0% { fill-opacity: .84; } 100% { fill-opacity: .32; } }
@@ -126,6 +130,8 @@ select { background: #142820; color: var(--paper); border: 1px solid #7b8a6d; bo
 .legend .route { height: 0; border: 0; border-top: 2px dashed #fff5cc; }
 .legend .contest { background: repeating-linear-gradient(135deg, #74a9c0 0 2px, #c98462 2px 4px); }
 .legend .cut { border: 1px dashed #ffb994; }
+.legend i.recruiting-paused { border: 2px dashed #ffad92; }
+.map-instructions { color: var(--muted); font-size: .88rem; margin: .35rem 0; }
 #battle-notice { min-height: 1.4rem; }
 .territory-control { display: none; }
 .arena-side { min-width: 0; display: grid; gap: .65rem; }
@@ -177,6 +183,7 @@ dialog > p:not(.eyebrow) { margin: .45rem 0 .65rem; color: var(--muted); }
 #question-dialog #question-hint { color: #594221; }
 .question-result { margin: .75rem 0; padding: .7rem .8rem; border: 1px solid #a39367; border-radius: 5px; background: #dfd3af; }
 .question-result strong, .question-result p { display: block; margin: 0 0 .35rem; color: #263428; }
+.question-result .recruitment-result { font-weight: 700; }
 .question-result a { color: #4b3516; }
 .guide { display: grid; gap: .6rem; color: var(--muted); padding-left: 1.35rem; }
 .guide strong { color: var(--paper); }

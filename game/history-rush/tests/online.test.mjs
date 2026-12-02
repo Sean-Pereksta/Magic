@@ -13,11 +13,14 @@ import { createRequestHandler } from '../host/adapter.mjs';
 import gatewayModule from '../../server-manager/host/gateway.cjs';
 
 const seed = 71;
+const questionSeed = 103;
 
 function scenario() {
   let time = 0;
   let idle = 0;
-  const room = createRoom({ clock: () => time, seedSource: () => seed, onIdle: () => idle++ });
+  const room = createRoom({
+    clock: () => time, seedSource: () => seed, questionSeedSource: () => questionSeed, onIdle: () => idle++
+  });
   function setTime(value, ...keepers) {
     while (time < value) {
       time = Math.min(time + 5000, value);
@@ -58,42 +61,89 @@ test('managed room has host-only configuration and promotes a late player at a p
   assert.equal(state.match.seats.find(seat => seat.id === state.self.seatId).name, 'Scout');
 });
 
-test('online question answers stay private to the host until the shared deadline', () => {
+test('online territory questions are private and the host applies rewards and cooldowns immediately', () => {
   const { room, setTime, command, view } = scenario();
+  const first = room.join({ name: 'Speaker' });
+  const second = room.join({ name: 'General' });
+  assert.equal(command(first, 'configure', { capacity: 2, mapId: MAPS[0].id, difficulty: 'starter' }).ok, true);
+  assert.equal(command(first, 'start').ok, true);
+  const initialized = view(first);
+  const map = MAP_BY_ID[initialized.mapId];
+  const chapter = map.chapters.find(item => item.id === initialized.chapterId);
+  const [firstSeat, secondSeat] = initialized.match.seats;
+  const firstRegion = firstSeat.capital;
+  const secondRegion = secondSeat.capital;
+  const expectedQuestion = (seat, regionId) => {
+    const topic = map.territories.find(territory => territory.id === regionId).topic ?? chapter.questionTopic;
+    return drawQuestion(createQuestionDeck({ seed: questionSeed + ':' + seat.id, difficulty: 'starter' }), { topic });
+  };
+  assert.equal(initialized.question, null);
+  assert.equal(command(first, 'request-question').status, 409);
+  assert.equal(command(first, 'request-question', { regionId: secondRegion }).status, 409);
+  const firstOpen = command(first, 'request-question', { regionId: firstRegion }).question;
+  const full = expectedQuestion(firstSeat, firstRegion);
+  assert.deepEqual(view(first).question, firstOpen);
+  assert.equal(firstOpen.id, full.id);
+  assert.equal(firstOpen.topic, full.topic);
+  assert.equal(firstOpen.regionId, firstRegion);
+  assert.equal(firstOpen.reward, 1);
+  assert.equal('answerIds' in firstOpen, false);
+  assert.equal('correct' in firstOpen, false);
+  assert.equal(view(second).question, null);
+  assert.deepEqual(command(first, 'request-question', { regionId: firstRegion }).question, firstOpen);
+  const response = full.type === 'timeline' ? full.answerIds : full.answerIds[0];
+  assert.equal(command(second, 'answer', { questionId: firstOpen.id, response }).status, 409);
+  const answer = command(first, 'answer', { questionId: firstOpen.id, response });
+  assert.equal(answer.ok, true);
+  assert.deepEqual(view(first).reveal, answer.reveal);
+  assert.equal(answer.reveal.correct, true);
+  assert.equal(answer.reveal.troopsAdded, 1);
+  assert.equal(view(first).match.territories[firstRegion].troops, initialized.match.territories[firstRegion].troops + 1);
+  assert.equal(view(second).reveal, null);
+  assert.equal(command(first, 'answer', { questionId: firstOpen.id, response }).status, 409);
+
+  setTime(3_000, first, second);
+  const secondOpen = command(second, 'request-question', { regionId: secondRegion }).question;
+  const secondFull = expectedQuestion(secondSeat, secondRegion);
+  assert.equal(secondOpen.id, secondFull.id);
+  assert.equal(secondOpen.topic, secondFull.topic);
+  const wrong = secondFull.type === 'timeline' ? secondFull.answerIds.slice().reverse()
+    : secondOpen.choices.find(choice => !gradeQuestion(secondFull, choice.id).correct).id;
+  const missed = command(second, 'answer', { questionId: secondOpen.id, response: wrong });
+  assert.equal(missed.reveal.correct, false);
+  assert.equal(missed.reveal.recruitmentBlockedUntil, 13_000);
+  assert.equal(view(second).match.territories[secondRegion].recruitmentBlockedUntil, 13_000);
+  assert.equal(view(first).match.territories[firstRegion].recruitmentBlockedUntil, null);
+  setTime(12_999, first, second);
+  assert.equal(command(second, 'request-question', { regionId: secondRegion }).status, 409);
+  setTime(13_000, first, second);
+  const next = command(second, 'request-question', { regionId: secondRegion }).question;
+  assert.ok(next);
+  setTime(next.closesAt, first, second);
+  assert.equal(view(second).question, null);
+  assert.equal(view(second).reveal.correct, null);
+  assert.equal(view(second).match.territories[secondRegion].recruitmentBlockedUntil, null);
+  assert.equal(view(first).question, null);
+});
+
+test('an online march uses the authoritative movable count and leaves the source owned', () => {
+  const { room, command, view } = scenario();
   const first = room.join({ name: 'Speaker' });
   const second = room.join({ name: 'General' });
   assert.equal(command(first, 'configure', { capacity: 2, mapId: MAPS[0].id }).ok, true);
   assert.equal(command(first, 'start').ok, true);
-  const initialized = view(first);
-  const chapter = MAP_BY_ID[initialized.mapId].chapters.find(item => item.id === initialized.chapterId);
-  const options = { topic: chapter.questionTopic, type: 'choice', difficulty: 'starter' };
-  const deck = createQuestionDeck({ seed, topics: [chapter.questionTopic], difficulty: 'mixed' });
-  const fullQuestion = drawQuestion(deck, options);
-  setTime(25_000, first, second);
-  const firstOpen = view(first);
-  const secondOpen = view(second);
-  assert.equal(firstOpen.question.id, fullQuestion.id);
-  assert.equal(firstOpen.question.id, secondOpen.question.id);
-  assert.equal(firstOpen.question.closesAt, secondOpen.question.closesAt);
-  assert.equal('answer' in firstOpen.question, false);
-  assert.equal('correct' in firstOpen.question, false);
-  assert.equal(firstOpen.reveal, null);
-  const correct = firstOpen.question.choices.find(choice => gradeQuestion(fullQuestion, choice.id).correct);
-  assert.equal(command(first, 'answer', { questionId: firstOpen.question.id, response: correct.id }).ok, true);
-  assert.equal(command(first, 'answer', { questionId: firstOpen.question.id, response: correct.id }).status, 409);
-  assert.equal(view(first).question.submitted, true);
-  const closeAt = firstOpen.question.closesAt;
-  setTime(closeAt - 1, first, second);
-  assert.equal(view(first).reveal, null);
-  assert.equal(view(first).match.seats[0].token, false);
-  setTime(closeAt, first, second);
-  const firstClosed = view(first);
-  const secondClosed = view(second);
-  assert.equal(firstClosed.reveal.correct, true);
-  assert.equal(firstClosed.reveal.questionId, firstOpen.question.id);
-  assert.equal(secondClosed.reveal.correct, null);
-  assert.equal(firstClosed.match.seats[0].token, true);
-  assert.equal(secondClosed.match.seats[1].token, false);
+  const before = view(first);
+  const seat = before.self.seatId;
+  const owns = id => before.match.territories[id].owner === seat;
+  const edge = MAP_BY_ID[before.mapId].routes.find(route => owns(route.from) !== owns(route.to));
+  const [from, to] = owns(edge.from) ? [edge.from, edge.to] : [edge.to, edge.from];
+  assert.equal(command(second, 'march', { from, to }).ok, false);
+  const result = command(first, 'march', { from, to, troops: 1000 });
+  assert.equal(result.troops, before.match.territories[from].troops - 1);
+  const after = view(first);
+  assert.equal(after.match.territories[from].troops, 1);
+  assert.equal(after.match.territories[from].owner, seat);
+  assert.equal(after.match.marches.at(-1).to, to);
 });
 
 test('room reserves a disconnected seat, then converts it to a bot and queues late spectators', () => {
@@ -111,6 +161,8 @@ test('room reserves a disconnected seat, then converts it to a bot and queues la
   assert.equal(spectator.snapshot.self.spectating, true);
   assert.equal(spectator.snapshot.self.queued, 1);
   assert.equal(command(spectator, 'order').status, 409);
+  assert.equal(command(spectator, 'request-question', { regionId: 'a1' }).status, 409);
+  assert.equal(command(spectator, 'march', { from: 'a1', to: 'a2' }).status, 409);
   assert.equal(room.getStatus().joinable, true);
 });
 

@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  advanceMatch, cancelOrder, createMatch, grantToken, matchView, relocateCapital,
-  setSeatBot, spendToken, submitOrder
+  advanceMatch, cancelOrder, createMatch, matchView, relocateCapital, resolveTerritoryQuiz, sendMarch,
+  setSeatBot, spendToken, submitOrder, territoryQuestionReward, territoryQuizAvailability
 } from '../engine.mjs';
 import { MAP_BY_ID, selectChapter, selectMap } from '../maps.mjs';
 import { createQuestionDeck, drawQuestion, gradeQuestion, publicQuestion } from '../questions.mjs';
@@ -12,19 +12,14 @@ const queueLimit = 12;
 const maxMembers = 4 + queueLimit;
 const lateJoinMs = 120_000;
 const matchMs = 900_000;
-const firstQuestionMs = 25_000;
-const questionIntervalMs = 45_000;
 const lobbyRevealMs = 16_000;
 const tierNames = ['mixed', 'starter', 'standard', 'challenge'];
 const botDifficultyNames = ['starter', 'standard', 'veteran'];
-const questionTypeOrder = ['choice', 'timeline', 'choice', 'era', 'map'];
-const mixedDifficultyOrder = ['starter', 'starter', 'starter', 'standard', 'starter', 'challenge', 'standard'];
 const defaultSettings = Object.freeze({
   mapId: 'random', capacity: 4, difficulty: 'mixed', fillBots: true, botDifficulty: 'standard'
 });
 const seats = ['faction-1', 'faction-2', 'faction-3', 'faction-4'];
 const botNames = ['The Laurel Guard', 'The Bronze Standard', 'The River Wardens', 'The Golden Company'];
-const botAccuracy = Object.freeze({ starter: 0.42, standard: 0.67, veteran: 0.84 });
 
 const ok = extra => ({ ok: true, ...extra });
 const error = (message, status = 400) => ({ ok: false, error: message, status });
@@ -39,27 +34,9 @@ function isMapId(value) {
   return value === 'random' || (typeof value === 'string' && Object.hasOwn(MAP_BY_ID, value));
 }
 
-function shuffleChoices(question, seed, seatId) {
-  const choices = question.choices.slice();
-  let state = seed >>> 0;
-  for (const char of seatId) state = (Math.imul(state, 33) ^ char.charCodeAt(0)) >>> 0;
-  for (let index = choices.length - 1; index > 0; index--) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    const swap = Math.floor(state / (2 ** 32) * (index + 1));
-    [choices[index], choices[swap]] = [choices[swap], choices[index]];
-  }
-  return { ...question, choices };
-}
-
-function randomFraction(seed, wave, index) {
-  let value = (seed + Math.imul(wave + 1, 0x9e3779b9) + Math.imul(index + 1, 0x6c8e9cf5)) >>> 0;
-  value = Math.imul(value ^ (value >>> 16), 0x21f0aaad);
-  value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
-  return ((value ^ (value >>> 15)) >>> 0) / (2 ** 32);
-}
-
 export function createRoom({
-  name, clock = () => performance.now(), seedSource = () => randomInt(2 ** 32), onIdle = () => {}
+  name, clock = () => performance.now(), seedSource = () => randomInt(2 ** 32),
+  questionSeedSource = () => randomInt(2 ** 32), onIdle = () => {}
 } = {}) {
   const roomName = safeName(name, 'History Rush', 40);
   const participants = new Map();
@@ -70,13 +47,9 @@ export function createRoom({
   let revision = 0;
   let round = 0;
   let stage = 'waiting';
-  let map, chapter, match, seed, deck;
+  let map, chapter, match, questionSeed;
   let matchStartedAt = 0;
-  let nextQuestionAt = firstQuestionMs;
   let nextBotTakeoverAt = Infinity;
-  let waveNumber = 0;
-  let wave = null;
-  let recentReveal = null;
   let disposed = false;
   let idleCalled = false;
 
@@ -155,9 +128,7 @@ export function createRoom({
 
   function snapshot(member, at = clock()) {
     const queueIndex = queue().indexOf(member);
-    const publicPrompt = wave && member.seatId && wave.members.get(member.id);
-    const reveal = recentReveal && match.now < recentReveal.until && member.seatId
-      ? recentReveal.members.get(member.id) ?? null : null;
+    const reveal = match && member.reveal?.until > match.now ? member.reveal.value : null;
     const visibleMatch = match ? matchView(match) : null;
     if (visibleMatch) {
       const myOrder = member.seatId && visibleMatch.orders[member.seatId];
@@ -177,65 +148,44 @@ export function createRoom({
         awaitingBot: member.awaitingBot
       },
       match: visibleMatch,
-      question: publicPrompt ? {
-        ...publicPrompt.prompt, closesAt: wave.closesAt, regionId: publicPrompt.regionId,
-        submitted: publicPrompt.response !== undefined
-      } : null,
+      question: member.question?.prompt ?? null,
       reveal
     };
   }
 
-  function chapterQuestion() {
-    const level = settings.difficulty === 'mixed'
-      ? waveNumber < 4 ? 'starter' : mixedDifficultyOrder[(waveNumber - 4) % mixedDifficultyOrder.length]
-      : settings.difficulty;
-    const type = questionTypeOrder[waveNumber % questionTypeOrder.length];
-    return drawQuestion(deck, { topic: chapter.questionTopic, difficulty: level, type })
-      ?? drawQuestion(deck, { topic: chapter.questionTopic, difficulty: level })
-      ?? drawQuestion(deck, { topic: chapter.questionTopic });
+  function openQuestion(member, regionId) {
+    if (member.question && member.question.prompt.regionId === regionId) return ok({ question: member.question.prompt });
+    const availability = territoryQuizAvailability(match, member.seatId, regionId);
+    if (!availability.ok) return { ...availability, status: 409 };
+    const topic = map.territories.find(territory => territory.id === regionId).topic ?? chapter.questionTopic;
+    member.questionDeck ??= createQuestionDeck({ seed: questionSeed + ':' + member.seatId, difficulty: settings.difficulty });
+    const entry = drawQuestion(member.questionDeck, { topic });
+    if (!entry) return error('You have answered all available questions for this region.', 409);
+    const closesAt = Math.min(match.endsAt, match.now + (entry.type === 'timeline' ? 24_000 : 18_000));
+    const prompt = { ...publicQuestion(entry), regionId, closesAt, reward: territoryQuestionReward(entry) };
+    member.question = { entry, prompt };
+    member.reveal = null;
+    return ok({ question: prompt });
   }
 
-  function openQuestion(at) {
-    const entry = chapterQuestion();
-    waveNumber++;
-    if (!entry) return;
-    const deadline = Math.min(match.endsAt, at + (entry.type === 'timeline' ? 24_000 : 18_000));
-    if (deadline - at < 8_000) return;
-    const question = publicQuestion(entry);
-    const members = new Map();
-    const present = matchView(match).seats;
-    for (const member of participants.values()) {
-      if (!member.seatId || present.find(seat => seat.id === member.seatId)?.eliminated) continue;
-      members.set(member.id, {
-        prompt: shuffleChoices(question, seed + waveNumber, member.seatId),
-        regionId: member.frontier, response: undefined
-      });
-    }
-    wave = { entry, closesAt: deadline, members };
+  function revealQuestion(member, grade, outcome, at) {
+    const { id: questionId, regionId } = member.question.prompt;
+    const value = { ...grade, ...outcome, questionId, regionId };
+    member.question = null;
+    member.reveal = { until: at + lobbyRevealMs, value };
+    return value;
   }
 
-  function closeQuestion(at) {
-    const reveal = new Map();
+  function expireQuestions() {
+    let published = false;
     for (const member of participants.values()) {
-      const submission = wave.members.get(member.id);
-      if (!submission || !member.seatId) continue;
-      const graded = gradeQuestion(wave.entry, submission.response ?? null);
-      if (graded.correct) grantToken(match, member.seatId);
-      reveal.set(member.id, {
-        ...graded, correct: submission.response === undefined ? null : graded.correct,
-        questionId: wave.entry.id
-      });
+      if (!member.question || member.question.prompt.closesAt > match.now) continue;
+      const { entry, prompt } = member.question;
+      const grade = gradeQuestion(entry, null);
+      revealQuestion(member, { ...grade, correct: null }, { troopsAdded: 0 }, prompt.closesAt);
+      published = true;
     }
-    const matchSeats = matchView(match).seats;
-    for (const [index, seat] of matchSeats.entries()) {
-      if (!seat.bot || seat.eliminated) continue;
-      const adjustment = wave.entry.difficulty === 'challenge' ? -0.18 : wave.entry.difficulty === 'starter' ? 0.08 : 0;
-      if (randomFraction(seed, waveNumber, index) < botAccuracy[settings.botDifficulty] + adjustment) {
-        grantToken(match, seat.id);
-      }
-    }
-    recentReveal = { members: reveal, until: at + lobbyRevealMs };
-    wave = null;
+    return published;
   }
 
   function assignBotSeats(at) {
@@ -256,32 +206,21 @@ export function createRoom({
     const target = Math.min(match.endsAt, Math.max(0, Math.floor(at - matchStartedAt)));
     const previous = matchView(match);
     let published = false;
-    for (;;) {
-      const deadline = wave?.closesAt ?? Infinity;
-      const next = Math.min(nextQuestionAt, nextBotTakeoverAt, deadline);
-      if (next > target) break;
-      const end = next === match.endsAt;
-      if (end && deadline === next) closeQuestion(next);
-      advanceMatch(match, next);
-      if (end || match.phase === 'finished') break;
-      if (deadline === next) closeQuestion(next);
-      if (nextQuestionAt === next) {
-        nextQuestionAt += questionIntervalMs;
-        openQuestion(next);
-      }
-      if (nextBotTakeoverAt === next) assignBotSeats(at);
+    if (nextBotTakeoverAt < match.endsAt && nextBotTakeoverAt <= target) {
+      advanceMatch(match, nextBotTakeoverAt);
+      assignBotSeats(at);
       published = true;
     }
     advanceMatch(match, target);
+    const expired = expireQuestions();
     if (match.phase === 'finished') {
       stage = 'finished';
-      wave = null;
       for (const member of participants.values()) member.awaitingBot = false;
       published = true;
     }
     const current = matchView(match);
     const lastEvent = view => view.events.at(-1);
-    if (published || previous.marches.length !== current.marches.length ||
+    if (published || expired || previous.marches.length !== current.marches.length ||
         previous.nextPulseAt !== current.nextPulseAt ||
         JSON.stringify(lastEvent(previous)) !== JSON.stringify(lastEvent(current))) changed();
   }
@@ -318,7 +257,7 @@ export function createRoom({
     const member = {
       id: randomUUID(), token: randomBytes(24).toString('hex'),
       name: safeName(name, 'Commander', 24), seatId: null, awaitingBot: false,
-      lastSeenAt: at, announcedConnected: true, frontier: null,
+      lastSeenAt: at, announcedConnected: true, question: null, questionDeck: null, reveal: null,
       commandWindow: at, requests: 0
     };
     if (stage === 'waiting') member.seatId = emptySeats()[0] ?? null;
@@ -377,26 +316,22 @@ export function createRoom({
     if (count < 2) return error('Invite a second player or enable bot fill.');
     const candidates = assigned.map((member, index) => {
       member.seatId = seats[index];
-      member.frontier = null;
       return { id: member.seatId, name: member.name, bot: false };
     });
     for (let index = candidates.length; index < count; index++) {
       candidates.push({ id: seats[index], name: botNames[index], bot: true, difficulty: settings.botDifficulty });
     }
-    seed = seedSource();
+    const seed = seedSource();
+    questionSeed = questionSeedSource();
     map = selectMap({ mapId: settings.mapId, players: count, seed, previousMapId: map?.id });
     chapter = selectChapter(map, { seed: seed + round });
     match = createMatch({
       map, seats: candidates, seed, chapterId: chapter.id, durationMs: matchMs,
-      difficulty: settings.botDifficulty, autoBotQuiz: false
+      difficulty: settings.botDifficulty
     });
-    deck = createQuestionDeck({ seed, topics: [chapter.questionTopic], difficulty: settings.difficulty });
     round++;
     matchStartedAt = at;
-    nextQuestionAt = firstQuestionMs;
     nextBotTakeoverAt = Infinity;
-    waveNumber = 0;
-    wave = recentReveal = null;
     stage = 'playing';
     changed();
     return ok();
@@ -404,9 +339,9 @@ export function createRoom({
 
   function rematch(at) {
     stage = 'waiting';
-    match = wave = recentReveal = null;
+    match = null;
     for (const member of participants.values()) {
-      member.frontier = null;
+      member.question = member.questionDeck = member.reveal = null;
       member.awaitingBot = false;
     }
     waitingFill(at);
@@ -415,31 +350,30 @@ export function createRoom({
   }
 
   function evaluateAction(member, type, payload) {
+    if (type === 'march') return sendMarch(match, member.seatId, payload);
     if (type === 'order') return submitOrder(match, member.seatId, payload);
     if (type === 'cancel-order') return cancelOrder(match, member.seatId);
     if (type === 'token') return spendToken(match, member.seatId, payload);
     if (type === 'relocate-capital') return relocateCapital(match, member.seatId, payload.target);
-    if (type === 'frontier') {
-      if (typeof payload.regionId !== 'string' || !Object.hasOwn(matchView(match).territories, payload.regionId)) {
-        return error('Select a territory on the map.');
-      }
-      member.frontier = payload.regionId;
-      return ok();
-    }
+    if (type === 'request-question') return openQuestion(member, payload.regionId);
     if (type === 'answer') {
-      const submission = wave?.members.get(member.id);
-      if (!submission || payload.questionId !== wave.entry.id || submission.response !== undefined) {
+      const active = member.question;
+      if (!active || payload.questionId !== active.entry.id || active.prompt.closesAt <= match.now) {
         return error('This question is closed or has already been answered.', 409);
       }
-      const choices = submission.prompt.choices.map(choice => choice.id);
+      const choices = active.prompt.choices.map(choice => choice.id);
       const answer = payload.response;
-      const valid = submission.prompt.type === 'timeline'
+      const valid = active.prompt.type === 'timeline'
         ? Array.isArray(answer) && answer.length === choices.length && new Set(answer).size === answer.length &&
           answer.every(entry => choices.includes(entry))
         : typeof answer === 'string' && choices.includes(answer);
       if (!valid) return error('Submit one valid answer for this question.');
-      submission.response = answer;
-      return ok();
+      const grade = gradeQuestion(active.entry, answer);
+      const { ok: applied, error: failure, ...outcome } = resolveTerritoryQuiz(match, member.seatId, active.prompt.regionId, {
+        correct: grade.correct, difficulty: active.entry.difficulty, type: active.entry.type
+      });
+      if (!applied) return error(failure, 409);
+      return ok({ reveal: revealQuestion(member, grade, outcome, match.now) });
     }
     return error('Unknown match command.');
   }

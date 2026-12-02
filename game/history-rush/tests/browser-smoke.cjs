@@ -194,13 +194,97 @@ async function newPage(debug, { mobile = false, hosted, name } = {}) {
   return { send, evaluate, wait, visible, click, selectIndex, close, problems };
 }
 
+async function territoryPoints(page) {
+  await page.visible('#battle-map [data-you="true"]');
+  return page.evaluate(async () => {
+    const { MAPS } = await import('/game/history-rush/maps.mjs');
+    const board = MAPS.find(map => map.name === document.querySelector('#arena-map-name').textContent);
+    const map = document.querySelector('#battle-map');
+    map.scrollIntoView({ block:'center' });
+    const regions = new Map([...map.querySelectorAll('[data-territory]')].map(group => [group.dataset.territory, group]));
+    function point(group) {
+      const shape = group.querySelector('.land');
+      const bounds = shape.getBBox();
+      const matrix = shape.getScreenCTM();
+      for (const y of [.5, .4, .6, .3, .7]) {
+        for (const x of [.5, .4, .6, .3, .7]) {
+          const screen = new DOMPoint(bounds.x + bounds.width * x, bounds.y + bounds.height * y).matrixTransform(matrix);
+          if (document.elementFromPoint(screen.x, screen.y)?.closest('[data-territory]') === group) {
+            return { x: Math.round(screen.x), y: Math.round(screen.y) };
+          }
+        }
+      }
+      return null;
+    }
+    for (const source of map.querySelectorAll('[data-you="true"]')) {
+      const id = source.dataset.territory;
+      const troops = Number(source.getAttribute('aria-label').match(/(\d+) troops/)?.[1] ?? 0);
+      if (troops <= 1) continue;
+      const from = point(source);
+      if (!from) continue;
+      for (const {from:start, to:end} of board.routes) {
+        const target = regions.get(start === id ? end : end === id ? start : null);
+        if (!target || target.dataset.you === 'true') continue;
+        const to = point(target);
+        if (to) return { from, to, id };
+      }
+    }
+    return null;
+  });
+}
+
+async function mapGesture(page, mobile, from, to = from) {
+  const drag = from !== to;
+  if (mobile) {
+    await page.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[from] });
+    if (drag) await page.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[to] });
+    await page.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    return;
+  }
+  await page.send('Input.dispatchMouseEvent', { type:'mousePressed', ...from, button:'left', buttons:1, clickCount:1 });
+  if (drag) await page.send('Input.dispatchMouseEvent', { type:'mouseMoved', ...to, button:'left', buttons:1 });
+  await page.send('Input.dispatchMouseEvent', { type:'mouseReleased', ...to, button:'left', clickCount:1 });
+}
+
+async function soloAnswer(page, correct) {
+  const prepared = await page.evaluate(async correct => {
+    const { newQuestions } = await import('/game/history-rush/data/new-questions.mjs');
+    const prompt = document.querySelector('#question-title').textContent;
+    const rows = [...document.querySelectorAll('#question-choices .timeline-row')];
+    const radios = [...document.querySelectorAll('#question-choices input')];
+    const choices = rows.length ? rows.map(row => row.querySelector('.timeline-item').textContent)
+      : radios.map(input => input.nextElementSibling.textContent);
+    const question = Object.values(newQuestions).flat().find(item => item.prompt === prompt
+      && item.labels.every(label => choices.includes(label)));
+    if (!question) return false;
+    const answers = question.correctSlots.map(slot => question.labels[slot]);
+    if (rows.length) {
+      if (!correct) [answers[0], answers[1]] = [answers[1], answers[0]];
+      for (const [index, answer] of answers.entries()) {
+        while (true) {
+          const current = [...document.querySelectorAll('#question-choices .timeline-row')];
+          const position = current.findIndex(row => row.querySelector('.timeline-item').textContent === answer);
+          if (position <= index) break;
+          current[position].querySelector('[data-direction="-1"]').click();
+        }
+      }
+    } else {
+      radios.find(input => answers.includes(input.nextElementSibling.textContent) === correct)?.click();
+    }
+    return true;
+  }, correct);
+  assert(prepared, 'found the reviewed question used in the fixture');
+  await page.click('#question-submit:not(:disabled)');
+  await page.visible('#question-result .recruitment-result');
+}
+
 async function verifySolo(debug, mobile) {
   const page = await newPage(debug, { mobile });
   try {
     await page.click('#open-solo');
     await page.visible('#solo-setup');
     const count = await page.evaluate(() => [...document.querySelector('#solo-map').options].filter(item => !item.disabled).length);
-    assert.equal(count, 9, 'random selection plus eight maps');
+    assert.equal(count, 12, 'random selection plus eleven maps');
     if (!mobile) {
       const missing = await page.evaluate(async () => {
         const { MAPS } = await import('/game/history-rush/maps.mjs');
@@ -211,7 +295,7 @@ async function verifySolo(debug, mobile) {
       });
       assert.deepEqual(missing, [], 'all board backgrounds, previews and chapter portraits resolve');
     }
-    await page.selectIndex('#solo-map', mobile ? 8 : 1);
+    await page.selectIndex('#solo-map', mobile ? 10 : 9);
     await page.wait(() => document.querySelector('#preview-art').naturalWidth > 0, undefined, 'map preview art');
     await page.click('#start-solo');
     await page.visible('#arena');
@@ -232,26 +316,27 @@ async function verifySolo(debug, mobile) {
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.visible('#battle-map [data-selected="true"]');
-    const clickSvg = (selector) => document.querySelector(selector).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await page.evaluate(clickSvg, '#battle-map [data-you="true"]');
-    await page.wait(() => document.querySelector('#regional-factions').textContent.trim().length > 0,
-      undefined, 'a faction card');
-    const ordered = await page.evaluate(() => {
-      const map = document.querySelector('#battle-map');
-      const select = element => element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      for (const holding of map.querySelectorAll('[data-territory][data-you="true"]')) {
-        if (holding.dataset.origin !== 'true') {
-          select(holding);
-          if (holding.dataset.origin !== 'true') select(holding);
-        }
-        const target = map.querySelector('[data-territory][data-target="true"]:not([data-you="true"])');
-        if (target) { select(target); return true; }
-      }
-      return false;
-    });
-    assert(ordered, 'a player can select an adjacent march');
-    await page.click('#queue-march:not(:disabled)');
-    await page.visible('#queued-detail');
+    const gesture = await territoryPoints(page);
+    assert(gesture, 'found an owned source and a linked neutral or rival holding');
+    await mapGesture(page, mobile, gesture.from, gesture.to);
+    await page.wait(id => document.querySelector('[data-territory="' + id + '"]').getAttribute('aria-label').includes('1 troops'),
+      gesture.id, 'one troop left at the source');
+    await page.visible('#battle-map [data-march]');
+    assert.equal(await page.evaluate(() => document.querySelector('#question-dialog').open), false);
+    await mapGesture(page, mobile, gesture.from);
+    await page.visible('#question-dialog[open]');
+    await page.wait(() => document.querySelector('#question-meta').textContent.includes('+1 troop'), undefined, 'territory troop reward');
+    await soloAnswer(page, !mobile);
+    const result = await page.evaluate(() => document.querySelector('#question-result .recruitment-result').textContent);
+    if (mobile) {
+      assert.match(result, /10 seconds/);
+      await page.visible('[data-territory="' + gesture.id + '"][data-recruiting-paused="true"]');
+    } else {
+      assert.match(result, /\+1 troop/);
+      await page.wait(id => document.querySelector('[data-territory="' + id + '"]').getAttribute('aria-label').includes('2 troops'),
+        gesture.id, 'question reward added to source garrison');
+    }
+    await page.click('#close-question');
     await page.click('#pause-match');
     await page.visible('#pause-dialog');
     const clock = await page.evaluate(() => document.querySelector('#map-clock').textContent);
@@ -312,6 +397,17 @@ async function verifyOnline(debug) {
       await page.visible('#arena #battle-map [data-territory]');
       assert.deepEqual(page.problems, []);
     }
+    const capital = '#battle-map [data-you="true"][data-capital="true"]';
+    await leader.visible(capital);
+    await leader.evaluate(selector => {
+      document.querySelector(selector).dispatchEvent(new MouseEvent('click', { bubbles:true }));
+    }, capital);
+    await leader.visible('#question-dialog[open]');
+    assert.equal(await guest.evaluate(() => document.querySelector('#question-dialog').open), false);
+    await leader.evaluate(() => document.querySelector('#question-choices input')?.click());
+    await leader.click('#question-submit:not(:disabled)');
+    await leader.visible('#question-result .recruitment-result');
+    assert.equal(await guest.evaluate(() => document.querySelector('#question-dialog').open), false);
     assert.equal(room.getStatus().phase, 'playing');
     assert.equal(room.getStatus().players, 2);
   } finally {
@@ -336,7 +432,7 @@ async function main() {
     await verifySolo(debug, true);
     await verifyPractice(debug);
     await verifyOnline(debug);
-    console.log('History Rush browser smoke passed for offline Solo Arena, timeline practice, and the managed host.');
+    console.log('History Rush browser smoke passed for mouse and touch recruitment and marches, timeline practice, and the managed host.');
   } finally {
     clearTimeout(watchdog);
     if (child.pid && child.exitCode === null && child.signalCode === null) {

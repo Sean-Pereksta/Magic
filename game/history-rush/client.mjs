@@ -8,8 +8,6 @@ const params = new URLSearchParams(location.search);
 const hosted = params.get('online') === '1' && params.get('hosted') === '1';
 const title = value => typeof value === 'string' ? value.charAt(0).toUpperCase() + value.slice(1) : '';
 const routeLabels = {road:'Road', trail:'Trail', ford:'Ford', sea:'Sea lane', river:'River route', pass:'Mountain pass', caravan:'Caravan trail', causeway:'Causeway', canoe:'Canoe route'};
-const questionInterval = 45000;
-const answerWindow = 24000;
 const soloSeat = 'you';
 
 let screen = 'mode-menu';
@@ -39,7 +37,7 @@ let lastFrame = 0;
 let lastSoloMap;
 let prompt;
 let reveal;
-let answered;
+let requestPending = false;
 let offlinePromise;
 
 function el(tag, value, className) {
@@ -167,11 +165,10 @@ async function startSolo(replay = false) {
     })];
     solo = {
       engine, bank,
-      deck:bank.createQuestionDeck({seed:matchSeed, topics:[scenario.questionTopic], difficulty:soloOptions.questions}),
+      deck:bank.createQuestionDeck({seed:matchSeed, difficulty:soloOptions.questions}),
       state:engine.createMatch({map:battlefield, chapterId:scenario.id, seats, seed:matchSeed, difficulty:soloOptions.difficulty}),
       startedAt:performance.now(),
       pausedAt:null,
-      nextQuestionAt:0,
       question:null
     };
     mountRound(engine.matchView(solo.state), scenario.id, 'solo-' + matchSeed);
@@ -231,26 +228,71 @@ function nextPractice() {
   return true;
 }
 
-function soloQuestions(now) {
-  const active = solo.question;
-  if (active && now >= active.closesAt) {
-    const grade = solo.bank.gradeQuestion(active.full, active.response ?? null);
-    reveal = {...grade, correct:active.response === undefined ? null : grade.correct};
-    if (reveal.correct) solo.engine.grantToken(solo.state, soloSeat);
-    solo.question = null;
-    quiz.reveal(reveal);
+function showQuestion(question) {
+  const same = prompt?.id === question.id && prompt?.closesAt === question.closesAt;
+  if (!same) {
+    prompt = question;
+    reveal = null;
+    quiz.set({...question, regionName:regionName(question.regionId)}, {force:true, submitted:question.answered});
   }
-  const seat = view.seats.find(item => item.id === soloSeat);
-  if (now < solo.nextQuestionAt || solo.question || !seat || seat.eliminated || view.phase !== 'playing') return;
-  const wave = Math.floor(now / questionInterval) * questionInterval;
-  solo.nextQuestionAt = wave + questionInterval;
-  if (now >= wave + answerWindow) return;
-  const full = solo.bank.drawQuestion(solo.deck, {topic:chapter.questionTopic});
-  if (!full) return;
-  solo.question = {full, closesAt:wave + answerWindow};
-  reveal = answered = null;
-  prompt = {...solo.bank.publicQuestion(full, {includeHint:true}), closesAt:solo.question.closesAt};
-  quiz.set(prompt);
+}
+
+function showAnswer(answer) {
+  if (!answer || answer.questionId !== prompt?.id || reveal) return;
+  reveal = answer;
+  quiz.reveal({...answer, regionName:regionName(answer.regionId)});
+}
+
+function expireSoloQuestion(now) {
+  const active = solo.question;
+  if (!active || now < active.closesAt) return;
+  solo.question = null;
+  showAnswer({...solo.bank.gradeQuestion(active.full, null), correct:null, regionId:active.regionId, questionId:active.full.id});
+}
+
+async function openTerritoryQuestion(id) {
+  if (!player() || view?.phase !== 'playing' || requestPending) return;
+  const stamp = round;
+  let question;
+  if (solo) {
+    solo.engine.advanceMatch(solo.state, Math.floor(localClock()));
+    view = solo.engine.matchView(solo.state);
+    expireSoloQuestion(view.now);
+    const available = solo.engine.territoryQuizAvailability(solo.state, soloSeat, id);
+    if (!available.ok) {
+      status('battle-notice', available.error, true);
+      renderArena(view.now);
+      return;
+    }
+    if (solo.question?.regionId === id) {
+      question = prompt;
+    } else {
+      const full = solo.bank.drawQuestion(solo.deck, {topic:region(id).topic ?? chapter.questionTopic});
+      if (!full) {
+        status('battle-notice', 'This question pool is complete.', true);
+        return;
+      }
+      const closesAt = Math.min(view.endsAt, view.now + (full.type === 'timeline' ? 24_000 : 18_000));
+      solo.question = {full, regionId:id, closesAt};
+      question = {...solo.bank.publicQuestion(full, {includeHint:true}), regionId:id,
+        reward:solo.engine.territoryQuestionReward(full), closesAt:solo.question.closesAt};
+    }
+  } else if (online) {
+    requestPending = true;
+    const result = await online.command('request-question', {regionId:id});
+    if (stamp !== round || screen !== 'arena') return;
+    requestPending = false;
+    if (!result.ok) {
+      status('battle-notice', result.error || 'Could not open a question for this holding.', true);
+      return;
+    }
+    question = result.question;
+  }
+  if (!question || stamp !== round || view?.phase !== 'playing') return;
+  status('battle-notice');
+  showQuestion(question);
+  quiz.open();
+  quiz.refresh(nowForView());
 }
 
 const quiz = makeQuizView({
@@ -259,14 +301,25 @@ const quiz = makeQuizView({
       quiz.reveal(exercise.bank.gradeQuestion(exercise.question, response));
       return {ok:true};
     }
-    if (solo?.question?.full.id === question.id && solo.question.response === undefined && localClock() < solo.question.closesAt) {
-      solo.question.response = response;
-      answered = question.id;
+    const active = solo?.question;
+    if (active?.full.id === question.id && active.regionId === question.regionId) {
+      solo.engine.advanceMatch(solo.state, Math.floor(localClock()));
+      view = solo.engine.matchView(solo.state);
+      expireSoloQuestion(view.now);
+      if (!solo.question) return {ok:false, error:'This answer window has closed.'};
+      const grade = solo.bank.gradeQuestion(active.full, response);
+      const outcome = solo.engine.resolveTerritoryQuiz(solo.state, soloSeat, active.regionId, {...active.full, correct:grade.correct});
+      if (!outcome.ok) return outcome;
+      solo.question = null;
+      view = solo.engine.matchView(solo.state);
+      showAnswer({...grade, ...outcome, regionId:active.regionId, questionId:question.id});
+      renderArena(view.now);
       return {ok:true};
     }
-    if (online && prompt?.id === question.id && room?.question?.id === question.id) {
+    if (online && prompt?.id === question.id) {
+      const stamp = round;
       const result = await online.command('answer', {questionId:question.id, response});
-      if (result.ok) answered = question.id;
+      if (result.ok && stamp === round && screen === 'arena') showAnswer(result.reveal);
       return result;
     }
     return {ok:false, error:'This answer window has closed.'};
@@ -308,12 +361,18 @@ function mountRound(state, chapterId, stamp) {
   origin = seat?.capital ?? null;
   selected = origin ?? map.territories[0].id;
   sideKey = scoreKey = logKey = null;
-  prompt = reveal = answered = null;
+  prompt = reveal = null;
+  requestPending = false;
   quiz.set(null, {force:true});
   $('results-dialog').close();
   $('pause-dialog').close();
 
-  board = mountMap($('battle-map'), map, selectTerritory);
+  board?.destroy();
+  board = mountMap($('battle-map'), map, {
+    onTap:activateTerritory,
+    onDrag:sendTerritoryMarch,
+    canDrag:id => Boolean(player() && view?.phase === 'playing' && view.territories[id]?.owner === player())
+  });
   $('territory-select').replaceChildren(option('', 'Select a territory'), ...map.territories.map(item => option(item.id, item.name)));
   $('territory-select').value = selected;
   text($('arena-mode'), solo ? 'Solo Arena' : 'Online Conquest');
@@ -325,7 +384,7 @@ function mountRound(state, chapterId, stamp) {
   $('chapter-panel').hidden = !cards.length;
 
   status('arena-status');
-  status('battle-notice', 'Select a holding, then choose a neighboring territory to march.');
+  status('battle-notice');
   show('arena');
   if (player()) {
     document.documentElement.dataset.catnmicePlaying = 'true';
@@ -337,15 +396,34 @@ function mountRound(state, chapterId, stamp) {
 
 function factionName(id) { return view.seats.find(seat => seat.id === id)?.name ?? 'Neutral'; }
 
-function selectTerritory(id) {
+function activateTerritory(id) {
+  if (!player() || view?.territories[id]?.owner !== player()) {
+    selectTerritory(id);
+    return;
+  }
+  origin = id;
+  selectTerritory(id);
+  void openTerritoryQuestion(id);
+}
+
+function sendTerritoryMarch(from, to) {
+  if (!to || !routeBetween(map, from, to)) {
+    status('battle-notice', 'Drop on a neighboring territory linked by a march route.', true);
+    return;
+  }
+  origin = from;
+  selectTerritory(to, false);
+  void act('march', {from, to});
+}
+
+function selectTerritory(id, allowOriginChange = true) {
   if (!id || !view?.territories[id]) return;
   const seatId = player();
-  if (seatId && view.territories[id].owner === seatId &&
+  if (allowOriginChange && seatId && view.territories[id].owner === seatId &&
     (!origin || id === selected || !routeBetween(map, origin, id) || view.territories[origin]?.troops < 2)) origin = id;
   if (id !== selected) $('march-amount').value = '1';
   selected = id;
   $('territory-select').value = id;
-  if (online && seatId && view.phase === 'playing') void online.command('frontier', {regionId:id});
   sideKey = null;
   renderArena(nowForView());
 }
@@ -356,6 +434,7 @@ async function act(kind, payload = {}) {
   let result;
   if (solo) {
     const methods = {
+      march:solo.engine.sendMarch,
       order:solo.engine.submitOrder,
       'cancel-order':solo.engine.cancelOrder,
       token:solo.engine.spendToken,
@@ -369,7 +448,7 @@ async function act(kind, payload = {}) {
     try { result = await online.command(kind, payload); }
     finally { pending = false; }
   }
-  const messages = {order:'March queued for the next reinforcement pulse.', 'cancel-order':'March order canceled.', token:'Command token spent.', 'relocate-capital':'Capital relocated.'};
+  const messages = {march:'Troops dispatched.', order:'March queued for the next reinforcement pulse.', 'cancel-order':'March order canceled.', token:'Command token spent.', 'relocate-capital':'Capital relocated.'};
   status('battle-notice', result?.ok ? messages[kind] : result?.error || 'The order could not be completed.', !result?.ok);
   if (view) renderArena(nowForView());
 }
@@ -407,17 +486,19 @@ function renderTerritory(now) {
   const incoming = view.marches.filter(march => march.to === selected);
   const queued = view.orders[seatId];
   const hasMarch = active && Boolean(route && source?.owner === seatId && source.troops > 1);
+  const blockedSeconds = Math.max(0, Math.ceil(((target.recruitmentBlockedUntil ?? 0) - now) / 1000));
   const canRelocate = active && !seat.capital && typeof seat.relocateAt === 'number' && now >= seat.relocateAt && target.owner === seatId && !contest;
   const key = JSON.stringify([selected,origin,seatId,seat?.token,seat?.capital,target,source?.troops,contest,queued,incoming,
-    view.phase,pending,canRelocate,view.seats.map(item => item.name),Math.floor(now / 1000)]);
+    view.phase,pending,canRelocate,blockedSeconds,view.seats.map(item => item.name),Math.floor(now / 1000)]);
   if (sideKey === key) return;
   sideKey = key;
   text($('territory-name'), selection.name);
-  text($('territory-kind'), title(selection.terrain));
+  text($('territory-kind'), [selection.area, title(selection.terrain)].filter(Boolean).join(' · '));
   const details = [target.owner ? factionName(target.owner) : 'Neutral', target.troops + ' / ' + target.garrisonCap + ' garrison'];
   if (target.owner) details.push(target.supplied ? 'Supplied' : 'Supply cut');
+  if (blockedSeconds) details.push('Recruiting paused · ' + blockedSeconds + ' s');
   if (contest) details.push(contest.claimAt ? 'Claim in ' + clock(contest.claimAt - now) : 'Contested');
-  else if (target.supplied && view.phase === 'playing') details.push('Reinforcement in ' + clock(view.nextPulseAt - now));
+  else if (!blockedSeconds && target.supplied && view.phase === 'playing') details.push('Reinforcement in ' + clock(view.nextPulseAt - now));
   text($('territory-details'), details.join(' · '));
 
   const lineup = new Map();
@@ -457,7 +538,7 @@ function renderTerritory(now) {
   const canHastenOrder = queued && !queued.hastened && (queued.from === selected || queued.to === selected);
   const canHastenMarch = incoming.some(march => march.seatId === seatId && !march.hastened && march.arrivesAt - now > 1000);
   const available = {
-    draft:target.owner === seatId && target.supplied && target.troops < target.garrisonCap,
+    draft:!blockedSeconds && target.owner === seatId && target.supplied && target.troops < target.garrisonCap,
     hasten:canHastenOrder || canHastenMarch,
     brace:target.owner === seatId && !contest && !target.braceUntil
   };
@@ -478,6 +559,8 @@ function eventText(event) {
     case 'claiming': return name + ' is claiming ' + place + '.';
     case 'defended': return name + ' defended ' + place + '.';
     case 'marched': return name + ' marched toward ' + place + '.';
+    case 'quiz-recruited': return name + ' recruited ' + event.troops + (event.troops === 1 ? ' troop at ' : ' troops at ') + place + '.';
+    case 'quiz-cooldown': return 'Recruiting paused at ' + place + '.';
     case 'eliminated': return name + ' was eliminated.';
     case 'order-canceled': return name + ' could not march toward ' + place + '.';
     default: return '';
@@ -499,11 +582,6 @@ function nowForView() {
 
 function renderArena(now) {
   if (!view || !board || screen !== 'arena') return;
-  const fresh = Boolean(prompt && !reveal && prompt.id !== answered && prompt.closesAt > now);
-  const quizButton = $('open-quiz');
-  quizButton.disabled = !prompt || !player();
-  quizButton.dataset.fresh = fresh;
-  text(quizButton, reveal ? 'Last answer' : fresh ? 'Answer history question' : 'History question');
   text($('map-clock'), clock(view.endsAt - now));
   text($('pulse-clock'), view.phase === 'finished' ? '—' : clock(view.nextPulseAt - now));
   renderTerritory(now);
@@ -546,7 +624,7 @@ function frame(now) {
   if (solo && solo.pausedAt === null && view.phase === 'playing') {
     solo.engine.advanceMatch(solo.state, Math.floor(localClock()));
     view = solo.engine.matchView(solo.state);
-    soloQuestions(view.now);
+    expireSoloQuestion(view.now);
   }
   renderArena(nowForView());
 }
@@ -595,7 +673,7 @@ function acceptRoom(data) {
     syncLobby(data);
     return;
   }
-  const key = 'online-' + (data.matchId ?? data.roundId ?? data.match.seed ?? data.mapId);
+  const key = 'online-' + (data.matchId ?? data.round ?? data.roundId ?? data.match.seed ?? data.mapId);
   receivedAt = performance.now();
   if (key !== round || screen !== 'arena') {
     if (!mountRound(data.match, data.chapterId ?? data.match.chapterId, key)) return;
@@ -605,16 +683,8 @@ function acceptRoom(data) {
     const capital = view.seats.find(active => active.id === player())?.capital;
     if (capital) selectTerritory(capital);
   }
-  if (data.question && prompt?.id !== data.question.id) {
-    prompt = data.question;
-    reveal = null;
-    answered = prompt.answered ? prompt.id : null;
-    quiz.set(prompt, {submitted:prompt.answered});
-  }
-  if (data.reveal && data.reveal.questionId === prompt?.id && !reveal) {
-    reveal = data.reveal;
-    quiz.reveal(reveal);
-  }
+  if (data.question && !prompt) showQuestion(data.question);
+  showAnswer(data.reveal);
   if (connection === 'connected') status('arena-status', player() ? '' : data.self?.queued ? 'Spectating · queued for a seat' : 'Spectating');
   renderArena(nowForView());
   schedule();
@@ -709,6 +779,9 @@ function backToMenu() {
   quiz.set(null, {force:true});
   $('results-dialog').close();
   $('pause-dialog').close();
+  board?.destroy();
+  board = null;
+  requestPending = false;
   solo = exercise = view = room = prompt = reveal = null;
   show('mode-menu');
 }
@@ -756,7 +829,6 @@ $('relocate-capital').addEventListener('click', () => void act('relocate-capital
 for (const button of $('token-panel').querySelectorAll('[data-token]')) {
   button.addEventListener('click', () => void act('token', {kind:button.dataset.token, target:selected}));
 }
-$('open-quiz').addEventListener('click', () => { quiz.open(); quiz.refresh(nowForView()); });
 $('pause-match').addEventListener('click', setPause);
 $('pause-dialog').addEventListener('close', releasePause);
 $('resume-match').addEventListener('click', () => $('pause-dialog').close());
