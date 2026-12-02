@@ -295,7 +295,97 @@ function tlacopan(m,hue) {
   banner(m,14,4,1.45,hue);
 }
 
+
+// A district's skyline represents a place and period. The Acropolis here is
+// the old sanctuary of Athena, before the later Periclean building program.
+function civicShrine(m,hue) {
+  const top=terrace(m,0,0,32,19,1.2,2,'#c7b597','#e7ddc4');
+  hall(m,0,-1,top,15,7,8.6,'#ded0b0','#936346',3);
+  for (const face of [-1,1]) for (let i=0;i<6;i++) {
+    m.round(-11.8+i*4.72,face*6.2,top,1.06,.83,8.6,stone,9);
+    m.box(-11.8+i*4.72,face*6.2,top+8.5,2.35,2.35,.65,stone);
+  }
+  m.box(0,0,top+9,27.4,15.8,1.3,'#ccac82');
+  m.roof(0,0,top+10.3,28.5,17,4,'#aa5943');
+  steps(m,0,10.1,9,top,3.1,'#ddceac',0,3);
+  banner(m,-15,4,0,hue);
+}
+function eurotas(m,hue) {
+  wingWall(m,0,0,30,18,2.6,'#aa9372');
+  hall(m,-7,-4,0,12,7,5.2,'#c6aa82','#8c5139',3.6);
+  for(const x of [3,7.5,12]) {
+    m.round(x,-5,0,1,.8,6.1,'#ccb99a',8);
+    m.round(x,-1,0,1,.8,6.1,'#ccb99a',8);
+  }
+  m.roof(7.5,-3,6.2,14,7.2,2.7,'#af6b44');
+  m.box(-1,4,0,12,1,1.2,stone);
+  banner(m,12,5,0,hue);
+}
+function satrapalHall(m,hue) {
+  const z=terrace(m,0,-2,32,19,1.4,2,'#ba936d','#d3b384');
+  m.box(0,-3,z,19,9,7.8,'#ddc299');
+  for (let x=-10;x<=10;x+=4) {
+    m.round(x,3.8,z,1.1,.85,7.4,'#e3ceb0',9);
+    m.box(x,3.8,z+7.3,2.7,1.9,1.1,'#446e83');
+  }
+  m.box(0,-.5,z+8.1,26,14,1.9,'#427085');
+  m.box(0,-.6,z+10,26.8,14.6,.8,'#d8ab61');
+  for(const x of [-13,13]) crenelTower(m,x,-5,4.3,4.8,8,'#b99770');
+  steps(m,0,9,8,z,4.4,'#d4b792',0,4); banner(m,-13,4,0,hue);
+}
+function ionianPort(m,hue) {
+  for(const y of [-2,4]) m.box(-10,y,0,13,3,1.8,'#a88c69');
+  for(const x of [-15,-10,-5]) m.round(x,6,0,.6,.5,3.2,wood,6);
+  hall(m,6,-4,0,18,8,6.8,'#e5cfac','#a45d43',3);
+  for(let x=-1;x<14;x+=3.5) m.round(x,2.3,0,.72,.58,6.2,stone,8);
+  m.box(6,2.1,6.2,18,3.5,1,'#d7bb95'); banner(m,12,6,0,hue);
+}
+function brickHall(m,hue) {
+  const brick='#a4614e',trim='#e8ddc1',slate='#5d686a';
+  hall(m,0,0,0,28,12,8.8,brick,slate,3.8);
+  for(let x=-11;x<=11;x+=4.4) for(const z of [1.8,5.6]) m.box(x,6.1,z,1.45,.36,2,'#c5d2c8');
+  m.box(1,-1,7.7,6.6,6.6,7.8,brick);
+  m.box(1,-1,15.5,7.3,7.3,.9,trim);
+  pillars(m,1,-1,16.4,4.8,4.8,3.7,trim);
+  m.stepped(1,-1,20.1,6.7,6.7,3.7,1.1,1.1,slate);
+  banner(m,-15,4,0,hue);
+}
+function garrisonWharf(m,hue) {
+  const brick='#a06b57',roof='#666c70';
+  for(const [x,y] of [[-7,-3],[7,1]]) hall(m,x,y,0,11,8,6.4,brick,roof,3.9);
+  for(const x of [-10,-6,-2,4,8,12]) m.box(x,6.0,0,2.3,1.6,1.7,'#a77f53');
+  m.box(0,9,0,31,3.5,1.3,'#a98b65');
+  for(const x of [-13,0,13]) m.round(x,10.2,0,.65,.6,3.1,wood,5);
+  banner(m,13,-4,0,hue);
+}
+function frenchCamp(m,hue) {
+  for(const [x,y,s] of [[-9,2,1],[1,4,1],[9,1,.86],[-3,-5,1.25],[7,-6,.87]]) {
+    m.roof(x,y,0,8*s,7*s,4.8*s,'#e6ddc1');
+    m.box(x-4.0*s,y,0,.25,2.2*s,2.6*s,'#9b896a');
+  }
+  m.box(-13,-4,0,3,2.6,2.4,'#9a7451');banner(m,13,5,0,hue);
+}
+function barkLodge(m,x,y,length,width,height) {
+  m.box(x,y,0,length,width,height,'#946a4d');
+  // Faceted barrel roof with narrow bark strips over the arched frame.
+  for(let i=0;i<6;i++) {
+    const v=t=>[Math.cos(t*Math.PI/6)*width*.53, height+Math.sin(t*Math.PI/6)*width*.45];
+    const [y0,z0]=v(i),[y1,z1]=v(i+1);
+    const face=[[x-length/2,y+y0,z0],[x+length/2,y+y0,z0],[x+length/2,y+y1,z1],[x-length/2,y+y1,z1]];
+    const bark=i%2?'#ab815a':'#94704d';m.face(face,bark);m.face([...face].reverse(),bark);
+  }
+  for(let dx=-length*.42;dx<=length*.44;dx+=3.4) m.box(x+dx,y+width*.5,0,.4,.45,height,'#765941');
+  m.box(x+length/2,y,0,.4,2.3,3.1,'#4d4433');
+}
+function oneidaVillage(m) {
+  barkLodge(m,-2,-4,25,6.4,3.6); barkLodge(m,-4,5,20,6,3.3);
+  m.round(11,4,0,2.1,2.1,.6,'#886f4d',8); m.round(11,4,.6,1.1,.3,1.5,'#c79958',6);
+  for(let i=0;i<6;i++) m.round(8+i,8,0,.32,.24,2.5+(i%2)*.7,wood,5);
+}
+
 const capitals = {
+  aegean:{Athens:civicShrine, 'Achaemenid Persia':satrapalHall, Sparta:eurotas, 'Ionian Greeks':ionianPort},
+  revolution:{'Continental Army':brickHall,'Great Britain':garrisonWharf,France:frenchCamp,'Oneida Nation':oneidaVillage},
   mediterranean: {'Roman Republic':forum, Carthage:cothon, Syracuse:syracuse, Massylii:numidia},
   'north-sea': {Wessex:wessex, 'Danish host':longhouse, Mercia:mercia, Gwynedd:gwynedd},
   'silk-road': {'Han Empire':han, Xiongnu:steppeCourt, Loulan:loulan, Wusun:wusun},

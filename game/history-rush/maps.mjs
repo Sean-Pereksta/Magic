@@ -1,3 +1,5 @@
+import {warBoards} from './war-boards.mjs';
+
 // Boundaries follow adjacent cells. Only the listed ferry, bridge and pass routes connect separated land.
 const DEFINITIONS = [
   {
@@ -295,12 +297,14 @@ function createMap(definition) {
   };
   const thumbnailUrl = artHref('board-' + definition.id + '.jpg');
   return {
-    id: definition.id, name: definition.name, theme: definition.theme, era: definition.era, description: definition.description,
+    id: definition.id, name: definition.name, isWarCampaign: warBoards.includes(definition), theme: definition.theme, era: definition.era, description: definition.description,
     viewBox: VIEW_BOX, artUrl: thumbnailUrl, thumbnailUrl, palette: definition.palette, territories, routes, barriers, geography,
     nations: factions.map(({name, colors}) => ({name, color: colors[0]})),
     chapters:[chapter], starts: {2: seats.slice(0, 2), 3: seats.slice(0, 3), 4: seats},
   };
 }
+
+DEFINITIONS.push(...warBoards);
 
 export const MAPS = Object.freeze(DEFINITIONS.map(createMap));
 export const MAP_BY_ID = Object.freeze(Object.fromEntries(MAPS.map((map) => [map.id, map])));

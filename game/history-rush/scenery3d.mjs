@@ -37,9 +37,27 @@ function temple(m, nation, hue) {
   m.shadow(20,13,1,2);
 }
 function town(m, theme, nation, hue, grand) {
-  if (theme==='mediterranean') {
-    if (grand) { temple(m,nation,hue); return; }
-    const punic = /carth/i.test(nation);
+  if (theme==='revolution') {
+    if (nation === 'Oneida Nation') {
+      for(const [x,y,l] of [[-3,-3,16],[1,4,14]]) {
+        m.box(x,y,0,l,5,3.2,'#946d52');
+        m.stepped(x,y,3.2,l,5.4,1.5,l,4.8,'#a27c59');
+        m.stepped(x,y,4.7,l,4.8,1.3,l,.8,'#aa845c');
+        m.box(x+l/2,y,0,.35,1.9,2.6,'#534433');
+      }
+    } else {
+      for(const [x,y,w,wall] of [[-5,-3,10,'#ba8267'],[5,3,8,'#e0cfaa']]) {
+        m.box(x,y,0,w,6,5.5,wall);
+        m.roof(x,y,5.5,w+1.2,7.5,3.5,'#60706d');
+        m.box(x+w*.25,y-1,5.5,1.5,1.6,4.5,'#a26750');
+        m.box(x+2,y+3.1,2,1.4,.4,1.7,'#dbe4ce');
+        m.box(x-2,y+3.1,0,1.7,.4,3.1,'#5c4a37');
+      }
+    }
+    m.shadow(14,9);
+  } else if (theme==='mediterranean' || theme==='aegean') {
+    if (grand && !/persia/i.test(nation)) { temple(m,nation,hue); return; }
+    const punic = /carth|persia/i.test(nation);
     for (const [x,y,s] of [[-6,-2,1],[5,2,.86],[-2,6,.62]]) {
       m.box(x,y,0,s*11,s*8,s*7,'#e5c7a1');
       if(punic) {
@@ -146,7 +164,7 @@ function tree(m, theme, palette, rand) {
       const r=(h*.32)*(1-j*.18);
       m.round(0,0,h*(.13+j*.17),r,.13,h*(.50-j*.05),shade(palette,j*.075),7,1,j*.51);
     }
-  } else if (theme==='mediterranean' && n<.45) {
+  } else if ((theme==='mediterranean' || theme==='aegean') && n<.45) {
     m.round(0,0,h*.2,1.2,2.7,h*.21,palette,7);
     m.round(0,0,h*.41,2.7,1.8,h*.52,shade(palette,.04),7);
     m.round(0,0,h*.93,1.8,.12,h*.34,shade(palette,.08),7);
@@ -194,7 +212,7 @@ function rock(m,tone,r,rand,snow=false,low=false) {
 export function makeScenery(map,heightAt,theme,land) {
   const result=[];
   const anchors=new Set((map.starts?.[4] || []).map(s=>s.capital));
-  const foliage={'mediterranean':'#48643b','north-sea':'#295b46','silk-road':'#77833f',andes:'#427440',mexico:'#2d793f'}[theme];
+  const foliage={aegean:'#69824a',revolution:'#487346','mediterranean':'#48643b','north-sea':'#295b46','silk-road':'#77833f',andes:'#427440',mexico:'#2d793f'}[theme];
   function item(x,y,s,r,create,base=heightAt(x,y)) {
     const m=miniature(x,y,base,s,r);
     create(m); result.push(m);
@@ -298,7 +316,7 @@ export function vessel(x,y,theme,scale,rotation=0) {
   m.face(upper,rim);
   for(let i=-5;i<=6;i+=2.3) m.box(i,0,3.1,.55,5,.4,'#825b3a');
   m.round(0,0,3.1,.6,.4,11.5,'#6c523e',6);
-  if(theme==='north-sea'||theme==='mediterranean') {
+  if(['north-sea','mediterranean','aegean','revolution'].includes(theme)) {
     const colors=theme==='north-sea'?['#bb5748','#e2c99d']:['#eee2be','#e5d5a9'];
     for(let i=0;i<6;i++) {
       const left=-5.5+i*1.8,right=left+1.8;
