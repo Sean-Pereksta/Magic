@@ -1,0 +1,59 @@
+name: Produce Android game packs
+on:
+  push:
+    branches: [codex/catnmice-mobile-pack-build-1-1]
+    paths: ['.github/workflows/build-mobile-game-packs.yml', 'mobile-android/tools/build_*_packs.py']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile-android
+      - uses: actions/checkout@v4
+        with:
+          repository: Sean-Pereksta/Truth
+          ref: 5f76c6a3f5231b2d5b719680cb3c6f87c1cb0dbe
+          path: truth-game-source
+          persist-credentials: false
+          sparse-checkout: |
+            games/bannerlands
+            games/operation-whiskerfall
+            games/critter-atlas
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Assemble phone games and verify every archive
+        shell: bash
+        run: |
+          set -eu
+          python -m pip install 'Pillow==13.0.0' || python -m pip install Pillow
+          python mobile-android/tools/build_truth_packs.py --truth truth-game-source --games bannerlands operation-whiskerfall critter-atlas --fragment truth-batch.json
+          stage="$RUNNER_TEMP/desktop"
+          mkdir -p "$stage/packs/trashtactics"
+          curl -fsSL --retry 3 'https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-68-4b9cb565/trashtactics.zip' -o "$stage/trash.zip"
+          echo "6e55e946ba3ce74d6a00a2ef35de33af8cf97a58065f9b90a6f2afba048f0aa2  $stage/trash.zip" | sha256sum -c
+          unzip -q "$stage/trash.zip" -d "$stage/packs/trashtactics"
+          rm -f "$stage/packs/trashtactics/hub-pack.json"
+          echo '{"games":[{"id":"trashtactics","offline":{"type":"static","entry":"game/trash-tactics/index.html","root":"packs/trashtactics"}}]}' > "$stage/catalog.json"
+          python mobile-android/tools/build_magic_packs.py --only trashtactics --content "$stage" --fragment trash-batch.json
+          python - <<'PY'
+          import json, pathlib, zipfile, hashlib
+          d = pathlib.Path('mobile-android/distribution')
+          rows = json.loads(pathlib.Path('truth-batch.json').read_text())['games'] + json.loads(pathlib.Path('trash-batch.json').read_text())['games']
+          for row in rows:
+              archive = d / 'packs' / (row['id']+'.zip')
+              with zipfile.ZipFile(archive) as z:
+                  assert row['entry'] in z.namelist() and z.testzip() is None
+                  assert len(z.namelist()) <= 12000 and sum(f.file_size for f in z.infolist()) <= 512*1024*1024
+              assert archive.stat().st_size == row['bytes'] and hashlib.sha256(archive.read_bytes()).hexdigest() == row['sha256']
+          (d/'mobile-packs-built.json').write_text(json.dumps({'games':rows},indent=2)+'\n')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mobile-android/distribution/packs/{bannerlands,operationwhiskerfall,critteratlas,trashtactics}.zip mobile-android/distribution/mobile-packs-built.json
+          git commit -m 'Build verified mobile game packs from pinned source'
+          git push origin HEAD:refs/heads/codex/catnmice-mobile-pack-build-1-1
