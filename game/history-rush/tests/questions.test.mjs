@@ -111,8 +111,9 @@ test('holding questions follow the territory and its historical faction', () => 
         if (q.board) {
           sawCampaign = true;
           assert.equal(q.board, board.id);
-          if (q.places?.length) assert.ok(q.places.includes(region.name), q.prompt);
-          else if (q.nation) assert.equal(q.nation, region.nation);
+          if (q.places?.length || q.nation) {
+            assert.ok(q.places?.includes(region.name) || q.nation === region.nation, q.prompt);
+          }
         } else {
           assert.equal(board.isWarCampaign, false);
           assert.equal(q.topic, region.topic);

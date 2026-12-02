@@ -71,8 +71,7 @@ export function questionsForFaction(board, nation) {
   const pool = questionsByTopic[campaignTopics[board.id]]?.modern ?? [];
   if (!nation) return pool;
   const home = new Set(board.territories.filter(region => region.nation === nation).map(region => region.name));
-  return pool.filter(question => question.places?.length
-    ? question.places.some(place => home.has(place)) : question.nation === nation);
+  return pool.filter(question => question.nation === nation || question.places?.some(place => home.has(place)));
 }
 
 export function drawQuestion(deck, {topic, difficulty, type, board, nation} = {}) {
@@ -92,11 +91,9 @@ export function drawTerritoryQuestion(deck, board, territoryId) {
   if (!campaign) return drawQuestion(deck, {topic});
   const place = [], nation = [], shared = [];
   for (const question of campaign.modern) {
-    if (question.places?.length) {
-      if (question.places.includes(territory.name)) place.push(question);
-    } else if (question.nation) {
-      if (question.nation === territory.nation) nation.push(question);
-    } else shared.push(question);
+    if (question.places?.includes(territory.name)) place.push(question);
+    if (question.nation === territory.nation) nation.push(question);
+    if (!question.nation && !question.places?.length) shared.push(question);
   }
   const classic = civilizationTopics.includes(topic) ? questionsByTopic[topic] : null;
   const civilization = classic ? (deck.includeLegacy ? [...classic.modern, ...classic.legacy] : classic.modern) : [];
