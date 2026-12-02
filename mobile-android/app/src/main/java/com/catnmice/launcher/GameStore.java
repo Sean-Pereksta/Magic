@@ -34,6 +34,7 @@ public final class GameStore {
     public static final class Game {
         public final String id, title, description, entry, sha256, url;
         public final int version;
+        public final long bytes;
         public final boolean host;
 
         private Game(JSONObject item) throws JSONException, IOException {
@@ -43,6 +44,7 @@ public final class GameStore {
             entry = item.getString("entry");
             sha256 = item.getString("sha256").toLowerCase(Locale.ROOT);
             version = item.getInt("version");
+            bytes = item.optLong("bytes", 0L);
             url = item.getString("url");
             host = item.optBoolean("host", false);
             if (!validId(id) || title.trim().isEmpty() || version < 1 ||
@@ -55,7 +57,7 @@ public final class GameStore {
         private JSONObject json() throws JSONException {
             return new JSONObject().put("id", id).put("title", title).put("description", description)
                     .put("entry", entry).put("sha256", sha256).put("version", version)
-                    .put("url", url).put("host", host);
+                    .put("url", url).put("host", host).put("bytes", bytes);
         }
 
         private String release() { return version + "-" + sha256; }
@@ -96,14 +98,27 @@ public final class GameStore {
         }
     }
 
+    interface InstallProgress {
+        void update(long copied, boolean unpacking);
+    }
+
     private static long transfer(InputStream in, OutputStream out, long limit) throws IOException {
+        return transfer(in, out, limit, null);
+    }
+
+    private static long transfer(InputStream in, OutputStream out, long limit, InstallProgress progress) throws IOException {
         byte[] buffer = new byte[32768];
         long count = 0;
+        long nextUpdate = 1L << 20;
         int n;
         while ((n = in.read(buffer)) != -1) {
             count += n;
             if (count > limit) throw new IOException("Download or extracted files exceed the size limit");
             out.write(buffer, 0, n);
+            if (progress != null && count >= nextUpdate) {
+                progress.update(count, false);
+                nextUpdate = count + (1L << 20);
+            }
         }
         return count;
     }
@@ -272,7 +287,9 @@ public final class GameStore {
         return download(game.url);
     }
 
-    public void install(Game game) throws IOException {
+    public void install(Game game) throws IOException { install(game, null); }
+
+    void install(Game game, InstallProgress progress) throws IOException {
         synchronized (INSTALL_LOCK) {
             Game previous = active(game.id);
             if (previous != null && previous.version >= game.version) {
@@ -293,9 +310,10 @@ public final class GameStore {
                     MessageDigest digest = sha256();
                     try (InputStream in = openPack(game);
                          OutputStream output = new java.security.DigestOutputStream(new FileOutputStream(archive), digest)) {
-                        transfer(in, output, ARCHIVE_LIMIT);
+                        transfer(in, output, ARCHIVE_LIMIT, progress);
                     }
                     if (!hex(digest.digest()).equals(game.sha256)) throw new IOException("Game checksum did not match");
+                    if (progress != null) progress.update(archive.length(), true);
                     File payload = new File(stage, "payload");
                     Files.createDirectory(payload.toPath());
                     unpack(archive, payload);

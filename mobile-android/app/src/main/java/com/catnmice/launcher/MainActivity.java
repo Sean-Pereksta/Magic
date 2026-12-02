@@ -16,11 +16,18 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.view.WindowInsets;
+import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,13 +38,17 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.File;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,6 +62,17 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<GameStore.Game> games = new ArrayList<>();
+    private final List<OnlineCatalog.Listing> libraryGames = new ArrayList<>();
+    private final List<OnlineCatalog.Listing> matches = new ArrayList<>();
+    private static final String[] LIBRARY_MODES = {"All games", "Offline packs", "Online play"};
+    private String libraryQuery = "";
+    private int libraryMode, libraryPosition, libraryOffset;
+    private boolean restoreLibraryPosition;
+    private ListView libraryList;
+    private BaseAdapter libraryAdapter;
+    private Button filterMenu, refreshGames;
+    private TextView matchCount;
+    private Switch installedOnly;
     private GameStore store;
     private SharedPreferences preferences;
     private LinearLayout content, bottom, shell;
@@ -71,7 +93,12 @@ public final class MainActivity extends Activity {
             if (old != null && old.length == 3) positions = old;
             autoPlay = saved.getBoolean("autoPlay");
             permissionGameId = saved.getString("permissionGameId");
+            libraryQuery = saved.getString("query", "");
+            libraryPosition = saved.getInt("libraryPosition");
+            libraryOffset = saved.getInt("libraryOffset");
+            restoreLibraryPosition = true;
         }
+        libraryMode = Math.min(LIBRARY_MODES.length - 1, Math.max(0, preferences.getInt("libraryMode", 0)));
         getWindow().setStatusBarColor(NIGHT);
         getWindow().setNavigationBarColor(NIGHT);
         shell = column();
@@ -102,6 +129,8 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(18), dp(12), dp(18), dp(18));
         scroll.addView(content);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        createLibrary();
+        shell.addView(libraryList, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text("", 14, MINT, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(dp(18), dp(4), dp(18), dp(8));
@@ -125,7 +154,9 @@ public final class MainActivity extends Activity {
             p.setMargins(dp(3), 0, dp(3), 0);
             bottom.addView(btn, p);
         }
-        if (tab == 0) library();
+        libraryList.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        scroll.setVisibility(tab == 0 ? View.GONE : View.VISIBLE);
+        if (tab == 0) updateLibrary(false);
         else if (tab == 1) lobbies();
         else hosting();
         status.setText(activityStatus);
@@ -134,72 +165,176 @@ public final class MainActivity extends Activity {
 
     private void selectTab(int next) {
         if (tab == next) return;
-        positions[tab] = scroll.getScrollY();
+        if (tab != 0) positions[tab] = scroll.getScrollY();
         tab = next;
         activityStatus = busy ? activityStatus : "";
         render();
-        scroll.post(() -> scroll.scrollTo(0, positions[tab]));
+        if (tab != 0) scroll.post(() -> scroll.scrollTo(0, positions[tab]));
     }
 
-    private void library() {
-        heading("Game library");
-        LinearLayout online = card();
-        online.addView(text("Online catalog", 22, WHITE, true));
-        body(online, "Play from the full CatnMice web catalog inside the launcher. An internet connection is required. Touch and controller support vary by game.");
-        action(online, "Browse online catalog", false, v -> GameActivity.openNetwork(this,
-                "https://www.catnmice.com/lobby/lobby.html#game-library", true));
-        TextView local = text(games.isEmpty() ? "Downloadable games" : "Downloadable games (" + games.size() + ")", 22, WHITE, true);
-        local.setPadding(0, dp(13), 0, dp(1));
-        content.addView(local);
-        body(content, "Install these mobile games for offline play.");
+    private void createLibrary() {
+        libraryList = new ListView(this);
+        libraryList.setDivider(null);
+        libraryList.setPadding(dp(16), dp(6), dp(16), dp(12));
+        libraryList.setClipToPadding(false);
+        libraryList.setItemsCanFocus(true);
+        LinearLayout header = column();
+        header.setFocusableInTouchMode(true);
+        LinearLayout titleRow = row();
+        TextView title = text("Game library", 30, WHITE, true);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        refreshGames = button("Refresh", false, v -> loadCatalog(true));
+        titleRow.addView(refreshGames);
+        header.addView(titleRow);
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(16);
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setHint("Search games");
+        search.setContentDescription("Search games");
+        search.setTextColor(WHITE);
+        search.setHintTextColor(SOFT);
+        search.setPadding(dp(13), dp(9), dp(13), dp(9));
+        search.setBackground(tile(CARD, 10, EDGE));
+        search.setSelectAllOnFocus(false);
+        search.setText(libraryQuery);
+        LinearLayout.LayoutParams searchSize = new LinearLayout.LayoutParams(-1, -2);
+        searchSize.setMargins(0, dp(10), 0, dp(4));
+        header.addView(search, searchSize);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void afterTextChanged(Editable value) {
+                libraryQuery = value.toString();
+                updateLibrary(true);
+            }
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        });
+
         LinearLayout filters = row();
-        Switch installedOnly = new Switch(this);
+        filterMenu = button("", false, v -> {
+            PopupMenu menu = new PopupMenu(this, v);
+            for (int i = 0; i < LIBRARY_MODES.length; i++)
+                menu.getMenu().add(0, i, i, LIBRARY_MODES[i]).setCheckable(true).setChecked(i == libraryMode);
+            menu.setOnMenuItemClickListener(item -> {
+                libraryMode = item.getItemId();
+                preferences.edit().putInt("libraryMode", libraryMode).apply();
+                updateLibrary(true);
+                return true;
+            });
+            menu.show();
+        });
+        filters.addView(filterMenu);
+        installedOnly = new Switch(this);
         installedOnly.setText("Installed games only");
         installedOnly.setTextSize(14);
         installedOnly.setTextColor(SOFT);
         installedOnly.setMinimumHeight(dp(48));
         installedOnly.setSwitchPadding(dp(6));
-        boolean filter = preferences.getBoolean("installedOnly", false);
-        installedOnly.setChecked(filter);
+        installedOnly.setPadding(dp(10), 0, dp(2), 0);
+        installedOnly.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        installedOnly.setChecked(preferences.getBoolean("installedOnly", false));
         installedOnly.setOnCheckedChangeListener((btn, checked) -> {
             preferences.edit().putBoolean("installedOnly", checked).apply();
-            render();
+            updateLibrary(true);
         });
         filters.addView(installedOnly, new LinearLayout.LayoutParams(0, -2, 1));
-        Button refresh = button("Refresh", false, v -> loadCatalog(true));
-        refresh.setEnabled(!busy);
-        filters.addView(refresh);
-        content.addView(filters);
-        int shown = 0;
-        for (GameStore.Game game : games) {
-            int current = store.installedVersion(game.id);
-            if (filter && current <= 0) continue;
-            shown++;
-            LinearLayout card = card();
-            TextView meta = text(current > 0 ? "INSTALLED  ·  V" + current : "AVAILABLE  ·  V" + game.version, 11, MINT, true);
-            meta.setLetterSpacing(.08f);
-            card.addView(meta);
-            card.addView(text(game.title, 23, WHITE, true));
-            body(card, game.description);
-            if (current > 0) {
-                action(card, "Play", true, v -> GameActivity.openInstalled(this, game.id, game.title))
-                        .setContentDescription("Play " + game.title);
+        header.addView(filters);
+        matchCount = text("", 14, SOFT, false);
+        matchCount.setPadding(dp(2), dp(6), 0, dp(9));
+        matchCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        header.addView(matchCount);
+        libraryList.addHeaderView(header, null, false);
+
+        libraryAdapter = new BaseAdapter() {
+            @Override public int getCount() { return matches.size(); }
+            @Override public OnlineCatalog.Listing getItem(int position) { return matches.get(position); }
+            @Override public long getItemId(int position) { return position; }
+
+
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                LinearLayout frame = recycled == null ? column() : (LinearLayout) recycled;
+                frame.removeAllViews();
+                frame.setPadding(0, 0, 0, dp(9));
+                LinearLayout card = column();
+                card.setPadding(dp(15), dp(12), dp(15), dp(14));
+                card.setBackground(tile(CARD, 14, EDGE));
+                frame.addView(card);
+                showGame(card, getItem(position));
+                return frame;
             }
-            if (current < game.version) {
-                Button get = action(card, current <= 0 ? "Download" : "Update game", current <= 0, v -> install(game));
-                get.setContentDescription((current <= 0 ? "Download " : "Update ") + game.title);
-                get.setEnabled(!busy);
-            }
-            if (game.host) action(card, "Host this game", false, v -> selectTab(2));
-            if ("orbitbloom".equals(game.id)) {
-                action(card, "Join a PC-hosted game", false, v ->
-                        GameActivity.openNetwork(this, PC_LOBBIES + "/orbitbloom", true));
-            }
-        }
-        if (shown == 0 && !busy) body(content, filter ? "No installed games yet. Turn off the filter to browse the library."
-                : "The game library could not be loaded. Tap Refresh to try again.");
+        };
+        libraryList.setAdapter(libraryAdapter);
     }
 
+    private void updateLibrary(boolean top) {
+        if (libraryAdapter == null) return;
+        String query = libraryQuery.trim().toLowerCase(Locale.ROOT);
+        matches.clear();
+        for (OnlineCatalog.Listing game : libraryGames) {
+            if (installedOnly.isChecked() && game.installedVersion == 0) continue;
+            if (libraryMode == 1 && game.pack == null) continue;
+            if (libraryMode == 2 && game.online == null) continue;
+            if (!query.isEmpty() && !game.matches(query)) continue;
+            matches.add(game);
+        }
+        filterMenu.setText(LIBRARY_MODES[libraryMode] + "  \u25be");
+        filterMenu.setContentDescription("Filter games: " + LIBRARY_MODES[libraryMode]);
+        refreshGames.setEnabled(!busy);
+        if (libraryGames.isEmpty()) {
+            matchCount.setText(busy ? "Loading games\u2026" : "Tap Refresh to load the game library.");
+        } else if (matches.isEmpty()) {
+            matchCount.setText("No matching games. Change your search or filters.");
+        } else if (matches.size() == libraryGames.size()) {
+            int packs = 0;
+            for (OnlineCatalog.Listing item : libraryGames) if (item.pack != null) packs++;
+            matchCount.setText(libraryGames.size() + " games  \u00b7  " + packs + " offline packs");
+        } else {
+            matchCount.setText(matches.size() + " of " + libraryGames.size() + " games");
+        }
+        libraryAdapter.notifyDataSetChanged();
+
+        if (top) libraryList.setSelectionFromTop(0, 0);
+        if (restoreLibraryPosition && !libraryGames.isEmpty()) {
+            libraryList.setSelectionFromTop(Math.min(libraryPosition, matches.size()), libraryOffset);
+            restoreLibraryPosition = false;
+        }
+    }
+
+    private void showGame(LinearLayout card, OnlineCatalog.Listing item) {
+        GameStore.Game game = item.pack;
+        int current = item.installedVersion;
+        String label = game == null ? "ONLINE  \u00b7  INTERNET REQUIRED"
+                : current > 0 ? "INSTALLED  \u00b7  V" + current : item.bundled
+                ? "OFFLINE PACK  \u00b7  INCLUDED IN APP" : "OFFLINE PACK  \u00b7  DOWNLOAD REQUIRED";
+        TextView meta = text(label, 11, MINT, true);
+        meta.setLetterSpacing(.07f);
+        card.addView(meta);
+        card.addView(text(item.title, 22, WHITE, true));
+        String description = game == null ? item.online.description : game.description;
+        if (!description.isEmpty()) body(card, description);
+        if (item.online != null && !item.online.controls.isEmpty())
+            body(card, (game == null ? "Controls: " : "Online controls: ") + item.online.controls);
+        if (current > 0) {
+            action(card, "Play", true, v -> GameActivity.openInstalled(this, game.id, game.title))
+                    .setContentDescription("Play " + game.title);
+        }
+        if (game != null && current < game.version) {
+            Button get = action(card, current == 0 ? (item.bundled ? "Install" : "Download") : "Update game", current == 0, v -> install(game));
+            get.setContentDescription((current == 0 ? "Download " : "Update ") + game.title);
+            get.setEnabled(!busy);
+        }
+        if (item.online != null) {
+            action(card, "Play online", game == null, v -> GameActivity.openNetwork(this, item.online.url, false))
+                    .setContentDescription("Play " + item.title + " online");
+        }
+        if (game != null && game.host) action(card, "Host this game", false, v -> selectTab(2));
+        if (game != null && "orbitbloom".equals(game.id))
+            action(card, "Join a PC-hosted game", false, v ->
+                    GameActivity.openNetwork(this, PC_LOBBIES + "/orbitbloom", true));
+    }
     private void lobbies() {
         heading("Join a lobby");
         LinearLayout pc = card();
@@ -387,22 +522,55 @@ public final class MainActivity extends Activity {
         }
     };
 
+    private static final class CatalogSnapshot {
+        final List<GameStore.Game> packs;
+        final List<OnlineCatalog.Listing> listings;
+        final String warning;
+
+        CatalogSnapshot(List<GameStore.Game> packs, List<OnlineCatalog.Listing> listings, String warning) {
+            this.packs = packs;
+            this.listings = listings;
+            this.warning = warning;
+        }
+    }
+
+    private CatalogSnapshot readCatalog(boolean remote) throws IOException {
+        List<GameStore.Game> packs = remote ? store.refresh() : store.games();
+        Map<String, Integer> versions = new HashMap<>();
+        for (GameStore.Game game : packs) versions.put(game.id, store.installedVersion(game.id));
+        List<OnlineCatalog.Edition> online = Collections.emptyList();
+        String warning = "";
+        try { online = OnlineCatalog.read(getAssets()); }
+        catch (IOException failure) { warning = "Online game index unavailable."; }
+        return new CatalogSnapshot(packs, OnlineCatalog.merge(packs, versions, OnlineCatalog.bundledChecksums(getAssets()), online), warning);
+    }
+
+    private void applyCatalog(CatalogSnapshot snapshot, String message) {
+        games.clear();
+        games.addAll(snapshot.packs);
+        libraryGames.clear();
+        libraryGames.addAll(snapshot.listings);
+        activityStatus = snapshot.warning.isEmpty() ? message : (message + " " + snapshot.warning).trim();
+        render();
+    }
+
     private void loadCatalog(boolean remote) {
-        task(remote ? "Checking for game updates…" : "Loading games…", () -> remote ? store.refresh() : store.games(), list -> {
-            games.clear();
-            games.addAll(list);
-            activityStatus = remote ? "Library refreshed" : "";
-            render();
-        });
+        task(remote ? "Checking for game updates." : "Loading games.", () -> readCatalog(remote),
+                snapshot -> applyCatalog(snapshot, remote ? "Library refreshed" : ""));
     }
 
     private void install(GameStore.Game game) {
-        task("Installing " + game.title + "…", () -> { store.install(game); return game.title; }, title -> {
-            activityStatus = title + " is ready to play";
-            render();
-        });
+        task("Installing " + game.title + ".", () -> {
+            store.install(game, (bytes, unpacking) -> runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                String size = game.bytes > 0 ? (100 * bytes / game.bytes) + "%" : (bytes >> 20) + " MiB";
+                activityStatus = unpacking ? "Unpacking " + game.title + "…" : "Installing " + game.title + " · " + size;
+                status.setText(activityStatus);
+                status.setVisibility(View.VISIBLE);
+            }));
+            return readCatalog(false);
+        }, snapshot -> applyCatalog(snapshot, game.title + " is ready to play"));
     }
-
     private void checkUpdate() {
         task("Checking launcher version…", () -> {
             HttpURLConnection conn = (HttpURLConnection) new URL(RELEASE + "launcher.json").openConnection();
@@ -560,10 +728,14 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
-        positions[tab] = scroll.getScrollY();
+        if (tab != 0) positions[tab] = scroll.getScrollY();
         out.putIntArray("positions", positions);
         out.putBoolean("autoPlay", autoPlay);
         out.putString("permissionGameId", permissionGameId);
+        out.putString("query", libraryQuery);
+        out.putInt("libraryPosition", libraryList.getFirstVisiblePosition());
+        View first = libraryList.getChildAt(0);
+        out.putInt("libraryOffset", first != null ? first.getTop() - libraryList.getPaddingTop() : 0);
     }
     @Override protected void onDestroy() {
         handler.removeCallbacks(monitor);

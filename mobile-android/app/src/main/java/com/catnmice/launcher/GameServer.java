@@ -17,7 +17,10 @@ public final class GameServer implements Closeable {
     private volatile boolean publicListing;
     private final Map<String,byte[]> files = new HashMap<>();
     private final LinkedHashMap<String,Seat> seats = new LinkedHashMap<>();
-    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(2, 8, 15, TimeUnit.SECONDS, new ArrayBlockingQueue<Runnable>(24));
+    // WebViews preconnect while fetching the game and polling its room. Let a ready
+    // request get a worker even when other browser sockets have not sent headers yet.
+    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
+            2, 24, 15, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
     private final Set<Socket> clients = Collections.newSetFromMap(new ConcurrentHashMap<Socket,Boolean>());
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile ServerSocket listener;

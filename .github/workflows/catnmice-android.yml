@@ -43,7 +43,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mobile"
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/mobile/launcher-unsigned.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mobile/base.apk"
-          gradle :app:assembleDebug -PlauncherVersionCode=2 -PlauncherVersionName=1.0.1-test
+          base_code=$(jq -er '.elements[0].versionCode' app/build/outputs/apk/debug/output-metadata.json)
+          gradle :app:assembleDebug -PlauncherVersionCode=$((base_code + 1)) -PlauncherVersionName=acceptance-upgrade
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mobile/upgrade.apk"
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" "$RUNNER_TEMP/mobile/apksigner.jar"
           cd "$RUNNER_TEMP/mobile" && sha256sum launcher-unsigned.apk apksigner.jar > SHA256SUMS
