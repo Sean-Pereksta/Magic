@@ -67,7 +67,16 @@ export function createQuestionDeck({seed = 0, topics = TOPICS, difficulty = 'mix
   };
 }
 
-export function drawQuestion(deck, {topic, difficulty, type} = {}) {
+export function questionsForFaction(board, nation) {
+  const pool = questionsByTopic[campaignTopics[board.id]]?.modern ?? [];
+  if (!nation) return pool;
+  const home = new Set(board.territories.filter(region => region.nation === nation).map(region => region.name));
+  return pool.filter(question => question.places?.length
+    ? question.places.some(place => home.has(place)) : question.nation === nation);
+}
+
+export function drawQuestion(deck, {topic, difficulty, type, board, nation} = {}) {
+  if (board && nation) return drawFromPools(deck, [questionsForFaction(board, nation)], {difficulty, type});
   const topics = topic ? [topic].filter(candidate => TOPICS.includes(candidate)) : deck.topics;
   const groups = topics.map(candidate => questionsByTopic[candidate]);
   const candidates = groups.flatMap(group => deck.includeLegacy ? [...group.modern, ...group.legacy] : group.modern);

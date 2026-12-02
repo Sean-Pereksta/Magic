@@ -122,3 +122,16 @@ test('holding questions follow the territory and its historical faction', () => 
     }
   }
 });
+
+test('faction practice selects only the nation and its historical sites', () => {
+  for (const board of MAPS) {
+    for (const nation of board.nations.map(entry => entry.name)) {
+      const deck = createQuestionDeck({seed: nation});
+      const topic = campaignTopics[board.id];
+      const places = new Set(board.territories.filter(region => region.nation === nation).map(region => region.name));
+      const first = drawQuestion(deck, {board, topic, nation});
+      assert.ok(first, board.name + '/' + nation);
+      assert.ok(first.nation === nation || first.places?.some(place => places.has(place)));
+    }
+  }
+});

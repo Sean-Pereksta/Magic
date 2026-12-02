@@ -216,6 +216,26 @@ async function enterPractice() {
     $('practice-topic').replaceChildren(
       optionGroup('Battlefield studies', choices(Object.values(bank.campaignTopics))),
       optionGroup('Civilizations', choices(bank.civilizationTopics)));
+    const syncFormats = () => {
+      const campaign = MAPS.find(board => bank.campaignTopics[board.id] === $('practice-topic').value);
+      const rows = campaign ? bank.questionsForFaction(campaign, $('practice-nation').value) : null;
+      const types = new Set(rows?.map(question => question.type));
+      const format = $('practice-type');
+      for (const entry of format.options) entry.disabled = Boolean(rows && entry.value && !types.has(entry.value));
+      if (format.selectedOptions[0]?.disabled) format.value = '';
+    };
+    const syncNations = () => {
+      const campaign = MAPS.find(board => bank.campaignTopics[board.id] === $('practice-topic').value);
+      $('practice-nation-field').hidden = !campaign;
+      $('practice-nation').replaceChildren(option('', 'Whole campaign'), ...(campaign?.nations ?? []).map(nation => {
+        const count = bank.questionsForFaction(campaign, nation.name).length;
+        return option(nation.name, nation.name + ' · ' + count + ' questions');
+      }));
+      syncFormats();
+    };
+    $('practice-topic').onchange = syncNations;
+    $('practice-nation').onchange = syncFormats;
+    syncNations();
     $('practice-topic').disabled = false;
     $('practice-start').disabled = false;
     status('practice-status');
@@ -237,7 +257,8 @@ async function beginPractice() {
     document.documentElement.dataset.quizTheme = themed?.id ?? '';
     const difficulty = $('practice-difficulty').value;
     const type = $('practice-type').value || undefined;
-    exercise = {bank, deck:bank.createQuestionDeck({seed:seed(), topics:[topic], difficulty}), topic, type};
+    const nation = $('practice-nation').value;
+    exercise = {bank, deck:bank.createQuestionDeck({seed:seed(), topics:[topic], difficulty}), topic, type, board:themed, nation};
     if (nextPractice()) quiz.open();
   } catch (error) {
     status('practice-status', 'Could not start practice. ' + error.message, true);
@@ -248,7 +269,7 @@ async function beginPractice() {
 
 function nextPractice() {
   if (!exercise) return false;
-  const question = exercise.bank.drawQuestion(exercise.deck, {topic:exercise.topic, type:exercise.type});
+  const question = exercise.bank.drawQuestion(exercise.deck, exercise);
   if (!question) {
     quiz.close();
     status('practice-status', 'You reached the end of this selection. Choose Start practice to play it again.');
