@@ -3,6 +3,11 @@
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+release_apk="$script_dir/../distribution/CatnMice-Launcher.apk"
+if [[ ! -f "$release_apk" ]]; then
+    echo "The distributed launcher APK is required for the release smoke test." >&2
+    exit 1
+fi
 sdk_dir=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME}}
 emulator="$sdk_dir/emulator/emulator"
 host_serial=${CATNMICE_HOST_SERIAL:-emulator-5554}
@@ -39,6 +44,8 @@ while [[ $(adb -s "$guest_serial" shell getprop sys.boot_completed 2>/dev/null |
     sleep 2
 done
 for serial in "$host_serial" "$guest_serial"; do
+    # Keep an unattended guest visible; the test explicitly puts only the host to sleep.
+    adb -s "$serial" shell settings put system screen_off_timeout 1800000
     adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
     adb -s "$serial" shell settings put global window_animation_scale 0
     adb -s "$serial" shell settings put global transition_animation_scale 0
@@ -46,4 +53,5 @@ for serial in "$host_serial" "$guest_serial"; do
     adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
     adb -s "$serial" shell wm dismiss-keyguard
 done
-python "$script_dir/android_acceptance.py" --host-serial "$host_serial" --guest-serial "$guest_serial" "$@"
+CATNMICE_EPHEMERAL_GUEST="$guest_serial" python "$script_dir/android_acceptance.py" \
+    --host-serial "$host_serial" --guest-serial "$guest_serial" --ephemeral-release-apk "$release_apk" "$@"

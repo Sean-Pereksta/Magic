@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -378,6 +379,38 @@ def fullscreen_library(host, apk):
     return tested
 
 
+def distributed_release_smoke(guest, args):
+    require(guest is not None and args.guest_serial == os.environ.get("CATNMICE_EPHEMERAL_GUEST"),
+            "Release replacement is restricted to the guest created by run_emulated_pair.sh")
+    require(re.fullmatch(r"emulator-\d+", args.guest_serial) and
+            "1" in (guest.shell("getprop","ro.kernel.qemu"), guest.shell("getprop","ro.boot.qemu")),
+            "Release replacement requires an ephemeral Android emulator")
+    def installed_digest():
+        paths = [p.removeprefix("package:") for p in guest.shell("pm","path",PACKAGE).splitlines()
+                 if p.startswith("package:") and p.endswith("/base.apk")]
+        require(len(paths) == 1, "Could not identify the installed base APK")
+        return guest.shell("sha256sum",paths[0]).split()[0]
+    base_digest = hashlib.sha256(Path(args.base_apk).read_bytes()).hexdigest()
+    require(installed_digest() == base_digest, "Guest does not contain the QA fixture installed by this run")
+    release_digest = hashlib.sha256(Path(args.ephemeral_release_apk).read_bytes()).hexdigest()
+    require("Success" in guest.cmd("uninstall", PACKAGE), "QA fixture uninstall failed on ephemeral guest")
+    guest.fresh_install(args.ephemeral_release_apk)
+    require(installed_digest() == release_digest, "Installed APK differs from the distributed binary")
+    package = guest.shell("dumpsys","package",PACKAGE)
+    require("DEBUGGABLE" not in package, "Distributed APK unexpectedly allows debugging")
+    guest.control("Download Lantern Relay",scroll=True)
+    guest.control("Play Lantern Relay",scroll=True)
+    guest.assert_game_window("Distributed Lantern Relay")
+    guest.control("Enter arena")
+    def playing():
+        texts = [n.get("text","") + " " + n.get("content-desc","") for n in guest.nodes()]
+        return any("Tap a bloom" in text for text in texts) and any("Best " in text for text in texts)
+    wait("active solo arena and score HUD in the release WebView", playing)
+    guest.assert_game_window("Distributed Lantern Relay arena")
+    return {"sha256":release_digest,"versionCode":guest.version(),"debuggable":False,
+            "game":"Lantern Relay","fullscreen":True,"enteredArena":True}
+
+
 def run(args, report):
     with contextlib.ExitStack() as resources:
         host = Android(args.host_serial)
@@ -496,6 +529,8 @@ def run(args, report):
         host.control("Installed games only")
         report["fullscreenGames"] = fullscreen_library(host,args.update_apk)
         report["html5Fullscreen"] = "entered and exited inside Launcher GameActivity"
+        if args.ephemeral_release_apk:
+            report["distributedRelease"] = distributed_release_smoke(guest_device,args)
 
 
 def main():
@@ -506,6 +541,7 @@ def main():
     parser.add_argument("--guest-serial")
     parser.add_argument("--lan",action="store_true",help="Join via host Wi-Fi IPv4 instead of ADB forwarding")
     parser.add_argument("--chrome",help="Path to Chromium executable (desktop guest mode)")
+    parser.add_argument("--ephemeral-release-apk",help=argparse.SUPPRESS)
     parser.add_argument("--lock-seconds",type=int,default=40)
     parser.add_argument("--report",type=Path,default=Path("mobile-acceptance.json"))
     args = parser.parse_args()

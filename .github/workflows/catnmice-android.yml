@@ -21,6 +21,14 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
+      - name: Verify published APK signature and checksum
+        if: hashFiles('mobile-android/distribution/CatnMice-Launcher.apk') != ''
+        working-directory: mobile-android/distribution
+        run: |
+          set -eu
+          echo "$(jq -r .sha256 launcher.json)  CatnMice-Launcher.apk" | sha256sum -c
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs CatnMice-Launcher.apk | tee "$RUNNER_TEMP/release-signer.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: $(jq -r .certificateSha256 launcher.json)" "$RUNNER_TEMP/release-signer.txt"
       - name: Exercise the phone server with independent game clients
         working-directory: mobile-android
         run: |
@@ -53,6 +61,10 @@ jobs:
             ${{ runner.temp }}/mobile/base.apk
             ${{ runner.temp }}/mobile/upgrade.apk
   acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        guest: [android, chromium]
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -74,7 +86,13 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash mobile-android/tests/run_emulated_pair.sh --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json
+          script: >-
+            if [ '${{ matrix.guest }}' = android ]; then
+            bash mobile-android/tests/run_emulated_pair.sh --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            else
+            adb shell settings put secure immersive_mode_confirmations confirmed &&
+            python mobile-android/tests/android_acceptance.py --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            fi
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: android-acceptance-report, path: mobile-acceptance.json}
+        with: {name: 'android-acceptance-report-${{ matrix.guest }}', path: 'mobile-acceptance*'}

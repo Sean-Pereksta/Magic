@@ -1,6 +1,6 @@
 # CatnMice Launcher for Android
 
-Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. Library lists the available games. Choose **Install** and **Play**. Games render inside the launcher. Use Android Back to return to the library. **Updates** checks for launcher releases. Install the newer APK over the current app to keep the game packs, settings, and local saves.
+Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. Library lists the available games. Choose **Download** and **Play**, or use **Browse online catalog** for the rest of the CatnMice website library. Games render inside the launcher. Use Android Back to return to the library. **Updates** checks for launcher releases. Install the newer APK over the current app to keep the game packs, settings, and local saves.
 
 ## Play together
 
