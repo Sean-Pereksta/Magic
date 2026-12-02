@@ -60,7 +60,8 @@ public final class MainActivity extends Activity {
     private static final int NIGHT = 0xff101923, CARD = 0xff1c2b39, EDGE = 0xff375064,
             WHITE = 0xfff3f6f4, SOFT = 0xffb8c8d1, MINT = 0xff8ee3bd, INK = 0xff102d26;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // A recreated Activity must read the catalog after any install still finishing in its predecessor.
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private final List<GameStore.Game> games = new ArrayList<>();
     private final List<OnlineCatalog.Listing> libraryGames = new ArrayList<>();
     private final List<OnlineCatalog.Listing> matches = new ArrayList<>();
@@ -480,10 +481,26 @@ public final class MainActivity extends Activity {
 
     private void startHost(GameStore.Game game) {
         task("Preparing " + game.title + "…", () -> {
-            if (store.installedVersion(game.id) < game.version) store.install(game);
-            return store.installedDir(game.id);
+            try {
+                if (store.installedVersion(game.id) < game.version) store.install(game);
+                return store.installedDir(game.id);
+            } finally {
+                // Publish the committed version even if preparation fails after activation.
+                int version = store.installedVersion(game.id);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    for (int i = 0; i < libraryGames.size(); i++) {
+                        OnlineCatalog.Listing listing = libraryGames.get(i);
+                        if (listing.pack != null && listing.pack.id.equals(game.id)) {
+                            libraryGames.set(i, new OnlineCatalog.Listing(listing.pack, version, listing.bundled, listing.online));
+                            break;
+                        }
+                    }
+                    // task() renders immediately after this callback, on success or failure.
+                });
+            }
         }, dir -> {
-            if (!visible) {
+            if (!visible || tab != 2) {
                 activityStatus = "Game ready. Return to Host & Play to start the server.";
                 render();
                 return;
@@ -613,7 +630,7 @@ public final class MainActivity extends Activity {
         busy = true;
         activityStatus = caption;
         render();
-        worker.execute(() -> {
+        WORKER.execute(() -> {
             try {
                 T result = job.call();
                 runOnUiThread(() -> {
@@ -739,7 +756,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         handler.removeCallbacks(monitor);
-        worker.shutdown();
+
         super.onDestroy();
     }
 }

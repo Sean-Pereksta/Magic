@@ -1,6 +1,6 @@
 # CatnMice Launcher for Android
 
-Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. Library lists the available games. Choose **Download** and **Play**, or use **Browse online catalog** for the rest of the CatnMice website library. Games render inside the launcher. Use Android Back to return to the library. **Updates** checks for launcher releases. Install the newer APK over the current app to keep the game packs, settings, and local saves.
+Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. The searchable **Library** lists 75 distinct games. Use **Online play** for the 74 web editions or **Offline packs** for the five installable titles. Four games offer both options. The catalog displays the available information about touch, keyboard and controller support. Games render inside the launcher. Use Android Back to return to the library. **Updates** checks for launcher releases. Install the newer APK over the current app to keep the game packs, settings, and local saves.
 
 ## Play together
 
@@ -11,9 +11,9 @@ Install `distribution/CatnMice-Launcher.apk` on Android 8.0 or later. Library li
 
 ## Build and update
 
-Use JDK 17, Android SDK 35, and Gradle 8.9. From this folder run `gradle :app:assembleRelease`. The build embeds only the catalog and packs from `distribution`. To rebuild packs from the original games, run `python tools/build_catalog.py --source PATH_TO_MAGIC --truth PATH_TO_TRUTH`. Increase a game's catalog version for content changes. Each pack is checked against its catalog SHA-256 before the active install changes.
+Use JDK 17, Android SDK 35, and Gradle 8.9. From this folder run `gradle :app:assembleRelease`. The build embeds the online and offline catalogs and the packs selected by `distribution/bundled-packs.json`. To rebuild packs from the original games, run `python tools/build_catalog.py --source PATH_TO_MAGIC --truth PATH_TO_TRUTH`. Increase a game's catalog version for content changes. Each pack is checked against its catalog SHA-256 before the active install changes.
 
-For a new launcher release, increment the Android version code and name, for example `gradle :app:assembleRelease -PlauncherVersionCode=3 -PlauncherVersionName=1.1.0`. Sign with the original release key for package `com.catnmice.launcher`. Keep private credentials off GitHub. On the Windows account that owns the signer, `tools/Sign-Launcher.ps1` accepts the unsigned APK, the Android build-tools apksigner.jar, the private key directory, and the output APK. Publish the verified APK and matching version descriptor together on the distribution branch `codex/catnmice-android-v1-package`.
+For a new launcher release, increment the Android version code and name, for example `gradle :app:assembleRelease -PlauncherVersionCode=4 -PlauncherVersionName=1.1.1`. Sign with the original release key for package `com.catnmice.launcher`. Keep private credentials off GitHub. On the Windows account that owns the signer, `tools/Sign-Launcher.ps1` accepts the unsigned APK, the Android build-tools apksigner.jar, the private key directory, and the output APK. Publish the verified APK and matching version descriptor together on the distribution branch `codex/catnmice-android-v1-package`.
 
 The foreground-host acceptance test supports two authorized Android devices. With two debuggable APKs of this package signed by the same test key and with increasing version codes, run:
 
