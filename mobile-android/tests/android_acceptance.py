@@ -161,6 +161,18 @@ class Android:
                     return [line[:480] for line in logs[max(0,index-1):index+28]]
             return []
         capture("launcherCrash", crash)
+        def anr():
+            status = self.cmd("shell","dumpsys","activity","lastanr",check=False)[:5000]
+            if PACKAGE not in status:
+                return None
+            reason = [l.strip()[:700] for l in status.splitlines() if
+                      re.search(r"ANR in|Reason:|Subject:|ErrorId:|CPU usage", l)][:8]
+            entry = self.cmd("shell","dumpsys","dropbox","--print","data_app_anr",check=False)
+            records = entry.split("Process: ")
+            match = next((data for data in reversed(records) if data.startswith(PACKAGE+"\n")), "")
+            main = re.search(r'^"main"[^\n]*\n(?:  [^\n]*\n){1,30}',match,re.M)
+            return {"reason":reason,"main":main.group(0)[:3200] if main else ""}
+        capture("launcherAnr", anr)
         if self.shell("getprop","ro.kernel.qemu") == "1" or PACKAGE in str(result.get("focusedWindow",[])):
             def screenshot():
                 png = self.run("exec-out","screencap","-p")
@@ -444,7 +456,7 @@ def continuity(guest, identities, seconds, stage):
     return {"samples":samples, "seconds":round(time.monotonic()-start, 1)}
 
 
-def fullscreen_library(host, apk):
+def fullscreen_library(host, apk, report):
     with zipfile.ZipFile(apk) as bundle:
         catalog = json.loads(bundle.read("assets/catalog.json"))
         online = json.loads(bundle.read("assets/catalog-online.json"))["games"]
@@ -459,8 +471,11 @@ def fullscreen_library(host, apk):
     selected += [g for g in bundled if g["id"] not in original][:1]
     selected += downloads[:1]
     tested = []
+    result = report["fullscreenGames"] = {"installedGamesTested":tested,"embeddedCount":len(bundled),
+        "onDemandCount":len(downloads),"onlineCount":len(online)}
     for game in selected:
         title = game["title"]
+        result["checking"] = title
         host.search_game(title)
         pointer = "files/mobile-library/games/" + game["id"] + "/active.json"
         if not host.cmd("exec-out","run-as",PACKAGE,"ls",pointer,check=False).strip().endswith(pointer):
@@ -478,6 +493,7 @@ def fullscreen_library(host, apk):
     pack = next((row for row in packs if normalized(row["id"]) == normalized(remote["id"])
                  or normalized(row["title"]) == normalized(remote["title"])), None)
     label = (pack or remote)["title"]
+    result["checking"] = label + " online"
     host.search_game(label)
     host.control("Play " + label + " online", scroll=True)
     expected = urlsplit(remote["url"])
@@ -488,8 +504,8 @@ def fullscreen_library(host, apk):
             "location.protocol === 'https:' && !document.getElementById('main-frame-error')"))
         host.assert_game_window(remote["title"])
     host.shell("input", "keyevent", "KEYCODE_BACK")
-    return {"installedGamesTested":tested, "onlineGameTested":remote["title"],
-            "embeddedCount":len(bundled), "onDemandCount":len(downloads), "onlineCount":len(online)}
+    result.pop("checking")
+    result["onlineGameTested"] = remote["title"]
 
 
 def distributed_release_smoke(guest, args):
@@ -813,7 +829,7 @@ def run(args, report):
         host.shell("input","keyevent","KEYCODE_BACK")
         host.scroll_top()
         host.control("Installed games only")
-        report["fullscreenGames"] = fullscreen_library(host,args.update_apk)
+        fullscreen_library(host,args.update_apk,report)
 
 
 def main():
