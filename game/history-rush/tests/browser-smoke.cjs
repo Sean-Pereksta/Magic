@@ -97,7 +97,7 @@ function throughHost(handler, url, input) {
   });
 }
 
-async function newPage(debug, { mobile = false, hosted, name, mapId } = {}) {
+async function newPage(debug, { mobile = false, hosted, name, mapId, practiceTopic } = {}) {
   const context = hosted && (await debug.send('Target.createBrowserContext')).browserContextId;
   const { targetId } = await debug.send('Target.createTarget', { url: 'about:blank', browserContextId: context || undefined });
   const { sessionId } = await debug.send('Target.attachToTarget', { targetId, flatten: true });
@@ -154,6 +154,7 @@ async function newPage(debug, { mobile = false, hosted, name, mapId } = {}) {
   const entry = new URL('/game/historyrush.html', site);
   if (hosted) entry.search = new URLSearchParams({ online: '1', hosted: '1', name });
   if (mapId) entry.search = new URLSearchParams({mode:'solo', map:mapId});
+  if (practiceTopic) entry.search = new URLSearchParams({mode:'practice', topic:practiceTopic});
   await send('Page.navigate', { url: entry.href });
 
   async function evaluate(action, value) {
@@ -425,6 +426,18 @@ async function verifySolo(debug, mobile) {
 }
 
 async function verifyPractice(debug) {
+  for (const topic of ['American Revolution', 'Greco-Persian Wars']) {
+    const linked = await newPage(debug, {practiceTopic:topic});
+    try {
+      await linked.visible('#practice-start:not(:disabled)');
+      assert.equal(await linked.evaluate(() => document.querySelector('#practice-topic').value), topic);
+      await linked.click('#practice-start');
+      await linked.visible('#question-dialog[open]');
+      assert.deepEqual(linked.problems, []);
+    } finally {
+      await linked.close();
+    }
+  }
   const page = await newPage(debug);
   try {
     await page.click('#open-practice');
@@ -550,3 +563,4 @@ async function main() {
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
+

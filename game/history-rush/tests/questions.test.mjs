@@ -88,6 +88,10 @@ test('the seven campaigns add a thousand distinct, playable questions across the
       }
     }
     assert.equal(coveredNations.size, 4, board.id);
+    if (board.isWarCampaign) {
+      const places = new Set(rows.flatMap(question => question.places ?? []));
+      for (const name of territories.keys()) assert.ok(places.has(name), `${board.name}: ${name} lacks a local question`);
+    }
     const practice = createQuestionDeck({topics: [topic], seed: 'practice'});
     const seen = new Set();
     for (let i = 0; i < rows.length; i++) {
@@ -136,3 +140,4 @@ test('faction practice selects only the nation and its historical sites', () => 
     }
   }
 });
+

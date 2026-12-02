@@ -203,7 +203,7 @@ async function startSolo(replay = false) {
   }
 }
 
-async function enterPractice() {
+async function enterPractice(initialTopic) {
   show('practice-setup');
   status('practice-status', 'Loading question topics…');
   try {
@@ -216,6 +216,7 @@ async function enterPractice() {
     $('practice-topic').replaceChildren(
       optionGroup('Battlefield studies', choices(Object.values(bank.campaignTopics))),
       optionGroup('Civilizations', choices(bank.civilizationTopics)));
+    if (bank.TOPICS.includes(initialTopic)) $('practice-topic').value = initialTopic;
     const syncFormats = () => {
       const campaign = MAPS.find(board => bank.campaignTopics[board.id] === $('practice-topic').value);
       const rows = campaign ? bank.questionsForFaction(campaign, $('practice-nation').value) : null;
@@ -873,7 +874,7 @@ function releasePause() {
 for (const exit of document.querySelectorAll('[data-menu]')) exit.addEventListener('click', backToMenu);
 $('open-solo').addEventListener('click', () => { show('solo-setup'); cacheSolo(); });
 $('open-online').addEventListener('click', () => show('online-menu'));
-$('open-practice').addEventListener('click', enterPractice);
+$('open-practice').addEventListener('click', () => void enterPractice());
 $('open-help').addEventListener('click', () => showDialog('help-dialog'));
 $('pause-help').addEventListener('click', () => showDialog('help-dialog'));
 $('close-help').addEventListener('click', () => $('help-dialog').close());
@@ -917,5 +918,7 @@ if (hosted) {
   show('online-menu', false);
   status('online-status', 'History Rush now uses managed lobbies. Browse lobbies or enter your room code to join.');
 } else if (params.get('mode') === 'solo') show('solo-setup', false);
+else if (params.get('mode') === 'practice') void enterPractice(params.get('topic'));
 else if (params.get('online') === '1' || params.get('mode') === 'multi') show('online-menu', false);
 else $('mode-menu').hidden = false;
+
