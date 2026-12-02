@@ -432,6 +432,22 @@ async function verifyPractice(debug) {
     const topics = await page.evaluate(() => [...document.querySelector('#practice-topic').options].map(option => option.value));
     assert(topics.includes('American Revolution') && topics.includes('Greco-Persian Wars'));
     await page.selectIndex('#practice-topic', topics.indexOf('American Revolution'));
+    await page.visible('#practice-nation-field');
+    const factions = await page.evaluate(() => [...document.querySelector('#practice-nation').options].map(entry => entry.value));
+    assert.equal(factions.length, 5);
+    assert(factions.includes('Oneida Nation'));
+    await page.selectIndex('#practice-nation', factions.indexOf('Oneida Nation'));
+    await page.click('#practice-start');
+    await page.visible('#question-dialog[open]');
+    const fromOneida = await page.evaluate(async () => {
+      const {MAP_BY_ID} = await import('/game/history-rush/maps.mjs');
+      const {questionsForFaction} = await import('/game/history-rush/questions.mjs');
+      const prompt = document.querySelector('#question-title').textContent;
+      return questionsForFaction(MAP_BY_ID['american-revolution'], 'Oneida Nation').some(q => q.prompt === prompt);
+    });
+    assert(fromOneida, 'the chosen historical faction supplies the practice question');
+    await page.click('#close-question');
+    await page.selectIndex('#practice-nation', 0);
     await page.selectIndex('#practice-type', 2);
     await page.click('#practice-start');
     await page.visible('#question-dialog');
