@@ -42,3 +42,9 @@ test('bloom heals living allies, repair pulses cap at max and cannot revive ruin
  const wall={type:'wall',siteId:'camp',x:0,y:0,hp:30,maxHp:45},ruin={...wall,hp:0,dead:true};g.world.getObjects=()=>[wall,ruin];
  assert.ok(api.start(g,h,g.king));tick(32);assert.equal(wall.hp,40);tick(33);assert.equal(wall.hp,45);assert.equal(ruin.hp,0);
 });
+test('ordinary combat simulation starts a warning without a scripted cast',()=>{
+ const {g,h}=setup('canopy');
+ g.simulateActor(h,1/30,'human');
+ assert.equal(g.king.frontierEvents?.[0]?.id,'canopy');
+ assert.ok(h.castLock>g.time);
+});
