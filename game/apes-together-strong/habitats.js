@@ -12,25 +12,11 @@
    if(role==='watershed'||Math.sin(x/610)+Math.cos(y/530)<-.65)return 'Bamboo groves';
    return 'Rainforest';
  }
- function detail(c,h,x,y,n,art){
-   if(h==='Snow country'){
-     c.fillStyle='#d8f0ff66';c.beginPath();c.ellipse(x,y,12+n*21,5+n*8,0,0,7);c.fill();
-     if(n>.73)art(c,'mossRock',33,29,x,y);
-   }else if(h==='Bamboo groves'&&n>.56){
-     for(let i=-2;i<=2;i++){
-       const a=x+i*3,b=y-18-18*Math.sin(i+n)**2;
-       c.fillStyle=i%2?'#819a45':'#456d39';c.fillRect(a,b,2,y-b);
-       for(let j=0;j<3;j++){c.fillStyle=j%2?'#b6c75c':'#54894c';c.beginPath();c.ellipse(a+(j%2?4:-4),b+j*5,6,1.5,j%2?-.55:.55,0,7);c.fill()}
-     }
-   }else if(h==='Lost city'&&n>.58){
-     c.save();c.translate(x,y);c.transform(.8,.42,-.8,.42,0,0);
-     for(let i=0;i<3;i++){c.fillStyle=['#6b6b6288','#82857866','#55555799'][i];c.fillRect(i*13,0,12,17)}
-     c.restore();art(c,'grass',28,18,x,y);
-   }else if(h==='Mountain valley'&&n>.62)art(c,'mossRock',44,37,x,y);
-   else if(n>.48){
-     art(c,'grass',50,32,x,y);
-     for(let i=0;i<6;i++){c.fillStyle=h==='Orchard meadows'?'#ffcf76':h==='Flooded marsh'?'#a79de4':'#ef8257';c.fillRect(x+Math.sin(i*8)*12,y-4-i*2,2,2)}
-   }
+ function detail(c,h,x,y,n){
+   const tiles={'Bamboo groves':[60,60],'Flooded marsh':[61,68],'Snow country':[62,67],'Lost city':[63,69],Rainforest:[64,64],'Orchard meadows':[65,65],'Mountain valley':[66,66]};
+   if(n<.58||!tiles[h])return;
+   const size=(h==='Bamboo groves'||h==='Lost city'?60:39)*(.65+n*.5);
+   window.ATSPainted?.draw(c,tiles[h][n>.86?1:0],x,y+6,size,size);
  }
  function growth(site,time){return site.cleared||site.liberated?Math.min(1,Math.max(0,(time-(site.conquestReward?.claimedAt??site.rewildAt??time))/240)):0}
  window.ATSHabitats={label,colors,detail,growth};

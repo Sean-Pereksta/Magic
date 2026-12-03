@@ -101,54 +101,7 @@ ATSKingdomUI.mountRow=function(g,s,row,opts={}){
  }
 };
 const oval=(c,x,y,w,h,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fill()};
-const rect=(c,x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
-function landmark(c,key,t){
- oval(c,0,1,25,8,'#182b2259');
- rect(c,-17,-7,34,8,'#78614a');rect(c,-18,-8,36,3,'#d4af68');
- if(key==='tree'){
-  rect(c,-5,-47,10,40,'#64482c');rect(c,-4,-47,3,40,'#b98b45');
-  for(let i=0;i<9;i++){
-   const x=Math.sin(i*2.4)*18+Math.sin(t+i)*1.1,y=-49+Math.cos(i*2.4)*12;
-   oval(c,x,y,16,14,'#245747');oval(c,x-2,y-4,13,9,'#65954c');oval(c,x-5,y-7,6,4,'#b6c965');oval(c,x+4,y,2,2,'#ffcb50');
-  }
- }else if(key==='hall'){
-  rect(c,-16,-35,32,26,'#523d31');
-  for(const x of [-16,-9,7,14])rect(c,x,-36,3,28,'#d2a05b');
-  for(let i=0;i<19;i++)rect(c,-22+i,-35-i,44-i*2,2,i%4?'#487969':'#d4ae65');
-  oval(c,0,-56,4,4,'#ffd66c');
- }else{
-  for(const x of [-13,13]){oval(c,x,-24,10,18,'#566466');oval(c,x-2,-31,7,9,'#9ba69b')}
-  oval(c,0,-27,13,19,'#7c8c84');oval(c,0,-46,11,13,'#a4b1a4');oval(c,0,-46,9,6,'#394c48');
-  for(const x of [-4,4])oval(c,x,-47,1.7,1.4,'#ffd86b');
-  oval(c,0,-41,6,4,'#77867b');rect(c,-10,-56,20,4,'#edc86f');
- }
-}
-const lodge=R.drawSettlement,ape=R.drawApe;
-R.drawSettlement=function(c,s){
- const tier=s.developmentTier||1,t=this.time||0;
- c.save();
- if(s.population&&tier>=2)for(const side of [-1,1]){
-  const x=side*(49+tier*5),h=27+tier*11;
-  if(tier>=3){c.save();c.translate(x,0);c.scale(.48+tier*.04,.48+tier*.04);this.drawHut(c,{kind:'hut',stage:4,hp:100,maxHp:100,x:s.x+x,y:s.y,id:s.id+'-wing'+side});c.restore()}
-  rect(c,x,-h,3,h,'#a48050');
-  for(let i=0;i<15+tier*2;i++){
-   const y=-h+Math.sin(t*3+i*.19)*2+i*.09;
-   rect(c,x+side*i,y,1,10+tier,tier>=5?'#a64631':'#257368');
-   rect(c,x+side*i,y+10+tier,1,2,'#f2cc75');
-  }
- }
- lodge.call(this,c,s);
- if(s.population){
-  if(tier>=4)for(const side of [-1,1])for(let i=0;i<6;i++){
-   const x=side*(14+i*6);rect(c,x,6-i*2,5,13,'#765234');rect(c,x,6-i*2,5,3,'#d9b55d');
-  }
-  const x=0,y=19;oval(c,x,y,10,4,'#48392d');
-  oval(c,x,y-3,8,4,'#ed792e');oval(c,x+Math.sin(t*7),y-6,4,6+Math.sin(t*9)*2,'#ffe275');
-  for(let i=0;i<4;i++){const f=(t*.48+i/4)%1;oval(c,x+Math.sin(f*6+t)*3,y-10-f*27,1+f*4,2+f*3,'rgba(226,219,191,'+(.22*(1-f))+')')}
-  if(s.monument){c.save();c.translate(49,28);landmark(c,s.monument,t);c.restore()}
- }
- c.restore();
-};
+const ape=R.drawApe;
 // Keep the same painted actor and equipment through every leisure pose.
 function leisure(a){
  if(a.hp<=0||!a.settlementId||a.kingdomMission||a.attackTimer>0||a.hitTimer>0||a.blastReaction)return '';
@@ -163,10 +116,7 @@ R.drawApe=function(c,a,...args){
  if(pose){
   c.save();
   if(pose==='sleep'){
-   c.save();c.scale(small?.65:1,small?.65:1);
-   oval(c,0,1,25,7,'#374631');oval(c,0,0,23,6,'#839450');
-   for(let i=-3;i<=3;i++)rect(c,i*5,-3,2,6,'#bdba6f');
-   c.restore();
+
    const f=this.reducedMotion?.5:(t*.36)%1;
    c.fillStyle='#e2f1da';c.font='bold 11px system-ui';c.globalAlpha*=Math.sin(Math.PI*f);
    c.fillText('z',10+f*7,-(small?26:38)-f*15);
@@ -182,7 +132,7 @@ R.drawApe=function(c,a,...args){
    const f=1-Math.abs((t*1.1)%2-1),h=4*f*(1-f),hop=Math.max(0,Math.sin(t*6.91))*5;
    oval(c,0,2,10,3,'#17241855');
    const x=-12+24*f,y=-14-24*h;
-   oval(c,x,y,4,4,'#d37a28');oval(c,x-1,y-1,2,2,'#f9c84e');oval(c,x+2,y-4,2,1,'#71964d');
+   window.ATSPainted?.draw(c,16,x,y+4,11,10);
    c.translate(0,-hop);c.rotate(.085*Math.sin(t*6.91));
   }
  }
@@ -190,8 +140,7 @@ R.drawApe=function(c,a,...args){
  if(pose)c.restore();
  if(a.hp>0&&((a.kingdomMission?.kind==='supply'&&!a.kingdomMission.returning)||['gardener','forager','cook'].includes(a.job)&&a.moving)){
   c.save();c.translate(9,-8+Math.sin((this.time||0)*9)*1.3);
-  oval(c,0,0,6,5,'#835731');rect(c,-6,-2,12,2,'#d3a25a');rect(c,-4,2,8,1,'#cd9446');
-  for(let i=-1;i<=1;i++)oval(c,i*3,-3-(i===0?2:0),2,2,i?'#ebba4b':'#db6543');
+  if(!a.carrying&&!a._carryingWood)window.ATSPainted?.draw(c,19,0,4,19,19);
   c.restore();
  }
  return result;

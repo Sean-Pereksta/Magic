@@ -70,7 +70,13 @@ function updateBuild(){
  const catalog=$('buildCatalog');catalog.replaceChildren();for(const item of options){const card=document.createElement('article');card.className='build-card';const heading=document.createElement('h3');heading.textContent=item.label;const description=document.createElement('p');description.textContent=item.description;const cost=document.createElement('div');cost.className='build-cost';cost.textContent=fmt(item.cost.wood)+' timber'+(item.cost.food?' + '+fmt(item.cost.food)+' food':'')+' · '+(item.blueprint?'estimated · paid per section':fmt(item.totalWork)+' work');const slots=document.createElement('div');slots.className='build-slots';slots.textContent=fmt(item.built)+' built · '+fmt(item.queued)+' queued'+(Number.isFinite(item.limit)?' · Lodge upgrade':' · No building limit');const button=document.createElement('button');button.className='button';button.dataset.structure=item.kind;button.textContent=item.available?'Commission '+item.label:item.reason||'Unavailable';button.disabled=!item.available;button.addEventListener('click',()=>{if(screen!=='build'||!game)return;const result=game.colonies.commission(s.id,item.kind);if(result.ok){saveGame(false);updateBuild();$('buildFeedback').textContent=item.blueprint?result.reason:item.label+' commissioned. Builders will find a plot and clear trees or rocks as needed.';$('buildFeedback').dataset.color='green'}else{updateBuild();$('buildFeedback').textContent=result.reason||'This structure cannot be commissioned.';$('buildFeedback').dataset.color='red'}});card.append(heading,description,cost,slots,button);catalog.append(card)}
  const projects=$('buildQueue');projects.replaceChildren();for(const p of s.projects||[]){if(p.kind==='lumber')continue;const row=document.createElement('li'),label=byKind.get(p.commissionKind||p.kind)?.label||({barrier:'Palisade',storage:'Food stores',workShelter:'Work shelter',repairBarrier:'Repair defenses',repairHut:'Repair hut',rebuildHut:'Rebuild hut',lodge:'Lodge upgrade'}[p.kind]||p.kind),progress=Math.round((p.progress||0)*100),state=p.awaitingPlot?'Finding the next open plot':p.waiting?'Queued'+(progress?' ('+progress+'%)':''):p.treeIds?.length?'Clearing ground':progress?'Building '+progress+'%':'Queued';row.textContent=label+' · '+state+(p.commissioned?' · Commissioned':'');projects.append(row)}if(!projects.children.length){const row=document.createElement('li');row.textContent='No building projects waiting.';projects.append(row)}
  const completed=$('buildCompleted');completed.replaceChildren();for(const entry of (s.commissions||[]).filter(p=>p.status==='complete').slice(-8).reverse()){const row=document.createElement('li');row.textContent=byKind.get(entry.kind)?.label||entry.kind;completed.append(row)}if(!completed.children.length){const row=document.createElement('li');row.textContent='Completed commissions will appear here.';completed.append(row)}
- updateExpeditions(s,near?.id===s.id);equipmentCouncil?.update();tribalUI?.updateBuild(s);
+ updateExpeditions(s,near?.id===s.id);
+ if(equipmentCouncil&&game.equipment.stations().find(p=>p.w.id===equipmentCouncil.selected)?.s.id!==s.id){
+  equipmentCouncil.selected=game.equipment.stations().filter(p=>p.s.id===s.id).sort((a,b)=>Number(Math.hypot(game.king.x-a.w.x,game.king.y-a.w.y)>100)-Number(Math.hypot(game.king.x-b.w.x,game.king.y-b.w.y)>100))[0]?.w.id||null;
+  equipmentCouncil.section='weapon';equipmentCouncil.scope=game.siege.selectedMembers().length?'selected':'residents';
+ }
+ equipmentCouncil?.update();tribalUI?.updateBuild(s);
+ window.ATSVillageConsole?.build(game,s,()=>{saveGame(false);updateBuild()});
  $('buildTraining').textContent='Staffed training facilities gradually strengthen adult residents through three levels. Each level adds 12 maximum health and 8% strike damage. Recruit them after training to take their strength into battle.';
 }
 function updateExpeditions(s,atLodge){
@@ -105,7 +111,13 @@ function updateOverview(){
   for(const [value,text]of[['balanced','Balanced growth'],['forage','Food security'],['fortify','Defend and repair']]){const option=document.createElement('option');option.value=value;option.textContent=text;option.selected=s.policy===value;select.append(option)}select.addEventListener('change',()=>{game.colonies.action(s.id,select.value);saveGame(false)});label.append(select);
   const actions=document.createElement('div');actions.className='settlement-actions';for(const [action,text]of[['supply','Deliver up to 30 food'],['recruit','Recruit adults']]){const button=document.createElement('button');button.className='button';button.textContent=text;button.addEventListener('click',()=>{const result=game.colonies.action(s.id,action);saveGame(false);updateOverview();if(!result)menuFeedback(Math.hypot(game.king.x-s.x,game.king.y-s.y)>s.radius+110?'Visit '+s.name+' to move supplies or recruit its apes.':action==='supply'?'Gather food before delivering supplies.':'No adults are ready to recruit.','red')});actions.append(button)}
   row.append(head,detail,project,label,actions);window.ATSKingdomUI?.mountRow(game,s,row,{onChange:()=>{saveGame(false);updateOverview()},feedback:message=>menuFeedback(message,'red')});list.append(row)
- }if(!game.settlements.length)list.textContent='Rescue apes and settle with Z. Water, woodland and food patches support a lasting home.';updateCampaignOverview();
+ }if(!game.settlements.length)list.textContent='Rescue apes and settle with Z. Water, woodland and food patches support a lasting home.';
+ window.ATSVillageConsole?.overview(game,()=>{saveGame(false);updateOverview()},(s,tab)=>{
+  buildSettlementId=s.id;$('buildFeedback').textContent='';
+  if(tab==='Equipment'&&equipmentCouncil)equipmentCouncil.section='weapon';
+  show('build');updateBuild();$('build').querySelector('.dialog').scrollTop=0;
+ });
+ updateCampaignOverview();
 }
 function updateCampaignOverview(){
  championCouncil?.update();
