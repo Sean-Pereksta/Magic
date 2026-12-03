@@ -176,16 +176,35 @@ function input(){
  let sx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touchMove.x,sy=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touchMove.y;
  let x=sx/.8+sy/.42,y=sy/.42-sx/.8,d=Math.hypot(x,y);if(d>1){x/=d;y/=d}const coarse=matchMedia('(pointer:coarse)').matches;if(coarse&&d>.04)game.aim={x,y};return {x,y,sneak:keys.has('control'),sprint:keys.has('shift'),attack:!game.siege?.selected.length&&(pointer.active||keys.has(' ')),aim:coarse?game.aim:currentAim()};
 }
+// Keep the fast tick for normal play. Under sustained load, combine two
+// ticks and pass their full elapsed time to movement, timers and production.
+// Separate entry and exit thresholds prevent oscillation near 30 FPS.
+let loadedClock=false,slowFor=0,fastFor=0,lastWorldPaint=-Infinity,lastScene='';
+function stepDuration(g,dt){
+ const ms=g.performance.ema||0;
+ slowFor=ms>26?slowFor+dt:0;fastFor=ms>0&&ms<21?fastFor+dt:0;
+ if(slowFor>.6)loadedClock=true;
+ if(fastFor>3)loadedClock=false;
+ return loadedClock?1/30:1/60;
+}
 function frame(timestamp){
  const frameInterval=lastTime?Math.max(0,timestamp-lastTime):1000/60,dt=Math.min(.05,frameInterval/1000);lastTime=timestamp;
  if(document.hidden){accumulator=0;requestAnimationFrame(frame);return}
  fieldTools.tick(timestamp);const frameStart=performance.now();let simulationMs=0,renderMs=0,navigationMs=0;
  try{
- if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;let steps=0;while(running&&accumulator>=1/60&&steps<3){game.update(1/60,input());navigationMs+=game.performance.navigationMs;accumulator-=1/60;steps++;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3)accumulator=0;simulationMs=performance.now()-simStart;
+ if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;const step=stepDuration(game,dt);let steps=0;while(running&&accumulator+1e-9>=step&&steps<3){game.update(step,input());navigationMs+=game.performance.navigationMs;accumulator=Math.max(0,accumulator-step);steps++;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3&&accumulator>=step)accumulator%=step;simulationMs=performance.now()-simStart;
  audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},dt);autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;saveGame(false)}if(game.ended&&game.deathTimer>2.4)deathScreen()}
  const renderStart=performance.now();
  if(screen==='build'&&game?.ended)deathScreen();
- if(screen==='bootError'){}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen))renderer.draw(game,screen==='play'?dt:0);else renderer.drawMenu(timestamp/1000);
+ if(screen==='bootError'){}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
+   // The strategic map is opaque and paused menus only need occasional
+   // refreshes for late artwork and settings. Resume immediately on close.
+   const covered=screen==='play'&&$('fieldMap')?.hidden===false,scene=covered?'map':screen;
+   if(scene!==lastScene||(!covered&&(running||timestamp-lastWorldPaint>=250))){
+    renderer.draw(game,running?dt:0);lastWorldPaint=timestamp;
+   }
+   lastScene=scene;
+  }else{lastScene='menu';renderer.drawMenu(timestamp/1000)}
  renderMs=performance.now()-renderStart;
  hudTimer+=dt;if(hudTimer>.12){hudTimer=0;updateHud();if(debugPerf&&game){const p=game.performance.snapshot(),f=n=>Number(n||0).toFixed(1);perfPanel.textContent='Frame '+f(p.frameMs)+' ms · Sim '+f(p.simulationMs)+' · Render '+f(p.renderMs)+' · Nav '+f(p.navigationMs)+'\nApes '+p.simulatedApes+'/'+p.activeApes+' · Humans '+p.simulatedHumans+'/'+p.activeHumans+' · Visible '+(p.visibleActors||0)+'\nA* '+p.aStarSearches+' · Cache '+p.navigationCacheHits+' · Queue '+p.navigationQueue+' · Think '+p.aiThinks+' · LOS '+p.losTests+'\nBullets '+p.projectiles+' · Effects '+p.effects+' · Slow frames '+p.slowFrames+' · Quality '+p.qualityLevel}}
  if(game){game.performance.enabled=debugPerf;game.performance.frame(Math.max(frameInterval,performance.now()-frameStart),simulationMs,renderMs,dt,running);game.performance.navigationMs=navigationMs}
