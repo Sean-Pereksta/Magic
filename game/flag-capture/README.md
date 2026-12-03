@@ -4,7 +4,7 @@ Riftbound is a real-time tactics game at `/game/Flag.html`. Choose a faction, dr
 
 ## Gameplay previews
 
-The angled board keeps the pieces upright on painted bases. Open the battle menu to switch to an overhead view. Both views use the same legal moves and targeting.
+Battles start on a flat overhead board with square tiles. An optional angled view is available in the battle menu. Both views use the same legal moves and targeting.
 
 ![Choir gifts crossing the floating board](previews/Choir-Links.webp)
 

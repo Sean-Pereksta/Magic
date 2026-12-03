@@ -22,3 +22,9 @@ for(const flat of [false,true])test(`Board and cliff fit, pieces stand upright, 
     }
   }
 });
+
+test('the default board is a flat square grid',()=>{
+  const board=projection(960,720,9,7);
+  assert.deepEqual(board,projection(960,720,9,7,true));
+  assert.deepEqual(matrix(board['--plane']),[1,0,0,1,0,0]);
+});
