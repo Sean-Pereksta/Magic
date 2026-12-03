@@ -19,9 +19,11 @@ const {chromium}=require('playwright');
    for(const s of sheets){
     const [im]=await assets.preload([s.id]),frames=cm.frames[s.id.slice(11)];
     if(!im||im.naturalWidth!==s.width||im.naturalHeight!==s.height)throw Error(s.id+' decode');
-    for(let row=0;row<5;row++)for(let col=0;col<13;col++){
+    if(s.columns!==34||s.origins.length!==105)throw Error(s.id+' incomplete actions');
+    for(let row=0;row<5;row++)for(let col=0;col<s.columns;col++){
      const f=frames[row+':'+col];
-     if(f.x!==col*f.w||f.y!==row*f.h||f.anchorX!==f.w/2||Math.abs(f.anchorY/f.h-100/112)>1e-6)throw Error(s.id+' origin');
+     if(f.x!==col*f.w||f.y!==row*f.h||!Number.isFinite(f.anchorX+f.anchorY)||!(f.scale>0))throw Error(s.id+' crop');
+     if(col<13&&(f.anchorX!==f.w/2||Math.abs(f.anchorY/f.h-100/112)>1e-6))throw Error(s.id+' origin');
     }
    }
    const a={id:'walk',species:'gorilla',hp:100,maxHp:100,x:0,y:0,moving:true,dir:0,age:240,state:'follow'};

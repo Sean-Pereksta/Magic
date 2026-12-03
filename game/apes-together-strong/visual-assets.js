@@ -14,8 +14,9 @@
    const name=sheet.id.slice('characters-'.length),frames=cm.frames[name]={},s=sheet.width/sheet.columns;
    for(let row=0;row<sheet.rows;row++)for(let col=0;col<sheet.columns;col++){
      const [lx,ly,rx,ry]=sheet.hands[row*sheet.columns+col];
-     frames[row+':'+col]={x:col*s,y:row*s,w:s,h:s,anchorX:s/2,anchorY:s*100/112,
-       hands:{left:{x:lx,y:ly},right:{x:rx,y:ry}},groundContacts:[{x:s/2,width:s*.54}]};
+     const [anchorX,anchorY,scale]=col>=13&&sheet.origins?sheet.origins[row*(sheet.columns-13)+col-13]:[s/2,s*100/112,1];
+     frames[row+':'+col]={x:col*s,y:row*s,w:s,h:s,anchorX,anchorY,scale,
+       hands:{left:{x:lx,y:ly},right:{x:rx,y:ry}},groundContacts:[{x:anchorX,width:s*.54*scale}]};
    }
  }
  const images=Object.create(null),failures=[],listeners=new Set(),pending=new Map(),lru=new Map(),lazyLimit=24;

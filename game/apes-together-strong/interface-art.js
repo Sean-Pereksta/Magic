@@ -60,17 +60,32 @@
     }
   };
 
-  function portrait(canvas, species, king = false) {
-    const library = window.ATSVisualAssets, data = library?.manifest?.characters;
-    const kind = king ? 'king' : 'apes', row = king ? 0 : Math.max(0, data?.species.indexOf(species) ?? 0);
-    const frame = data?.frames?.[kind]?.[row + ':0'], image = library?.get('characters-' + kind);
-    if (!image || !frame) return;
-    const c = canvas.getContext('2d'); canvas.width = 72; canvas.height = 72;
-    const gradient = c.createRadialGradient(36, 28, 2, 36, 35, 36);
-    gradient.addColorStop(0, '#536453'); gradient.addColorStop(1, '#12282a');
-    c.fillStyle = gradient; c.fillRect(0, 0, 72, 72);
-    const width = frame.w * .78, height = frame.h * .62;
-    c.drawImage(image, frame.x + (frame.w - width) / 2, frame.y, width, height, 0, 0, 72, 72);
+  const portraits = new WeakMap();
+  function portrait(canvas, species, king = false, game = window.ATS?.game) {
+    const library = window.ATSVisualAssets, art = window.ATSOutfitArt;
+    if (!canvas || !art?.marchFor || !library) return;
+    const actor = king ? game?.king || {id:'king'} : {species};
+    const options = {king, tribeId:game?.tribe?.id || actor.tribeId};
+    const look = art.marchFor(actor, options), base = art.marchBase(actor, options);
+    portraits.set(canvas, look);
+    const paint = name => {
+      const frame = library.manifest.characters?.frames?.[name]?.['0:0'], image = library.get('characters-' + name);
+      if (!image || !frame) return false;
+      canvas.width = canvas.height = 72;
+      const c = canvas.getContext('2d'), gradient = c.createRadialGradient(36, 28, 2, 36, 35, 36);
+      gradient.addColorStop(0, '#536453'); gradient.addColorStop(1, '#12282a');
+      c.fillStyle = gradient; c.fillRect(0, 0, 72, 72);
+      const size = frame.w * .62, top = species === 'capuchin' && !king ? .24 : .06;
+      c.imageSmoothingEnabled = false;
+      c.drawImage(image, frame.x + (frame.w - size) / 2, frame.y + frame.h * top, size, size, 0, 0, 72, 72);
+      return true;
+    };
+    if (!paint(look)) {
+      paint(base);
+      library.preload?.(['characters-' + look]).then(() => {
+        if (portraits.get(canvas) === look) paint(look);
+      });
+    }
   }
   function mount(army) {
     const style = document.createElement('style');
@@ -109,8 +124,19 @@
     const counters = [...document.querySelectorAll('.hud-stat')].map(stat => {
       const canvas = document.createElement('canvas'); canvas.className = 'hud-stat-icon'; canvas.setAttribute('aria-hidden', 'true'); stat.prepend(canvas); return canvas;
     });
+    // A new campaign or a royal fitting can change the King after HUD mount.
+    let lastLook;
+    const refreshPortrait = () => {
+      const game = army.getGame(), actor = game?.king;
+      const key = (game?.tribe?.id || actor?.tribeId || 'ironback') + '/' + (actor?.outfit?.royal || '');
+      if (lastLook === key) return;
+      lastLook = key;
+      portrait(king, 'gorilla', true, game);
+    };
     window.ATSVisualAssets?.ready.then(() => {
-      portrait(king, 'gorilla', true);
+      refreshPortrait();
+      const update = army.update;
+      army.update = function (...args) { refreshPortrait(); return update.apply(this, args); };
       const colors = ['#9ca9a8', '#c88a58', '#b4b48e', '#ddd4ac', '#c5aa79', '#89b8c3'];
       Object.entries(army.speciesButtons).forEach(([species, button], i) => {
         portrait(button.querySelector('canvas'), species); button.style.setProperty('--species-color', colors[i]);
@@ -119,7 +145,7 @@
       const f = window.ATSVisualAssets.manifest.environment?.frames?.bramble, image = f && window.ATSVisualAssets.get(f.atlas);
       if (image) { const canvas = counters[1]; canvas.width = canvas.height = 48; canvas.getContext('2d').drawImage(image, ...f.rect, 0, 0, 48, 48); }
     });
-    return { refreshPortrait: () => portrait(king, 'gorilla', true) };
+    return { refreshPortrait: () => { lastLook = undefined; refreshPortrait(); } };
   }
   window.ATSInterfaceArt = { mount, portrait };
 })();
