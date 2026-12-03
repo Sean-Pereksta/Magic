@@ -150,6 +150,18 @@ class Navigation {
  return false;
  }
  _finish(job,path){Object.defineProperties(path,{_navBounds:{value:job.bounds},_navInvalid:{value:false,writable:true}});this.routes.set(job.key,{time:this.time,path,bounds:job.bounds});if(!path.length)this.stats.failures++;return true}
+ // The pending search owns a sparse walkability memo. Local obstacle edits
+ // discard overlapping jobs in _invalidateLocal. Streaming or refinement
+ // changes the grid itself, so discard this memo even if the job survives.
+ _jobWalk(job,x,y,cell){
+   if(job.walkRevision!==this.chunkRevision||job.walkCell!==cell){
+     job.walkRevision=this.chunkRevision;job.walkCell=cell;job.walkMemo=new Map();
+   }
+   const id=(y-job.minY)*(job.maxX-job.minX+1)+x-job.minX;
+   let ok=job.walkMemo.get(id);
+   if(ok===undefined){ok=this.walk(x,y,job.r,job.profile,cell);job.walkMemo.set(id,ok)}
+   return ok;
+ }
  _step(job){
  const cell=job.cell||this.cell;
  if(job.phase==='start'||job.phase==='goal')return this._nearestStep(job,job.phase);
@@ -172,11 +184,17 @@ class Navigation {
  if(cur.x===job.goal.x&&cur.y===job.goal.y){job.path=[];job.cursor=cur;job.phase='reconstruct';return false}
  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
  if(!dx&&!dy)continue;const x=cur.x+dx,y=cur.y+dy,r=job.r;
- if(x<job.minX||x>job.maxX||y<job.minY||y>job.maxY||!this.walk(x,y,r,job.profile,cell))continue;
- if(dx&&dy&&(!this.walk(cur.x+dx,cur.y,r,job.profile,cell)||!this.walk(cur.x,cur.y+dy,r,job.profile,cell)))continue;
+ if(x<job.minX||x>job.maxX||y<job.minY||y>job.maxY)continue;
+ const id=x+','+y,old=job.nodes.get(id),length=dx&&dy?Math.SQRT2:1;
+ // Even the cheapest terrain cannot improve this arrival. Avoid probing
+ // the same edge backwards for every neighboring expansion.
+ if(old&&old.g<=cur.g+length*.6)continue;
+ if(!this._jobWalk(job,x,y,cell))continue;
+ if(dx&&dy&&(!this._jobWalk(job,cur.x+dx,cur.y,cell)||!this._jobWalk(job,cur.x,cur.y+dy,cell)))continue;
+ const g=cur.g+length*this.terrainCost(x*cell,y*cell,job.profile);
+ if(old&&g>=old.g)continue;
  if(!this.clearSegment(cur.x*cell,cur.y*cell,x*cell,y*cell,r,job.profile))continue;
- const cost=this.terrainCost(x*cell,y*cell,job.profile),g=cur.g+(dx&&dy?Math.SQRT2:1)*cost,id=x+','+y,old=job.nodes.get(id);
- if(!old||g<old.g){const node={x,y,g,f:g+job.heuristic(x,y)*(this.isVehicle(job.profile)?.6:.92),parent:cur};job.nodes.set(id,node);job.heap.push(node)}
+ const node={x,y,g,f:g+job.heuristic(x,y)*(this.isVehicle(job.profile)?.6:.92),parent:cur};job.nodes.set(id,node);job.heap.push(node)
  }return false;
  }
  if(job.phase==='reconstruct'){

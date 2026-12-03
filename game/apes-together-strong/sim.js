@@ -40,9 +40,47 @@ class Spatial{
  add(a){if(a.hp<=0)return;const k=Math.floor(a.x/this.size)+','+Math.floor(a.y/this.size);let bucket=this.cells.get(k);if(!bucket){bucket=this.free.pop()||[];this.cells.set(k,bucket)}bucket.push(a)}
  // The crowd query retains exactly the nearest eight eligible neighbors, using
  // one fixed scratch buffer instead of two arrays and a predicate per resident.
- separationNeighbors(a,stamp,out,ds){out.length=0;ds.length=0;const r=48,limit=8;for(let i=Math.floor((a.x-r)/this.size);i<=Math.floor((a.x+r)/this.size);i++)for(let j=Math.floor((a.y-r)/this.size);j<=Math.floor((a.y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const p of list){if(p===a||p.hp<=0)continue;const dx=p.x-a.x,dy=p.y-a.y,d=dx*dx+dy*dy;if(d>r*r||out.length===limit&&d>=ds[limit-1]||p._separationStamp===stamp&&p.id<=a.id)continue;let n=Math.min(out.length,limit-1);while(n>0&&ds[n-1]>d){if(n<limit){out[n]=out[n-1];ds[n]=ds[n-1]}n--}out[n]=p;ds[n]=d}}return out}
+ separationNeighbors(a,stamp,out,ds){
+ const x=a.x,y=a.y,size=this.size,r=48,maxX=Math.floor((x+r)/size),maxY=Math.floor((y+r)/size);
+ let count=0,limit=r*r;
+ for(let i=Math.floor((x-r)/size);i<=maxX;i++){
+   const dx=Math.max(i*size-x,0,x-(i+1)*size);
+   for(let j=Math.floor((y-r)/size);j<=maxY;j++){
+     // A full shortlist bounds the remaining cells without changing tie order.
+     const dy=Math.max(j*size-y,0,y-(j+1)*size);
+     if(dx*dx+dy*dy>limit)continue;
+     const list=this.cells.get(i+','+j);if(!list)continue;
+     for(let k=0;k<list.length;k++){
+       const p=list[k],px=p.x-x,py=p.y-y,d=px*px+py*py;
+       if(d>limit||count===8&&d===limit||p===a||p.hp<=0||p._separationStamp===stamp&&p.id<=a.id)continue;
+       let n=count<8?count++:7;
+       while(n>0&&ds[n-1]>d){out[n]=out[n-1];ds[n]=ds[n-1];n--}
+       out[n]=p;ds[n]=d;if(count===8)limit=ds[7];
+     }
+   }
+ }
+ out.length=ds.length=count;return out;
+ }
  near(x,y,r){const out=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(list)for(const a of list)if((a.x-x)**2+(a.y-y)**2<=r*r)out.push(a)}return out}
  nearest(x,y,r,limit=8,accept=()=>true){const out=[],ds=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const a of list){const d=(a.x-x)**2+(a.y-y)**2;if(d>r*r||!accept(a)||out.length===limit&&d>=ds[limit-1])continue;let n=out.length;while(n>0&&ds[n-1]>d)n--;out.splice(n,0,a);ds.splice(n,0,d);if(out.length>limit){out.pop();ds.pop()}}}return out}
+}
+// Preserve the original stable distance ordering, but materialize only the
+// nearest candidates actually inspected. A deferred sight check keeps its
+// current heap root and original distance snapshot until it can resume.
+const lightKinds=new Set(['tower','vehicle','heli','flare','fieldlight']);
+function siftSight(scan,i){
+ const {heap,ds}=scan,top=heap[i];
+ for(let child=i*2+1;child<heap.length;child=i*2+1){
+   const left=heap[child],right=heap[child+1];
+   if(right!==undefined&&(ds[right]<ds[left]||ds[right]===ds[left]&&right<left))child++;
+   const next=heap[child];
+   if(ds[next]>ds[top]||ds[next]===ds[top]&&next>=top)break;
+   heap[i]=next;i=child;
+ }
+ heap[i]=top;
+}
+function advanceSight(scan){
+ const h=scan.heap,last=h.pop();if(h.length){h[0]=last;siftSight(scan,0)}
 }
 class Game{
  constructor(seed,difficulty='survival',hooks={}){
@@ -362,13 +400,17 @@ class Game{
  if(p._separationStamp===stamp){p._separationX-=dx*pressure;p._separationY-=dy*pressure}
  }
  }
+ let crossed=false;const size=this.apeGrid.size;
  for(const a of actors){
- const force=Math.hypot(a._separationX,a._separationY);if(force<=.5)continue;const dx=a._separationX/force,dy=a._separationY/force,speed=Math.min(70,force);
+ const force2=a._separationX*a._separationX+a._separationY*a._separationY;if(force2<=.25)continue;
+ const beforeX=Math.floor(a.x/size),beforeY=Math.floor(a.y/size),force=Math.sqrt(force2);const dx=a._separationX/force,dy=a._separationY/force,speed=Math.min(70,force);
  const moving=a.moving,dir=a.dir;
  this.navigation.move(a,dx*40,dy*40,speed,(a._simTier===1||a._crowdActive)?Math.min(.1,a._lodInterval||dt):dt,true);
  a.moving=a.moving||moving;if(a.attackTimer>0)a.dir=dir;
+ if(!crossed&&(Math.floor(a.x/size)!==beforeX||Math.floor(a.y/size)!==beforeY))crossed=true;
  }
- this.apeGrid.rebuild(this.apes,this.king);
+ // Buckets hold live actor references, so moves inside a cell need no rebuild.
+ if(crossed)this.apeGrid.rebuild(this.apes,this.king);
  }
  settlement(id){let s=this.settlementsById.get(id);if(!s){s=this.settlements.find(s=>s.id===id);if(s)this.settlementsById.set(id,s)}return s}
  syncIndexes(){
@@ -477,15 +519,23 @@ class Game{
  if(this.visibilityCache.size>2048)this.visibilityCache.clear();return clear;
  }
  perceive(h,light){
- let scan=h._sense;if(!scan||this.time-scan.time>.4)scan=h._sense={time:this.time,targets:this.apeGrid.near(h.x,h.y,light.range).sort((a,b)=>distance2(a,h)-distance2(b,h)),index:0};
- for(;scan.index<scan.targets.length;scan.index++){
- const a=scan.targets[scan.index];if(a.hp<=0||distance2(a,h)>light.range**2)continue;
- if(distance2(a,h)<32**2){h._sense=null;return{seen:a}}
- let illuminated=false,pending=false;const dx=a.x-h.x,dy=a.y-h.y;
- if(Math.cos(h.dir)*dx+Math.sin(h.dir)*dy>Math.cos(light.angle)*Math.sqrt(dx*dx+dy*dy)){
+ let scan=h._sense;
+ if(!scan?.heap||this.time-scan.time>.4){
+   const targets=this.apeGrid.near(h.x,h.y,light.range);
+   scan=h._sense={time:this.time,targets,heap:[],ds:[]};
+   for(let i=0;i<targets.length;i++){scan.heap.push(i);scan.ds.push(distance2(targets[i],h))}
+   for(let i=(targets.length>>1)-1;i>=0;i--)siftSight(scan,i);
+ }
+ const ux=Math.cos(h.dir),uy=Math.sin(h.dir),angle=Math.cos(light.angle),range2=light.range*light.range;
+ for(;scan.heap.length;advanceSight(scan)){
+ const a=scan.targets[scan.heap[0]],dx=a.x-h.x,dy=a.y-h.y,d2=dx*dx+dy*dy;
+ if(a.hp<=0||d2>range2)continue;
+ if(d2<32**2){h._sense=null;return{seen:a}}
+ let illuminated=false,pending=false;
+ if(ux*dx+uy*dy>angle*Math.sqrt(d2)){
  const clear=this.lineVisible(h,a);if(clear===null)pending=true;else if(clear)illuminated=true;
  }
- if(!illuminated)for(const l of this.lightCache){if(!['tower','vehicle','heli','flare','fieldlight'].includes(l.kind)||distance2(a,l)>=l.range*l.range)continue;
+ if(!illuminated)for(const l of this.lightCache){if(!lightKinds.has(l.kind)||distance2(a,l)>=l.range*l.range)continue;
  if(l.angle<3&&Math.abs(angleDiff(Math.atan2(a.y-l.y,a.x-l.x),l.dir))>=l.angle)continue;
  const lit=this.lineVisible(l,a);if(lit===null){pending=true;break}if(!lit)continue;const clear=this.lineVisible(h,a);if(clear===null)pending=true;else if(clear)illuminated=true;if(illuminated||pending)break;
  }

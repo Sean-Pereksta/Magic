@@ -186,8 +186,7 @@
     const c=image.getContext('2d');c.filter=variant===1?'brightness(.82) sepia(.12)':'brightness(1.13) saturate(.82)';c.drawImage(original,0,0);c.filter='none';
     r.characterCoats.set(key,image);r.characterCoatSources.set(key,original);return image;
   }
-  function frame(r,c,a,pose,slot){
-    const geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a);
+  function frame(r,c,a,pose,slot,geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a)){
     if(!image||!geometry){if(art()?.manifest?.march)return false;const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
     const f=geometry.f;if(!window.ATSOutfitArt?.frame(r,c,a,pose,slot,geometry,image))c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
     r.characterArtworkDraws=(r.characterArtworkDraws||0)+1;return true;
@@ -228,10 +227,11 @@
     // Existing outer body wrappers use world-axis mirroring. Cancel that here
     // before selecting the correctly projected authored facing.
     c.scale(outerFlip*(p.mirror?-1:1),1);cosmeticMotion(this,c,a,p);
+    const geometry=frameGeometry(this,p,slot),image=atlasImage(this,p.atlas,a);
     if(!['climb','knockback','death'].includes(p.state)){
       // The support locations are measured from the opaque feet/knuckles in
       // each authored frame. This stays aligned even when a stride spreads wide.
-      const geometry=frameGeometry(this,p,slot);
+
       if(geometry){
         if(geometry.contacts.length)ellipse(c,geometry.shadowX,1.5,geometry.shadowWidth,3.2,'rgba(0,6,7,.18)');
         for(const contact of geometry.contacts)ellipse(c,contact.x,.35,contact.width,1.5,'rgba(0,5,6,.44)');
@@ -239,10 +239,10 @@
     }
     this.drawChampionStandard?.(c,a,p,slot,'rear');
     const held=window.ATSHeldItemArt,items=held?.ready()&&held.hasEquipment(a,p)?held.resolve(a,p):null;
-    const composed=window.ATSOutfitArt?.actor(this,c,a,p,slot,frameGeometry(this,p,slot),atlasImage(this,p.atlas,a),items);
+    const composed=items&&window.ATSOutfitArt?.actor(this,c,a,p,slot,geometry,image,items);
     if(composed)this.characterArtworkDraws=(this.characterArtworkDraws||0)+1;
-    else {if(items)held.draw(this,c,a,p,slot,'rear',items);frame(this,c,a,p,slot);
-      if(items){held.draw(this,c,a,p,slot,'front',items);held.restoreHands(this,c,a,p,slot,items,atlasImage(this,p.atlas,a))}}
+    else {if(items)held.draw(this,c,a,p,slot,'rear',items);frame(this,c,a,p,slot,geometry,image);
+      if(items){held.draw(this,c,a,p,slot,'front',items);held.restoreHands(this,c,a,p,slot,items,image)}}
     this.drawChampionStandard?.(c,a,p,slot,'front');
     if(!options.mini&&this.detailLevel<3){
       const n=hash(a.id),rear=p.rear;

@@ -501,7 +501,7 @@
   };
   P.drawLights = function (world, lights, game) {
     base.drawLights.call(this, world, lights, game);
-    if (profile(this).atmosphere < 1 || this.detailLevel >= 4) return;
+    if (this.busyScene || profile(this).atmosphere < 1 || this.detailLevel >= 4) return;
     const c = this.ctx; let budget = profile(this).atmosphere > 1 ? 18 : 8;
     for (let i = 0; i < lights.length && budget > 0; i++) {
       const l = lights[i]; if (l.active === false || !l.range) continue;
@@ -521,7 +521,7 @@
   P.drawAtmosphere = function (c, king, view, game) {
     base.drawAtmosphere.call(this, c, king, view, game);
     const amount = profile(this).atmosphere;
-    if (!amount || this.detailLevel >= 3) return;
+    if (this.busyScene || !amount || this.detailLevel >= 3) return;
     const v = init(this);
     if (!v.mist) {
       v.mist = document.createElement('canvas'); v.mist.width = 256; v.mist.height = 96;
