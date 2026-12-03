@@ -31,6 +31,10 @@ jobs:
         run: |
           node game/apes-together-strong/build.cjs
           node game/apes-together-strong/build.cjs --check
+          cd game/apes-together-strong
+          node --test tests/structure-art.test.cjs tests/woodland-current.test.cjs tests/horde-commands.test.cjs
+          cd ../..
+          sha256sum game/apes-together-strong.html
           bytes=$(stat -c %s game/apes-together-strong.html)
           echo "Standalone size in bytes $bytes"
           if [ "$bytes" -ge 104857600 ]; then

@@ -116,6 +116,32 @@
     return window.ATSOutfitArt?.pose(a,pose,options,time)||pose;
   }
 
+  // The renderer owns gait history. Changing orders or turning must never
+  // restart a stride, and a stationary actor must not march in place.
+  const strides=new WeakMap(),travelStates=new Set(['idle','run','sprint','carry','rest','injured','aim','fire','prepare']);
+  function travel(r,a,p){
+    if(!travelStates.has(p.state)||!art()?.manifest?.march)return p;
+    const suit=p.human?'':window.ATSOutfitArt?.atlasFor(a,{king:p.king,tribeId:p.tribe})||'';
+    const look=p.human?'human'+humanRow(a):suit&&!suit.endsWith('-base')?suit:
+      p.king?(suit.split('-')[1]||'ironback'):(species.includes(a.species)?a.species:'gorilla');
+    const atlas='march-'+look;
+    if(!art().get('characters-'+atlas))return p;
+    let column=0;
+    if(a.moving&&!r.reducedMotion){
+      const now=r.time||0;
+      let last=strides.get(a);
+      if(!last){last={x:a.x,y:a.y,time:now,phase:(hash(a.id)%120)/120};strides.set(a,last)}
+      const distance=Math.hypot(a.x-last.x,a.y-last.y),dt=now-last.time;
+      if(dt>0&&dt<.3){
+        const stride=p.human?69:p.king?88:[82,66,87,62,63,48][Math.max(0,species.indexOf(a.species))];
+        last.phase=(last.phase+Math.min(.16,Number.isFinite(distance)?distance/stride:dt*1.85))%1;
+      }
+      last.x=a.x;last.y=a.y;last.time=now;
+      column=1+Math.floor(last.phase*12);
+    }else strides.delete(a);
+    return {...p,atlas,row:DIRECTIONS[p.direction].row,column,sourceDirectionCount:8};
+  }
+
   function atlasImage(r,name,a){
     const original=art()?.get('characters-'+name);if(!original)return null;
     if(!['apes','actions'].includes(name)||!a.coatVariant||r.quality==='low')return original;
@@ -156,7 +182,7 @@
   P.usesPaintedPrimate=function(a={},king=false){return !!metadata()&&!!art()?.get(king||a.id==='king'?'characters-king':'characters-apes')};
   P.drawPrimateGeometry=function(c,a={},options={}){
     if(!art()?.get(options.king||a.id==='king'?'characters-king':'characters-apes')||!metadata())return previousGeometry.call(this,c,a,options);
-    const p=resolve(a,this.time||0,{king:options.king,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame}),
+    const p=travel(this,a,resolve(a,this.time||0,{king:options.king,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),slot=p.king?84:sizes[index],outerFlip=Math.cos(a.dir||0)<-.15?-1:1;
     stamp(this,a,p);c.save();
     // Existing outer body wrappers use world-axis mirroring. Cancel that here
@@ -252,7 +278,7 @@
   }
   P.drawHuman=function(c,a){
     if(!art()?.get('characters-humans')||!metadata()||window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready())return previousHuman.call(this,c,a);
-    const p=resolve(a,this.time||0,{human:true,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz}),
+    const p=travel(this,a,resolve(a,this.time||0,{human:true,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz})),
       size=a.role==='juggernaut'?1.12:a.role==='assault'?1.04:1;
     stamp(this,a,p);ellipse(c,0,2,12*size,4.3,'rgba(0,5,8,.4)');c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
     c.save();c.scale(p.mirror?-1:1,1);cosmeticMotion(this,c,a,p);
@@ -303,3 +329,4 @@
     frameRect(atlas,row,column){return metadata()?.frames?.[atlas]?.[row+':'+column]||null},
     status(){return {ready:!!metadata()&&art()?.status==='ready',frames:metadata()?.atlases.reduce((n,a)=>n+a.frameCount,0)||0,directions:{king:8,crowd:8},cacheLimit:art()?.lazyLimit||4}}};
 })();
+
