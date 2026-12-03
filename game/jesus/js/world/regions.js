@@ -48,3 +48,19 @@ export const REGIONS = {
 for (const [alias, biome] of Object.entries(REGION_ALIASES)) Object.defineProperty(REGIONS, alias, { value: REGIONS[biome], enumerable: false });
 export function regionForDepth(depth) { return BIOME_ORDER[Math.floor(Math.max(0, depth)) % BIOME_ORDER.length]; }
 export function endlessChunkCount(completedRegions = 0) { return Math.min(12, 6 + Math.floor(Math.max(0, completedRegions) / 3)); }
+
+// Preserve the original pools for old checkpoints and their loaded sprite sets.
+export const REGION_SPECIALISTS = {
+  countryside: "briar-sower", desert: "sand-caller", city: "relay-guard",
+  mountains: "crag-keeper", ruins: "echo-priest", storm: "storm-oracle",
+};
+export function regionalEnemy(world, descriptor, spawn, index) {
+  const ordinary = world.enemyPool[(index + descriptor.index) % world.enemyPool.length];
+  if (world.layoutVersion < 4 || spawn.guardian) return ordinary;
+  if (spawn.type) return spawn.type;
+  const progress = descriptor.index / (world.chunkCount - 1);
+  if (progress < .18) return ordinary;
+  // One specialist at most, introduced on alternate stretches and then more often.
+  const featured = progress >= .62 ? descriptor.index % 3 !== 0 : descriptor.index % 2 === 0;
+  return featured && index === 0 ? REGION_SPECIALISTS[world.biome] || ordinary : ordinary;
+}

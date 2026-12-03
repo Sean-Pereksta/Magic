@@ -1,5 +1,6 @@
 import { ASSET_BASE_URL, ASSET_CATALOG as LEGACY_ASSET_CATALOG } from './catalog.js';
 import { DYNAMIC_ASSET_CATALOG, DYNAMIC_HAZARD_ART } from './dynamic-catalog.js';
+import { TRIAL_TYPES } from '../world/trial-hazards.js';
 
 export const ASSET_CATALOG = {...LEGACY_ASSET_CATALOG,...DYNAMIC_ASSET_CATALOG};
 export { DYNAMIC_ASSET_CATALOG, DYNAMIC_HAZARD_ART };
@@ -94,11 +95,13 @@ export class AssetManager {
       if(tags.includes('wind')||tags.includes('chase'))hazardTypes.add('wind');
       if(tags.includes('rockfall'))hazardTypes.add('fallingRock');
       if(tags.includes('lightning'))hazardTypes.add('lightning');
-      for(const type of ['pendulum','crusher','retractSpikes','rotatingBeam','timedGate'])if(tags.includes(type))hazardTypes.add(type);
+      // A borrowed crossing can introduce a trap outside its native biome.
+      for(const type of tags)if(Object.hasOwn(HAZARD_ART,type))hazardTypes.add(type);
     }
     // Mountain/desert/storm route families contain gusts even when the first chunks are calm.
     if(['mountains','desert','storm'].includes(biome))hazardTypes.add('wind');
     for(const h of hazardTypes) {
+      if(TRIAL_TYPES.includes(h))continue; // Drawn directly from the simulation geometry.
       ids.push(HAZARD_ART[h] || h);
       if(DYNAMIC_HAZARD_ART[h])ids.push(DYNAMIC_HAZARD_ART[h]);
     }

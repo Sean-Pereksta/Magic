@@ -60,8 +60,8 @@ assert.equal(checkpoint.worldState.dead.includes(guard.id),true);assert.equal(ch
 assert.equal(checkpoint.stats.collectibles,2);assert.deepEqual(checkpoint.player,shrineState.player);assert.equal(checkpoint.x,shrineState.x);
 assert.deepEqual(checkpoint.worldState.dynamics,shrineState.worldState.dynamics);
 game.commitGateProgress(solved);assert.equal(checkpoint.stats.collectibles,2,'repeated save events cannot duplicate collectibles');
-const restoredCheckpoint=storage.loadJourney().checkpoint;assert.equal(restoredCheckpoint.worldState.layoutVersion,3);
-const resumed=createLevel({biome:'countryside',seed:generated.seed,chunkCount:6,layoutVersion:3});restoreWorldState(resumed,restoredCheckpoint.worldState,80);
+const restoredCheckpoint=storage.loadJourney().checkpoint;assert.equal(restoredCheckpoint.worldState.layoutVersion,4);
+const resumed=createLevel({biome:'countryside',seed:generated.seed,chunkCount:6,layoutVersion:restoredCheckpoint.worldState.layoutVersion});restoreWorldState(resumed,restoredCheckpoint.worldState,80);
 assert.equal(resumed.switches.find(sw=>sw.id===required.id).activated,true);assert.equal(resumed.pickups.find(p=>p.id===carried.id).collected,true);
 assert.equal(resumed.enemies.find(e=>e.id===guard.id).dead,true);assert.equal(resumed.platforms.find(p=>p.id===required.gateId).open,true,'death/reload reopens the completed gate');
 console.log('Guardian keys, per-gate identities, multi-switch locks, opening animation, clues and puzzle progress through death/save/reload passed.');

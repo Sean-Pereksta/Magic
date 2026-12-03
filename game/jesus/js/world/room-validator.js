@@ -158,7 +158,7 @@ function transfer(initial,fromId,toId,maxWait,options={}) {
         if(!safeApproach)continue;
         for(let step=0;step<Math.ceil((1.6+runup)/dt);step++) {
           const goal=surface(attempt.world,toId),support=surface(attempt.world,fromId);
-          const aim=options.targetX??goal.x+goal.w/2-ap.w/2;
+          const aim=options.targetX??goal.x+(goal.waitLanding?64:goal.w/2)-ap.w/2;
           const remaining=aim-ap.x,braking=ap.vx*Math.abs(ap.vx)/(2*PHYSICS.airFriction);
           let axis=Math.abs(remaining)<12 || (Math.sign(remaining)===Math.sign(braking)&&Math.abs(remaining)<Math.abs(braking)*.3) ? 0 : Math.sign(remaining);
           if(step*dt<runup)axis=direction;
@@ -170,7 +170,7 @@ function transfer(initial,fromId,toId,maxWait,options={}) {
             // state. Brake on the real surface before accepting a transfer.
             success=true;
             for(let settle=0;settle<48;settle++) {
-              const pad=surface(attempt.world,toId),distance=pad.x+pad.w/2-ap.w/2-ap.x;
+              const pad=surface(attempt.world,toId),distance=pad.x+(pad.waitLanding?64:pad.w/2)-ap.w/2-ap.x;
               if(Math.abs(ap.vx)<12 && ap.x>pad.x+4 && ap.x+ap.w<pad.x+pad.w-4)break;
               const stopping=ap.vx*Math.abs(ap.vx)/(2*PHYSICS.groundFriction);
               const steer=Math.abs(distance)<Math.abs(stopping)+8 ? 0 : Math.sign(distance);
@@ -209,11 +209,13 @@ export function validateDynamicRoom(room,physics=PHYSICS) {
   if(dynamicCache.has(key))return dynamicCache.get(key);
   const result={valid:false,dynamic:true,baseAbilities:true,phaseProofs:[],edges:[],surfaceCount:(room.platforms?.length || 0)+(room.movers?.length || 0),visitedCount:0};
   const save=reason=>{result.reason=reason;if(dynamicCache.size>=192)dynamicCache.clear();dynamicCache.set(key,result);return result;};
-  if(!(room.movers || []).length)return save("required dynamic route has no moving supports");
+  if(!(room.movers || []).length&&(room.requiresDynamic||!room.hazards?.some(h=>h.timed)))
+    return save("required dynamic route has no moving supports");
   const staticBypass={...room,movers:[],platforms:(room.platforms || []).map(p=>p.kind === "gate" ? {...p,open:true} : p)};
   if(room.requiresDynamic && validateStaticRoom(staticBypass,physics,{dash:true,wallJump:false,wings:false,sandals:false}).valid)
     return save("mandatory moving encounter has a static bypass");
   const periods=(room.movers || []).map(m=>m.period || Math.PI*2/(m.speed || 1.2));
+  if(!periods.length)periods.push(...room.hazards.filter(h=>h.timed).map(h=>h.period||4));
   const cycle=Math.max(4,...periods),maxWait=Math.min(20,Math.max(10,cycle*1.5));
   for(const startTime of [0,cycle*.23,cycle*.51,cycle*.79]) {
     const world=proofWorld(room,startTime),ids=routeIds(room,world),entry=surface(world,ids[0]);

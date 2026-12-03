@@ -19,7 +19,7 @@ function stepEnemies(world, player, seconds, callback = null) {
   }
 }
 
-assert.equal(Object.keys(ENEMY_TYPES).length, 16, "all generated enemy species must have behavior");
+assert.equal(Object.keys(ENEMY_TYPES).length, 22, "all generated enemy species must have behavior");
 for (const type of Object.keys(ENEMY_TYPES)) {
   const enemy = actor(type), world = worldFor([enemy]), player = playerAt();
   const states = new Set(); let shortestTell = Infinity;
@@ -190,4 +190,4 @@ for (const definition of Object.values(BOSS_DEFINITIONS)) {
     assert.ok(finished, `${definition.id}/${id}: attack never terminates`);
   }
 }
-console.log("Combat overhaul: 16 telegraphed AI species, terrain pursuit, directional shields, swept/pool collisions, six blessings and four complete three-phase boss fights passed.");
+console.log("Combat overhaul: 22 telegraphed AI species, terrain pursuit, directional shields, swept/pool collisions, six blessings and four complete three-phase boss fights passed.");

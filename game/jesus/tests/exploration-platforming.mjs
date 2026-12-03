@@ -42,7 +42,7 @@ assert.ok(validateRoom(newPortico).valid,"new pressure door is proved with its f
 let encounters=0,guardians=0,required=0;const styles=new Set();
 for(let seed=1;seed<=100;seed++)for(const biome of BIOME_ORDER) {
   const w=createLevel({biome,seed,difficulty:4});
-  assert.equal(w.layoutVersion,3);assert.ok(w.routeValid);
+  assert.equal(w.layoutVersion,4);assert.ok(w.routeValid);
   const rooms=w.chunkPlan.filter(c=>c.gateEncounter);assert.equal(rooms.length,2);
   assert.ok(rooms.every(c=>!c.rest&&!c.final&&c.validation.exploration&&c.validation.valid));
   assert.notEqual(rooms[0].moduleId,rooms[1].moduleId,"exploration does not repeat its chamber within a short region");

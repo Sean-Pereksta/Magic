@@ -1,4 +1,5 @@
 import { PHYSICS, VIEW } from "./config.js";
+import { TRIAL_TYPES, trialBody, trialContact } from "./world/trial-hazards.js";
 import { approach, clamp, overlaps } from "./common.js";
 
 export function createPlayer(x = 80, y = VIEW.floorY - PHYSICS.playerHeight) {
@@ -292,7 +293,7 @@ export function damagePlayer(player, amount = 1, knockback = null) {
   return true;
 }
 
-const MECHANISM_HAZARDS = new Set(["pendulum","crusher","retractSpikes","rotatingBeam","timedGate"]);
+const MECHANISM_HAZARDS = new Set(["pendulum","crusher","retractSpikes","rotatingBeam","timedGate",...TRIAL_TYPES]);
 const LEGACY_TIMED_HAZARDS = new Set(["fireJet","flameJet","lightning","fallingRock"]);
 export function sampleHazard(hazard,time) {
   const legacy=LEGACY_TIMED_HAZARDS.has(hazard.type);
@@ -300,6 +301,9 @@ export function sampleHazard(hazard,time) {
   const cycle=modulo(time+(hazard.timeOffset || 0)+(hazard.phase || 0),period);
   const progress=clamp((cycle-warning)/Math.max(active,.01),0,1);
   const state={warning:cycle<warning,active:cycle>=warning && cycle<warning+active,progress};
+  if (TRIAL_TYPES.includes(hazard.type)) {
+    return {...state, charge:state.warning ? cycle / warning : 0, body:state.active ? trialBody(hazard,progress) : null};
+  }
   if(hazard.type === "pendulum") {
     const anchorX=hazard.pivotX ?? hazard.anchorX ?? hazard.x+hazard.w/2;
     const anchorY=hazard.pivotY ?? hazard.anchorY ?? hazard.baseY ?? hazard.y;
@@ -388,6 +392,7 @@ function capsuleHitsBox(hazard,box) {
 
 export function hazardHitsPlayer(hazard,player) {
   if(!hazard.active)return false;
+  if (TRIAL_TYPES.includes(hazard.type)) return trialContact(hazard.body,player);
   if(hazard.type === "retractSpikes") {
     if(!(hazard.h>0) || !overlaps(player,hazard))return false;
     // The supplied strip has three triangular prongs. At the lowest overlapping
@@ -451,7 +456,10 @@ export function updateWorldEnvironment(world, player, dt, time = world.time || 0
       hazard.active = Boolean(hazard.triggered && player.x < hazard.endX);
       if (hazard.active) hazard.x = Math.min(player.x - 75, hazard.x + (hazard.speed || 335) * dt);
     } else hazard.active = true;
-    if (hazardHitsPlayer(hazard, player)) damagePlayer(player, hazard.damage || 1, { x: player.x < hazard.x + hazard.w / 2 ? -240 : 240, y: -400 });
+    if (hazardHitsPlayer(hazard, player)) {
+      const source = hazard.body || hazard;
+      damagePlayer(player, hazard.damage || 1, { x: player.x < source.x + source.w / 2 ? -240 : 240, y: -400 });
+    }
   }
   world.furthestX = Math.max(world.furthestX || 0, player.x);
 }
@@ -462,7 +470,7 @@ export const PHYSICS_PROOF_SIGNATURE = [
   createPlayer,surfaceY,enabled,mandatoryGateCollider,emit,setState,modulo,sampleMover,syncMovers,
   updateMovers,updatePlayer,damagePlayer,sampleHazard,syncHazards,segmentHitsBox,
   pointSegmentDistanceSquared,capsuleHitsBox,hazardHitsPlayer,updateWorldEnvironment,
-  approach,clamp,overlaps,
+  approach,clamp,overlaps,trialBody,trialContact,
 ].map(fn=>fn.toString().replace(/\s+/g," ")).join("\n")+JSON.stringify({
   TAU,VIEW,mechanisms:[...MECHANISM_HAZARDS],legacyTimed:[...LEGACY_TIMED_HAZARDS],
 });

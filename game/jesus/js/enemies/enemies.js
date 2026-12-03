@@ -1,9 +1,11 @@
 import { clamp, overlaps } from "../common.js";
 import { damagePlayer, surfaceY } from "../physics.js";
+import { SPECIALISTS, planVolley } from "./specialists.js";
 
 // Every attack commits to its target during a visible tell. Ordinary enemies
 // remain slower than the player, allowing a deliberate retreat or jump.
 export const ENEMY_TYPES = Object.freeze({
+  ...SPECIALISTS,
   wanderer: { w: 34, h: 54, hp: 1, speed: 68, detection: 300, range: 57, tell: .64, style: "melee" },
   hound: { w: 48, h: 32, hp: 1, speed: 146, detection: 410, range: 140, tell: .58, style: "pounce", jump: 650 },
   legionary: { w: 38, h: 60, hp: 2, speed: 80, detection: 370, range: 74, tell: .65, style: "melee", armor: true },
@@ -82,6 +84,9 @@ export function updateCombatProjectiles(world, player, dt, key = "enemyProjectil
   for (const shot of list) {
     const previousX = shot.x, previousY = shot.y;
     shot.life -= dt;
+    if (shot.returnAfter != null && (shot.returnAfter -= dt) <= 0) {
+      shot.vx *= -1; shot.vy *= -1; delete shot.returnAfter;
+    }
     shot.vy += (shot.gravity || 0) * dt;
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
@@ -221,13 +226,17 @@ function beginTell(enemy, player, world) {
   const extent = d.style === "slam" ? d.range * 2 : d.range;
   enemy.telegraph = { x: d.style === "slam" ? cx(enemy) - extent / 2 : enemy.facing > 0 ? enemy.x + enemy.w : enemy.x - extent, y: enemy.y + enemy.h - 30, w: extent, h: 30, progress: 0 };
   if (["dive", "phase", "pounce", "ambush", "bound"].includes(d.style)) enemy.telegraph = { x: enemy.targetX - 28, y: enemy.targetY - 28, w: 56, h: 56, progress: 0 };
+  if (d.style === "volley") enemy.telegraph.volley = planVolley(enemy, player);
   emitCombatEffect(world, d.style === "ranged" ? "fx-radial-orb" : "fx-blessing-attack-arc", cx(enemy), cy(enemy), { duration: d.tell, scale: .4, facing: enemy.facing });
 }
 function startAttack(enemy, world) {
   const d = ENEMY_TYPES[enemy.type];
+  const volley = enemy.telegraph?.volley;
   enemy.telegraph = null; enemy.attackElapsed = 0;
   setState(enemy, "attack", d.style === "combo" ? .95 : d.style === "dive" ? (enemy.type === "vulture" ? .9 : .64) : .48);
-  if (d.style === "ranged") {
+  if (volley) {
+    for (const shot of volley) spawnCombatProjectile(world, { ...shot, owner: enemy.id });
+  } else if (d.style === "ranged") {
     const dx = enemy.targetX - cx(enemy), dy = enemy.targetY - cy(enemy), distance = Math.max(1, Math.hypot(dx, dy));
     const angle=Math.atan2(dy,dx);
     for(const spread of enemy.elite?[-.18,0,.18]:[0])
@@ -319,7 +328,7 @@ export function updateEnemies(world, player, dt) {
       world?.deadEnemyIds?.add?.(enemy.id);world?.persistent?.dead?.add?.(enemy.id);world?._state?.dead?.add?.(enemy.id);
       continue;
     }
-    if (!overlaps(enemy, player) && !(enemy.aiState === "attack" && overlaps(attackHitbox(enemy), player))) continue;
+    if (!overlaps(enemy, player) && !(d.style !== "volley" && enemy.aiState === "attack" && overlaps(attackHitbox(enemy), player))) continue;
     const stomp = player.vy > 100 && player.y + player.h < enemy.y + enemy.h * .62;
     if (stomp) {
       if (damageEnemy(enemy, 1, { type: "stomp", x: cx(player) }, world)) player.vy = -610;

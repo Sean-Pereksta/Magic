@@ -6,7 +6,9 @@ export class HUD{
   showBanner(title,detail="",duration=2.5){const element=byId("banner");element.querySelector("strong").textContent=title;element.querySelector("span").textContent=detail;this.bannerTime=duration;element.classList.add("visible");}
   update(game,dt){if(this.bannerTime>0){this.bannerTime-=dt;if(this.bannerTime<=0)byId("banner").classList.remove("visible");}this.updateTimer-=dt;if(this.updateTimer>0)return;this.updateTimer=.08;
     const p=game.player,key=`${p.hearts}/${p.maxHearts}`;if(key!==this.lastHearts){this.lastHearts=key;const hearts=byId("hearts");hearts.replaceChildren();for(let i=0;i<p.maxHearts;i++){const img=new Image();img.src=this.assets.getURL(i<p.hearts?"ui-heart-full":"ui-heart-empty");img.alt="";hearts.append(img);}hearts.setAttribute("aria-label",`${p.hearts} of ${p.maxHearts} hearts`);}
-    byId("faithCount").textContent=`✦ ${game.runStats?.collectibles||0}`;byId("regionText").textContent=game.world.regionName||game.world.name||"";
+    byId("faithCount").textContent=`✦ ${game.runStats?.collectibles||0}`;
+    const section=game.world.chunkPlan?.[Math.floor((p.x+p.w/2)/game.world.chunkWidth)];
+    byId("regionText").textContent=section?.rhythm==="precision"?section.name:game.world.regionName||game.world.name||"";
     byId("endlessDistance").hidden=game.mode!=="endless";
     if(game.mode==="endless")byId("endlessMeters").textContent=formatMeters(endlessMeters(game.endlessRun));
     const progress=game.world.bossArena?100:Math.min(100,Math.floor((game.world.furthestX||p.x)/game.world.width*100));byId("progressFill").style.width=`${progress}%`;byId("progressTrack").setAttribute("aria-valuenow",progress);

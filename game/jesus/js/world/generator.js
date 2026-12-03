@@ -1,14 +1,33 @@
 import { seededRandom } from "../common.js";
+import { dressScenery } from "./scenery.js";
 import { VIEW, PHYSICS } from "../config.js";
-import { REGIONS, normalizeBiome, BIOME_ORDER } from "./regions.js";
-import { roomsFor, roomForId, SAFE_FALLBACK_ROOM, CHUNK_WIDTH } from "./rooms.js";
+import { REGIONS, normalizeBiome, BIOME_ORDER, regionalEnemy } from "./regions.js";
+import { TRIAL_ROOMS } from "./trial-rooms.js";
+import { roomsFor, roomForId, ROOM_LIBRARY, DYNAMIC_ROOM_LIBRARY, SAFE_FALLBACK_ROOM, CHUNK_WIDTH } from "./rooms.js";
 import { validateRoom, validateLevel } from "./room-validator.js";
 import { surfaceY, syncMovers, syncHazards } from "../physics.js";
 import { routeProofKey } from "./route-proof-key.js";
 import { ROUTE_PROOFS } from "./route-proofs.js";
 import { explorationRoomsFor } from "./exploration-rooms.js";
 
-export const LAYOUT_VERSION=3;
+export const LAYOUT_VERSION=4;
+
+// Shuffle encounters between checkpoints. Keep a moving crossing and a
+// precision trial in each full stretch, even when a gate takes another slot.
+function encounterPlan(count,gates,random) {
+  const plan=new Map();
+  for(let start=0;start<count-1;start+=5){
+    const slots=[1,2,3,4].map(n=>start+n).filter(i=>i<count-1&&!gates.has(i));
+    if(start)for(let i=slots.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [slots[i],slots[j]]=[slots[j],slots[i]];
+    }
+    if(slots.length)plan.set(slots[0],"moving");
+    if(slots.length>1)plan.set(slots[1],"trial");
+    if(slots.length>2)plan.set(slots[2],start>0&&random()<.48?"trial":"moving");
+  }
+  return plan;
+}
 
 const clone=value=>JSON.parse(JSON.stringify(value));
 const validationCache=new Map();
@@ -59,7 +78,7 @@ function dressPlatform(platform,index,descriptor,biome,tags) {
     platform.visualKind||="ledge";platform.supportTop=platform.baseY-(platform.axis==="y"?platform.range:0)-160;return;
   }
   const rhythm=(index+descriptor.index)%3;
-  platform.visualKind=tags.has("river")&&rhythm===1?"bridge":
+  platform.visualKind=(tags.has("river")&&rhythm===1)||platform.trialBridge?"bridge":
     platform.branch?"ledge":tags.has("vertical")||tags.has("wind")?rhythm===0?"supported":"ledge":rhythm===0?"ledge":"supported";
   if(platform.arena)platform.visualKind="supported";
   if(platform.visualKind!=="ledge"){
@@ -86,7 +105,7 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
   const count=Math.max(3,Math.min(112,Math.floor(chunkCount||(legacy?definition.legacyChunks:oldLayout?(definition.previousChunks||definition.chunks):definition.chunks))));
   const width=count*CHUNK_WIDTH;
   const world={
-    id:`${biome}-${runSeed}`,layoutVersion:oldLayout?(legacy?1:2):LAYOUT_VERSION,name:definition.name,regionName:definition.name,biome,region:biome,seed:runSeed,
+    id:`${biome}-${runSeed}`,layoutVersion,name:definition.name,regionName:definition.name,biome,region:biome,seed:runSeed,
     tier:Math.max(1,Math.min(6,difficulty)),mode,width,height:1700,chunkWidth:CHUNK_WIDTH,chunkCount:count,
     bounds:{left:0,right:width,top:-700,bottom:1000},deathY:1000,
     spawn:{x:80,y:VIEW.floorY-PHYSICS.playerHeight},exit:{x:width-170,y:VIEW.floorY-92,w:110,h:92},
@@ -103,22 +122,44 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
     if(index%5===0)index=Math.min(count-2,index+1);
     gateIndices.add(index);
   }
+  const plan=layoutVersion>=4?encounterPlan(count,gateIndices,random):null;
   const proof=template=>{if(!checked.has(template))checked.set(template,validationFor(template,world.abilities));return checked.get(template);};
   for(let index=0;index<count;index++) {
     const progress=index/(count-1);
     const effectiveTier=Math.max(2,Math.min(6,world.tier+Math.floor(progress*2)));
     let candidates=roomsFor(biome,effectiveTier,{legacy}).filter(r=>r.id!==previous&&proof(layoutTemplate(r,world.layoutVersion)).valid);
     const beat=index%5;
+    const moving=plan?plan.get(index)==="moving":beat===1||beat===3;
+    const trial=plan?.get(index)==="trial";
     const gateEncounter=gateIndices.has(index);
     const rest=!gateEncounter&&index%(legacy?8:5)===0;
     if(!legacy){
       const dynamic=candidates.filter(r=>r.requiresDynamic);
       const staticRooms=candidates.filter(r=>!r.requiresDynamic);
       if(index===count-1)candidates=staticRooms;
-      else if(beat===1||beat===3)candidates=dynamic.length?dynamic:staticRooms;
+      else if(moving)candidates=dynamic.length?dynamic:staticRooms;
       else candidates=staticRooms.length?staticRooms:candidates;
     }
-    if(index===0)candidates=[SAFE_FALLBACK_ROOM];
+    // Keep the first checkpoint clear, but let each region open on a different
+    // easy route. Sloped crests would overlap the starting supply.
+    if(index===0){
+      const easy=r=>r.difficulty<=2&&!r.tags.includes("slope")&&proof(r).valid;
+      const local=candidates.filter(easy);
+      candidates=!plan?[SAFE_FALLBACK_ROOM]:local.length?local:ROOM_LIBRARY.filter(easy);
+    }
+    // Teach local mechanisms first. Once those crossings have appeared,
+    // borrow unused routes and dress them with this region's terrain and foes.
+    if(plan&&moving&&!candidates.some(r=>!used.has(r.id))){
+      candidates=DYNAMIC_ROOM_LIBRARY.filter(r=>r.id!==previous&&r.difficulty<=effectiveTier&&proof(layoutTemplate(r,layoutVersion)).valid);
+    }
+    if(trial){
+      const grade=Math.min(6,2+Math.floor((world.tier-1)*.52+progress*2.55));
+      const eligible=TRIAL_ROOMS.filter(r=>r.id!==previous&&r.difficulty<=grade&&proof(r).valid);
+      const fresh=eligible.filter(r=>!used.has(r.id)&&r.difficulty>=grade-1);
+      const pool=fresh.length?fresh:eligible;
+      const highest=Math.max(...pool.map(r=>r.difficulty));
+      candidates=pool.filter(r=>r.difficulty===highest);
+    }
     if(gateEncounter)candidates=explorationRoomsFor(biome).filter(r=>r.id!==previous&&proof(r).valid);
     if(gateEncounter&&!candidates.length)throw new Error("No physically validated exploration chamber is available");
     if(!candidates.length)candidates=[SAFE_FALLBACK_ROOM];
@@ -131,7 +172,7 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
     world.totalSecrets+=secretCount;
     world.chunkPlan.push({index,x:index*CHUNK_WIDTH,width:CHUNK_WIDTH,moduleId:chosen.id,name:chosen.name,tags:[...actualTemplate.tags],rest,final:index===count-1,
       tier:effectiveTier,seed:numericSeed(runSeed+Math.imul(index+1,2654435761)),entryY:VIEW.floorY,exitY:VIEW.floorY,
-      rhythm:rest?"breather":beat===1?"challenge":beat===3?"variation":"flow",requiresDynamic:Boolean(actualTemplate.requiresDynamic),
+      rhythm:rest?"breather":trial?"precision":plan?(moving?"challenge":"flow"):beat===1?"challenge":beat===3?"variation":"flow",requiresDynamic:Boolean(actualTemplate.requiresDynamic),
       timeOffset:legacy?0:(numericSeed(runSeed+index*7919)%1200)/100,
       secretCount,validation:proof(actualTemplate),...(!oldLayout?{gateEncounter,chamberStyle:actualTemplate.chamberStyle,
         guardian:gateEncounter&&actualTemplate.guardianEligible!==false&&(numericSeed(runSeed+index*1367)%10<6),
@@ -165,6 +206,7 @@ function stampChunk(world,descriptor) {
   }
   syncMovers({movers:chunk.movers},world.time);
   const styleTags=new Set(template.tags);
+  if(styleTags.has("precision"))chunk.platforms.find(p=>p.waitLanding).trialBridge=true;
   chunk.platforms.forEach((p,index)=>dressPlatform(p,index,descriptor,world.biome,styleTags));
   chunk.movers.forEach((p,index)=>dressPlatform(p,index,descriptor,world.biome,styleTags));
   chunk.switches=assign(template.switches||[],"switch");
@@ -173,7 +215,7 @@ function stampChunk(world,descriptor) {
   chunk.props=assign(template.props||[],"prop");
   for(const p of chunk.props)if(p.switchLocal!=null)p.switchId=chunk.switches[p.switchLocal]?.id;
   chunk.enemies=descriptor.rest||descriptor.final?[]:template.enemySpawns.filter(spawn=>!spawn.guardian||descriptor.guardian).map((spawn,index)=>({
-    ...spawn,id:`${prefix}:enemy:${index}`,chunkIndex:descriptor.index,type:world.enemyPool[(index+descriptor.index)%world.enemyPool.length],
+    ...spawn,id:`${prefix}:enemy:${index}`,chunkIndex:descriptor.index,type:regionalEnemy(world,descriptor,spawn,index),
     x:spawn.x+offset,y:spawn.y,w:spawn.w||40,h:spawn.h||52,vx:0,vy:0,patrol:index%2?-1:1,facing:index%2?-1:1,hp:spawn.hp||(spawn.elite?3:2),
     elite:Boolean(spawn.elite),dead:false,homeX:spawn.x+offset,homeY:spawn.y,patrolLeft:spawn.x+offset-45,patrolRight:spawn.x+offset+90,
   }));
@@ -196,12 +238,8 @@ function stampChunk(world,descriptor) {
   const fireSurface=routes[Math.min(3,routes.length-1)];
   supply('fireRain',fireSurface,(fireSurface?.x||offset)+25);
   for(const pickup of chunk.pickups)groundPickup(pickup,chunk.platforms);
-  for(let i=0;i<10;i++) {
-    const p=chunk.platforms[Math.min(chunk.platforms.length-1,1+i)];if(!p)continue;
-    const artFrame=REGIONS[world.biome].props[(i+Math.floor(random()*5))%REGIONS[world.biome].props.length];
-    chunk.scenery.push({id:`${prefix}:scenery:${i}`,chunkIndex:descriptor.index,x:p.x+p.w*0.55,y:p.y,w:90,h:110,artFrame,kind:artFrame,
-      scale:0.7+random()*0.5,depth:i%3===0?"far":"near",flip:random()<0.5});
-  }
+  // Preserve the hazard phases of saved seeds (the old scenery consumed 30 draws).
+  for(let i=0;i<30;i++)random();
   if(!descriptor.rest&&!descriptor.final&&!template.requiresDynamic&&!template.authoredHazards){
     const tags=new Set(template.tags);
     if(tags.has("river"))chunk.hazards.push({id:`${prefix}:hazard:water`,type:"water",x:offset+305,y:790,w:2550,h:110,active:true});
@@ -218,6 +256,13 @@ function stampChunk(world,descriptor) {
     if(tags.has("chase"))chunk.hazards.push({id:`${prefix}:hazard:chase`,type:"chase",x:offset-180,y:-300,w:100,h:1050,
       triggerX:offset+500,endX:offset+2760,speed:315+world.tier*4,active:false,triggered:false});
   }
+  for(const checkpoint of world.checkpoints.filter(c=>c.chunkIndex===descriptor.index)){
+    checkpoint.activated=world._state.activated.has(checkpoint.id)||checkpoint.activated;
+    const support=supportingSurface(chunk.platforms,checkpoint.x+PHYSICS.playerWidth/2,checkpoint.y+PHYSICS.playerHeight-4);
+    if(support){checkpoint.floorY=surfaceY(support,checkpoint.x+PHYSICS.playerWidth/2);checkpoint.groundId=support.id;checkpoint.y=checkpoint.floorY-PHYSICS.playerHeight;}
+    chunk.props.push({id:checkpoint.id+":art",x:checkpoint.x,y:checkpoint.floorY,w:52,h:92,kind:"checkpoint",checkpoint,activated:checkpoint.activated});
+  }
+  dressScenery(chunk,world.biome,prefix);
   syncHazards({hazards:chunk.hazards},world.time);
   for(const field of stateFields)for(const item of chunk[field]){
     if(world._state.collected.has(item.id))item.collected=true;
@@ -241,12 +286,6 @@ function stampChunk(world,descriptor) {
   for(const p of chunk.platforms)if(p.unlockIds){
     p.open=p.unlockIds.length>0&&p.unlockIds.every(id=>chunk.switches.some(sw=>sw.id===id&&sw.activated));
     if(p.open)p.openProgress=1;
-  }
-  for(const checkpoint of world.checkpoints.filter(c=>c.chunkIndex===descriptor.index)){
-    checkpoint.activated=world._state.activated.has(checkpoint.id)||checkpoint.activated;
-    const support=supportingSurface(chunk.platforms,checkpoint.x+PHYSICS.playerWidth/2,checkpoint.y+PHYSICS.playerHeight-4);
-    if(support){checkpoint.floorY=surfaceY(support,checkpoint.x+PHYSICS.playerWidth/2);checkpoint.groundId=support.id;checkpoint.y=checkpoint.floorY-PHYSICS.playerHeight;}
-    chunk.props.push({id:checkpoint.id+":art",x:checkpoint.x,y:checkpoint.floorY,w:52,h:92,kind:"checkpoint",checkpoint,activated:checkpoint.activated});
   }
   return chunk;
 }

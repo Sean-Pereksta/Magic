@@ -17,6 +17,7 @@ const physicsURL=new URL('../js/physics.js',import.meta.url);
 let changedPhysics=await readFile(physicsURL,'utf8');
 changedPhysics=changedPhysics.replace('function enabled(platform) { return ','function enabled(platform) { return platform.kind !== "moving" && ')
  .replace('"./config.js"',JSON.stringify(new URL('../js/config.js',import.meta.url).href))
+ .replace('"./world/trial-hazards.js"',JSON.stringify(new URL('../js/world/trial-hazards.js',import.meta.url).href))
  .replace('"./common.js"',JSON.stringify(new URL('../js/common.js',import.meta.url).href));
 const changedPhysicsURL='data:text/javascript;base64,'+Buffer.from(changedPhysics).toString('base64');
 const keySource=(await readFile(new URL('../js/world/route-proof-key.js',import.meta.url),'utf8'))

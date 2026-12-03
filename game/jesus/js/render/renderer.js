@@ -1,4 +1,8 @@
 import { VIEW } from '../config.js';
+import { TRIAL_TYPES } from '../world/trial-hazards.js';
+import { drawTrialHazard } from './trial-hazards.js';
+import { drawFooting } from './footing.js';
+import { drawEnemyAccent, enemyArt } from '../enemies/specialists.js';
 import { telegraphShapes } from '../bosses/boss-attacks.js';
 import { biomeKey, HAZARD_ART, DYNAMIC_HAZARD_ART, sampleFrame, namedFrame, AssetLoadError } from '../assets/asset-manager.js';
 import { INTERIOR_TEXTURE_RECTS } from '../assets/terrain-textures.js';
@@ -76,18 +80,19 @@ export class Renderer {
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,VIEW.width,VIEW.height);
     this._background(biome,cam);
     ctx.save();const shake=camera.shake||0;ctx.translate(-cam.x+Math.sin(time*117)*shake*.4,-cam.y+Math.sin(time*93)*shake*.25);
-    for(const e of world.scenery||[])if(visible(e,view,220))this._decoration(e,biome,time,true);
     for(const e of world.props||[])if(e.kind==='chamberBackdrop'&&visible(e,view,100))this._chamber(e,biome,view,time);
     this._terrain(world,biome,view);
+    for(const e of world.scenery||[])if(visible(e,view,220))this._decoration(e,biome,time,true);
     for(const p of world.platforms||[])if(p.kind==='gate'&&p.mandatory&&visible(p,view,100))this._gate(p,biome,view,time,world);
     for(const p of world.platforms||[])if(['collapsing','collapse'].includes(p.kind)&&visible(p,view))this._dynamicPlatform(p,biome,time,alpha);
     for(const p of world.movers||[])if(!p.dead&&visible(p,view))this._dynamicPlatform(p,biome,time,alpha,true);
     for(const e of world.props||[])if(e.kind!=='chamberBackdrop'&&!e.dead&&visible(e,view,180))this._decoration(e,biome,time,false);
     for(const e of world.switches||[])if(visible(e,view,60))this._switch(e,time,world);
+    drawFooting(ctx,world,game.player,position(game.player,alpha),alpha);
     for(const e of world.hazards||[])if(!e.dead&&visible(e,view,180))this._hazard(e,time,alpha);
     this._checkpoints(game,view,time);this._telegraphs(game,view,time);this._navigation(game,view,time);
     for(const p of world.pickups||[])if(!p.collected&&visible(p,view,50))this._pickup(p,time,world);
-    for(const e of world.enemies||[])if(visible(e,view,180)&&(!e.dead||(e.fade??1)>0))this._enemy(e,time,alpha);
+    for(const e of world.enemies||[])if(visible(e,view,560)&&(!e.dead||(e.fade??1)>0))this._enemy(e,time,alpha);
     const boss=game.bossController?.boss;if(boss&&visible(boss,view,300))this._boss(boss,time,alpha);
     for(const e of [...(world.enemyProjectiles||[]),...(world.bossHazards||[])])if(visible(e,view,160))this._projectile(e,time,alpha);
     this._player(game.player,time,alpha);this._effects(world.effects||[],view);this._exit(game,view);
@@ -102,7 +107,7 @@ export class Renderer {
       const entry=this._asset(`${biome}-background-${layer}`);if(!entry)continue;
       const {image,meta}=entry,p=meta.parallax,h=layer==='sky'?VIEW.height:VIEW.height+80,scale=h/meta.height;
       const width=meta.width*scale,step=width-(p.overlapPixels||0)*scale,offset=camera.x*p.speed,first=Math.floor(offset/step)-1;
-      const y=layer==='sky'?0:Math.max(VIEW.floorY+88,VIEW.height+48)-h-camera.y*p.speed;
+      const y=layer==='sky'?0:Math.max(VIEW.height-h,Math.max(VIEW.floorY+88,VIEW.height+48)-h-camera.y*p.speed);
       for(let i=first;i<first+4;i++) {
         const x=i*step-offset,mirror=p.alternateMirrorX&&Math.abs(i%2)===1;
         this.ctx.save();this.ctx.translate(x+(mirror?width:0),y);this.ctx.scale(mirror?-1:1,1);
@@ -377,14 +382,25 @@ export class Renderer {
     const frame=namedFrame(entry.meta,name);if(!frame)return;
     const bounds=ART_ALPHA_BOUNDS[`${entry.meta.id}:${frame.index}`];
     const crop=bounds?{x:frame.rect.x+bounds.x,y:frame.rect.y+bounds.y,width:bounds.width,height:bounds.height}:content(frame);
-    const scale=e.scale||1,w=e.w||crop.width*.65*scale,h=e.h||crop.height*.65*scale,ctx=this.ctx;
+    const scale=e.scale||1,boxW=e.w||crop.width*.65*scale,boxH=e.h||crop.height*.65*scale,ctx=this.ctx;
+    const fit=Math.min(boxW/crop.width,boxH/crop.height);
+    const w=e.groundId?crop.width*fit:boxW,h=e.groundId?crop.height*fit:boxH;
     ctx.save();ctx.globalAlpha=e.opacity??(background?.8:1);
-    // Generated prop coordinates identify the ground contact; explicit topAligned is available for wall decorations.
-    ctx.translate(e.x+(e.flip?w:0),(e.y??VIEW.floorY)-(e.topAligned||e.type==='breakableColumn'?0:h));ctx.scale(e.flip?-1:1,1);
-    if(/grass|wheat|reeds|flowers|fern|shrub/.test(name))ctx.transform(1,0,Math.sin(time*1.7+(e.phase||e.x))*.025,1,0,0);
-    imageRect(ctx,entry.image,crop,0,0,w,h);ctx.restore();this.drawnSprites++;
+    // Place the measured alpha bottom inside the painted deck. Animate around
+    // that contact so even flipped vegetation never slides at its roots.
+    const bottom=(e.y??VIEW.floorY)+(e.topAligned||e.type==='breakableColumn'?h:0)-(e.groundId?3:0);
+    ctx.translate(e.x+(boxW-w)/2+(e.flip?w:0),bottom);ctx.scale(e.flip?-1:1,1);
+    if(e.groundId){
+      ctx.fillStyle='rgba(23,27,28,.25)';ctx.beginPath();ctx.ellipse(w/2,0,w*.38,2.6,0,0,Math.PI*2);ctx.fill();
+    }
+    if(/grass|wheat|reeds|flowers|fern|shrub|tree|pine|cedar|palm|heather/.test(name)){
+      const breeze=biome==='storm'?.039:.022;
+      ctx.transform(1,0,Math.sin(time*1.7+(e.phase??e.x))*breeze,1,0,0);
+    }
+    imageRect(ctx,entry.image,crop,0,-h,w,h);ctx.restore();this.drawnSprites++;
   }
   _hazard(h,time,alpha=1) {
+    if(TRIAL_TYPES.includes(h.type)){drawTrialHazard(this.ctx,h,time);return;}
     const upgrade=this._asset(DYNAMIC_HAZARD_ART[h.type],false);
     if(upgrade){this._upgradeMechanism(h,time,alpha,upgrade);return;}
     const id=h.artId||HAZARD_ART[h.type]||(h.type?.startsWith('hazard-')?h.type:null);if(!id)return;
@@ -569,7 +585,8 @@ export class Renderer {
   _enemy(e,time,alpha) {
     let state=e.animState||e.state||(Math.abs(e.vx||0)>2?'move':'idle');if(state==='attack2')state='attack';
     if(!['idle','move','attack','hurt','death'].includes(state))state=e.dead?'death':'move';
-    this._sprite(`enemy-${e.spriteType||e.type}-${state}`,e,e.animTime??time,alpha,e.dead?clamp((e.fade??.6)/.6,0,1):1);
+    this._sprite(`enemy-${e.spriteType||enemyArt(e.type)}-${state}`,e,e.animTime??time,alpha,e.dead?clamp((e.fade??.6)/.6,0,1):1);
+    drawEnemyAccent(this.ctx,e,position(e,alpha),time);
     if(e.elite&&!e.dead){
       const ctx=this.ctx,point=position(e,alpha),x=point.x+e.w/2,y=point.y-22,width=Math.max(40,e.w);
       ctx.save();ctx.strokeStyle=e.requiredGuardian?'#ffc397':'#f5db8d';ctx.fillStyle='rgba(27,32,39,.8)';ctx.lineWidth=2;
@@ -603,7 +620,7 @@ export class Renderer {
     const ctx=this.ctx,boss=game.bossController?.boss,shapes=[];
     if(boss?.state==='TELL')shapes.push(...telegraphShapes(boss.currentAttack,game.bossController.arena));
     for(const e of game.world.enemies||[])if(e.telegraph&&visible(e.telegraph,view,80))shapes.push(e.telegraph);
-    for(const h of game.world.hazards||[])if(h.warning||h.telegraph)shapes.push(h.telegraph||h);
+    for(const h of game.world.hazards||[])if((h.warning||h.telegraph)&&!TRIAL_TYPES.includes(h.type))shapes.push(h.telegraph||h);
     ctx.save();ctx.lineWidth=2;ctx.setLineDash([8,5]);ctx.lineDashOffset=-time*22;
     for(const s of shapes) {
       const safe=s.type==='safe';ctx.strokeStyle=safe?'#f7eab0':'#ffc0a0';ctx.fillStyle=safe?'rgba(244,221,130,.11)':'rgba(217,78,46,.16)';
@@ -620,7 +637,21 @@ export class Renderer {
     imageRect(this.ctx,entry.image,at.source,at.x,at.y,at.w,at.h);
   }
   _weather(biome,cam,time,weather) {
-    if(!['storm','desert'].includes(biome)||weather?.disabled)return;
+    if(weather?.disabled)return;
+    if(!['storm','desert'].includes(biome)){
+      const ctx=this.ctx,snow=biome==='mountains',ruins=biome==='ruins';
+      const wrap=(n,size)=>((n%size)+size)%size;
+      const count=Math.round((snow?76:38)*this.quality);
+      ctx.save();ctx.fillStyle=snow?'#f1faff':ruins?'#cbffe0':'#ffe9ac';
+      for(let i=0;i<count;i++){
+        const depth=.24+(i%7)*.09;
+        const x=wrap(i*271+time*(snow?34:9)*depth+12*Math.sin(time*.7+i)-cam.x*depth,VIEW.width);
+        const y=wrap(i*157+time*(snow?56:-7)*depth+7*Math.sin(time+i*2)-cam.y*depth,VIEW.height);
+        ctx.globalAlpha=(snow?.62:.38)+.16*Math.sin(time*1.5+i);
+        ctx.beginPath();ctx.arc(x,y,.35+depth*(snow?1.8:1.1),0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();return;
+    }
     const entry=this._asset(biome==='storm'?'fx-weather-rain':'fx-weather-sandstorm',false);if(!entry)return;
     const frame=sampleFrame(entry.meta,time),ctx=this.ctx,size=320,dx=(time*(biome==='storm'?-90:-38)-cam.x*.08)%size,dy=biome==='storm'?(time*160)%size:0;
     ctx.save();ctx.globalAlpha=biome==='storm'?.2:.12;

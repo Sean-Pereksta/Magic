@@ -4,7 +4,7 @@ import { PHYSICS } from "../js/config.js";
 import { createPlayer, updatePlayer, updateMovers, updateWorldEnvironment, surfaceY } from "../js/physics.js";
 import { createLevel, updateWorldStreaming, persistWorldState, restoreWorldState, CHUNK_WIDTH } from "../js/world/generator.js";
 import { BIOME_ORDER } from "../js/world/regions.js";
-import { updateEnemies } from "../js/enemies/enemies.js";
+import { ENEMY_TYPES, updateEnemies } from "../js/enemies/enemies.js";
 import { grantBlessing, collectPickups, updateBlessings, useAbility } from "../js/powers/blessings.js";
 import { Camera } from "../js/camera.js";
 
@@ -148,7 +148,7 @@ for (const [biomeIndex, biome] of BIOME_ORDER.entries()) {
   reports.push({ biome, simulatedSeconds: SECONDS_PER_BIOME, chunksVisited: visitedChunks.size, scriptedRelocations: relocations, jumps: actualJumps, dashes: actualDashes, landings: actualLandings, persistedKills: snapshot.dead.length, persistedPickups: snapshot.collected.length, peaks });
 }
 assert.equal(simulatedSteps, Math.round(20 * 60 / STEP), "must simulate twenty full minutes at the shipped fixed step");
-assert.equal(allTypes.size, 16, "endurance must visit all sixteen generated species");
+assert.deepEqual(allTypes, new Set(Object.keys(ENEMY_TYPES)), "endurance must visit every generated species");
 assert.ok(attackingTypes.size >= 12, "endurance must exercise a broad set of real attack routines");
 assert.ok(pooledProjectilesObserved > 0, "endurance must exercise projectile allocation/cleanup/reuse");
 console.log(JSON.stringify({ simulatedMinutes: 20, simulatedSteps, fixedStep: STEP, biomes: BIOME_ORDER.length, speciesSeen: allTypes.size, speciesAttacked: attackingTypes.size, persistenceChecks: totalRestores, durationSeconds: Number(((performance.now() - started) / 1000).toFixed(2)), reports }, null, 2));

@@ -142,5 +142,41 @@
     "seed": 2026,
     "layoutVersion": 2,
     "fingerprint": "1aab4ae67b35824dd5f260d316faf1bd3ec09ac55474acfae72d36130982a400"
+  },
+  {
+    "biome": "countryside",
+    "seed": 701,
+    "layoutVersion": 3,
+    "fingerprint": "f78e81956d474fb2a99f0b455034bfbdb4c1da1209e4b25f91faa25eb889b495"
+  },
+  {
+    "biome": "desert",
+    "seed": 702,
+    "layoutVersion": 3,
+    "fingerprint": "4986c13d55a07b823186e0701e7f57393d4500d4eaec36fd3006813582924305"
+  },
+  {
+    "biome": "city",
+    "seed": 703,
+    "layoutVersion": 3,
+    "fingerprint": "a09b8e18277d842cc27c396839cc2a3882f764dd6cab5bef57d4cbdec8d937e0"
+  },
+  {
+    "biome": "mountains",
+    "seed": 704,
+    "layoutVersion": 3,
+    "fingerprint": "c210e9e4ac5b922f914e436d1a64dfd03057bb18930946a77cfbe588f0b18823"
+  },
+  {
+    "biome": "ruins",
+    "seed": 705,
+    "layoutVersion": 3,
+    "fingerprint": "fab55eff34d5cdbf350b6157595b5bdf4feeac4d3b68acff181e8391423f3c76"
+  },
+  {
+    "biome": "storm",
+    "seed": 706,
+    "layoutVersion": 3,
+    "fingerprint": "3631a6a6168c3d8979b49db11c72889a79bd125b1a19e1a78c1922fa7ce2748f"
   }
 ]

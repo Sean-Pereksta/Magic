@@ -47,8 +47,17 @@ export class Camera {
   update(player, dt, worldOrWidth, {lookDown = false} = {}) {
     const world = typeof worldOrWidth === "number" ? { width: worldOrWidth } : worldOrWidth;
     this.previousX = this.x; this.previousY = this.y;
-    const upcoming=(world.movers||[]).some(p=>p.required&&p.x+p.w>player.x&&p.x<player.x+650);
-    const anticipation=upcoming&&player.onGround&&Math.abs(player.vx)<60?(player.facing||1)*95:clamp(player.vx / 430, -1, 1)*125;
+    // Keep the next timing window in view while the player waits at a takeoff.
+    // Blend back into the running lead instead of snapping at a speed threshold.
+    const direction=player.facing||1;
+    const ahead=p=>!p.dead&&!p.hidden&&(direction>0
+      ? p.x+p.w>player.x && p.x<player.x+580
+      : p.x<player.x && p.x+p.w>player.x-580);
+    const waiting=!this.arena&&player.onGround&&Math.abs(player.vx)<180&&(
+      (world.movers||[]).some(ahead)||(world.hazards||[]).some(ahead)||
+      (world.platforms||[]).some(p=>p.oneWay&&p.w<=140&&ahead(p)));
+    const lead=clamp(player.vx / 430, -1, 1)*125;
+    const anticipation=waiting?lerp(direction*95,lead,Math.abs(player.vx)/180):lead;
     this.look = lerp(this.look, anticipation, 1 - Math.exp(-4 * dt));
     const targetX = player.x + player.w / 2 - VIEW.width * 0.42 + this.look;
     const targetY = this.verticalTarget(player, world, lookDown);

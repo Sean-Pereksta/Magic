@@ -43,7 +43,7 @@ function checkpointWorld(value,checkpoint){
   const ids=key=>[...new Set((value[key]||[]).filter(id=>typeof id==="string"&&id.length>0&&id.length<=200))].slice(0,10000);
   const result={version:value.version===2?2:1,seed:checkpoint.seed,biome:checkpoint.nodeId,collected:ids("collected"),dead:ids("dead"),activated:ids("activated"),furthestX:bounded(value.furthestX,0,0,360000)};
   if(value.version===2){
-    result.layoutVersion=[2,3].includes(value.layoutVersion)?value.layoutVersion:1;result.time=bounded(value.time,0,0,604800);
+    result.layoutVersion=[2,3,4].includes(value.layoutVersion)?value.layoutVersion:1;result.time=bounded(value.time,0,0,604800);
     result.dynamics=(Array.isArray(value.dynamics)?value.dynamics:[]).slice(0,2048).flatMap(entry=>{
       if(!Array.isArray(entry)||entry.length!==2||typeof entry[0]!=="string"||entry[0].length>200||!record(entry[1])||!record(entry[1].values))return[];
       const values={};
