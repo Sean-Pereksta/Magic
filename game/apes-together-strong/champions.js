@@ -30,7 +30,7 @@ class Champions{
  promote(a,options={}){
   if(!a||a.hp<=0||a.state==='young'||!ARCHETYPES[a.species])return null;
   if(a.champion)return a;
-  if(!options.prisonChampion&&this.g.apes.filter(p=>p.hp>0&&p.champion&&!prisonChampion(p)).length>=24){this.veteran(a,options);return null}
+  if(!options.prisonChampion&&!a.legendName&&this.g.apes.filter(p=>p.hp>0&&p.champion&&!p.legendName&&!prisonChampion(p)).length>=24){this.veteran(a,options);return null}
   const list=ARCHETYPES[a.species],chosen=list.find(c=>c.id===options.archetype)||list[ATSUtil.hash(this.g.seed+'|champion|'+(options.sourceId||a.id))%list.length];
   const bonus=options.prisonChampion?prisonHealthBonus(a):{gorilla:120,orangutan:105,chimpanzee:65,gibbon:55,mandrill:85,capuchin:50}[a.species];
   a.champion={version:1,archetype:chosen.id,name:String(options.name||NAMES[ATSUtil.hash(a.id+'|name')%NAMES.length]+' '+chosen.label).slice(0,72),item:chosen.item,passive:chosen.passive,sourceId:options.sourceId||null,rescuedAt:this.g.time,gearLevel:0,healthBonus:bonus};

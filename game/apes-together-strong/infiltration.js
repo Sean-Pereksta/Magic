@@ -97,7 +97,7 @@ const update=S.updateApe;S.updateApe=function(a,dt){
   if(spotted&&stance.response==='fight'){
    const h=g.humanGrid.nearest(a.x,a.y,80,1,h=>h.hp>0)[0];if(h){if(!this.attack(a,h,'human',dt))g.move(a,h.x-a.x,h.y-a.y,a.speed,dt);return true}
   }
-  const group=a.armyOrder&&this.groups[a.species],order=group?.orders[a.armyOrder.index],target=order?.targetId&&this.resolve(order);
+  const group=a.armyOrder&&this.groupFor(a),order=group?.orders[a.armyOrder.index],target=order?.targetId&&this.resolve(order);
   if(target&&DEVICES.has(target.type)&&target.hp>0&&this.known(target)&&g.objectDistance(a,target)<38){
    if(!this.clearRay(a,target,{ignore:target.id}))return update.call(this,a,dt);
    const silent=a.silentRelay&&['radio','alarm'].includes(target.type)&&g.tribe.id==='shadowhand';
@@ -116,7 +116,7 @@ const update=S.updateApe;S.updateApe=function(a,dt){
   if(!a.armyOrder){a.moving=false;return true}
  }
  const result=update.call(this,a,dt);
- if(a.armyOrder){const route=a.siegeRoute,step=route?.steps[route.index];a.routeStatus=a.siegeTransition?'Climbing':this.groups[a.species]?.blocked?'Route Blocked':step?.wallId||route?.steps.some((p,i)=>i>=route.index&&p.wallId)?'Approaching Wall':route?.steps.length>1?'Inside Fortress':'Moving';}
+ if(a.armyOrder){const route=a.siegeRoute,step=route?.steps[route.index];a.routeStatus=a.siegeTransition?'Climbing':this.groupFor(a)?.blocked?'Route Blocked':step?.wallId||route?.steps.some((p,i)=>i>=route.index&&p.wallId)?'Approaching Wall':route?.steps.length>1?'Inside Fortress':'Moving';}
  return result;
 };
 const move=G.move;G.move=function(a,dx,dy,speed,dt,...args){return move.call(this,a,dx,dy,a.infiltration?speed*.72:speed,dt,...args)};

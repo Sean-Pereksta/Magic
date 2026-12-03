@@ -68,8 +68,16 @@ class Siege {
  members(species){return this.g.apes.filter(a=>this.eligible(a)&&species.includes(a.species))}
  select(species,add=false){this.unitIds=null;const ids=(Array.isArray(species)?species:[species]).filter(s=>SPECIES.includes(s));this.selected=add?[...new Set([...this.selected,...ids])]:ids;return this.selected}
  selectClimbers(){const ids=this.members(SPECIES).filter(a=>LIGHT.has(a.species)).map(a=>a.id);this.selectUnits(ids);this.status=ids.length?'Climbers selected · move or attack inside walls to climb':'No climbing apes available';return ids.length}
- selectUnits(ids,add=false){this.unitIds=[...new Set([...(add?this.unitIds||[]:[]),...ids])].filter(id=>this.eligible(this.g.apesById.get(id)||{}));this.selected=[...new Set(this.unitIds.map(id=>this.g.apesById.get(id).species))];return this.selected}
- selectedMembers(){return this.members(this.selected.length?this.selected:SPECIES).filter(a=>!this.unitIds||this.unitIds.includes(a.id))}
+
+ groupFor(a){const front=this.groups[a.species],id=a.armyOrder?.group;return front?.id===id?front:this.groups[id]}
+ focusGroup(a){
+  const old=this.groups[a.species],next=this.groupFor(a);
+  if(!next||old===next)return;
+  if(old)this.groups[old.id]=old;
+  delete this.groups[next.id];this.groups[a.species]=next;
+ }
+ selectUnits(ids,add=false){this.unitIds=[...new Set([...(add?this.unitIds||[]:[]),...ids])].filter(id=>this.eligible(this.g.apesById.get(id)||{}));this.selected=[...new Set(this.unitIds.map(id=>this.g.apesById.get(id).species))];for(const species of this.selected)this.focusGroup(this.g.apesById.get(this.unitIds.find(id=>this.g.apesById.get(id).species===species)));return this.selected}
+ selectedMembers(){const ids=this.unitIds&&new Set(this.unitIds);return this.members(this.selected.length?this.selected:SPECIES).filter(a=>!ids||ids.has(a.id))}
  clearActor(a){delete a.areaTarget;delete a._areaThink;delete a.armySpread;delete a.armyOrder;delete a.siegeRoute;delete a._siegeProgress;delete a._orderStall;if(a.siegeTransition)this.detach(a);}
  statusOf(species){const group=this.groups[species];return group?.blocked?'blocked':group?.orders.length?'active':'idle'}
  makeOrder(p,kind){
@@ -99,8 +107,29 @@ class Siege {
   if(this.g.ended||!orders.length||orders.some(o=>!TYPES.has(o.type)||!finite(o)))return false;
   for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s];if((append?old?.orders.length||0:0)+orders.length>16){this.status='Route full (16)';return false}}
   let commanded=0;
-  for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s],list=append&&old?old.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)):this.members([s]).filter(a=>!this.unitIds||this.unitIds.includes(a.id));if(!list.length)continue;commanded+=list.length;
-   if(append&&old?.orders.length){old.orders.push(...orders.map(o=>({...o})));continue}
+  for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s],list=append&&old&&!this.unitIds?old.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)):this.members([s]).filter(a=>!this.unitIds||this.unitIds.includes(a.id));if(!list.length)continue;commanded+=list.length;
+   if(append&&old?.orders.length){
+    if(this.unitIds){
+     // Split partial selections without changing the route of unselected siblings.
+     const sets=new Map();
+     for(const a of list){const src=this.groupFor(a);if(!sets.has(src))sets.set(src,[]);sets.get(src).push(a)}
+     for(const [src,actors] of sets){
+      if(src&&(src.orders.length+orders.length>16||src.orders.some(o=>o.type==='attackArea'))){this.status='Route full or final attack already set';return false}
+     }
+     for(const [src,actors] of sets){
+      let target=src;
+      if(!src||actors.length!==src.members.length){
+       const id='army-'+ ++this.serial;
+       target=this.groups[id]={...src,id,species:s,members:actors.map(a=>a.id),orders:(src?.orders||[]).map(o=>({...o})),started:this.g.time};
+       actors.forEach((a,i)=>{if(!src){this.g.tactics?.clearOrder(a);this.clearActor(a);a.state='hold';a.armyOrder={index:0,slot:i};a.target=point(a)}a.armyOrder.group=id});
+       if(src)src.members=src.members.filter(id=>!target.members.includes(id));
+      }
+      target.orders.push(...orders.map(o=>({...o})));
+     }
+     this.focusGroup(list[0]);continue;
+    }
+    old.orders.push(...orders.map(o=>({...o})));continue}
+   if(old)this.groups[old.id]=old;
    const group={id:'army-'+ ++this.serial,species:s,members:list.map(a=>a.id),orders:orders.map(o=>({...o})),started:this.g.time,blocked:false};this.groups[s]=group;
    list.forEach((a,i)=>{this.g.tactics?.clearOrder(a);this.clearActor(a);a.state='hold';a.armyOrder={group:group.id,index:0,slot:i};a.target=point(a)});
   }
@@ -114,7 +143,7 @@ class Siege {
   // Share the fan across the selection, so separate species do not overlap.
   list.forEach((a,i)=>{const heading=angle+((i+.5)/list.length-.5)*1.75;a.armyOrder.fanTarget={x:center.x+Math.cos(heading)*570,y:center.y+Math.sin(heading)*570}});
  }return ok}
- skip(){for(const s of this.selected){const group=this.groups[s];if(!group)continue;for(const id of group.members){const a=this.g.apesById.get(id);if(a?.armyOrder)this.advance(a)}group.blocked=false}}
+ skip(){for(const s of this.selected){const group=this.groups[s];if(!group)continue;for(const id of group.members){const a=this.g.apesById.get(id);if(a?.armyOrder?.group===group.id&&(!this.unitIds||this.unitIds.includes(id)))this.advance(a)}group.blocked=false}}
  retry(){for(const s of this.selected){const group=this.groups[s];if(group){group.blocked=false;for(const id of group.members){const a=this.g.apesById.get(id);if(a){delete a.siegeRoute;delete a._orderStall;a._siegeProgress=null}}}}this.pathCache.clear()}
  resolve(o){return o.targetKind==='human'?this.g.humansById.get(o.targetId):o.targetKind==='vehicle'?this.g.vehicles.find(v=>v.id===o.targetId):this.g.world.objects.get(o.targetId)}
  known(o){if(!o)return false;if(o.type==='gateControl'||['prisonControl','generator','radio','alarm','cage'].includes(o.type)&&o.discovered!==undefined)return !!o.discovered;const w=this.g.world;return !w.discovered?.size||w.discovered.has(Math.floor(o.x/(w.revealCellSize||192))+','+Math.floor(o.y/(w.revealCellSize||192)))}
@@ -212,14 +241,15 @@ class Siege {
   const g=this.g,orderKey=o.id+':'+g.world.navRevision+(o.targetKind&&o.targetKind!=='object'?':'+Math.floor(o.x/32)+','+Math.floor(o.y/32):'');if(!a.siegeRoute||a.siegeRoute.key!==orderKey){const key=a.species+':'+Math.floor(a.x/140)+','+Math.floor(a.y/140)+':'+orderKey;let path=this.pathCache.get(key);if(!path){path=this.routeFor(a,o);this.pathCache.set(key,path);if(this.pathCache.size>256)this.pathCache.delete(this.pathCache.keys().next().value)}a.siegeRoute={key:orderKey,steps:path.map(p=>({...p})),index:0}}
   const route=a.siegeRoute,p=route.steps[route.index];if(!p)return true;
   if(p.gateId){const gate=g.world.objects.get(p.gateId);if(gate?.solid&&!gate.dead){if(!this.attack(a,gate,'object',dt))g.move(a,gate.x-a.x,gate.y-a.y,a.speed,dt);a.routeStatus='Breaching Gate';return false}}
-  if(p.blocked){this.groups[a.species].blocked='route';return false}
-  if(p.action&&!LIGHT.has(a.species)){this.groups[a.species].blocked='climber required';return false}if(p.action){const wall=g.world.objects.get(p.wallId);if(!wall||wall.dead||wall.hp<=0){route.index++;return false}if(dist(a,wall)<Math.max(wall.w||20,wall.h||20)/2+42){if(this.startTransition(a,wall,p,p.action==='climb'))route.index++;else if(this.status==='Climb exit blocked')this.groups[a.species].blocked='climb exit';return false}}
-  const last=route.index===route.steps.length-1,slot=a.armyOrder.slot,side=(slot%9-Math.min(8,(this.groups[a.species]?.members.length||1)-1)/2)*34,row=Math.floor(slot/9);
-  let goal=point(p);if(last&&!o.targetId&&!a.armyOrder.fanTarget){const angle=a.armyOrder.heading??(a.armyOrder.heading=Math.atan2(o.y-a.y,o.x-a.x));goal={x:p.x-Math.sin(angle)*side-Math.cos(angle)*row*32,y:p.y+Math.cos(angle)*side-Math.sin(angle)*row*32};const b=p.formationBounds;if(b){goal.x=clamp(goal.x,b.x-b.ex,b.x+b.ex);goal.y=clamp(goal.y,b.y-b.ey,b.y+b.ey)}if(g.navigation.blocked(goal.x,goal.y,10,'ape'))goal=point(p)}
+  if(p.blocked){this.groupFor(a).blocked='route';return false}
+  if(p.action&&!LIGHT.has(a.species)){this.groupFor(a).blocked='climber required';return false}if(p.action){const wall=g.world.objects.get(p.wallId);if(!wall||wall.dead||wall.hp<=0){route.index++;return false}if(dist(a,wall)<Math.max(wall.w||20,wall.h||20)/2+42){if(this.startTransition(a,wall,p,p.action==='climb'))route.index++;else if(this.status==='Climb exit blocked')this.groupFor(a).blocked='climb exit';return false}}
+  const last=route.index===route.steps.length-1,slot=a.armyOrder.slot,side=(slot%9-Math.min(8,(this.groupFor(a)?.members.length||1)-1)/2)*34,row=Math.floor(slot/9);
+  let goal=point(p);if(last&&!o.targetId&&!a.armyOrder.fanTarget){const angle=a.armyOrder.heading??(a.armyOrder.heading=Math.atan2(o.y-a.y,o.x-a.x));goal={x:p.x-Math.sin(angle)*side-Math.cos(angle)*row*32,y:p.y+Math.cos(angle)*side-Math.sin(angle)*row*32};const offset=a.armyOrder.offset;if(offset&&o.type==='move'){goal={x:p.x+offset.x,y:p.y+offset.y}}
+   const b=p.formationBounds;if(b){goal.x=clamp(goal.x,b.x-b.ex,b.x+b.ex);goal.y=clamp(goal.y,b.y-b.ey,b.y+b.ey)}if(g.navigation.blocked(goal.x,goal.y,10,'ape')){const desired=goal;goal=point(p);if(offset)for(const f of [.8,.6,.4,.2]){const x=p.x+(desired.x-p.x)*f,y=p.y+(desired.y-p.y)*f;if(!g.navigation.blocked(x,y,10,'ape')){goal={x,y};break}}}}
   if(o.type==='shield'&&a.armyOrder.formation&&last){const f=a.armyOrder.formation;goal={x:p.x-Math.sin(f.heading)*f.side-Math.cos(f.heading)*f.back,y:p.y+Math.cos(f.heading)*f.side-Math.sin(f.heading)*f.back};if(g.navigation.blocked(goal.x,goal.y,10,'ape'))goal=point(p)}
   const d=dist(a,goal),arrived=last&&o.targetId?g.objectDistance(a,this.resolve(o)||o)<29:d<(last?26:6);if(arrived){route.index++;delete a._orderStall;return route.index>=route.steps.length}
   const speed=o.type==='shield'?Math.min(a.speed,68)/(a.shield?.hp>0?.9:1):a.speed*(o.type==='charge'?1.35:1);a.target=goal;g.move(a,goal.x-a.x,goal.y-a.y,speed,dt);
-  if(!a._siegeProgress||dist(a,a._siegeProgress)>12){a._siegeProgress={...point(a),at:g.time};delete a._orderStall}else if(g.time-a._siegeProgress.at>10){this.groups[a.species].blocked='route';a._orderStall=true}
+  if(!a._siegeProgress||dist(a,a._siegeProgress)>12){a._siegeProgress={...point(a),at:g.time};delete a._orderStall}else if(g.time-a._siegeProgress.at>10){this.groupFor(a).blocked='route';a._orderStall=true}
   return false;
  }
  attack(a,t,kind,dt){const g=this.g,d=kind==='object'?g.objectDistance(a,t):dist(a,t);
@@ -244,7 +274,7 @@ class Siege {
   this.releaseThrow(a);this.updateRally(a);if(this.transition(a,dt))return true;
   if(a.onWallId&&a.armyOrder){const w=this.g.world.objects.get(a.onWallId);if(!w||w.dead)this.detach(a)}
   if(!a.armyOrder)return this.capuchin(a,dt);
-  const group=this.groups[a.species];if(!group||group.id!==a.armyOrder.group){this.clearActor(a);return false}
+  const group=this.groupFor(a);if(!group||group.id!==a.armyOrder.group){this.clearActor(a);return false}
   if(group.blocked&&this.g.time>=(group.retryAt||0)&&['route','climb exit'].includes(group.blocked)){group.retryAt=this.g.time+2;group.blocked=false;delete a.siegeRoute;this.pathCache.clear()}if(group.blocked||a.armyOrder.index>(group.readyIndex||0)){a.moving=false;return true}let o=group.orders[a.armyOrder.index];if(!o){a.state='hold';return true}
   if(o.type==='rally'){const prior=this.selected;this.selected=[a.species];if(a===group.members.map(id=>this.g.apesById.get(id)).find(p=>p?.hp>0)){if(!this.rally()){group.blocked='rally';this.selected=prior;return true}}this.selected=prior;this.advance(a);return true}
   if(o.type==='follow'){const k=this.g.king;this.g.move(a,k.x+a.offsetX-a.x,k.y+a.offsetY-a.y,a.speed,dt);return true}
@@ -299,13 +329,14 @@ class Siege {
   const next=g.world.objects.get(h.wallNext);if(next){const d=dist(h,next),step=Math.min(d,50*dt);if(d>1){h.x+=(next.x-h.x)/d*step;h.y+=(next.y-h.y)/d*step;h.moving=true}else{h.onWallId=next.id;h.wallNext=null}}
   return true;
  }
- tick(dt){this.updateStones(dt);this.scanTowers();if(this.g.time>=this.nextGroupTick){this.nextGroupTick=this.g.time+.3;this.tickReports();for(const s of SPECIES){const group=this.groups[s];if(!group)continue;const live=group.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)&&a.armyOrder?.group===group.id);group.members=live.map(a=>a.id);if(!live.length){delete this.groups[s];continue}const min=Math.min(...live.map(a=>a.armyOrder.index));if(min>0){group.orders.splice(0,min);for(const a of live)a.armyOrder.index-=min}group.readyIndex=live.map(a=>a.armyOrder.index).sort((a,b)=>a-b)[Math.floor((live.length-1)*.15)]||0;if(!group.orders.length){for(const a of live){const stance=a.infiltration;this.clearActor(a);if(stance)a.infiltration=stance;a.state='hold';a.target=point(a)}delete this.groups[s]}}
+ tick(dt){this.updateStones(dt);this.scanTowers();if(this.g.time>=this.nextGroupTick){this.nextGroupTick=this.g.time+.3;this.tickReports();for(const s of Object.keys(this.groups)){const group=this.groups[s];if(!group)continue;const live=group.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)&&a.armyOrder?.group===group.id);group.members=live.map(a=>a.id);if(!live.length){delete this.groups[s];continue}const min=Math.min(...live.map(a=>a.armyOrder.index));if(min>0){group.orders.splice(0,min);for(const a of live)a.armyOrder.index-=min}group.readyIndex=live.map(a=>a.armyOrder.index).sort((a,b)=>a-b)[Math.floor((live.length-1)*.15)]||0;if(!group.orders.length){for(const a of live){const stance=a.infiltration;this.clearActor(a);if(stance)a.infiltration=stance;a.state='hold';a.target=point(a)}delete this.groups[s]}}
    // Scouting is bounded and applies to the selected known local objects only.
    const devices=this.g.world.getObjects(this.g.king.x,this.g.king.y,Math.max(1000,this.g.viewRadius||700)).filter(o=>['gateControl','prisonControl','generator','radio','alarm','cage'].includes(o.type)&&o.discovered===false&&!o.dead);for(let i=0;i<Math.min(24,devices.length);i++){const o=devices[((this.discoveryCursor||0)+i)%devices.length];if(this.g.apeGrid.nearest(o.x,o.y,230,4).some(a=>this.clearRay(a,o,{ignore:o.id}))){o.discovered=true;const s=this.g.world.sites.get(o.siteId);if(s)s.known=true}}this.discoveryCursor=((this.discoveryCursor||0)+24)%Math.max(1,devices.length);
   }this.garrison();}
- serialize(){return{version:1,selected:this.selected,unitIds:this.unitIds,groups:this.groups,drafts:this.drafts,presets:this.presets,serial:this.serial,reports:this.reports,deliveries:this.deliveries,stones:this.stones,rallyReady:this.rallyReady}}
- restore(d){if(d?.version===1){this.selected=(d.selected||[]).filter(s=>SPECIES.includes(s));this.unitIds=Array.isArray(d.unitIds)?d.unitIds.filter(id=>this.g.apesById.has(id)):null;this.serial=Number.isFinite(d.serial)?d.serial:0;this.rallyReady=Math.max(0,Number(d.rallyReady)||0);this.presets=(d.presets||[]).slice(0,4).map(p=>p.filter(s=>SPECIES.includes(s)));for(const s of SPECIES){const group=d.groups?.[s];if(group&&Array.isArray(group.members)&&Array.isArray(group.orders)){group.members=group.members.filter(id=>this.g.apesById.has(id));group.orders=group.orders.filter(o=>TYPES.has(o.type)&&finite(o)).slice(0,16);this.groups[s]=group}this.drafts[s]=(d.drafts?.[s]||[]).filter(o=>TYPES.has(o.type)&&finite(o)).slice(0,16)}this.reports=(d.reports||[]).filter(r=>finite(r)&&Number.isFinite(r.at)&&this.g.time-r.at<30).slice(-64);this.deliveries=(d.deliveries||[]).filter(r=>Number.isFinite(r.at)).slice(-32);this.stones=(d.stones||[]).filter(b=>finite(b)&&finite(b.from)&&finite(b.to)&&Number.isFinite(b.duration)&&b.duration>0).slice(-256)}
-  for(const a of this.g.apes){this.balance(a);if(a.armyOrder&&!this.groups[a.species])this.clearActor(a);delete a.siegeRoute;if(a.siegeTransition){const t=a.siegeTransition;if(!finite(t.from)||!finite(t.to)||!Number.isFinite(t.duration)||t.duration<=0||dist(t.from,t.to)>180||!this.g.world.objects.get(t.wallId)){delete a.siegeTransition;this.detach(a)}}}
+ serialize(){return{version:1,squads:this.squads,selected:this.selected,unitIds:this.unitIds,groups:this.groups,drafts:this.drafts,presets:this.presets,serial:this.serial,reports:this.reports,deliveries:this.deliveries,stones:this.stones,rallyReady:this.rallyReady}}
+ restore(d){if(d?.version===1){this.selected=(d.selected||[]).filter(s=>SPECIES.includes(s));this.unitIds=Array.isArray(d.unitIds)?d.unitIds.filter(id=>this.g.apesById.has(id)):null;this.serial=Number.isFinite(d.serial)?d.serial:0;this.rallyReady=Math.max(0,Number(d.rallyReady)||0);this.presets=(d.presets||[]).slice(0,4).map(p=>p.filter(s=>SPECIES.includes(s)));this.squads=Array.from({length:4},(_,i)=>Array.isArray(d.squads?.[i])?d.squads[i].filter(id=>this.g.apesById.has(id)):[]);
+   for(const s of [...SPECIES,...Object.keys(d.groups||{}).filter(k=>/^army-[0-9]+$/.test(k)&&d.groups[k]?.id===k)]){const group=d.groups?.[s];if(group&&Array.isArray(group.members)&&Array.isArray(group.orders)){group.members=group.members.filter(id=>this.g.apesById.has(id));group.orders=group.orders.filter(o=>TYPES.has(o.type)&&finite(o)).slice(0,16);this.groups[s]=group}this.drafts[s]=(d.drafts?.[s]||[]).filter(o=>TYPES.has(o.type)&&finite(o)).slice(0,16)}this.reports=(d.reports||[]).filter(r=>finite(r)&&Number.isFinite(r.at)&&this.g.time-r.at<30).slice(-64);this.deliveries=(d.deliveries||[]).filter(r=>Number.isFinite(r.at)).slice(-32);this.stones=(d.stones||[]).filter(b=>finite(b)&&finite(b.from)&&finite(b.to)&&Number.isFinite(b.duration)&&b.duration>0).slice(-256)}
+  for(const a of this.g.apes){this.balance(a);if(a.armyOrder&&!this.groupFor(a))this.clearActor(a);delete a.siegeRoute;if(a.siegeTransition){const t=a.siegeTransition;if(!finite(t.from)||!finite(t.to)||!Number.isFinite(t.duration)||t.duration<=0||dist(t.from,t.to)>180||!this.g.world.objects.get(t.wallId)){delete a.siegeTransition;this.detach(a)}}}
   for(const h of this.g.humans){const t=h.siegeTransition;if(t&&(!finite(t.from)||!finite(t.to)||!Number.isFinite(t.duration)||t.duration<=0||dist(t.from,t.to)>180||!this.g.world.objects.get(t.wallId))){delete h.siegeTransition;this.detach(h);delete h.wallAssignment}if(h.onWallId&&!this.g.world.objects.get(h.onWallId)){this.detach(h);delete h.wallAssignment}}
   for(const o of this.g.world.objects.values())if(o.type==='gate'&&(o.gateState==='open'||o.gateState==='destroyed'||o.dead))o.solid=false;this.g.world.navRevision++;
  }
