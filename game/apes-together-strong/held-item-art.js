@@ -121,8 +121,11 @@
     else if(p.column===2){points=[[.65,.94],[.90,.82]]}
     else if(p.column>=3){points=[[.60,.88],[.91,.88]]}
     if(!f||!sheet)return {left:{x:-13,y:-15},right:{x:18,y:-15},body:{x:0,y:-32},hip:{x:-11,y:-22},back:{x:-10,y:-31},ground:{x:23,y:1},both:{x:2,y:-16}};
-    const unit=slot/(sheet.width/sheet.columns)*(sheet.drawScale||1)*(p.atlas==='kingactions'&&p.row===0?.68:1);
-    const point=(v)=>({x:(f.w*v[0]-f.anchorX)*unit,y:(f.h*v[1]-f.anchorY)*unit});
+    const unit=slot/(f.scale||1)/(sheet.width/sheet.columns)*(sheet.drawScale||1)*(p.atlas==='kingactions'&&p.row===0?.68:1);
+    // Torso sockets stay relative to the planted origin even when an extended
+    // arm shifts the crop. The individual hand coordinates follow the pose.
+    const point=(v)=>p.atlas.startsWith('march-')?{x:(v[0]-.5)*slot,y:(v[1]-100/112)*slot}:
+      {x:(f.w*v[0]-f.anchorX)*unit,y:(f.h*v[1]-f.anchorY)*unit};
     const pixels=p.atlas==='humans'?humanHands[p.row]?.[p.column]:p.atlas==='humanactions'?humanActionHands[p.row]?.[p.column]:null;
     const measured=f.hands,convert=k=>{const i=k==='left'?0:2;return measured?.[k]?{x:(measured[k].x-f.anchorX)*unit,y:(measured[k].y-f.anchorY)*unit}:pixels?{x:(pixels[i]-f.x-f.anchorX)*unit,y:(pixels[i+1]-f.y-f.anchorY)*unit}:point(points[k==='left'?0:1])};
     const left=convert('left'),right=convert('right');
@@ -136,7 +139,7 @@
     if(guns.has(item.id))rotation=['aim','fire'].includes(p.state)?(p.rear?-.28:-.09):(p.rear?1.2:.75);
     else if(['spear','torch','hammer','maul','staff','baton','hook','cutters','axe','saw','trowel','ladle'].includes(item.id))rotation=p.state==='throw'&&p.phase>=.525?1.1:attack?(p.state==='prepare'?-.5:.9):move?Math.sin(p.phase*TAU)*.08:.12;
     if(item.id==='hammer'&&(p.human&&(a.engineerJob||a.constructing)||!a.moving&&working.test(a.activity||'')))rotation=Math.sin(p.phase*TAU)*.45;
-    if(item.id==='axe'&&p.worker)rotation=p.column===0?-.55:.8;
+    if(item.id==='axe'&&p.worker)rotation=p.atlas.startsWith('march-')?(p.column>=17?-.55:.8):(p.column===0?-.55:.8);
     if(item.id==='saw'&&p.worker)rotation=-.8;
     return {x:s.x,y:s.y,rotation};
   }

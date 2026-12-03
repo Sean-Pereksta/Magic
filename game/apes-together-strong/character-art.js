@@ -26,7 +26,7 @@
     const key=pose.atlas+':'+pose.row+':'+pose.column+':'+slot;
     let value=cache.entries.get(key);if(value)return value;
     const atlas=cache.atlases.get('characters-'+pose.atlas),f=data.frames?.[pose.atlas]?.[pose.row+':'+pose.column];if(!atlas||!f)return null;
-    const shadowUnit=slot/(atlas.width/atlas.columns)*(atlas.drawScale||1),unit=shadowUnit*(pose.atlas==='kingactions'&&pose.row===0?.68:1),contacts=[];
+    const shadowUnit=slot/(f.scale||1)/(atlas.width/atlas.columns)*(atlas.drawScale||1),unit=shadowUnit*(pose.atlas==='kingactions'&&pose.row===0?.68:1),contacts=[];
     let left=Infinity,right=-Infinity;for(const contact of f.groundContacts||[]){left=Math.min(left,contact.x-contact.width/2);right=Math.max(right,contact.x+contact.width/2);contacts.push({x:(contact.x-f.anchorX)*shadowUnit,width:Math.max(2,contact.width*shadowUnit*.62)})}
     value={f,x:-f.anchorX*unit,y:-f.anchorY*unit,width:f.w*unit,height:f.h*unit,contacts,shadowX:contacts.length?((left+right)/2-f.anchorX)*shadowUnit:0,shadowWidth:contacts.length?(right-left)*shadowUnit*.54+3:0};
     if(cache.entries.size>=512)cache.entries.delete(cache.entries.keys().next().value);cache.entries.set(key,value);return value;
@@ -59,7 +59,7 @@
     let state='idle',column=0,event=null,phase=cycle;
     const rearStep=human?REAR_HUMAN_STEP:REAR_APE_STEP,frontStep=FRONT_STEP;
     const climbing=a.palisadeClimb||a.climbingWallId&&a.wallClimbUntil>time||a.climbingVehicleId&&a.climbUntil>time||a.siegeTransition&&!a.siegeTransition.stairs;
-    if(a.hp<=0||a.state==='fallen'){state='death';column=human?7:king?5:5;phase=clamp((a.deathAge||a.age||0)/.65,0,1)}
+    if(a.hp<=0||a.state==='fallen'){state='death';column=human?7:king?5:5;phase=clamp((a.deathAge??(king?0:a.age)??0)/.65,0,1)}
     else if(a.blastReaction?.stage==='flight'||a.knockbackUntil>time){state='knockback';column=king?5:human?4:5}
     else if(a.blastReaction?.stage==='gettingUp'||a.staggerUntil>time||a.hitTimer>0){state='hurt';column=king?5:human?4:5}
     else if(climbing){state='climb';column=king?(beat%2?3:4):human?(beat%2?5:6):beat%2?5:(d.rear?3:1);event=beat%2?'gripRight':'gripLeft'}
@@ -88,6 +88,11 @@
     else if(human&&d.rear){column=5}
     else if(!king&&d.rear){column=3}
     if(options.reducedMotion&&RUN_STATES.has(state)){column=d.rear&&!king?(human?5:3):0;event=null}
+    const common={state,direction:d.sector,directionName:d.name,mirror:d.mirror,rear:d.rear,phase,event,beat,king,human,
+      commandOrder,commandGuard:(commandOrder==='hold'||commandOrder==='defend')&&!a.moving,commandCry:event==='warCry',
+      clipId:active?String(anim.start)+':'+anim.kind:state};
+    if(art()?.manifest?.march)return paintedPose(a,common,options);
+    // Source-only compatibility for isolated renderer fixtures without the directional bundle.
     let atlas=human?'humans':king?'king':'apes',row=human?humanRow(a):king?d.row:index;
     if(!human&&!king){
       if(state==='climb'){atlas='actions';column=beat%2?4:3}
@@ -109,28 +114,57 @@
     if(king&&state==='climb'){atlas='kingactions';row=0;column=beat%2?1:0}
     if(king&&['command','victory'].includes(state)){atlas='kingactions';row=0;column=2}
     if(king&&state==='death'){atlas='kingactions';row=1;column=phase<.35?0:phase<.75?1:2}
-    const pose={atlas,state,column,row,
-      direction:d.sector,directionName:d.name,mirror:d.mirror,rear:d.rear,phase,event,beat,king,human,
-      commandOrder,commandGuard:(commandOrder==='hold'||commandOrder==='defend')&&!a.moving,commandCry:event==='warCry',
-      clipId:active?String(anim.start)+':'+anim.kind:state,sourceDirectionCount:king?8:4};
+    const pose={...common,atlas,column,row,sourceDirectionCount:king?8:4};
     return window.ATSOutfitArt?.pose(a,pose,options,time)||pose;
   }
 
-  // The renderer owns gait history. Changing orders or turning must never
-  // restart a stride, and a stationary actor must not march in place.
-  const strides=new WeakMap(),travelStates=new Set(['idle','run','sprint','carry','rest','injured','aim','fire','prepare']);
+  // The action columns are baked from the same dressed turnaround as the
+  // stride. Resolve identity first, including while an upgrade is decoding.
+  function paintedPose(a,p,options){
+    const outfit=window.ATSOutfitArt,opts={king:p.king,tribeId:options.tribeId||a.tribeId};
+    const base=p.human?'march-human'+humanRow(a):outfit.marchBase(a,opts);
+    const wanted=p.human?base:outfit.marchFor(a,opts);
+    const atlas=art().get('characters-'+wanted)?wanted:base;
+    let state=p.state,worker=false;
+    if(!p.human&&!a.moving&&a.hp>0&&['idle','carry'].includes(state)){
+      const task=a.activity||'';
+      state=/chop|clearing/.test(task)?'chopping':/garden|gather/.test(task)?'gathering':
+        /cook/.test(task)?'cooking':/saw|woodwork/.test(task)?'sawing':/build|repair/.test(task)?'building':state;
+      worker=state!==p.state;
+    }
+    const t=clamp(p.phase||0,0,1),still=options.reducedMotion;
+    const clip=frames=>frames[Math.min(frames.length-1,Math.floor(t*frames.length))];
+    let column=0;
+    switch(state){
+      case 'death':column=still?33:Math.min(33,27+Math.floor(t*7));break;
+      case 'knockback':column=26;break;
+      case 'hurt':column=still?25:24+Math.min(2,Math.floor(Math.max(0,a.hitTimer||0)*16));break;
+      case 'aim':column=13;break;
+      case 'fire':column=still?13:clip([26,25,24,13]);break;
+      case 'radio':column=15;break;
+      case 'attack':case 'chargeAttack':column=still?16:clip([16,16,15,14,13,0]);break;
+      case 'heavyAttack':column=still?16:clip([20,19,18,16,15,14,13,0]);break;
+      case 'throw':column=still?16:clip([17,18,19,20,16,15,14,13,0]);break;
+      case 'command':case 'victory':column=still?19:clip([17,18,19,20,20,19,18,17]);break;
+      case 'climb':column=still?15:clip([13,14,15,16,15,14,13,21,22,23,22,21]);break;
+      case 'chopping':case 'building':column=still?15:clip([17,18,19,18,16,15,14,13]);break;
+      case 'gathering':case 'cooking':case 'sawing':column=still?13:clip([13,14,15,14,13,0]);break;
+      case 'prepare':column=13;break;
+      case 'run':case 'sprint':column=still?0:1+Math.floor(t*12)%12;break;
+    }
+    return {...p,state,worker,atlas,column,row:DIRECTIONS[p.direction].row,tribe:opts.tribeId,
+      illustratedArmor:!p.human,sourceDirectionCount:8};
+  }
+
+  const strides=new WeakMap();
   function travel(r,a,p){
-    if(!travelStates.has(p.state)||!art()?.manifest?.march)return p;
-    const suit=p.human?'':window.ATSOutfitArt?.atlasFor(a,{king:p.king,tribeId:p.tribe})||'';
-    const look=p.human?'human'+humanRow(a):suit&&!suit.endsWith('-base')?suit:
-      p.king?(suit.split('-')[1]||'ironback'):(species.includes(a.species)?a.species:'gorilla');
-    const atlas='march-'+look;
-    if(!art().get('characters-'+atlas))return p;
+    if(!art()?.manifest?.march||!RUN_STATES.has(p.state))return p;
+    const actor=a._strideActor||a;
     let column=0;
     if(a.moving&&!r.reducedMotion){
       const now=r.time||0;
-      let last=strides.get(a);
-      if(!last){last={x:a.x,y:a.y,time:now,phase:(hash(a.id)%120)/120};strides.set(a,last)}
+      let last=strides.get(actor);
+      if(!last){last={x:a.x,y:a.y,time:now,phase:(hash(a.id)%120)/120};strides.set(actor,last)}
       const distance=Math.hypot(a.x-last.x,a.y-last.y),dt=now-last.time;
       if(dt>0&&dt<.3){
         const stride=p.human?69:p.king?88:[82,66,87,62,63,48][Math.max(0,species.indexOf(a.species))];
@@ -138,8 +172,8 @@
       }
       last.x=a.x;last.y=a.y;last.time=now;
       column=1+Math.floor(last.phase*12);
-    }else strides.delete(a);
-    return {...p,atlas,row:DIRECTIONS[p.direction].row,column,sourceDirectionCount:8};
+    }else strides.delete(actor);
+    return {...p,column};
   }
 
   function atlasImage(r,name,a){
@@ -154,7 +188,7 @@
   }
   function frame(r,c,a,pose,slot){
     const geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a);
-    if(!image||!geometry){const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
+    if(!image||!geometry){if(art()?.manifest?.march)return false;const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
     const f=geometry.f;if(!window.ATSOutfitArt?.frame(r,c,a,pose,slot,geometry,image))c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
     r.characterArtworkDraws=(r.characterArtworkDraws||0)+1;return true;
   }
@@ -171,6 +205,11 @@
   function cosmeticMotion(r,c,a,p){
     window.ATSCommandAnimation?.apply(c,a,p,r.time,r.reducedMotion);
     if(r.reducedMotion)return;
+    if(modern()&&['attack','chargeAttack','heavyAttack','throw'].includes(p.state)){
+      const reach=p.state==='throw'?Math.sin(Math.PI*p.phase):1-clamp(p.phase,0,1);
+      const angle=p.direction*Math.PI/4;
+      c.translate(Math.abs(Math.cos(angle))*reach*6,Math.sin(angle)*reach*3);
+    }
     if(['idle','aim','radio'].includes(p.state)){
       // Breathe around the planted-foot origin. Translating the whole cutout
       // would separate its contact foot from the ground and look like hovering.
@@ -179,9 +218,10 @@
       c.rotate(Math.sin(p.phase*TAU)*.045);
     }else if(p.state==='injured'||p.state==='rest')c.scale(1,.96);
   }
+  const modern=()=>!!art()?.manifest?.march;
   P.usesPaintedPrimate=function(a={},king=false){return !!metadata()&&!!art()?.get(king||a.id==='king'?'characters-king':'characters-apes')};
   P.drawPrimateGeometry=function(c,a={},options={}){
-    if(!art()?.get(options.king||a.id==='king'?'characters-king':'characters-apes')||!metadata())return previousGeometry.call(this,c,a,options);
+    if(!modern()&&(!art()?.get(options.king||a.id==='king'?'characters-king':'characters-apes')||!metadata()))return previousGeometry.call(this,c,a,options);
     const p=travel(this,a,resolve(a,this.time||0,{king:options.king,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),slot=p.king?84:sizes[index],outerFlip=Math.cos(a.dir||0)<-.15?-1:1;
     stamp(this,a,p);c.save();
@@ -220,9 +260,9 @@
   };
   // The painted sheet already batches every pose. Re-rasterizing actors into
   // old direction-agnostic crowd canvases would lose their rear views.
-  P.drawApeSprite=function(c,a){if(!art()?.get('characters-apes'))return previousApeSprite.call(this,c,a);this.drawApe(c,a,false);return false};
+  P.drawApeSprite=function(c,a){if(!modern()&&!art()?.get('characters-apes'))return previousApeSprite.call(this,c,a);this.drawApe(c,a,false);return false};
   P.drawApe=function(c,a,king,exposure){
-    if(!king||a.hp>0||!art()?.get('characters-kingactions'))return previousApe.call(this,c,a,king,exposure);
+    if(!king||a.hp>0||(!modern()&&!art()?.get('characters-kingactions')))return previousApe.call(this,c,a,king,exposure);
     // Three actual collapse poses settle the King with the laurel still painted
     // on his head; rotating a live standing frame cannot provide this silhouette.
     const p=resolve(a,this.time||0,{king:true,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion});
@@ -244,7 +284,7 @@
   };
   const equipment=P.drawEquipment;
   if(equipment)P.drawEquipment=function(c,a,king=false){
-    if(!art()?.get('characters-apes')||!a.equipment||a.hp<=0||a._atlas)return equipment.call(this,c,a,king);
+    if(!modern()&&!art()?.get('characters-apes')||!a.equipment||a.hp<=0||a._atlas)return equipment.call(this,c,a,king);
     const gear=a.equipment,sockets=this.characterAttachment(a,king);
     // Torso armor remains on the original progression layer; items attached to
     // hands follow their authored pose independently of the chest.
@@ -277,7 +317,7 @@
     c.restore();
   }
   P.drawHuman=function(c,a){
-    if(!art()?.get('characters-humans')||!metadata()||window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready())return previousHuman.call(this,c,a);
+    if(!modern()&&(!art()?.get('characters-humans')||!metadata()||window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready()))return previousHuman.call(this,c,a);
     const p=travel(this,a,resolve(a,this.time||0,{human:true,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz})),
       size=a.role==='juggernaut'?1.12:a.role==='assault'?1.04:1;
     stamp(this,a,p);ellipse(c,0,2,12*size,4.3,'rgba(0,5,8,.4)');c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
@@ -299,22 +339,23 @@
     if(a.squadOrder==='Hold Line'&&this.camera.zoom>.9&&this.detailLevel<2)line(c,-8,7,8,7,'#9fb8a0',2);
     c.restore();
   };
-  P.drawHumanSprite=function(c,a){if(!art()?.get('characters-humans'))return previousHumanSprite.call(this,c,a);this.drawHuman(c,a);return true};
+  P.drawHumanSprite=function(c,a){if(!modern()&&!art()?.get('characters-humans'))return previousHumanSprite.call(this,c,a);this.drawHuman(c,a);return true};
 
   P.drawCorpses=function(game){
-    if(!art()?.get('characters-apes')||!art()?.get('characters-humans')||!metadata())return previousCorpses.call(this,game);
+    if(!modern()&&(!art()?.get('characters-apes')||!art()?.get('characters-humans')||!metadata()))return previousCorpses.call(this,game);
     const other=(game.corpses||[]).filter(a=>a.type!=='ape'&&a.type!=='human');if(other.length)previousCorpses.call(this,{...game,corpses:other});
     const c=this.ctx,z=this.camera.zoom;
     for(const a of game.corpses||[]){
       if(a.type!=='ape'&&a.type!=='human')continue;const ground=this.project(a.x,a.y);if(!this.visible(ground,180*z))continue;
-      const human=a.type==='human',p=resolve(a,this.time||0,{human,reducedMotion:this.reducedMotion}),
+      const human=a.type==='human',dead={...a,hp:0,deathAge:a.age||0,dir:!human&&Number.isFinite(a.visualDir)&&!(a.attackTimer>0)?a.visualDir:a.dir},
+        p=resolve(dead,this.time||0,{human,reducedMotion:this.reducedMotion}),
         t=this.reducedMotion?1:clamp((a.age||0)/.65,0,1),ease=1-(1-t)**3,sign=Math.cos(a.fallDir||0)<0?-1:1,
         airborne=a.blastReaction?.stage==='flight',height=airborne?Math.max(0,a.blastReaction.height||0):0;
       c.save();c.translate(ground.x,ground.y);c.scale(z,z);c.globalAlpha=clamp(a.life/2,0,.84);
       ellipse(c,0,2,22,6,'rgba(0,8,12,.28)');c.translate(Math.cos(a.fallDir||0)*ease*8,-height);
       c.scale((p.mirror?-1:1)*(a.bodyScale||1),a.bodyScale||1);
       if(airborne)c.rotate(a.blastReaction.rotation||0);
-      else if(!human&&p.illustratedArmor){/* The selected full-body sheet includes its own falling and settled poses. */}
+      else if(modern()||!human&&p.illustratedArmor){/* The selected full-body sheet includes its own falling and settled poses. */}
       else if(!human&&t<.72){p.atlas='actions';p.column=1;c.rotate((a.fallVariant===1?-1:1)*sign*ease*(a.fallVariant===2?2.65:1.48));c.scale(1,1-ease*.24)}
       else if(!human){p.atlas='actions';p.column=5;c.scale(1,.9)}
       else if(t<.72){c.rotate(sign*ease*1.45);p.column=4}

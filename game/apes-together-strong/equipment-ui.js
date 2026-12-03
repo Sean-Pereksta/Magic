@@ -12,10 +12,23 @@ class EquipmentUI{
  changed(){this.onChange();this.update()}
  preview(card,g,it){
   if(!it.standardArmor&&!it.royalSet)return;
-  const a=it.king?{...g.king,outfit:{royal:it.id}}:{species:this.scope.startsWith('species:')?this.scope.split(':')[1]:'gorilla',outfit:{body:it.id}},atlas=window.ATSOutfitArt?.atlasFor(a,{king:!!it.king,tribeId:g.tribe?.id||g.king.tribeId});
+  const a=it.king?{...g.king,outfit:{royal:it.id}}:{species:this.scope.startsWith('species:')?this.scope.split(':')[1]:'gorilla',outfit:{body:it.id}};
+  const options={king:!!it.king,tribeId:g.tribe?.id||g.king.tribeId},art=window.ATSOutfitArt;
+  const atlas=art?.marchFor?.(a,options),base=art?.marchBase?.(a,options);
   if(!atlas)return;const canvas=el('canvas');canvas.width=240;canvas.height=180;canvas.style.cssText='display:block;max-width:100%;height:112px;margin:8px auto';canvas.setAttribute('aria-label',it.label+' illustrated appearance');card.append(canvas);
-  const draw=()=>{const asset=window.ATSVisualAssets,im=asset?.get('characters-'+atlas),f=asset?.manifest?.characters?.frames?.[atlas]?.['0:0'];if(!im||!f)return;const c=canvas.getContext('2d'),scale=Math.min(210/f.w,166/f.h);c.clearRect(0,0,240,180);c.drawImage(im,f.x,f.y,f.w,f.h,(240-f.w*scale)/2,174-f.h*scale,f.w*scale,f.h*scale)};
-  draw();window.ATSVisualAssets?.preload?.(['characters-'+atlas]).then(()=>{if(canvas.isConnected)draw()});
+  const asset=window.ATSVisualAssets;
+  const draw=name=>{
+   const im=asset?.get('characters-'+name),f=asset?.manifest?.characters?.frames?.[name]?.['0:0'];
+   if(!im||!f)return false;
+   const c=canvas.getContext('2d'),scale=Math.min(210/f.w,166/f.h);
+   c.clearRect(0,0,240,180);c.imageSmoothingEnabled=false;
+   c.drawImage(im,f.x,f.y,f.w,f.h,(240-f.w*scale)/2,174-f.h*scale,f.w*scale,f.h*scale);
+   return true;
+  };
+  if(!draw(atlas)){
+   draw(base);
+   asset?.preload?.(['characters-'+atlas]).then(()=>{if(canvas.isConnected)draw(atlas)});
+  }
  }
  commission(g,e,current,it,ids){
   if(it.path){this.pendingPath=it.id;this.update();return}

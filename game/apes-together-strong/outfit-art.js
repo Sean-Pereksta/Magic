@@ -5,7 +5,15 @@
 const art=()=>window.ATSVisualAssets,meta=()=>art()?.manifest?.['armor-sprites'];
 const tribes=['ironback','shadowhand','emberwood'],species=['gorilla','chimpanzee','orangutan','gibbon','mandrill','capuchin'];
 const looks={age1Royal:'age1',age2Royal:'age2',commandRoyal:'command',powerRoyal:'power',shadowRoyal:'shadow'};
-const ready=()=>!!art()?.get('characters-armor-gorilla-base');
+const ready=()=>!!art()?.get(art()?.manifest?.march?'characters-march-gorilla':'characters-armor-gorilla-base');
+function marchBase(a,p={}){
+ const tribe=p.tribeId||a.tribeId;
+ return 'march-'+(p.king||a.id==='king'?(tribes.includes(tribe)?tribe:'ironback'):(species.includes(a.species)?a.species:'gorilla'));
+}
+function marchFor(a,p={}){
+ const suit=atlasFor(a,p);
+ return suit.endsWith('-base')?marchBase(a,p):'march-'+suit;
+}
 function atlasFor(a,p={}){
  if(p.king||a.id==='king'){const tribe=tribes.includes(p.tribeId||a.tribeId)?p.tribeId||a.tribeId:'ironback',id=window.ATSArmorProgression?.canonical(a.outfit?.royal)||a.outfit?.royal;return 'armor-'+tribe+'-'+(looks[id]||'base')}
  const id=window.ATSArmorProgression?.canonical(a.outfit?.body)||a.outfit?.body,item=window.ATSOutfitItems?.[id],kind=species.includes(a.species)?a.species:'gorilla';
@@ -64,5 +72,6 @@ function actor(r,c,a,p,slot,g,image,items){
  c.drawImage(entry.canvas,entry.x,entry.y,entry.width,entry.height);cache.standins.set(baseKey,entry);return true;
 }
 const render=ATSRenderer.prototype.draw;ATSRenderer.prototype.draw=function(...args){this._outfitNewFrames=0;return render.apply(this,args)};
-window.ATSOutfitArt={version:3,ready,atlasFor,pose,armor,frame,actor};
+window.ATSOutfitArt={version:3,ready,atlasFor,marchFor,marchBase,pose,armor,frame,actor};
 })();
+

@@ -5,6 +5,10 @@ const assetRoot=path.join(__dirname,'assets','visual'),manifest={},sources={};
 for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites','march']){
  const data=JSON.parse(fs.readFileSync(path.join(assetRoot,family,'manifest.json'),'utf8'));
  if(family==='outfits'){data.atlases=data.atlases.filter(a=>['outfits-shields-tools','outfits-tribal-structures'].includes(a.id));data.characterFrames={};data.frames=Object.fromEntries(Object.entries(data.frames).filter(([id])=>['shields-tools','tribal-structures'].includes(id)))}
+ // Only the new directional bodies ship. Keep historical source assets
+ // available to the source artwork tests without embedding them in the game.
+ if(family==='characters'){manifest.characters={version:4,atlases:[],frames:{}};continue}
+ if(family==='armor-sprites')continue;
  manifest[family]=data;
  for(const atlas of data.atlases){
   if(sources[atlas.id])throw new Error('Duplicate atlas: '+atlas.id);
