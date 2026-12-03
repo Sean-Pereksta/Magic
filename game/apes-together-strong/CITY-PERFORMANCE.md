@@ -13,3 +13,5 @@ Two sequential local Chrome runs at 1280 × 720 sampled 121 frames each with 212
 | Median drawing | 25.0 ms | 18.1 ms |
 
 Under sustained pressure with at least 120 apes, ordinary follower updates are staggered and interpolated. The world canvas can temporarily render at reduced resolution. Interface text stays at native resolution. These figures describe one desktop setup. Browser load, hardware and troop composition affect frame times. Physical phones were not benchmarked.
+
+A repeat with a median of 54 humans and a peak of 60 measured a 66.7 ms median and 99.8 ms at the 95th percentile. Heavy encounters therefore varied from roughly 15 to 30 FPS. The busiest fights still show visible slowdown.

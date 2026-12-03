@@ -99,7 +99,7 @@ const R=ATSRenderer.prototype,ground=R.drawGroundChunk,object=R.drawObject;
 R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
  ground.call(this,c,w,bx,by,size,tiles,decoration);
  const span=size*tiles,cx=(bx+.5)*span,cy=(by+.5)*span,A=window.ATSVisualAssets;
- const frames=A?.manifest?.environment?.frames,im=A?.get('materials-atlas');
+ const frames=A?.manifest?.environment?.frames,im=A?.get('materials-atlas'),paving=A?.get('paving');
  if(!im||!frames?.stone||!frames.road)return;
  for(let i=Math.floor((cx-span/2)/C);i<=Math.floor((cx+span/2)/C);i++)for(let j=Math.floor((cy-span/2)/C);j<=Math.floor((cy+span/2)/C);j++){
   if(i%6||j%3)continue;
@@ -115,12 +115,24 @@ R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
    const a=x+62,b=y+62,wx=city.x+a,wy=city.y+b,r=w._roadInfo(wx,wy);
    if(w.waterBlocked(wx,wy,88))continue;
    const n=w._hashAt(i*6+u,j*6+v,4572),free=r.dx<59||r.dy<59;
-   c.drawImage(im,...frames.road.rect,x,y,step+1,step+1);
-   c.fillStyle='rgba(137,119,92,.19)';c.fillRect(x,y,step+1,step+1);
+   // Bake street materials into the normal ground cache. Reflect alternating
+   // blocks so matching stone edges meet at chunk boundaries.
+   if(paving){
+    c.save();c.translate(a,b);c.scale(u%2?-1:1,v%2?-1:1);
+    c.drawImage(paving,4,4,504,504,-62.5,-62.5,125,125);
+    c.globalAlpha*=.13+.45*n;
+    c.drawImage(paving,516,516,504,504,-62.5,-62.5,125,125);
+    c.restore();
+   }else c.drawImage(im,...frames.road.rect,x,y,step+1,step+1);
    const ox=free&&r.dx<59?(wx>r.x?24:-24):0,oy=free&&r.dy<59?(wy>r.y?24:-24):0;
    const width=ox?42:86,height=oy?42:86;
-   c.drawImage(im,...frames.stone.rect,a+ox-width/2,b+oy-height/2,width,height);
-   c.fillStyle='rgba(215,201,166,.29)';c.fillRect(a+ox-width/2,b+oy-height/2,width,height);
+   const left=a+ox-width/2,top=b+oy-height/2;
+   if(paving){
+    // Pale flagstone walks surround the warmer brick market courtyards.
+    c.drawImage(paving,516,4,504,504,left,top,width,height);
+    if(!free&&u>=0&&v<0)c.drawImage(paving,4,516,504,504,left+8,top+8,width-16,height-16);
+    c.fillStyle='rgba(28,31,26,.22)';c.fillRect(left,top,width,height);
+   }else c.drawImage(im,...frames.stone.rect,left,top,width,height);
    if(free){
     c.drawImage(im,...frames.meadow.rect,a+ox-width/2+4,b+oy-height/2+4,width-8,height-8);
     ornaments.push([a+ox,b+oy, n<.55?13:n<.77?12:14,65]);

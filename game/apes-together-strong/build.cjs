@@ -21,6 +21,7 @@ for(const family of ['characters','environment','equipment','held-items','settle
 }
 manifest.ascendant=JSON.parse(fs.readFileSync(path.join(assetRoot,'ascendant.json'),'utf8'));
 sources.ascendant='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'ascendant.webp')).toString('base64');
+sources.paving='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'paving.webp')).toString('base64');
 sources.urban='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'urban.webp')).toString('base64');
 const bundle='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest,sources}).replace(/</g,'\\u003c')+';</script>\n';
 const commandRoot=path.join(__dirname,'assets','command-sounds');
