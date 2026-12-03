@@ -1,7 +1,6 @@
 import {FACTIONS, DRAFT_ROLES, RECRUIT_ROLES, draftCost, armyCost} from './engine.mjs';
 
 const ROLES = DRAFT_ROLES;
-const TACTICAL_ROLES = ['guardian', 'ranger', 'shaper'];
 const ROLE_LABELS = {leader:'Commander',scout:'Scout',brute:'Bruiser',mystic:'Mystic',guardian:'Guardian',ranger:'Ranger',shaper:'Shaper'};
 const FACTION_KEYS = ['bloom', 'chaos', 'choir'];
 const DEFAULT_ROLES = ['leader', 'scout', 'scout', 'brute', 'mystic'];
@@ -122,12 +121,11 @@ export function applyDraftAction(draft, action = {}) {
 }
 
 function sprite(draft, role) {
-  const tactical=TACTICAL_ROLES.includes(role),column=tactical?TACTICAL_ROLES.indexOf(role)*50:ROLES.indexOf(role)*100/3,row=FACTION_KEYS.indexOf(draft.faction);
-  return `<span class="draft-sprite${tactical?' tactical-sprite':''}" style="background-position:${column}% ${tactical?[0,48,94][row]:row*50}%" aria-hidden="true"></span>`;
+  return `<span class="draft-sprite" style="background:url('./flag-capture/assets/paint/${draft.faction}-${role}.webp') center/contain no-repeat" aria-hidden="true"></span>`;
 }
 
 function skillDetails(definition){
-  return `<p>${esc(definition.description)}</p><p class="draft-movement"><strong>${esc(definition.movement)}</strong> · ${esc(definition.movementDescription)}</p><ul>${definition.abilities.map(skill=>`<li><strong>${esc(skill.name)}</strong><span>${esc(skill.description)} <b>${skill.cooldown}s recharge</b></span></li>`).join('')}</ul>`;
+  return `<p>${esc(definition.description)}</p><p class="draft-movement"><strong>${esc(definition.pattern)}</strong> · ${esc(definition.movementDescription)}</p><ul>${definition.abilities.map(skill=>`<li><strong>${esc(skill.name)}</strong><span>${esc(skill.description)} <b>${skill.recovery}s recovery · ${skill.cooldown}s recharge</b></span></li>`).join('')}</ul>`;
 }
 
 /** Army and deployment phases share one state and the same delegated actions. */
@@ -145,7 +143,7 @@ export function renderDraft(draft, {phase = 'all', showGrid = true} = {}) {
   }).join('');
   const shop = RECRUIT_ROLES.filter(role=>faction.units[role]).map(role => {
     const def = faction.units[role], cost = draftCost(role);
-    return `<article class="draft-offer"><button type="button" class="draft-buy" data-draft-action="buy" ${attrs} data-role="${role}" ${remaining < cost || draft.army.length >= 8 ? 'disabled' : ''} aria-label="Buy ${esc(def.name)} for ${cost} coins">${sprite(draft, role)}<span><strong>+ ${esc(def.name)}</strong><small>${ROLE_LABELS[role]} · ${def.hp} HP · ${def.damage} damage</small><small>${def.move} move · ${def.range} range</small><em>${esc(def.abilities.map(skill=>skill.name).join(' · '))}</em></span><b class="draft-price">${cost}<small>coins</small></b></button><details class="draft-creature-notes"><summary>Skills & tactics <span class="sr-only">for ${esc(def.name)}</span></summary>${skillDetails(def)}</details></article>`;
+    return `<article class="draft-offer"><button type="button" class="draft-buy" data-draft-action="buy" ${attrs} data-role="${role}" ${remaining < cost || draft.army.length >= 8 ? 'disabled' : ''} aria-label="Buy ${esc(def.name)} for ${cost} coins">${sprite(draft, role)}<span><strong>+ ${esc(def.name)}</strong><small>${ROLE_LABELS[role]} · ${def.hp} HP · ${def.damage} damage</small><small>${esc(def.pattern)} · ${def.range} attack range</small><em>${esc(def.abilities.map(skill=>skill.name).join(' · '))}</em></span><b class="draft-price">${cost}<small>coins</small></b></button><details class="draft-creature-notes"><summary>Skills & tactics <span class="sr-only">for ${esc(def.name)}</span></summary>${skillDetails(def)}</details></article>`;
   }).join('');
   const cells = homeRows(draft).flatMap(y => Array.from({length: draft.width}, (_, x) => {
     const index = draft.positions.findIndex(point => point.x === x && point.y === y), role = draft.army[index], name = role ? faction.units[role].name : 'empty';

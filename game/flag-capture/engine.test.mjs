@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FACTIONS, MAPS, MODES, DIFFICULTIES, BOARD_SIZES, DRAFT_BUDGET,DEFAULT_ARMY,draftCost,armyCost,defaultArmyForBudget,createGame, unitDef, skillDef, skillReadyAt, movementRange, at, legalActions, applyAction, advance, chooseAIAction, recruit } from './engine.mjs';
+import { FACTIONS, MAPS, MODES, DIFFICULTIES, BOARD_SIZES, DRAFT_BUDGET,DEFAULT_ARMY,draftCost,armyCost,defaultArmyForBudget,createGame, unitDef, skillDef, skillReadyAt, movementRange, spellRank, actionRecovery, at, legalActions, applyAction, advance, chooseAIAction, recruit } from './engine.mjs';
 
 function arena(options={}) {
   const s=createGame(options);s.units=[];s.nextAiAt=Infinity;s.aiRecruitAt=Infinity;
@@ -45,21 +45,20 @@ test('movement follows paths, shares attack cooldown, and rejects premature repe
   tick(s,3.4);assert.equal(find(s,u,'move'),undefined);tick(s,0.1);assert.ok(find(s,u,'move'));
 });
 
-test('both sides act independently with no turn switch; allies allow passage but not shared destinations',()=>{
+test('both sides act independently with no turn switch; knights leap over allies but cannot share destinations',()=>{
   const s=arena(),u=add(s,'player','bloom','scout',0,0),v=add(s,'ai','chaos','scout',8,6);add(s,'player','bloom','brute',1,0);
-  assert.equal(find(s,u,'move',{x:1,y:0}),undefined);assert.ok(find(s,u,'move',{x:2,y:0}));
-  play(s,u,'move',{x:2,y:0});play(s,v,'move',{x:6,y:6});assert.equal(u.readyAt,2);assert.equal(v.readyAt,2);
+  assert.equal(find(s,u,'move',{x:1,y:0}),undefined);assert.equal(find(s,u,'move',{x:2,y:0}),undefined);assert.ok(find(s,u,'move',{x:2,y:1}));
+  play(s,u,'move',{x:2,y:1});play(s,v,'move',{x:6,y:6});assert.equal(u.readyAt,2);assert.equal(v.readyAt,2);
 });
 
-test('basic and special orders share troop recovery and the army order pool',()=>{
+test('ready pieces act immediately, even with zero legacy orders',()=>{
   const s=arena(),u=add(s,'player','bloom','scout',2,5),ally=add(s,'player','bloom','brute',1,5);add(s,'ai','chaos','leader',8,0);
-  assert.deepEqual(s.orders,{player:1,ai:1});
-  const invalid={type:'move',unitId:u.id,x:8,y:6};assert.equal(applyAction(s,invalid).ok,false);assert.equal(s.orders.player,1);
-  play(s,u,'move',{x:2,y:4});assert.equal(s.orders.player,0);assert.deepEqual(legalActions(s,ally.id),[]);
-  tick(s,2);assert.equal(find(s,u,'ability'),undefined);
-  tick(s,.4);play(s,u,'ability',{x:2,y:3});assert.equal(u.abilityReadyAt,10.4);assert.equal(u.readyAt,4.4);
-  tick(s,4.8);assert.deepEqual(s.orders,{player:2,ai:2});assert.ok(find(s,u,'move'));assert.equal(find(s,u,'ability'),undefined);
-  tick(s,3.2);assert.ok(find(s,u,'ability'));assert.deepEqual(s.orders,{player:2,ai:2});
+  s.orders.player=0;
+  play(s,u,'move',{x:2,y:4});play(s,ally,'move',{x:1,y:4});
+  assert.deepEqual(legalActions(s,u.id),[]);tick(s,2);
+  play(s,u,'ability',{x:2,y:3});assert.equal(u.abilityReadyAt,10);assert.equal(u.readyAt,5);
+  tick(s,3);assert.ok(find(s,u,'move'));assert.equal(find(s,u,'ability'),undefined);
+  tick(s,5);assert.ok(find(s,u,'ability'));
 });
 
 test('beacon capture persists after leaving and scores exactly at the common 6-second pulse',()=>{
@@ -72,7 +71,7 @@ test('beacon capture persists after leaving and scores exactly at the common 6-s
 test('attacks apply shields, grove cover, curses, and Chaos temper',()=>{
   const s=arena(),u=add(s,'player','chaos','mystic',2,3,{hp:6}),v=add(s,'ai','bloom','leader',4,3,{shield:1,cursed:1});
   s.tiles[3*9+4].terrain='grove';const hp=v.hp;play(s,u,'attack',v);
-  assert.equal(v.hp,hp-3);assert.equal(v.shield,0);assert.equal(v.cursed,0);assert.equal(u.readyAt,2.8);
+  assert.equal(v.hp,hp-3);assert.equal(v.shield,0);assert.equal(v.cursed,0);assert.equal(u.readyAt,3.3);
   assert.equal(applyAction(s,{type:'attack',unitId:u.id,x:v.x,y:v.y}).ok,false);
 });
 
@@ -87,7 +86,7 @@ test('Brace blocks one hit for up to three seconds and never stacks with a ward'
   const result=play(s,u,'guard');assert.equal(result.events[0].type,'brace');assert.equal(u.braceUntil,3);assert.equal(u.shield,1);
   const hit=play(s,foe,'attack',u).events.find(e=>e.type==='damage');
   assert.deepEqual([hit.value,hit.braceAbsorbed,hit.wardAbsorbed,u.shield,u.braceUntil],[1,2,0,1,0]);
-  tick(s,3);u.shield=3;play(s,u,'guard');const second=play(s,foe,'attack',u).events.find(e=>e.type==='damage');
+  tick(s,3.5);u.shield=3;play(s,u,'guard');const second=play(s,foe,'attack',u).events.find(e=>e.type==='damage');
   assert.deepEqual([second.value,second.wardAbsorbed,second.wardBroken,u.shield,u.braceUntil],[0,3,true,0,0]);
   tick(s,3);play(s,u,'guard');tick(s,2);assert.equal(find(s,u,'guard'),undefined);
   play(s,u,'move',{x:3,y:4});assert.equal(u.braceUntil,0);
@@ -109,7 +108,7 @@ test('Judgment Ray hits a hovering water occupant and stops before troops beyond
 
 test('Bloomcall heals allies in radius, never enemies, and starts a ten-second special cooldown',()=>{
   const s=arena(),u=add(s,'player','bloom','leader',4,4,{hp:5}),ally=add(s,'player','bloom','scout',4,3,{hp:2}),foe=add(s,'ai','chaos','leader',5,4,{hp:5});
-  play(s,u,'ability',u);assert.equal(u.hp,8);assert.equal(ally.hp,5);assert.equal(foe.hp,5);assert.equal(u.abilityReadyAt,10);assert.equal(u.readyAt,3);
+  play(s,u,'ability',u);assert.equal(u.hp,8);assert.equal(ally.hp,5);assert.equal(foe.hp,5);assert.equal(u.abilityReadyAt,10);assert.equal(u.readyAt,6);
 });
 
 test('Sporehop crosses obstacles and plants a grove; roots block movement and warp',()=>{
@@ -155,6 +154,7 @@ test('Foldhorn can be dodged, braced or interrupted, and strikes a new foe on th
     const v=add(s,'player','bloom','scout',4,4);
     const help=add(s,'player','bloom',counter==='root'?'ranger':counter==='kill'?'mystic':'brute',5,3);
     if(counter==='kill')ram.hp=2;
+    if(counter==='switch')help.y=4;
     const diagonal=legalActions(s,ram.id).find(a=>a.type==='ability'&&a.targetId===help.id);
     assert.equal(diagonal,undefined);
     play(s,ram,'ability',v);
@@ -181,7 +181,7 @@ test('Bad Omen modifies one incoming hit and leaves an independent cooldown',()=
 
 test('Concordance refreshes other allies shared cooldown without refreshing itself or other specials',()=>{
   const s=arena(),u=add(s,'player','choir','leader',4,5),ally=add(s,'player','choir','scout',4,4,{readyAt:5,abilityReadyAt:8});add(s,'ai','chaos','leader',8,0);
-  play(s,u,'ability',u);assert.equal(ally.readyAt,0);assert.equal(ally.abilityReadyAt,8);assert.equal(ally.shield,1);assert.equal(u.readyAt,3);assert.equal(u.shield,0);
+  play(s,u,'ability',u);assert.equal(ally.readyAt,0);assert.equal(ally.abilityReadyAt,8);assert.equal(ally.shield,1);assert.equal(u.readyAt,8);assert.equal(u.shield,0);
 });
 
 test('Mercy Arc heals and cleanses while Sanctuary shields nearby allies',()=>{
@@ -208,7 +208,7 @@ test('recruitment enforces costs, cap, side, deployment and independent startup 
   assert.equal(recruit(s,'scout').ok,true);assert.equal(s.supplies.player,1);
   const fresh=s.units.at(-1);assert.equal(fresh.side,'player');assert.equal(fresh.readyAt,2);assert.equal(fresh.abilityReadyAt,8);assert.equal(legalActions(s,fresh.id).length,0);
   tick(s,2.4);assert.ok(find(s,fresh,'move'));assert.equal(find(s,fresh,'ability'),undefined);
-  s.supplies.player=20;assert.equal(recruit(s,'scout').ok,true);assert.equal(recruit(s,'scout').ok,false);assert.equal(s.supplies.player,16);tick(s,2.4);assert.equal(recruit(s,'scout').ok,true);tick(s,2.4);assert.equal(recruit(s,'scout').ok,false);
+  s.supplies.player=20;assert.equal(recruit(s,'scout').ok,true);assert.equal(s.supplies.player,16);assert.equal(recruit(s,'scout').ok,true);assert.equal(recruit(s,'scout').ok,false);
   assert.equal(recruit(s,'scout','ai').ok,true);assert.equal(s.units.at(-1).side,'ai');
 });
 
@@ -317,9 +317,9 @@ test('Choir flight crosses blockers and troops, can land on water, and never lan
   for(const role of ['leader','scout','mystic','brute']) {
     const s=arena(),u=add(s,'player','choir',role,0,3);add(s,'ai','bloom','leader',8,0);
     for(let y=0;y<s.height;y++)s.tiles[y*9+1].terrain='rock';s.tiles[3*9+1].terrain='water';
-    const flies=role!=='brute';assert.equal(!!find(s,u,'move',{x:1,y:3}),flies);assert.equal(!!find(s,u,'move',{x:2,y:3}),flies);assert.equal(find(s,u,'move',{x:1,y:2}),undefined);
+    const flies=role!=='brute';assert.equal(!!find(s,u,'move',{x:1,y:3}),flies);assert.equal(!!find(s,u,'move',{x:2,y:role==='mystic'?1:3}),flies);assert.equal(find(s,u,'move',{x:1,y:2}),undefined);
     s.tiles[3*9+1].terrain='grass';const foe=add(s,'ai','chaos','scout',1,3);
-    assert.equal(find(s,u,'move',foe),undefined);assert.equal(!!find(s,u,'move',{x:2,y:3}),flies);
+    assert.equal(find(s,u,'move',foe),undefined);assert.equal(!!find(s,u,'move',{x:2,y:role==='mystic'?1:3}),flies);
     u.rootedUntil=2.5;assert.equal(find(s,u,'move'),undefined);
   }
 });
@@ -375,10 +375,10 @@ test('separate skill timers still require the same troop to recover between cast
   const s=arena(),u=add(s,'player','bloom','mystic',4,5),ally=add(s,'player','bloom','scout',5,5,{hp:1}),foe=add(s,'ai','chaos','leader',4,3);
   s.orders.player=2;
   cast(s,u,0,foe);assert.equal(u.abilityReadyAt,10);assert.deepEqual(u.abilityReadyAts,[10,0]);assert.deepEqual(legalActions(s,u.id),[]);
-  tick(s,2.8);cast(s,u,1,ally);assert.deepEqual(u.abilityReadyAts,[10,10.8]);assert.equal(skillReadyAt(u,1),10.8);
-  tick(s,7.2);assert.ok(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===0));
+  tick(s,6);cast(s,u,1,ally);assert.deepEqual(u.abilityReadyAts,[10,14]);assert.equal(skillReadyAt(u,1),14);
+  tick(s,4);assert.ok(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===0));
   assert.equal(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===1),false);
-  tick(s,.8);assert.ok(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===1));
+  tick(s,4);assert.ok(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===1));
 });
 
 test('ability indexes enforce exact target rules and omitted indexes retain primary behavior',()=>{
@@ -463,10 +463,10 @@ test('five difficulty levels have distinct opening grace and global decision int
     const positions=s.units.map(u=>[u.x,u.y]);tick(s,grace-0.1);assert.equal(s.units.length,10);assert.deepEqual(s.units.map(u=>[u.x,u.y]),positions);
     advance(s,0.1);assert.equal(s.units.length,11);assert.ok(Math.abs(s.nextAiAt-(grace+interval))<1e-6);
     const afterRecruit=s.units.map(u=>[u.x,u.y]);tick(s,interval-0.1);assert.deepEqual(s.units.map(u=>[u.x,u.y]),afterRecruit);
-    advance(s,0.1);if(grace+interval>=2.4)assert.notDeepEqual(s.units.map(u=>[u.x,u.y]),afterRecruit);else assert.deepEqual(s.units.map(u=>[u.x,u.y]),afterRecruit);
+    advance(s,0.1);assert.notDeepEqual(s.units.map(u=>[u.x,u.y]),afterRecruit);
     for(const u of s.units.filter(u=>u.side==='ai')) {
       assert.equal(u.maxHp,FACTIONS[u.faction].units[u.role].hp);
-      if(u.readyAt>s.time&&u.readyAt!==grace)assert.ok(u.readyAt-s.time<=unitDef(u).moveCooldown+1e-6);
+      if(u.readyAt>s.time&&u.readyAt!==grace)assert.ok(u.readyAt-s.time<=u.lastRecovery+1e-6);
     }
   }
 });
@@ -474,7 +474,7 @@ test('five difficulty levels have distinct opening grace and global decision int
 test('Story and Relaxed claim an open flag instead of pre-bracing, and respond to adjacent foes',()=>{
   for(const difficulty of ['story','easy']) {
     const s=arena({difficulty,seed:11}),u=add(s,'ai','chaos','mystic',4,3),foe=add(s,'player','bloom','leader',4,5);u.abilityReadyAts[2]=1000;
-    for(const f of s.flags)f.owner='ai';s.flags[0].owner=null;
+    for(const f of s.flags)f.owner='ai';s.flags[0].owner=null;s.flags[0].y=1;
     const capture=chooseAIAction(s);assert.equal(capture.type,'move');assert.equal(capture.x,s.flags[0].x);s.flags[0].owner='ai';
     foe.y=4;const response=chooseAIAction(s);assert.ok(['attack','ability'].includes(response.type));assert.equal(response.targetId,foe.id);
   }
@@ -507,8 +507,10 @@ test('gentle levels remain winnable with a simple opening capture plan and no co
     for(let seed=1;seed<=8;seed++) {
       const s=createGame({difficulty,seed});
       const order=(id,x,y)=>{const a=legalActions(s,id).find(a=>a.type==='move'&&a.x===x&&a.y===y);assert.ok(a);assert.equal(applyAction(s,a).ok,true);};
-      order('u2',2,3);tick(s,2.4);order('u3',6,3);tick(s,2.4);order('u1',4,4);
-      tick(s,3);order('u1',4,3);
+      order('u2',2,3);order('u3',6,3);order('u1',4,4);
+      tick(s,3);order('u1',4,3);tick(s,3);
+      const summon=legalActions(s,'u1').find(a=>a.type==='ability'&&a.skillIndex===2&&a.x===4&&a.y===2);
+      if(summon)assert.ok(applyAction(s,summon).ok);
       while(!s.winner&&s.time<180)advance(s,0.1);
       if(s.winner==='player')wins++;
     }
@@ -603,8 +605,8 @@ test('summoning can produce one troop when adjacent ground is unavailable, and t
   const s=arena(),u=add(s,'player','chaos','mystic',2,3),foe=add(s,'ai','bloom','leader',4,3);
   for(const[x,y]of [[2,2],[1,1],[3,1],[2,0]])s.tiles[y*9+x].terrain='rock';
   cast(s,u,2,{x:2,y:1});const tiny=s.units.filter(v=>v.role==='minion');assert.equal(tiny.length,1);assert.deepEqual([tiny[0].x,tiny[0].y],[2,1]);
-  s.tiles[1*9+3].terrain='grass';tick(s,2.4);play(s,tiny[0],'move',{x:3,y:2});tick(s,2.4);foe.x=3;foe.y=3;
-  play(s,tiny[0],'attack',foe);assert.equal(foe.hp,9);assert.equal(tiny[0].readyAt,s.time+2.4);
+  s.tiles[1*9+3].terrain='grass';tick(s,2.4);play(s,tiny[0],'move',{x:3,y:1});tick(s,2.4);foe.x=3;foe.y=2;
+  play(s,tiny[0],'attack',foe);assert.equal(foe.hp,9);assert.equal(tiny[0].readyAt,s.time+2.9);
 });
 
 test('AI can summon and then issue legal commands to the tiny troops without automatic recruitment',()=>{
@@ -643,4 +645,67 @@ test('Zone Control AI can win a contested zone from beside an occupied flag',()=
   add(s,'ai','chaos','leader',4,3,{shield:5,readyAt:1000,abilityReadyAt:1000,abilityReadyAts:[1000,1000]});add(s,'player','bloom','leader',4,2);
   const u=add(s,'ai','chaos','scout',4,5,{shield:5,abilityReadyAt:1000,abilityReadyAts:[1000]});
   const action=chooseAIAction(s);assert.equal(action.type,'move');assert.equal(action.unitId,u.id);assert.equal(applyAction(s,action).ok,true);assert.equal(s.flags[0].owner,'ai');
+});
+
+test('chess lanes cannot bend, bishops change color one step, knights leap walls and queens slide',()=>{
+  const s=arena(),u=add(s,'player','bloom','brute',4,3);
+  add(s,'ai','chaos','leader',8,6);
+  const can=(x,y)=>!!find(s,u,'move',{x,y});
+  assert.ok(can(4,1));assert.ok(!can(3,2));
+  u.role='mystic';assert.ok(can(2,1));assert.ok(can(4,2));assert.ok(!can(4,1));
+  u.role='shaper';assert.ok(can(1,0));assert.ok(can(4,0));assert.ok(!can(2,2));
+  s.tiles[2*s.width+4].terrain='rock';
+  assert.ok(!can(4,1));
+  u.role='scout';assert.ok(can(5,1));assert.ok(!can(4,1));
+  s.tiles[s.width+5].terrain='water';assert.ok(!can(5,1));
+});
+
+test('two casts promote only their caster, improving actual healing and damage up to rank III',()=>{
+  const s=arena(),u=add(s,'player','bloom','mystic',3,3),ally=add(s,'player','bloom','brute',2,3,{hp:1});
+  const foe=add(s,'ai','chaos','brute',5,3);
+  const first=cast(s,u,0,foe).events[0];
+  assert.deepEqual([first.rank,first.fromX,first.fromY,foe.hp],[1,3,3,9]);
+  tick(s,6);assert.ok(cast(s,u,1,ally).events.some(e=>e.type==='rank'&&e.rank===2));
+  assert.equal(spellRank(ally),1);assert.equal(spellRank(u),2);
+  tick(s,4);cast(s,u,0,foe);assert.equal(foe.hp,5);
+  tick(s,6);cast(s,u,1,ally);assert.equal(ally.hp,6);
+  assert.equal(spellRank(u),3);assert.match(skillDef(u,0).description,/5 damage/);
+  tick(s,4);cast(s,u,0,foe);assert.equal(foe.hp,0);
+  u.casts=100;assert.equal(spellRank(u),3);
+});
+
+test('all 39 spells advertise a real rank upgrade with separate recovery and recharge',()=>{
+  for(const [faction,f] of Object.entries(FACTIONS))for(const [role,d] of Object.entries(f.units)){
+    const u={faction,role,casts:4};
+    d.abilities.forEach((base,skillIndex)=>{
+      const skill=skillDef(u,skillIndex);
+      assert.notEqual(skill.description,skillDef({...u,casts:0},skillIndex).description,base.kind);
+      assert.ok(skill.scaling);assert.equal(skill.bonus,2);
+      assert.ok(skill.recovery>=3&&skill.recovery<=10&&skill.recovery<=skill.cooldown);
+      assert.equal(actionRecovery(u,{type:'ability',skillIndex}),skill.recovery);
+    });
+  }
+});
+
+test('a rank III summon costs ten seconds of piece recovery, creates stronger troops and leaves allies ready',()=>{
+  const s=arena(),u=add(s,'player','bloom','leader',4,4,{casts:4}),ally=add(s,'player','bloom','scout',1,4);
+  add(s,'ai','chaos','brute',8,1);
+  cast(s,u,2,{x:4,y:3});
+  assert.equal(u.readyAt,10);assert.equal(u.abilityReadyAts[2],12);
+  assert.deepEqual(s.units.filter(v=>v.role==='minion').map(v=>v.hp),[5,5]);
+  assert.ok(find(s,ally,'move'));tick(s,9.9);assert.deepEqual(legalActions(s,u.id),[]);
+  tick(s,.1);assert.ok(find(s,u,'move'));
+  assert.ok(!legalActions(s,u.id).some(a=>a.skillIndex===2));
+});
+
+test('rank upgrades increase reach, ward strength and field duration, and delayed hits snapshot cast rank',()=>{
+  const s=arena(),scout=add(s,'player','bloom','scout',0,0,{casts:4});
+  const choir=add(s,'player','choir','brute',2,2,{casts:4});
+  const gardener=add(s,'player','bloom','shaper',3,4,{casts:4});
+  const ram=add(s,'ai','chaos','brute',5,4,{casts:3});
+  assert.ok(find(s,scout,'ability',{x:6,y:0}));
+  cast(s,choir,0,choir);assert.equal(choir.shield,6);
+  cast(s,gardener,0,{x:3,y:6});assert.equal(s.groundEffects[0].expiresAt,18);
+  cast(s,ram,0,gardener);assert.equal(spellRank(ram),3);
+  tick(s,3);assert.equal(gardener.hp,gardener.maxHp-5);
 });

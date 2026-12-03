@@ -240,7 +240,9 @@ test('troop IDs, positions, immutable definitions and combat status are validate
     game => { game.units[0].abilityReadyAts = [game.units[0].abilityReadyAt, -1]; },
     game => { game.units[0].abilityReadyAts = [game.units[0].abilityReadyAt + 1, 0]; },
     game => { game.units[0].rootedUntil = -1; },
-    game => { game.units[0].shield = 6; },
+    game => { game.units[0].shield = 7; },
+    game => { game.units[0].casts = -1; },
+    game => { game.units[0].lastRecovery = 99; },
     game => { game.units[0].cursed = 2; },
     game => { const unit=game.units[0]; game.tiles[unit.y*game.width+unit.x].terrain = 'water'; }
   ];
@@ -361,7 +363,7 @@ test('old battles resume with an order per side and current tactical state survi
   assert.equal(applyAction(game,charge).ok,true);
   const brace = legalActions(game,foe.id).find(a=>a.type==='guard');
   assert.equal(applyAction(game,brace).ok,true);
-  assert.equal(game.telegraphs.length,1);assert.deepEqual(game.orders,{player:0,ai:0});
+  assert.equal(game.telegraphs.length,1);assert.deepEqual(game.orders,{player:1,ai:1});
   assert.deepEqual(parseBattleSave(JSON.stringify(save)),save);
   const restored=parseBattleSave(save).game;
   for(let i=0;i<61;i++)assert.deepEqual(advance(restored,.05),advance(game,.05));
@@ -377,4 +379,20 @@ test('invalid tactical state and fabricated charges cannot enter a resumed battl
   rejects(game=>{game.orders.ai=3;});rejects(game=>{game.orders.player=-1;});
   rejects(game=>{game.nextOrderAt=900;});rejects(game=>{game.units[0].braceUntil=90;});
   rejects(game=>{game.telegraphs=[{kind:'foldhorn',unitId:game.units[0].id,side:'player',fromX:0,fromY:0,x:0,y:2,resolvesAt:3}];});
+});
+
+test('ranked summons, long fields and piece recovery survive a JSON round trip',()=>{
+  const save=saveFor({opponentMode:'local',playerArmy:['leader','shaper']});
+  const s=save.game,[leader,shaper]=s.units;
+  leader.casts=shaper.casts=4;
+  for(const [unit,index] of [[leader,2],[shaper,0]]){
+    const action=legalActions(s,unit.id).find(a=>a.type==='ability'&&a.skillIndex===index);
+    assert.ok(applyAction(s,action).ok);
+  }
+  assert.equal(leader.lastRecovery,10);
+  assert.ok(s.units.some(u=>u.role==='minion'&&u.maxHp===5));
+  assert.ok(s.groundEffects.some(e=>e.expiresAt===18));
+  assert.deepEqual(parseBattleSave(JSON.stringify(save)),save);
+  delete leader.casts;
+  assert.equal(parseBattleSave(save).game.units[0].casts,0);
 });

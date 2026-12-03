@@ -1,0 +1,19 @@
+.board>canvas.rift-fx{position:absolute;inset:-6%;width:112%;height:112%;z-index:16;pointer-events:none;user-select:none}
+@media (prefers-reduced-motion:no-preference) {
+  .board .formation-links path { animation:rift-link 1s linear infinite }
+  .board .ground-rift .ground-art ellipse:nth-child(2),
+  .board .ground-sanctum .ground-art circle:nth-child(2) {
+    transform-box:fill-box;
+    transform-origin:center;
+    animation:rift-orbit 5s linear infinite;
+  }
+  .board .ground-mycelium .ground-art g,
+  .board .ground-cinders .ground-art g,
+  .board .ground-prismwall .ground-art path:last-child {
+    animation:rift-glint 1.3s ease-in-out infinite alternate;
+  }
+}
+@keyframes rift-link { to { stroke-dashoffset:-16 } }
+@keyframes rift-orbit { to { transform:rotate(360deg) } }
+@keyframes rift-glint { from { opacity:.45 } to { opacity:1;filter:drop-shadow(0 0 3px #fff8ab) } }
+@media (prefers-reduced-motion:reduce) { .board > canvas.rift-fx { display:none } }

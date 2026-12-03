@@ -1,5 +1,14 @@
 /* Flag Capture: Riftbound. Deterministic cooldown strategy; no wall clocks or DOM. */
-const ability = (name, description, cooldown, kind, range = 0) => ({ name, description, cooldown:cooldown*2+4, kind, range });
+// Piece recovery and spell recharge are independent. High-impact casts
+// commit the caster for longer while the rest of the army stays playable.
+const recoveryByKind = {
+  sporehop:3, seedgrove:3, nectar:3, laughinghex:3, mercy:3, wardray:3,
+  pinshot:4, blinkbite:4, omen:4, aegislink:4, germinate:4,
+  foldhorn:6, sporeburst:6, sunlance:6, sanctuary:6, bloomcall:6,
+  wrongnote:7, detonate:7, ray:8, concordance:8, dawnseal:8,
+  broodlings:10, pocketmaws:10, bellmotes:10
+};
+const ability = (name, description, cooldown, kind, range = 0) => ({ name, description, cooldown:cooldown*2+4, recovery:recoveryByKind[kind]??5, kind, range });
 const troop = (name, hp, damage, move, range, cost, skill, description) => ({ name, hp, damage, move, range, cost, moveCooldown:move===3?2:hp>=12?3.5:hp>=10?3:2.8, ability: skill, description });
 export const DRAFT_BUDGET = 24;
 export const ORDER_CAP = 2;
@@ -54,7 +63,7 @@ export const FACTIONS = {
     lore: 'Living bells, little comets, and watchful rings of light. These celestial beings build harmony one battlefield at a time.',
     passive: 'Resonance: every 6 seconds, refresh a 1-point ward beside an ally, or 2 in a straight procession of three.',
     units: {
-      leader: troop('Halo Architect', 10, 2, 2, 2, 0, ability('Concordance', 'Refresh the troop recovery of other allies within 2 and grant a 1-point ward. Army orders still apply.', 3, 'concordance', 2), 'A winged blueprint dreaming a kinder geometry.'),
+      leader: troop('Halo Architect', 10, 2, 2, 2, 0, ability('Concordance', 'Refresh the troop recovery of other allies within 2 and grant a 1-point ward.', 3, 'concordance', 2), 'A winged blueprint dreaming a kinder geometry.'),
       scout: troop('Cherub Comet', 7, 2, 3, 1, 4, ability('Mercy Arc', 'Restore 4 HP to an ally within 3 and cleanse roots and curses.', 2, 'mercy', 3), 'A tiny star with huge wings and a habit of arriving just in time.'),
       brute: troop('Belltower Seraph', 13, 3, 2, 1, 6, ability('Sanctuary', 'Refresh a 4-point ward on yourself and allies within 1 tile.', 3, 'sanctuary', 1), 'A gentle walking bell tower that refuses to let its friends fall.'),
       mystic: troop('Ophanim Lens', 7, 2, 2, 3, 5, ability('Judgment Ray', 'Deal 3 damage to every enemy in a straight line up to 5 tiles.', 3, 'ray', 5), 'A wheel of watchful eyes that focuses dawn into a beam.')
@@ -111,15 +120,28 @@ for(const [faction,name]of [['bloom','Glowgrub'],['chaos','Pocket Maw'],['choir'
   FACTIONS[faction].units.minion=troop(name,3,1,2,1,0,null,'A tiny summoned companion. Move, attack, and brace; no special abilities.');
   FACTIONS[faction].units.minion.moveCooldown=2.4;
 }
+const patterns = {
+  leader:['High king','Slide in any one direction, including diagonals.'],
+  guardian:['King','Step in any direction, including diagonals.'],
+  scout:['Knight','Jump over blockers in an L (2 then 1), or move in a straight row or column up to one less than your range.'],
+  brute:['Rook','Slide along a row or column.'],
+  ranger:['Rook','Slide along a row or column.'],
+  mystic:['Bishop','Slide diagonally or take one straight step to change square color.'],
+  shaper:['Queen','Slide along a row, column or diagonal.'],
+  minion:['Footman','Move along a row or column.']
+};
 for(const [faction,f]of Object.entries(FACTIONS))for(const [role,d]of Object.entries(f.units)) {
   d.abilities=d.ability?[d.ability,...(secondarySkills[faction]?.[role]?[secondarySkills[faction][role]]:[]),...(summonSkills[faction]?.[role]?[summonSkills[faction][role]]:[])]:[];
+  if(role==='shaper')d.move=3;
   d.draftCost=draftCost(role);
   d.groveMoveBonus=faction==='bloom'?1:0;
   d.movement=faction==='choir'&&!['brute','guardian'].includes(role)?'Flight':faction==='chaos'&&['scout','ranger'].includes(role)?'Phasewalk':faction==='bloom'?(['scout','ranger'].includes(role)?'Skitter':'Rootbound'):'Ground';
   d.movementDescription=d.movement==='Flight'?'Fly over rocks, water, and troops. Land on empty land or water, never rocks.':
     d.movement==='Phasewalk'?'Walk through enemy troops, but land only on an empty ground tile.':
     faction==='bloom'?'Root network: starting in a grove adds 1 tile to your movement range. Ground obstacles still block you.':
-    'Ground movement: rocks, water, and enemy troops block your path.';
+    'Ground movement: rocks, water and troops block your path.';
+  d.pattern=patterns[role][0];
+  d.movementDescription=d.pattern+' · '+patterns[role][1]+' '+d.movementDescription;
 }
 
 export const MAPS = {
@@ -157,7 +179,46 @@ const living = (s,side) => s.units.filter(u => u.hp>0 && (!side || u.side===side
 const tileAt = (s,x,y) => s.tiles[y*s.width+x];
 const blocked = (s,x,y) => !inside(s,x,y) || ['rock','water'].includes(tileAt(s,x,y).terrain);
 export const unitDef = unit => FACTIONS[unit.faction]?.units[unit.role];
-export const skillDef = (unit,index=0) => Number.isInteger(index)&&index>=0?unitDef(unit)?.abilities[index]:undefined;
+export const spellRank = unit => 1+Math.min(2,Math.floor((unit.casts??0)/2));
+const rangeSkills = new Set(['seedgrove','laughinghex','crookedswap','sporehop']);
+const summons = new Set(['broodlings','pocketmaws','bellmotes']);
+const wards = new Set(['aegislink','wardray','sanctuary','starstep','choirswap','concordance','rootguard','grinward']);
+const restores = new Set(['bloomcall','mercy','nectar','germinate']);
+
+// Derive the display and resolution values from the same rank. Never mutate
+// shared faction definitions when a single piece advances.
+export function skillDef(unit,index=0){
+  const base=Number.isInteger(index)&&index>=0?unitDef(unit)?.abilities[index]:undefined;
+  if(!base)return undefined;
+  const bonus=spellRank(unit)-1,kind=base.kind;
+  let description=base.description,range=base.range,scaling;
+  const increase=(pattern,amount)=>{description=description.replace(pattern,n=>String(Number(n)+amount));};
+  if(rangeSkills.has(kind)){
+    range+=bonus;scaling='+1 range per rank';
+    increase(/[0-9]+(?= tiles?|;|\.)/,bonus);
+  }else if(summons.has(kind)){
+    scaling='+1 HP per summon per rank';
+    description+=' Each summon has '+(3+bonus)+' HP.';
+  }else if(base.groundKind){
+    scaling='+3s field duration per rank';
+    increase(/[0-9]+(?=-second| seconds)/,3*bonus);
+  }else if(wards.has(kind)){
+    scaling='+1 ward per rank';
+    increase(/[0-9]+(?=-point ward)/,bonus);
+  }else if(restores.has(kind)){
+    scaling='+1 healing per rank';
+    increase(/[0-9]+(?= HP)/,bonus);
+  }else{
+    scaling='+1 damage per rank';
+    increase(kind==='foldhorn'?/4/:/[0-9]+(?= damage| ranged damage|; deal)/,bonus);
+  }
+  return {...base,description,range,scaling,bonus};
+}
+export function actionRecovery(unit,action){
+  if(action.type==='ability')return skillDef(unit,action.skillIndex)?.recovery??0;
+  if(action.type==='guard')return 2;
+  return unitDef(unit).moveCooldown+(action.type==='attack'?0.5:0);
+}
 export const skillReadyAt = (unit,index=0) => index===0?unit.abilityReadyAt:(unit.abilityReadyAts?.[index]??0);
 export const at = (s,x,y) => s.units.find(u => u.hp>0 && u.x===x && u.y===y) || null;
 export const groundEffectsAt = (s,x,y) => (s.groundEffects||[]).filter(effect=>effect.x===x&&effect.y===y&&effect.expiresAt>s.time);
@@ -201,7 +262,7 @@ function nextRandom(s) {
 function spawn(s,side,role,x,y,ready=true,factionOverride) {
   const faction = factionOverride??s.factions[side], def = FACTIONS[faction].units[role];
   const delay=ready?0:DIFFICULTIES[s.difficulty].grace;
-  const u = { id: `u${++s.nextId}`, side, faction, role, x, y, hp:def.hp, maxHp:def.hp, readyAt:s.time+delay, abilityReadyAt:def.abilities.length?s.time+delay:0, abilityReadyAts:def.abilities.map(()=>s.time+delay), shield:0, braceUntil:0, rootedUntil:0, cursed:0 };
+  const u = { id: `u${++s.nextId}`, side, faction, role, x, y, hp:def.hp, maxHp:def.hp, casts:0, lastRecovery:delay, readyAt:s.time+delay, abilityReadyAt:def.abilities.length?s.time+delay:0, abilityReadyAts:def.abilities.map(()=>s.time+delay), shield:0, braceUntil:0, rootedUntil:0, cursed:0 };
   s.units.push(u);
   return u;
 }
@@ -330,21 +391,36 @@ function lineClear(s,a,b) {
   return true;
 }
 
+const diagonals=[[1,1],[1,-1],[-1,1],[-1,-1]];
+const knightJumps=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
 function reachable(s,u) {
-  const max=u.rootedUntil>s.time?0:movementRange(s,u),queue=[{x:u.x,y:u.y,d:0}],best=new Map([[key(u.x,u.y),0]]),result=new Map(),phase=phasing(s,u);
-  while(queue.length) {
-    queue.sort((a,b)=>a.d-b.d);const p=queue.shift();
-    if(p.d>=max||p.d!==best.get(key(p.x,p.y)))continue;
-    for(const [dx,dy] of DIRS) {
-      const x=p.x+dx,y=p.y+dy,k=key(x,y),d=p.d+movementCost(s,u,x,y);
-      if(d>max||d>=(best.get(k)??Infinity)||movementBlocked(s,u,x,y))continue;
-      const occupant=at(s,x,y);
-      if(occupant&&occupant.side!==u.side&&!phase)continue;
-      best.set(k,d);const next={x,y,d};queue.push(next);
-      if(!occupant&&!movementBlocked(s,u,x,y,true))result.set(k,next);
+  if(u.rootedUntil>s.time)return [];
+  const max=movementRange(s,u),result=[],phase=phasing(s,u);
+  const slide=(directions,limit)=>{
+    for(const [dx,dy] of directions){
+      let spent=0;
+      for(let n=1;n<=limit;n++){
+        const x=u.x+n*dx,y=u.y+n*dy;
+        if(movementBlocked(s,u,x,y))break;
+        spent+=movementCost(s,u,x,y);
+        if(spent>limit)break;
+        if(at(s,x,y)){if(!phase)break;continue;}
+        if(!movementBlocked(s,u,x,y,true))result.push({x,y});
+      }
     }
+  };
+  if(u.role==='scout'){
+    // The jump crosses terrain and pieces. Only the landing is tested.
+    for(const [dx,dy] of knightJumps){
+      const x=u.x+dx,y=u.y+dy;
+      if(!movementBlocked(s,u,x,y,true)&&!at(s,x,y)&&2+movementCost(s,u,x,y)<=max)result.push({x,y});
+    }
+    slide(DIRS,max-1);
+  }else{
+    slide(DIRS,u.role==='mystic'?1:max);
+    if(['leader','guardian','mystic','shaper'].includes(u.role))slide(diagonals,max);
   }
-  return [...result.values()];
+  return result;
 }
 
 function blinkSpot(s,u,v) {
@@ -356,18 +432,18 @@ function skillTargets(s,u,skillIndex=0) {
   const skill=skillDef(u,skillIndex), allies=living(s,u.side), enemies=living(s,other(u.side));
   if(skill.target==='ground')return s.tiles.filter(p=>distance(u,p)<=skill.range&&!blocked(s,p.x,p.y)&&(skill.kind!=='detonate'||groundEffectsAt(s,p.x,p.y).some(effect=>effect.side===u.side&&['rift','cinders'].includes(effect.kind)))).map(p=>({x:p.x,y:p.y}));
   if(skill.target==='empty')return u.rootedUntil>s.time?[]:s.tiles.filter(p=>distance(u,p)>0&&distance(u,p)<=skill.range&&!at(s,p.x,p.y)&&!movementBlocked(s,u,p.x,p.y,true)).map(p=>({x:p.x,y:p.y}));
-  if(skill.target==='ally')return allies.filter(v=>distance(u,v)<=skill.range&&(skill.kind==='germinate'?(v.hp<v.maxHp||v.id!==u.id&&v.readyAt>s.time&&friendlyField(s,v,'mycelium')):skill.kind==='aegislink'?(v.shield<3||v.rootedUntil>s.time||v.cursed):v.id!==u.id&&u.rootedUntil<=s.time&&!movementBlocked(s,u,v.x,v.y,true)&&!movementBlocked(s,v,u.x,u.y,true))).map(v=>({x:v.x,y:v.y,targetId:v.id}));
-  if(skill.target==='self')return allies.some(v=>distance(u,v)<=skill.range&&v.shield<2)||skill.kind==='grinward'&&enemies.some(v=>distance(u,v)<=1)?[{x:u.x,y:u.y,targetId:u.id}]:[];
+  if(skill.target==='ally')return allies.filter(v=>distance(u,v)<=skill.range&&(skill.kind==='germinate'?(v.hp<v.maxHp||v.id!==u.id&&v.readyAt>s.time&&friendlyField(s,v,'mycelium')):skill.kind==='aegislink'?(v.shield<3+skill.bonus||v.rootedUntil>s.time||v.cursed):v.id!==u.id&&u.rootedUntil<=s.time&&!movementBlocked(s,u,v.x,v.y,true)&&!movementBlocked(s,v,u.x,u.y,true))).map(v=>({x:v.x,y:v.y,targetId:v.id}));
+  if(skill.target==='self')return allies.some(v=>distance(u,v)<=skill.range&&v.shield<2+skill.bonus)||skill.kind==='grinward'&&enemies.some(v=>distance(u,v)<=1)?[{x:u.x,y:u.y,targetId:u.id}]:[];
   if(['broodlings','pocketmaws','bellmotes'].includes(skill.kind))return allies.length>=8?[]:s.tiles.filter(p=>distance(u,p)<=skill.range&&!blocked(s,p.x,p.y)&&!at(s,p.x,p.y)).map(p=>({x:p.x,y:p.y}));
   if(skill.kind==='seedgrove')return s.tiles.filter(p=>distance(u,p)<=skill.range&&!blocked(s,p.x,p.y)&&!at(s,p.x,p.y)&&p.terrain!=='grove').map(p=>({x:p.x,y:p.y}));
   if(skill.kind==='nectar')return allies.filter(v=>distance(u,v)<=skill.range&&v.hp<v.maxHp).map(v=>({x:v.x,y:v.y,targetId:v.id}));
-  if(skill.kind==='wardray')return allies.filter(v=>distance(u,v)<=skill.range&&v.shield<3).map(v=>({x:v.x,y:v.y,targetId:v.id}));
+  if(skill.kind==='wardray')return allies.filter(v=>distance(u,v)<=skill.range&&v.shield<3+skill.bonus).map(v=>({x:v.x,y:v.y,targetId:v.id}));
   if(skill.kind==='starstep')return u.rootedUntil>s.time?[]:s.tiles.filter(p=>distance(u,p)>0&&distance(u,p)<=skill.range&&!at(s,p.x,p.y)&&!movementBlocked(s,u,p.x,p.y,true)).map(p=>({x:p.x,y:p.y}));
   if(['bloomcall','wrongnote','concordance','sanctuary'].includes(skill.kind)) {
     const useful=skill.kind==='bloomcall'?allies.some(v=>distance(u,v)<=skill.range&&v.hp<v.maxHp):
       skill.kind==='wrongnote'?enemies.some(v=>distance(u,v)<=skill.range):
-      skill.kind==='concordance'?allies.some(v=>v.id!==u.id&&distance(u,v)<=skill.range&&(v.readyAt>s.time||v.shield<1)):
-      allies.some(v=>distance(u,v)<=skill.range&&v.shield<4);
+      skill.kind==='concordance'?allies.some(v=>v.id!==u.id&&distance(u,v)<=skill.range&&(v.readyAt>s.time||v.shield<1+skill.bonus)):
+      allies.some(v=>distance(u,v)<=skill.range&&v.shield<4+skill.bonus);
     return useful?[{x:u.x,y:u.y,targetId:u.id}]:[];
   }
   if(skill.kind==='sporehop') {
@@ -385,7 +461,7 @@ function skillTargets(s,u,skillIndex=0) {
 
 export function legalActions(s,unitId) {
   const u=s.units.find(v=>v.id===unitId);
-  if(s.winner||!u||u.hp<=0||u.readyAt>s.time||s.orders[u.side]<1) return [];
+  if(s.winner||!u||u.hp<=0||u.readyAt>s.time) return [];
   const def=unitDef(u), actions=[];
   for(const p of reachable(s,u))actions.push({type:'move',unitId,x:p.x,y:p.y,label:'Move'});
   for(const v of living(s,other(u.side))) if(distance(u,v)<=def.range&&lineClear(s,u,v))
@@ -476,9 +552,9 @@ function paintGround(s,u,kind,center,radius,events,{purge=false}={}){
   for(const tile of s.tiles.filter(tile=>distance(tile,center)<=radius&&!blocked(s,tile.x,tile.y))){
     const previous=groundEffectsAt(s,tile.x,tile.y).find(effect=>effect.side===u.side&&effect.kind===kind);
     s.groundEffects=s.groundEffects.filter(effect=>effect.expiresAt>s.time&&(effect.x!==tile.x||effect.y!==tile.y||effect.side!==u.side&&!purge));
-    const effect={id:`g${++s.nextGroundId}`,kind,x:tile.x,y:tile.y,side:u.side,sourceId:u.id,createdAt:s.time,expiresAt:s.time+GROUND_EFFECTS[kind].duration,nextTickAt:previous?.nextTickAt>s.time?previous.nextTickAt:s.time+3};
+    const effect={id:`g${++s.nextGroundId}`,kind,x:tile.x,y:tile.y,side:u.side,sourceId:u.id,createdAt:s.time,expiresAt:s.time+GROUND_EFFECTS[kind].duration+3*(spellRank(u)-1),nextTickAt:previous?.nextTickAt>s.time?previous.nextTickAt:s.time+3};
     s.groundEffects.push(effect);
-    logEvent(s,{type:'ground',kind,x:tile.x,y:tile.y,side:u.side,sourceId:u.id,expiresAt:effect.expiresAt,text:`${GROUND_EFFECTS[kind].name} marks ${String.fromCharCode(65+tile.x)}${s.height-tile.y} for ${GROUND_EFFECTS[kind].duration}s.`},events);
+    logEvent(s,{type:'ground',kind,x:tile.x,y:tile.y,side:u.side,sourceId:u.id,expiresAt:effect.expiresAt,text:`${GROUND_EFFECTS[kind].name} marks ${String.fromCharCode(65+tile.x)}${s.height-tile.y} for ${effect.expiresAt-s.time}s.`},events);
     const occupant=at(s,tile.x,tile.y);if(occupant&&!previous)groundArrival(s,occupant,events);
   }
 }
@@ -504,57 +580,58 @@ function groundPulse(s,events){
 
 function useAbility(s,u,action,events) {
   const skillIndex=action.skillIndex??0,skill=skillDef(u,skillIndex), target=action.targetId?s.units.find(v=>v.id===action.targetId):null;
-  logEvent(s,{type:'ability',unitId:u.id,skillIndex,kind:skill.kind,x:action.x,y:action.y,text:`${unitDef(u).name} used ${skill.name}.`},events);
+  const bonus=skill.bonus;
+  logEvent(s,{type:'ability',rank:bonus+1,fromX:u.x,fromY:u.y,unitId:u.id,skillIndex,kind:skill.kind,x:action.x,y:action.y,text:`${unitDef(u).name} used ${skill.name}.`},events);
   switch(skill.kind) {
     case 'mycelium':case 'thornfield':case 'rift':case 'cinders':case 'sanctum':case 'prismwall':paintGround(s,u,skill.kind,action,skill.radius,events);break;
     case 'dawnseal':paintGround(s,u,'sanctum',action,skill.radius,events,{purge:true});break;
     case 'rootguard':case 'grinward':{
-      for(const ally of living(s,u.side))if(distance(u,ally)<=1)shield(s,ally,2,events);
+      for(const ally of living(s,u.side))if(distance(u,ally)<=1)shield(s,ally,2+bonus,events);
       if(skill.kind==='grinward')for(const foe of living(s,other(u.side)))if(distance(u,foe)<=1)foe.rootedUntil=Math.max(foe.rootedUntil,s.time+1);
       break;
     }
-    case 'pinshot':damage(s,u,target,2,events,{ranged:true});if(target.hp>0)target.rootedUntil=Math.max(target.rootedUntil,s.time+2.5);break;
-    case 'crosscut':damage(s,u,target,3+(flankPartners(s,u,target).length?1:0),events);break;
-    case 'sunlance':damage(s,u,target,3,events,{ranged:true,pierce:1});break;
+    case 'pinshot':damage(s,u,target,2+bonus,events,{ranged:true});if(target.hp>0)target.rootedUntil=Math.max(target.rootedUntil,s.time+2.5);break;
+    case 'crosscut':damage(s,u,target,3+bonus+(flankPartners(s,u,target).length?1:0),events);break;
+    case 'sunlance':damage(s,u,target,3+bonus,events,{ranged:true,pierce:1});break;
     case 'pollenstep':case 'riftstep':{
       const origin={x:u.x,y:u.y},kind=skill.kind==='pollenstep'?'mycelium':'rift';relocate(s,u,action.x,action.y,events);
       paintGround(s,u,kind,origin,0,events);paintGround(s,u,kind,action,0,events);break;
     }
-    case 'germinate':heal(s,target,3,events);if(target.id!==u.id&&friendlyField(s,target,'mycelium'))target.readyAt=s.time;break;
-    case 'aegislink':shield(s,target,3,events);target.rootedUntil=0;target.cursed=0;break;
+    case 'germinate':heal(s,target,3+bonus,events);if(target.id!==u.id&&friendlyField(s,target,'mycelium'))target.readyAt=s.time;break;
+    case 'aegislink':shield(s,target,3+bonus,events);target.rootedUntil=0;target.cursed=0;break;
     case 'choirswap':{
       const origin={x:u.x,y:u.y},destination={x:target.x,y:target.y};
       u.braceUntil=target.braceUntil=0;
       u.x=destination.x;u.y=destination.y;target.x=origin.x;target.y=origin.y;
-      for(const [troop,from]of [[u,origin],[target,destination]]){logEvent(s,{type:'move',unitId:troop.id,x:troop.x,y:troop.y,fromX:from.x,fromY:from.y,text:`${unitDef(troop).name} joined the procession.`},events);capture(s,troop,events);groundArrival(s,troop,events);if(troop.hp>0)shield(s,troop,2,events);}
+      for(const [troop,from]of [[u,origin],[target,destination]]){logEvent(s,{type:'move',unitId:troop.id,x:troop.x,y:troop.y,fromX:from.x,fromY:from.y,text:`${unitDef(troop).name} joined the procession.`},events);capture(s,troop,events);groundArrival(s,troop,events);if(troop.hp>0)shield(s,troop,2+bonus,events);}
       break;
     }
     case 'detonate':{
       s.groundEffects=(s.groundEffects||[]).filter(effect=>!(effect.side===u.side&&['rift','cinders'].includes(effect.kind)&&distance(effect,action)<=1));
-      for(const enemy of living(s,other(u.side)))if(distance(enemy,action)<=1)damage(s,u,enemy,2,events);break;
+      for(const enemy of living(s,other(u.side)))if(distance(enemy,action)<=1)damage(s,u,enemy,2+bonus,events);break;
     }
-    case 'bloomcall': for(const v of living(s,u.side))if(distance(u,v)<=2)heal(s,v,3,events);break;
+    case 'bloomcall': for(const v of living(s,u.side))if(distance(u,v)<=2)heal(s,v,3+bonus,events);break;
     case 'sporehop': tileAt(s,u.x,u.y).terrain='grove';relocate(s,u,action.x,action.y,events);break;
     case 'belch': {
-      damage(s,u,target,2,events);
+      damage(s,u,target,2+bonus,events);
       if(target.hp>0) {
         target.rootedUntil=s.time+2.5;
         const candidates=DIRS.map(([dx,dy])=>({x:target.x+dx,y:target.y+dy})).filter(p=>distance(p,u)<distance(target,u)&&!blocked(s,p.x,p.y)&&!at(s,p.x,p.y)).sort((a,b)=>distance(a,u)-distance(b,u));
         if(candidates[0])relocate(s,target,candidates[0].x,candidates[0].y,events);
       } break;
     }
-    case 'sporeburst': for(const v of living(s,other(u.side)))if(distance(v,action)<=1)damage(s,u,v,3,events);break;
-    case 'wrongnote': for(const v of living(s,other(u.side)))if(distance(u,v)<=2){damage(s,u,v,2,events);if(v.hp>0)v.rootedUntil=s.time+2.5;}break;
-    case 'blinkbite': {const p=blinkSpot(s,u,target);relocate(s,u,p.x,p.y,events);damage(s,u,target,3,events);break;}
+    case 'sporeburst': for(const v of living(s,other(u.side)))if(distance(v,action)<=1)damage(s,u,v,3+bonus,events);break;
+    case 'wrongnote': for(const v of living(s,other(u.side)))if(distance(u,v)<=2){damage(s,u,v,2+bonus,events);if(v.hp>0)v.rootedUntil=s.time+2.5;}break;
+    case 'blinkbite': {const p=blinkSpot(s,u,target);relocate(s,u,p.x,p.y,events);damage(s,u,target,3+bonus,events);break;}
     case 'foldhorn': {
-      s.telegraphs.push({kind:'foldhorn',unitId:u.id,side:u.side,fromX:u.x,fromY:u.y,x:action.x,y:action.y,resolvesAt:s.time+3});
+      s.telegraphs.push({bonus,kind:'foldhorn',unitId:u.id,side:u.side,fromX:u.x,fromY:u.y,x:action.x,y:action.y,resolvesAt:s.time+3});
       logEvent(s,{type:'windup',unitId:u.id,x:action.x,y:action.y,text:'Foldhorn is aiming. Leave the marked square, brace, or interrupt the Ram.'},events);
       break;
     }
-    case 'omen': damage(s,u,target,2,events);if(target.hp>0)target.cursed=1;break;
-    case 'concordance': for(const v of living(s,u.side))if(v.id!==u.id&&distance(u,v)<=2){v.readyAt=s.time;shield(s,v,1,events);}break;
-    case 'mercy': heal(s,target,4,events);target.rootedUntil=0;target.cursed=0;break;
-    case 'sanctuary': for(const v of living(s,u.side))if(distance(u,v)<=1)shield(s,v,4,events);break;
+    case 'omen': damage(s,u,target,2+bonus,events);if(target.hp>0)target.cursed=1;break;
+    case 'concordance': for(const v of living(s,u.side))if(v.id!==u.id&&distance(u,v)<=2){v.readyAt=s.time;shield(s,v,1+bonus,events);}break;
+    case 'mercy': heal(s,target,4+bonus,events);target.rootedUntil=0;target.cursed=0;break;
+    case 'sanctuary': for(const v of living(s,u.side))if(distance(u,v)<=1)shield(s,v,4+bonus,events);break;
     case 'ray': {
       const dx=Math.sign(target.x-u.x),dy=Math.sign(target.y-u.y);
       for(let n=1;n<=5;n++) {
@@ -563,12 +640,12 @@ function useAbility(s,u,action,events) {
         const v=at(s,x,y);
         const barrier=blocked(s,x,y);
         if(barrier&&!(tileAt(s,x,y).terrain==='water'&&v))break;
-        if(v&&v.side!==u.side)damage(s,u,v,3,events,{ranged:true});
+        if(v&&v.side!==u.side)damage(s,u,v,3+bonus,events,{ranged:true});
         if(barrier)break;
       } break;
     }
     case 'seedgrove':tileAt(s,action.x,action.y).terrain='grove';break;
-    case 'nectar':heal(s,target,2,events);break;
+    case 'nectar':heal(s,target,2+bonus,events);break;
     case 'laughinghex':target.cursed=1;break;
     case 'crookedswap': {
       const ux=u.x,uy=u.y,vx=target.x,vy=target.y;
@@ -581,15 +658,15 @@ function useAbility(s,u,action,events) {
       }
       break;
     }
-    case 'starstep':relocate(s,u,action.x,action.y,events);shield(s,u,2,events);break;
-    case 'wardray':shield(s,target,3,events);break;
+    case 'starstep':relocate(s,u,action.x,action.y,events);shield(s,u,2+bonus,events);break;
+    case 'wardray':shield(s,target,3+bonus,events);break;
     case 'broodlings':case 'pocketmaws':case 'bellmotes': {
       const positions=[{x:action.x,y:action.y},...DIRS.map(([dx,dy])=>({x:action.x+dx,y:action.y+dy}))];
       let count=0;
       for(const p of positions) {
         if(count>=2||living(s,u.side).length>=8)break;
         if(blocked(s,p.x,p.y)||at(s,p.x,p.y))continue;
-        const tiny=spawn(s,u.side,'minion',p.x,p.y,true,u.faction);tiny.readyAt=s.time+1;
+        const tiny=spawn(s,u.side,'minion',p.x,p.y,true,u.faction);tiny.hp=tiny.maxHp=3+bonus;tiny.lastRecovery=1;tiny.readyAt=s.time+1;
         logEvent(s,{type:'summon',sourceId:u.id,unitId:tiny.id,x:p.x,y:p.y,text:`${unitDef(u).name} summoned a ${unitDef(tiny).name}.`},events);
         capture(s,tiny,events);count++;
         groundArrival(s,tiny,events);
@@ -597,6 +674,8 @@ function useAbility(s,u,action,events) {
       break;
     }
   }
+  u.casts=(u.casts??0)+1;
+  if(spellRank(u)>bonus+1)logEvent(s,{type:'rank',rank:spellRank(u),unitId:u.id,x:u.x,y:u.y,text:unitDef(u).name+' reached spell rank '+spellRank(u)+'.'},events);
   if(!Array.isArray(u.abilityReadyAts))u.abilityReadyAts=unitDef(u).abilities.map((_,i)=>i===0?u.abilityReadyAt:0);
   u.abilityReadyAts[skillIndex]=s.time+skill.cooldown;
   if(skillIndex===0)u.abilityReadyAt=u.abilityReadyAts[0];
@@ -618,7 +697,7 @@ function resolveTelegraphs(s,events) {
     }
     const x=mark.x+Math.sign(mark.x-ram.x),y=mark.y+Math.sign(mark.y-ram.y);
     const open=!blocked(s,x,y)&&!at(s,x,y),stoodFirm=braceActive(s,target,mark.resolvesAt);
-    damage(s,ram,target,open||stoodFirm?4:5,events,{atTime:mark.resolvesAt});
+    damage(s,ram,target,(open||stoodFirm?4:5)+(mark.bonus??0),events,{atTime:mark.resolvesAt});
     if(target.hp>0&&open&&!stoodFirm)relocate(s,target,x,y,events);
     return false;
   });
@@ -645,8 +724,8 @@ export function applyAction(s,requested) {
   const candidate=legalActions(s,requested.unitId).find(a=>a.type===requested.type&&a.x===requested.x&&a.y===requested.y&&(!requested.targetId||a.targetId===requested.targetId)&&(a.type!=='ability'||a.skillIndex===(requested.skillIndex??0)));
   if(!candidate)return{ok:false,error:'That action is not available.',events:[]};
   const u=s.units.find(v=>v.id===candidate.unitId),events=[];
-  s.orders[u.side]--;
-  u.readyAt=s.time+unitDef(u).moveCooldown;
+  u.lastRecovery=actionRecovery(u,candidate);
+  u.readyAt=s.time+u.lastRecovery;
   if(candidate.type==='move')relocate(s,u,candidate.x,candidate.y,events);
   if(candidate.type==='attack') {
     const target=s.units.find(v=>v.id===candidate.targetId),def=unitDef(u);
@@ -692,11 +771,10 @@ export function recruit(s,role,side='player') {
   const columns=Array.from({length:s.width},(_,x)=>x).sort((a,b)=>Math.abs(a-(s.width-1)/2)-Math.abs(b-(s.width-1)/2)||a-b);
   for(const y of rows)for(const x of columns)if(!spot&&!blocked(s,x,y)&&!at(s,x,y))spot={x,y};
   if(!spot)return{ok:false,error:'Clear a tile in your deployment zone.',events};
-  if(s.orders[side]<1)return{ok:false,error:'Wait for an army order.',events};
-  s.orders[side]--;
   s.supplies[side]-=def.cost;
   const u=spawn(s,side,role,spot.x,spot.y,false);
-  u.readyAt=s.time+def.moveCooldown;
+  u.lastRecovery=def.moveCooldown;
+  u.readyAt=s.time+u.lastRecovery;
   u.abilityReadyAts=def.abilities.map(skill=>s.time+skill.cooldown);
   u.abilityReadyAt=u.abilityReadyAts[0];
   logEvent(s,{type:'recruit',unitId:u.id,x:u.x,y:u.y,text:`${def.name} arrived. Ready in ${def.moveCooldown} seconds.`},events);
@@ -706,17 +784,21 @@ export function recruit(s,role,side='player') {
 }
 
 function plannedDistance(s,u,start,goal,cache) {
-  const movement=unitDef(u).movement,phase=phasing(s,u),id=`${u.side}/${movement}/${phase}/${goal.x},${goal.y}`;
+  const movement=unitDef(u).movement,phase=phasing(s,u),id=`${u.id}/${movement}/${phase}/${goal.x},${goal.y}`;
   if(!cache.has(id)) {
     // One reverse search serves every possible move toward this destination.
     // The occupied endpoint is an approach marker, including a flying enemy on
     // water: ground troops can reach the shore without planning a water landing.
+    // Approximate future travel with the piece's directions. Current actions
+    // still come exclusively from reachable(), including terrain and lane limits.
+    const steps=u.role==='scout'?[...DIRS,...knightJumps]:
+      ['leader','guardian','mystic','shaper'].includes(u.role)?[...DIRS,...diagonals]:DIRS;
     const field=new Map([[key(goal.x,goal.y),0]]),queue=[{x:goal.x,y:goal.y,d:0}];
     while(queue.length){
       queue.sort((a,b)=>a.d-b.d);const p=queue.shift();if(field.get(key(p.x,p.y))!==p.d)continue;
-      for(const[dx,dy]of DIRS){
+      for(const[dx,dy]of steps){
         const x=p.x+dx,y=p.y+dy,k=key(x,y),occupant=at(s,x,y),d=p.d+movementCost(s,u,p.x,p.y);
-        if(d>=(field.get(k)??Infinity)||movementBlocked(s,u,x,y)||occupant&&occupant.side!==u.side&&!phase)continue;
+        if(d>=(field.get(k)??Infinity)||movementBlocked(s,u,x,y)||occupant&&occupant.id!==u.id&&!phase)continue;
         field.set(k,d);queue.push({x,y,d});
       }
     }
@@ -756,7 +838,7 @@ function actionScore(s,u,a,cache) {
   }
   if(a.type==='ability') {
     const skill=skillDef(u,a.skillIndex??0),kind=skill.kind;
-    if(kind==='detonate')return foes.filter(v=>distance(v,a)<=1).reduce((score,v)=>score+10+(v.cursed?3:0)+(v.hp+protection(s,v)<=2?8:0),-2);
+    if(kind==='detonate')return foes.filter(v=>distance(v,a)<=1).reduce((score,v)=>score+10+(v.cursed?3:0)+(v.hp+protection(s,v)<=2+skill.bonus?8:0),-2);
     if(skill.target==='ground'){
       const affected=allies.filter(v=>distance(v,a)<=skill.radius),hostile=foes.filter(v=>distance(v,a)<=skill.radius);
       const existing=groundEffectsAt(s,a.x,a.y).find(effect=>effect.side===u.side&&effect.kind===skill.groundKind);
@@ -768,29 +850,29 @@ function actionScore(s,u,a,cache) {
       if(kind==='sanctum'||kind==='dawnseal')return affected.reduce((score,v)=>score+Math.max(0,1-v.shield)*(foes.some(foe=>distance(v,foe)<=3)?2:0.5)+(v.rootedUntil>s.time||v.cursed?4:0),-2)+(kind==='dawnseal'?(s.groundEffects||[]).filter(effect=>effect.expiresAt>s.time&&effect.side!==u.side&&distance(effect,a)<=1).length*4:0)+objective;
       return affected.filter(v=>unitDef(v).range>1).length*4+hostile.length*2+objective-2;
     }
-    if(kind==='rootguard'||kind==='grinward')return allies.filter(v=>distance(u,v)<=1).reduce((score,v)=>score+Math.max(0,2-v.shield)*(foes.some(foe=>distance(v,foe)<=3)?3:0.4),-1)+(kind==='grinward'?foes.filter(v=>distance(u,v)<=1).length*5:0);
+    if(kind==='rootguard'||kind==='grinward')return allies.filter(v=>distance(u,v)<=1).reduce((score,v)=>score+Math.max(0,2+skill.bonus-v.shield)*(foes.some(foe=>distance(v,foe)<=3)?3:0.4),-1)+(kind==='grinward'?foes.filter(v=>distance(u,v)<=1).length*5:0);
     if(kind==='pollenstep'||kind==='riftstep')return moveScore(s,u,a,cache)+1+(u.hp<u.maxHp&&kind==='pollenstep'?2:0);
-    if(kind==='germinate')return Math.min(3,target.maxHp-target.hp)*4+(friendlyField(s,target,'mycelium')&&target.readyAt>s.time?5:0)-1;
-    if(kind==='aegislink')return Math.max(0,3-target.shield)*(foes.some(v=>distance(v,target)<=3)?4:1)+(target.rootedUntil>s.time||target.cursed?4:0)-1;
+    if(kind==='germinate')return Math.min(3+skill.bonus,target.maxHp-target.hp)*4+(friendlyField(s,target,'mycelium')&&target.readyAt>s.time?5:0)-1;
+    if(kind==='aegislink')return Math.max(0,3+skill.bonus-target.shield)*(foes.some(v=>distance(v,target)<=3)?4:1)+(target.rootedUntil>s.time||target.cursed?4:0)-1;
     if(kind==='choirswap'){
       const swapped={...s,units:s.units.map(v=>v.id===u.id?{...v,x:target.x,y:target.y}:v.id===target.id?{...v,x:u.x,y:u.y}:v)};
       return (formationStatus(swapped,swapped.units.find(v=>v.id===u.id)).active?6:0)+(formationStatus(swapped,swapped.units.find(v=>v.id===target.id)).active?6:0)+Math.max(0,2-u.shield)+Math.max(0,2-target.shield)-2;
     }
     if(['pinshot','crosscut','sunlance'].includes(kind)){
-      const value=kind==='pinshot'?2:3+(kind==='crosscut'&&flankPartners(s,u,target).length?1:0);
+      const value=skill.bonus+(kind==='pinshot'?2:3)+(kind==='crosscut'&&flankPartners(s,u,target).length?1:0);
       return 9+Math.min(target.hp,Math.max(0,value-targetProtection+(kind==='sunlance'?1:0)))*2+(target.hp+targetProtection<=value?12:0)+(kind==='pinshot'&&target.rootedUntil<=s.time?2:0);
     }
     if(['broodlings','pocketmaws','bellmotes'].includes(kind))return 9+Math.min(2,8-allies.length)*3+(s.flags.some(f=>f.owner!==u.side&&distance(f,a)<=1)?7:0)+(foes.some(v=>distance(v,a)<=3)?3:0);
     if(kind==='seedgrove')return 2+allies.filter(v=>distance(v,a)<=1).reduce((n,v)=>n+(v.hp<v.maxHp?3:1),0)+(s.flags.some(f=>distance(f,a)<=1)?3:0);
-    if(kind==='nectar')return Math.min(2,target.maxHp-target.hp)*5-1;
+    if(kind==='nectar')return Math.min(2+skill.bonus,target.maxHp-target.hp)*5-1;
     if(kind==='laughinghex')return 12+(target.hp<=5?3:0);
     if(kind==='crookedswap')return 8+allies.filter(v=>v.id!==u.id&&distance(v,u)<=2).length*3+(s.flags.some(f=>f.x===target.x&&f.y===target.y&&f.owner!==u.side)?8:0);
     if(kind==='starstep')return moveScore(s,u,a,cache)+2;
-    if(kind==='wardray')return Math.max(0,3-target.shield)*(foes.some(v=>distance(v,target)<=3)?5:1)-1;
-    if(kind==='bloomcall')return allies.filter(v=>distance(u,v)<=2).reduce((n,v)=>n+Math.min(3,v.maxHp-v.hp)*4,0)-1;
-    if(kind==='mercy')return Math.min(4,target.maxHp-target.hp)*4+(target.rootedUntil>s.time?3:0)+(target.cursed?2:0)-1;
+    if(kind==='wardray')return Math.max(0,3+skill.bonus-target.shield)*(foes.some(v=>distance(v,target)<=3)?5:1)-1;
+    if(kind==='bloomcall')return allies.filter(v=>distance(u,v)<=2).reduce((n,v)=>n+Math.min(3+skill.bonus,v.maxHp-v.hp)*4,0)-1;
+    if(kind==='mercy')return Math.min(4+skill.bonus,target.maxHp-target.hp)*4+(target.rootedUntil>s.time?3:0)+(target.cursed?2:0)-1;
     if(kind==='concordance')return allies.filter(v=>v.id!==u.id&&distance(u,v)<=2).reduce((n,v)=>n+(v.readyAt>s.time?8:0)+(v.shield<1?1:0),0)-1;
-    if(kind==='sanctuary')return allies.filter(v=>distance(u,v)<=1).reduce((n,v)=>n+Math.max(0,4-v.shield)*(foes.some(e=>distance(v,e)<=3)?2:0.35),0)-1;
+    if(kind==='sanctuary')return allies.filter(v=>distance(u,v)<=1).reduce((n,v)=>n+Math.max(0,4+skill.bonus-v.shield)*(foes.some(e=>distance(v,e)<=3)?2:0.35),0)-1;
     if(kind==='sporehop')return moveScore(s,u,a,cache)+1;
     if(kind==='sporeburst')return foes.filter(v=>distance(v,a)<=1).reduce((n,v)=>n+8+Math.min(v.hp,Math.max(0,3-protection(s,v)))*2+(v.hp+protection(s,v)<=3?12:0),0);
     if(kind==='wrongnote')return foes.filter(v=>distance(u,v)<=2).reduce((n,v)=>n+11+(v.hp+protection(s,v)<=2?12:0),0);
@@ -841,7 +923,7 @@ function moveScore(s,u,a,cache) {
 }
 
 export function chooseAIAction(s) {
-  if(s.winner||s.opponentMode==='local'||s.orders.ai<1)return null;
+  if(s.winner||s.opponentMode==='local')return null;
   const army=living(s,'ai');
   if(s.mode==='reinforcements'&&army.length<7&&s.time>=s.aiRecruitAt&&s.supplies.ai>=4) {
     const roster=army.map(u=>u.role),desired=['shaper','ranger','guardian','mystic','brute','scout'],role=desired.find(role=>!roster.includes(role)&&s.supplies.ai>=FACTIONS[s.factions.ai].units[role].cost)||'scout';
@@ -852,6 +934,10 @@ export function chooseAIAction(s) {
   for(const u of army)for(const action of legalActions(s,u.id)) {
     const noise=(nextRandom(s)-0.5)*({story:8,easy:5,normal:2,hard:0.4,expert:0.1}[s.difficulty]??2);
     let score=actionScore(s,u,action,cache);
+    if(action.type==='ability'){
+      // Prefer developed casters but weigh the exposure of a long commitment.
+      score+=1.6*(spellRank(u)-1)-0.3*(actionRecovery(u,action)-3);
+    }
     if(['story','easy'].includes(s.difficulty)) {
       const foes=living(s,'player'),target=action.targetId?s.units.find(v=>v.id===action.targetId):null;
       const kind=action.type==='ability'?skillDef(u,action.skillIndex??0).kind:null;
@@ -875,6 +961,7 @@ export function advance(s,dtSeconds) {
   if(s.winner||!Number.isFinite(dtSeconds)||dtSeconds<=0)return[];
   const events=[];
   s.time=Math.min(s.duration,Math.round((s.time+Math.min(1,dtSeconds))*1e6)/1e6);
+  // Retain the legacy order clock only for compatibility with version 2 saves.
   while(s.nextOrderAt<=s.time){
     for(const side of SIDES)s.orders[side]=Math.min(ORDER_CAP,s.orders[side]+1);
     s.nextOrderAt=Math.round((s.nextOrderAt+ORDER_INTERVAL)*1e6)/1e6;
@@ -905,16 +992,16 @@ export function advance(s,dtSeconds) {
 }
 
 export const RULES = {
-  actions: 'Each army starts with 1 order and regains 1 every 2.4 seconds, up to 2. Moving, attacking, bracing, casting and recruiting each spend 1. After acting, a troop recovers for 2–3.5 seconds.',
+  actions: 'Act with any ready piece. Moving takes 2–3.5s, a basic attack takes another 0.5s, and Brace takes 2s. Casting locks only that piece for 3–10s. Other pieces can act immediately.',
   beacons: 'Enter a beacon to claim it. Ownership lasts until an enemy enters. Every 6 seconds each held beacon gives 1 light. First to 30 light wins.',
   terrain: 'Rocks and water block ground movement and sight. Groves reduce ranged basic attacks and Judgment Ray damage by 1, to a minimum of 1.',
-  movement: 'Brood starting in groves move 1 extra tile. Chaos scouts and rangers phase through enemies; friendly rifts grant phasing and +1 movement for a move begun there. Choir guardians and brutes are grounded; other Choir troops fly, landing on empty ground or water, never rocks.',
+  movement: 'Slide in one unbroken line. Commanders, guardians and shapers move in eight directions. Brutes, rangers and minions use rows or columns. Mystics slide diagonally or take one straight step. Scouts jump in an L or slide straight one less than their range. Brood starting in groves move 1 extra tile. Chaos scouts and rangers phase through enemies; friendly rifts grant phasing and +1 movement for a move begun there. Choir guardians and brutes are grounded; other Choir troops fly, landing on empty ground or water, never rocks.',
   formations: 'Brood link 3 troops edge-to-edge for +1 movement and 1 healing every 6s. Carnival allies directly opposite each other across a foe deal +1 basic damage to that foe. Choir line up 3 consecutive troops for 1 less ranged damage and a 2-point resonance ward.',
-  ground: 'Six painted ground effects last 10–12s and tick every 3s. Mycelium heals, briars sting ground foes, rifts curse, cinders burn, sanctuaries shield and cleanse, and lattices strengthen ranged basics. Enemy mycelium and lattice steps cost 2 movement. New paint replaces your previous effect on that cell; opposing fields may coexist. Leave, wait out, detonate or cleanse fields for counterplay.',
+  ground: 'Six painted ground effects last 10–18s and tick every 3s. Mycelium heals, briars sting ground foes, rifts curse, cinders burn, sanctuaries shield and cleanse, and lattices strengthen ranged basics. Enemy mycelium and lattice steps cost 2 movement. New paint replaces your previous effect on that cell; opposing fields may coexist. Leave, wait out, detonate or cleanse fields for counterplay.',
   modes: 'Beacon Rush keeps claimed flags. Zone Control awards majority presence within one orthogonal tile; ties are contested. Last Army Standing awards no light; defeat the enemy or lead in remaining HP at the time limit.',
   opponents: 'Face an AI commander or share the screen in local two-player. Local armies act independently with the same cooldowns; both start ready.',
   reinforcements: 'Only Reinforcement Clash allows purchases and gains 2 coins plus 1 per held beacon every 6 seconds, up to 40. Unspent starting coins carry into battle. Recruit up to 8 living troops.',
   drafting: 'Choose from 7 troops per faction and field 1–8, including exactly one commander. Commanders cost 6; scouts 3; brutes, guardians and shapers 5; mystics and rangers 4. Arrange your home two rows. Start with 24 coins, or choose a custom budget of 12–40.',
-  abilities: 'Specials have independent 8–12 second cooldowns and also require a recovered troop. Broodlings, Pocket Maws, and Bell Motes summon up to 2 tiny troops, army cap 8. Roots last 2.5 seconds. Brace blocks up to 2 from the next hit within 3 seconds and ends on movement or attack. Wards refresh to the stronger value. Only the stronger defense blocks each hit.',
+  abilities: 'Every two casts by a piece raise its spell rank, up to III. Ranks strengthen damage, healing, wards, summons, reach or field duration. Specials have independent 8–12 second cooldowns and also require a recovered troop. Broodlings, Pocket Maws, and Bell Motes summon up to 2 tiny troops, army cap 8. Roots last 2.5 seconds. Brace blocks up to 2 from the next hit within 3 seconds and ends on movement or attack. Wards refresh to the stronger value. Only the stronger defense blocks each hit.',
   victory: 'Win at 30 light or by defeating the entire enemy army. At 180 seconds, most light wins; remaining HP breaks a tie.'
 };
