@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {skillDef,spellRank,actionRecovery,braceActive,canBrace,createGame,unitDef,at,legalActions,applyAction,formationStatus,groundEffectsAt,GROUND_EFFECTS,FACTIONS} from './engine.mjs';
+import {zoneInfluence,armyHP,skillDef,spellRank,actionRecovery,braceActive,canBrace,createGame,unitDef,at,legalActions,applyAction,choirLinks,factionStatus,formationStatus,groundEffectsAt,GROUND_EFFECTS,FACTIONS} from './engine.mjs';
 import {createInputController,previewActions} from './input.mjs';
 import {actionColor,displayTargets,groundPreviewCells} from './targeting.mjs';
 import {abilityIcon} from './icons.mjs';
-import {groundLayerHTML,groundDescription,formationOverlayHTML,groundArt} from './board-effects.mjs';
+import {groundLayerHTML,groundDescription,formationOverlayHTML,choirOverlayHTML,deviceHTML,deviceDescription,updateDeviceTimers,groundArt} from './board-effects.mjs';
 
 // Exercise the real app drawing, preview, timer and gesture code. Native HTML
 // parsing/animation is covered separately by renderer tests and browser checks.
@@ -26,7 +26,7 @@ function fixture(){
   const app=makeNode(),board=makeNode(),clock=makeNode(),ready=makeNode();
   app.setPointerCapture=id=>calls.captures.push(id);app.contains=()=>true;
   for(const tile of game.tiles){const cell=makeNode();cell.dataset.cell=`${tile.x},${tile.y}`;cell.classList.add('tile');const unit=at(game,tile.x,tile.y);if(unit)cell.dataset.unit=unit.id;cell.closest=selector=>selector==='.board'?board:selector.split(',').some(s=>s==='[data-cell]'||s==='.tile[data-cell]'||s==='.tile[data-unit]'&&cell.dataset.unit)?cell:null;cells.set(cell.dataset.cell,cell);}
-  const context={game,skillDef,spellRank,actionRecovery,braceActive,canBrace,FACTIONS,GROUND_EFFECTS,groundEffectsAt,formationStatus,unitDef,at,previewActions,actionColor,displayTargets,groundPreviewCells,groundLayerHTML,groundDescription,formationOverlayHTML,groundArt,abilityIcon,
+  const context={game,zoneInfluence,armyHP,skillDef,spellRank,actionRecovery,braceActive,canBrace,FACTIONS,GROUND_EFFECTS,groundEffectsAt,choirLinks,factionStatus,formationStatus,unitDef,at,previewActions,actionColor,displayTargets,groundPreviewCells,groundLayerHTML,groundDescription,formationOverlayHTML,choirOverlayHTML,deviceHTML,deviceDescription,updateDeviceTimers,groundArt,abilityIcon,
     roles:['leader','scout','brute','mystic'],tacticalRoles:['guardian','ranger','shaper'],factionKeys:['bloom','chaos','choir'],flagSVG:'<svg></svg>',
     esc:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
     scene:'battle',paused:false,countdownRemainingMs:0,inspectResult:false,activeSeat:'player',selectedId:caster.id,mode:'ability',selectedSkillIndex:0,
@@ -49,7 +49,7 @@ function fixture(){
   };
   context.$=selector=>selector==='#app'?app:selector==='.board'?board:selector==='#clock'?clock:selector==='#ready-count'?ready:selector==='.tile:hover'?context.hoverCell:selector==='#victory'?null:selector.startsWith('[data-cell=')?cells.get(/"([^"\]]+)"/.exec(selector)?.[1]):selector.startsWith('[data-unit-token=')?makeNode():selector.startsWith('[data-unit=')?cells.get(`${game.units.find(u=>u.id===/"([^"\]]+)"/.exec(selector)?.[1])?.x},${game.units.find(u=>u.id===/"([^"\]]+)"/.exec(selector)?.[1])?.y}`):null;
   vm.createContext(context);
-  for(const name of ['sprite','coordinate','alive','localGame','current','commandMode','abilities','skillIndex','setMode','selectUnit','remaining','cooldownLabel','colorFor','targetActions','sideName','readyMeterHTML','actionHint','foldhornForecast','battleForecastHTML','commandStatus','tileHTML','combatOutcome','abilityDockHTML','countdownHTML','compactBattleHTML','render','formatTime','readySignature','updateTimers','clearGroundPreview','previewGroundAt'])vm.runInContext(functionSource(name),context);
+  for(const name of ['sprite','coordinate','alive','localGame','current','commandMode','abilities','skillIndex','setMode','selectUnit','remaining','cooldownLabel','colorFor','targetActions','sideName','readyMeterHTML','scoreWing','scoreboardHTML','commandCard','chorusLegend','chorusBonuses','actionHint','foldhornForecast','battleForecastHTML','commandStatus','tileHTML','resultHTML','combatOutcome','abilityDockHTML','countdownHTML','compactBattleHTML','render','formatTime','readySignature','updateTimers','clearGroundPreview','previewGroundAt'])vm.runInContext(functionSource(name),context);
   const start=source.indexOf("document.addEventListener('pointerdown',event=>{\n  const tile="),end=source.indexOf("document.addEventListener('visibilitychange'",start);
   vm.runInContext(source.slice(start,end),context);
   const dispatch=(type,event)=>{for(const handler of handlers.get(type)||[])handler(event);};
@@ -146,4 +146,76 @@ test('Foldhorn shows contact and push tiles separately, with updated outcomes wh
   caster.braceUntil=2;assert.match(context.battleForecastHTML(),/brace expires/);
   caster.braceUntil=3;html=context.compactBattleHTML();assert.doesNotMatch(html,/threat-push/);assert.match(html,/Braced · holds position/);
   caster.x=5;caster.y=3;html=context.compactBattleHTML();assert.match(html,/Clear square · will miss/);assert.match(html,/threat-impact/);
+});
+
+test('the battle panels expose portraits, independent controls and faction tactics for both seats',()=>{
+  const {context,caster}=fixture();
+  caster.cursed=true;
+  const html=context.compactBattleHTML();
+  assert.equal((html.match(/class="army-crest"/g)||[]).length,2);
+  assert.equal((html.match(/class="piece-portrait"/g)||[]).length,2);
+  assert.equal((html.match(/class="dock-tactics"/g)||[]).length,2);
+  assert.match(html,/Living Garden/);
+  assert.match(html,/Chain Reaction/);
+  assert.match(html,/class="curse-mark"/);
+  assert.match(html,/class="upright"/);
+  assert.match(html,/aria-pressed="true"/);
+});
+
+test('a bomb warns on the five affected squares and expiry invalidates stale markup',()=>{
+  const {context,game,caster}=fixture();
+  game.devices=[{id:'fuse',kind:'bomb',side:'ai',sourceId:'ram',x:caster.x,y:caster.y,rank:1,expiresAt:3,nextPulseAt:3}];
+  const html=context.compactBattleHTML(),before=context.readySignature();
+  assert.match(html,/data-device-id="fuse"/);
+  assert.equal((html.match(/class="blast-zone"/g)||[]).length,5);
+  assert.match(html,/Inside a timed blast/);
+  game.time=3;
+  assert.notEqual(context.readySignature(),before);
+});
+
+
+test('Choir arrows, received bonuses and live recovery follow the same connected allies',()=>{
+  const {context,game,caster,guardian,ranger}=fixture();
+  game.factions.player='choir';
+  for(const u of game.units.filter(u=>u.side==='player'))u.faction='choir';
+  const leader=game.units.find(u=>u.side==='player'&&u.role==='leader');
+  Object.assign(leader,{x:4,y:5});
+  const linked=context.compactBattleHTML();
+  assert.match(linked,/class="chorus-key"/);
+  for(const type of ['attack','ward','recovery']){
+    assert.ok(linked.includes('choir-wire wire-'+type));
+    assert.ok(linked.includes('class="link-'+type+'"'));
+  }
+  const skill=skillDef(caster,0),action={type:'ability',skillIndex:0};
+  const fast=actionRecovery(caster,action,game);
+  assert.ok(fast<skill.recovery);
+  assert.ok(context.actionHint().includes(fast+'s recovery · '+skill.cooldown+'s recharge'));
+  leader.hp=guardian.hp=ranger.hp=0;
+  const alone=context.compactBattleHTML();
+  assert.doesNotMatch(alone,/class="choir-wire |class="chorus-bonuses"/);
+  assert.ok(context.actionHint().includes(skill.recovery+'s recovery'));
+});
+
+
+test('the scorebar and final result exclude summoned HP from the same army total',()=>{
+  const {context,game,caster}=fixture();
+  game.mode='elimination';
+  const total=armyHP(game,'player');
+  game.units.push({...caster,id:'summon',role:'minion',hp:3,maxHp:3,x:0,y:3});
+  assert.equal(armyHP(game,'player'),total);
+  assert.ok(context.compactBattleHTML().includes(`aria-label="${total} army health excluding summons"`));
+  game.winner='player';game.time=game.duration;
+  const result=context.resultHTML();
+  assert.ok(result.includes(`${total} — ${armyHP(game,'ai')} HP`));
+});
+
+test('control badges show weighted influence including a nearby Choir beacon',()=>{
+  const {context,game,caster,guardian}=fixture();
+  game.mode='control';game.factions.player='choir';
+  game.units=game.units.filter(u=>u.side!=='player'||u===caster||u===guardian);
+  caster.faction=guardian.faction='choir';
+  const flag={...game.flags[0],x:4,y:4};game.flags=[flag];
+  game.devices=[{id:'bell',kind:'beacon',side:'player',sourceId:caster.id,x:6,y:4,rank:1,expiresAt:12,nextPulseAt:4}];
+  assert.equal(zoneInfluence(game,flag,'player'),4);
+  assert.match(context.compactBattleHTML(),/Player 1 influence 4,/);
 });

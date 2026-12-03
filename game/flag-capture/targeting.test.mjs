@@ -4,6 +4,7 @@ import { FACTIONS, unitDef } from './engine.mjs';
 import { actionColor, displayTargets, groundPreviewCells } from './targeting.mjs';
 
 const colors = {
+  hatchery:'support',beacon:'support',bomb:'attack',
   bloomcall: 'heal', sporehop: 'move', belch: 'attack', sporeburst: 'attack',
   wrongnote: 'attack', blinkbite: 'attack', foldhorn: 'attack', omen: 'attack',
   concordance: 'support', mercy: 'heal', sanctuary: 'support', ray: 'attack',
@@ -11,7 +12,7 @@ const colors = {
   laughinghex: 'attack', crookedswap: 'attack',
   broodlings: 'support', pocketmaws: 'support', bellmotes: 'support',
   rootguard:'support',thornfield:'attack',pinshot:'attack',pollenstep:'move',mycelium:'support',germinate:'heal',
-  grinward:'support',cinders:'attack',crosscut:'attack',riftstep:'move',rift:'support',detonate:'attack',
+  grinward:'attack',cinders:'attack',crosscut:'attack',riftstep:'move',rift:'support',detonate:'attack',
   aegislink:'support',sanctum:'support',sunlance:'attack',prismwall:'support',dawnseal:'support',choirswap:'move'
 };
 const creature = (id, side, x, y, extra = {}) => ({
@@ -59,27 +60,27 @@ test('Curtain Collapse previews the blast across shorelines because flying enemi
   assert.equal(actionColor(action,caster,unitDef),'attack');assert.equal(action.x,2);assert.equal(action.y,2);
 });
 
-test('Rootguard and Grinning Ward show shieldable allies while retaining their canonical self center',()=>{
+test('Rootguard highlights allies and Snare Parade highlights foes with a canonical self center',()=>{
   for(const faction of ['bloom','chaos']){
     const caster=creature('guardian','player',2,2,{faction,role:'guardian',shield:5}),friend=creature('friend','player',3,2,{shield:1}),full=creature('full','player',2,3,{shield:5}),enemy=creature('enemy','ai',1,2);
     const action={...selfAction(caster),skillIndex:0},before=structuredClone(action),result=displayTargets(stateWith(caster,friend,full,enemy),caster,[action],unitDef);
-    assert.deepEqual(result,[{...action,displayX:3,displayY:2}]);assert.deepEqual(action,before);
-    assert.equal(actionColor(result[0],caster,unitDef),'support');
+    assert.deepEqual(result,[{...action,displayX:faction==='bloom'?3:1,displayY:2}]);assert.deepEqual(action,before);
+    assert.equal(actionColor(result[0],caster,unitDef),faction==='bloom'?'support':'attack');
   }
 });
 
-test('Grinning Ward keeps a gold caster target when its root is useful but every friendly shield is full',()=>{
+test('Snare Parade needs an adjacent foe regardless of friendly shields',()=>{
   const caster=creature('gate','player',2,2,{faction:'chaos',role:'guardian',shield:5}),friend=creature('friend','player',3,2,{shield:5}),enemy=creature('enemy','ai',1,2),action={...selfAction(caster),skillIndex:0};
-  assert.deepEqual(displayTargets(stateWith(caster,friend,enemy),caster,[action],unitDef),[action]);
+  assert.deepEqual(displayTargets(stateWith(caster,friend,enemy),caster,[action],unitDef),[{...action,displayX:1,displayY:2}]);
   assert.deepEqual(displayTargets(stateWith(caster,friend),caster,[action],unitDef),[]);
-  assert.equal(actionColor(action,caster,unitDef),'support');
+  assert.equal(actionColor(action,caster,unitDef),'attack');
 });
 
-test('all thirty-nine unique skills use their gameplay color; only healing skills are green', () => {
+test('all forty-two unique skills use their gameplay color; only healing skills are green', () => {
   const expectedCounts = {
-    bloom: {leader:3,scout:1,brute:1,mystic:2,guardian:2,ranger:2,shaper:2,minion:0},
-    chaos: {leader:2,scout:1,brute:1,mystic:3,guardian:2,ranger:2,shaper:2,minion:0},
-    choir: {leader:2,scout:1,brute:1,mystic:3,guardian:2,ranger:2,shaper:2,minion:0}
+    bloom: {leader:3,scout:1,brute:2,mystic:2,guardian:2,ranger:2,shaper:2,minion:0},
+    chaos: {leader:2,scout:1,brute:2,mystic:3,guardian:2,ranger:2,shaper:2,minion:0},
+    choir: {leader:2,scout:1,brute:2,mystic:3,guardian:2,ranger:2,shaper:2,minion:0}
   };
   const kinds = new Set();
   for (const faction of Object.keys(FACTIONS)) {
@@ -99,7 +100,7 @@ test('all thirty-nine unique skills use their gameplay color; only healing skill
       assert.equal(actionColor({ type: 'guard' }, unit, unitDef), 'support');
     }
   }
-  assert.equal(kinds.size, 39);
+  assert.equal(kinds.size, 42);
 });
 
 test('all three summons retain direct empty-square targets and use support gold', () => {

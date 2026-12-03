@@ -1,0 +1,107 @@
+/* A single plane carries the terrain, targeting overlays and pointer regions.
+   The two cliff faces drop vertically from its visible edges. */
+body.playing {background-image:radial-gradient(ellipse,#071e31a8,#0825346e 68%,#05142570),url(assets/paint/valley.webp)}
+.compact-battle .arena-panel .arena {
+  flex:1 1 0;min-height:0;min-width:0;position:relative;padding:0;overflow:visible;
+  isolation:isolate;pointer-events:none;
+}
+.compact-battle .arena .board {
+  position:absolute;left:50%;top:calc(50% + var(--lift,0px));margin:0;
+  width:var(--grid-w);height:var(--grid-h);max-width:none;max-height:none;
+  grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:0;
+  transform:translate(-50%,-50%) var(--plane);transform-origin:center;
+  pointer-events:auto;overflow:visible;border-radius:2px;
+  box-shadow:0 0 0 2px #342336,0 0 0 4px #ecc574,0 0 0 6px #392935,14px 22px 38px #06162dd9;
+}
+.compact-battle .arena .board::before,.compact-battle .arena .board::after {
+  content:"";position:absolute;top:100%;left:0;width:100%;height:var(--island);
+  transform-origin:0 0;transform:var(--south);pointer-events:none;z-index:-1;
+  background:url(assets/paint/ledge.webp) center top/100% 100% no-repeat;
+  filter:drop-shadow(0 9px 6px #06162780);
+}
+.compact-battle .arena .board::after {
+  top:0;left:100%;width:var(--grid-h);transform:var(--east);
+  filter:brightness(.74) drop-shadow(0 9px 6px #06162780);
+}
+[data-camera=flat] .compact-battle .arena .board::after {display:none}
+.compact-battle .arena .board .tile {
+  aspect-ratio:auto;width:100%;height:100%;min-height:0;border-radius:1px;
+  border-width:1px;border-bottom-width:2px;border-color:#513f37aa;
+  z-index:calc(1 + var(--depth-order,0));overflow:visible;
+}
+.compact-battle .arena .board .tile.moving {z-index:60}
+.compact-battle .arena .board .tile.selected {outline-offset:-3px;outline-color:#fff68b}
+.compact-battle .arena .board .tile:is(.hint-move,.hint-attack,.hint-support,.hint-heal) {outline-offset:-3px}
+.compact-battle .arena .board .tile .unit-token {outline:none;filter:none}
+.board .upright {
+  position:absolute;inset:0;transform:var(--face);transform-origin:center;
+  pointer-events:none;isolation:isolate;--rim:#5bffeb;--base:url(assets/paint/base-teal.webp);
+}
+.board .enemy-unit .upright {--rim:#ff746e;--base:url(assets/paint/base-red.webp)}
+.board .selected .upright {--rim:#ffed73;--base:url(assets/paint/base-gold.webp)}
+.board .tile .upright .unit-base {
+  position:absolute;left:10%;width:80%;bottom:12%;height:34%;border:none;border-radius:50%;
+  background:var(--base) center/100% 100% no-repeat;box-shadow:0 4px 4px #07142499;
+  filter:drop-shadow(0 0 1px var(--rim));z-index:2;
+}
+.board .tile.selected .upright .unit-base,.board .formation-member .upright .unit-base {
+  box-shadow:0 2px 5px #091926,0 0 8px 2px var(--rim);
+}
+.compact-battle .board .tile .unit-token .upright .sprite {
+  width:89%;height:89%;left:5.5%;bottom:26%;z-index:4;
+  filter:drop-shadow(1px 0 #171526) drop-shadow(-1px 0 #171526) drop-shadow(0 1px #171526) drop-shadow(0 -1px #171526) drop-shadow(0 0 1px #fff5c9) drop-shadow(0 3px 2px #07112688);
+}
+.compact-battle .board .tile .unit-token .upright .sprite.minion {width:76%;height:76%;left:12%}
+.compact-battle .board .tile.spent .upright .sprite {opacity:.88}
+.board .upright .unit-health,.board .upright .unit-cooldown {
+  left:18%;right:18%;bottom:9%;height:clamp(3px,calc(var(--square)*.068),6px);
+  background:#201b2b;border:1px solid #181923;
+}
+.board .upright .unit-health i {background:var(--rim)}
+.board .upright .unit-cooldown {bottom:3%;height:4%;border:0}
+.board .tile:not(.spent) .unit-cooldown {display:none}
+.board .upright .piece-seconds {bottom:8%;right:0;border:1px solid #ffe19b;padding:0 2px}
+.board .upright .leader-crown {top:-9%;left:4%;z-index:6}
+.board .upright .defense-mark {top:-8%;right:0;z-index:7}
+.board .tile .tile-coord {transform:var(--face);transform-origin:center;top:8%;left:9%;opacity:.8}
+.board .tile.has-unit .tile-coord {opacity:0}
+.board .tile>.flag-marker {
+  --flag:url(assets/paint/flag-gold.webp);
+  transform:var(--face);left:14%;width:72%;top:10%;height:80%;pointer-events:none;
+  background:var(--flag) center 0/contain no-repeat;filter:drop-shadow(0 3px 2px #17233088);
+}
+.board .tile>.flag-marker.player {--flag:url(assets/paint/flag-teal.webp)}
+.board .tile>.flag-marker.ai {--flag:url(assets/paint/flag-red.webp)}
+.board .tile>.flag-marker svg {visibility:hidden}
+.board .tile>.flag-marker span {bottom:-4%;background:#182736ef;color:#fff1bf;border-radius:5px;font:800 clamp(6px,calc(var(--square)*.12),10px)/1.3 system-ui}
+.board .tile.has-unit>.flag-marker {translate:30% -25%;opacity:.8}
+.board .tile.has-unit>.flag-marker span {display:none}
+.board .tile .unit-token .upright .sprite {touch-action:none}
+.board>canvas.rift-fx {z-index:160}
+.board>.formation-links {z-index:45;pointer-events:none}
+.compact-battle .arena .battle-countdown {pointer-events:none;z-index:100}
+[data-camera=flat] .board .upright {translate:0 8%}
+.board .upright .leader-crown {right:auto;line-height:1.3;border:1px solid #402b1b}
+.board .ground-badges {transform:var(--face)}
+.board .tile:has(.effect.outcome) {z-index:65}
+.board .effect.outcome {transform-origin:0 0;transform:var(--face) translate(-50%,-60%)}
+@media(prefers-reduced-motion:no-preference){
+  .board .effect.outcome {animation:sky-outcome 1.2s ease forwards}
+}
+@keyframes sky-outcome {
+  0% {opacity:0;transform:var(--face) translate(-50%,0) scale(.8)}
+  16%,64% {opacity:1;transform:var(--face) translate(-50%,-75%)}
+  100% {opacity:0;transform:var(--face) translate(-50%,-150%)}
+}
+
+/* Let a player grab the raised part of a miniature, keeping the neighboring
+   square centers and all effect overlays available for direct targeting. */
+.board .upright::after {
+  content:"";position:absolute;inset:0 24% 45%;z-index:12;
+  pointer-events:auto;touch-action:none;
+}
+/* Soften the distant canopy while keeping the painted board and HUD sharp. */
+body.playing .compact-battle {
+  background:radial-gradient(ellipse at center,#061d35a8 0%,#08243563 64%,#08243418 100%);
+  backdrop-filter:blur(1.4px);
+}

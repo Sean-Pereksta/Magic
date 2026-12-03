@@ -2,7 +2,7 @@
 export const CAMPAIGN = Object.freeze([
   {
     id: 'first-light', title: 'First Light', subtitle: '01 · The Lumen landing',
-    briefing: 'Hold Heartlight. Each pulse awards one light to the army with more creatures on the beacon and its four neighboring squares. Watch the Mobius Ram mark a square for Foldhorn. Dodge the mark, brace the defender, or pull the Ram out of position with Gravity Belch before it strikes.',
+    briefing: 'Hold Heartlight. Each pulse awards one light to the army with more influence. The center is worth two, and each of its four neighbors is worth one. Watch the Mobius Ram mark a square for Foldhorn. Dodge the mark, brace the defender, or pull the Ram out of position with Gravity Belch before it strikes.',
     playerFaction: 'bloom', aiFaction: 'chaos', map: 'glade', difficulty: 'story',
     mode: 'control', width: 7, height: 5, terrain: 'sparse', goal: 6, duration: 120,
     rewardText: 'The Carnival route opens. Your light has caught something strange\u2019s attention.'
@@ -16,7 +16,7 @@ export const CAMPAIGN = Object.freeze([
   },
   {
     id: 'choir-practice', title: 'Choir Practice', subtitle: '03 · A little harmony',
-    briefing: 'Lead the Aureate Choir against the returning Carnival. Keep allies close for Resonance, shield your front with Sanctuary, and use Concordance to restore your formation\u2019s readiness.',
+    briefing: 'Lead the Aureate Choir against the returning Carnival. Align allies to share Chorus bonuses, shield your front with Sanctuary, and use Concordance to restore your formation\u2019s readiness.',
     playerFaction: 'choir', aiFaction: 'chaos', map: 'sanctuary', difficulty: 'normal',
     mode: 'beacons', width: 9, height: 7, terrain: 'balanced', goal: 24, duration: 180,
     rewardText: 'The wild frontier opens. Take what you have learned into a larger battle.'
@@ -30,7 +30,7 @@ export const CAMPAIGN = Object.freeze([
   },
   {
     id: 'last-rift', title: 'The Last Rift', subtitle: '05 · The final encore',
-    briefing: 'Take the Carnival into the final battle against a hardened Choir. Defeat their army or finish with more surviving health. Summon little allies, isolate their healers, and turn every strange ability into an opening.',
+    briefing: 'Take the Carnival into the final battle against a hardened Choir. Defeat their army or finish with more army HP. Summons can help isolate healers, but their health does not count toward the final score.',
     playerFaction: 'chaos', aiFaction: 'choir', map: 'sanctuary', difficulty: 'hard',
     mode: 'elimination', width: 11, height: 9, terrain: 'wild', duration: 240,
     rewardText: 'Riftbound campaign complete. All five missions are yours to replay.'

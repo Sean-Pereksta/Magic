@@ -211,7 +211,7 @@ test('all three factions paint valid canvas frames and release their shared surf
     ellipse(...args){assert.equal(args.length,7);assert.ok(args.every(Number.isFinite));draws++;},
     createRadialGradient(){return {addColorStop(){}};}
   },{get:(obj,key)=>obj[key]??(()=>{})});
-  const rect=(left,top,width=60,height=60)=>({getBoundingClientRect:()=>({left,top,width,height})});
+  const rect=(left,top,width=60,height=60)=>({offsetLeft:left,offsetTop:top,offsetWidth:width,offsetHeight:height});
   const canvas={...rect(-30,-30,600,600),isConnected:true,getContext:()=>ctx,setAttribute(){},remove(){attached--;}};
   const board={append(){attached++;},querySelector:s=>s.includes('0,0')?rect(0,0):rect(480,480)};
   const original={document:globalThis.document,requestAnimationFrame:globalThis.requestAnimationFrame};
@@ -225,4 +225,28 @@ test('all three factions paint valid canvas frames and release their shared surf
   assert.equal(attached,1);
   const now=performance.now();next(now+40);next(now+350);next(now+1700);
   assert.ok(draws>30);assert.equal(attached,0);
+});
+
+import {cameraBasis} from './battle-renderer.mjs';
+test('isometric camera keeps effects upright and maps their traces back to the exact source tile',()=>{
+  const view=cameraBasis({a:.8,b:.47,c:-.8,d:.47});
+  const [a,b,c,d]=view.inverse;
+  for(const [x,y] of [[1,0],[0,1],[-5,3],[3,4]]){
+    const sx=view.a*x+view.c*y,sy=view.b*x+view.d*y;
+    assert.ok(Math.abs(a*sx+c*sy-x)<1e-9);
+    assert.ok(Math.abs(b*sx+d*sy-y)<1e-9);
+  }
+  assert.deepEqual(cameraBasis({a:0,d:0}),cameraBasis(null));
+});
+test('relay light follows each intermediate connection in order',()=>{
+  const state={units:[{id:'u',faction:'choir',x:0,y:0}]};
+  const link=x=>({type:'synergy',kind:'harmony',unitId:'u',rank:2,fromX:x-1,fromY:0,x,y:0});
+  const [cast,a,b]=battleCues(state,[{type:'ability',unitId:'u',x:1,y:0},link(2),link(3)],()=>[{cooldown:10}]);
+  assert.equal(a.delay,cast.travel);assert.ok(b.delay>a.delay);assert.equal(b.x0,2);assert.equal(b.x,3);
+});
+test('timed detonation spreads to exactly the on-board orthogonal cells',()=>{
+  const state={width:9,height:7,units:[]};
+  const cues=battleCues(state,[{type:'detonate',kind:'bomb',x:0,y:0,rank:2}]);
+  assert.deepEqual(cues.map(q=>[q.type,q.x,q.y]),[['detonate',0,0],['blast',1,0],['blast',0,1]]);
+  assert.ok(cues.slice(1).every(q=>q.faction==='chaos'&&q.travel>0));
 });
