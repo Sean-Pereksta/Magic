@@ -1,0 +1,22 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+test('custom deliveries reserve real cargo and carriers, enforce limits and survive saves',()=>{
+ const c=require('./performance-harness.cjs').loadEngine();
+ vm.runInContext(fs.readFileSync(require.resolve('../village-console.js'),'utf8'),c);
+ const g=new c.ATSGame('CARRIERS'),v=c.ATSVillageConsole;
+ const a={id:'a',name:'Grove',x:0,y:0,population:6,food:60,wood:31,housing:12},b={...a,id:'b',name:'Hill',x:600};
+ g.settlements=[a,b];g.kingdom.ensure(a);g.kingdom.ensure(b);
+ for(let i=0;i<6;i++)g.makeApe(i,0,'settled',a.id);
+ g.makeApe(600,0,"settled",b.id);g.syncIndexes();g.refreshSettlements();
+ assert.equal(v.send(g,a,'king',4,1).ok,false);
+ assert.equal(v.send(g,a,b.id,3,12).ok,false);
+ assert.equal(v.send(g,a,b.id,-1,4).ok,false);
+ assert.equal(v.send(g,a,b.id,0,7).ok,true);
+ assert.equal(a.wood,24);assert.equal(a.food,60);
+ assert.equal(a.kingdomMissions[0].cargo.wood,7);
+ assert.equal(a.kingdomMissions[0].members.length,3);
+ assert.equal(v.send(g,a,'king',15,0).ok,true);
+ assert.equal(a.food,45);assert.equal(v.send(g,a,b.id,1,0).ok,false);
+ const saved=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize())));
+ assert.equal(saved.settlement(a.id).kingdomMissions[0].cargo.wood,7);
+});

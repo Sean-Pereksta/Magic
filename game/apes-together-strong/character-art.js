@@ -323,11 +323,13 @@
     stamp(this,a,p);ellipse(c,0,2,12*size,4.3,'rgba(0,5,8,.4)');c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
     c.save();c.scale(p.mirror?-1:1,1);cosmeticMotion(this,c,a,p);
     if(!this.reducedMotion&&a.hitTimer>0)c.rotate(Math.sin(a.hitTimer*18)*-.07);
+    if(!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion)){
     const held=window.ATSHeldItemArt,items=held?.ready()?held.resolve(a,p):null;
     if(items)held.draw(this,c,a,p,60,'rear',items);
     frame(this,c,a,p,60);
     if(items){held.draw(this,c,a,p,60,'front',items);held.restoreHands(this,c,a,p,60,items,atlasImage(this,p.atlas,a))}
-    humanEquipment(this,c,a,p);c.restore();
+    humanEquipment(this,c,a,p);}
+    c.restore();
     if(p.state==='fire'){
       const dx=(Math.cos(a.dir||0)-Math.sin(a.dir||0))*.8,dy=(Math.cos(a.dir||0)+Math.sin(a.dir||0))*.42,
         len=a.kind==='pistol'?24:a.kind==='machine'?39:33,mx=dx*len,my=-34+dy*len;
@@ -361,7 +363,7 @@
       else if(t<.72){c.rotate(sign*ease*1.45);p.column=4}
       else {p.column=7;c.scale(1,.82)}
       const index=Math.max(0,species.indexOf(a.species||'gorilla')),young=(a.actorAge??240)<20||a.actorState==='young';
-      if(young)c.scale(.63,.63);frame(this,c,a,p,human?60:sizes[index]);c.restore();
+      if(young)c.scale(.63,.63);if(!human||!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion,airborne?0:sign*ease))frame(this,c,a,p,human?60:sizes[index]);c.restore();
     }
   };
 
