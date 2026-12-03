@@ -1,10 +1,10 @@
 {
-  "version": 1,
+  "version": 2,
   "projection": {
     "x": 0.8,
     "y": 0.42
   },
-  "source": "Original built-in imagegen artwork. Source alpha preserved. prompts.json records exact generation prompts.",
+  "source": "Original generated artwork. The woodland village atlas supplies finished buildings. Earlier construction strips remain available for unfinished projects and fallback rendering.",
   "atlases": [
     {
       "id": "human-structures",
@@ -54,6 +54,12 @@
       "width": 1619,
       "height": 971,
       "sourceFile": "settlements/construction-living.png"
+    },
+    {
+      "id": "woodland-village",
+      "file": "settlements/woodland-village.png",
+      "width": 512,
+      "height": 512
     }
   ],
   "frames": {
@@ -1488,5 +1494,215 @@
         "stage": 4
       }
     ]
+  },
+  "village": {
+    "hut": {
+      "atlas": "woodland-village",
+      "rect": [
+        4,
+        6,
+        120,
+        116
+      ],
+      "anchor": [
+        60,
+        97
+      ]
+    },
+    "lodge": {
+      "atlas": "woodland-village",
+      "rect": [
+        132,
+        9,
+        120,
+        109
+      ],
+      "anchor": [
+        60,
+        90
+      ]
+    },
+    "warLodge": {
+      "atlas": "woodland-village",
+      "rect": [
+        260,
+        6,
+        120,
+        115
+      ],
+      "anchor": [
+        60,
+        97
+      ]
+    },
+    "lookout": {
+      "atlas": "woodland-village",
+      "rect": [
+        411,
+        4,
+        73,
+        120
+      ],
+      "anchor": [
+        36.5,
+        108
+      ]
+    },
+    "spearBattery": {
+      "atlas": "woodland-village",
+      "rect": [
+        19,
+        132,
+        90,
+        120
+      ],
+      "anchor": [
+        45,
+        104
+      ]
+    },
+    "spearBallista": {
+      "atlas": "woodland-village",
+      "rect": [
+        132,
+        141,
+        120,
+        101
+      ],
+      "anchor": [
+        60,
+        76
+      ]
+    },
+    "training": {
+      "atlas": "woodland-village",
+      "rect": [
+        260,
+        138,
+        120,
+        108
+      ],
+      "anchor": [
+        60,
+        79
+      ]
+    },
+    "nursery": {
+      "atlas": "woodland-village",
+      "rect": [
+        388,
+        132,
+        120,
+        120
+      ],
+      "anchor": [
+        60,
+        98
+      ]
+    },
+    "orchard": {
+      "atlas": "woodland-village",
+      "rect": [
+        4,
+        274,
+        120,
+        92
+      ],
+      "anchor": [
+        60,
+        73
+      ]
+    },
+    "garden": {
+      "atlas": "woodland-village",
+      "rect": [
+        132,
+        266,
+        120,
+        107
+      ],
+      "anchor": [
+        60,
+        59
+      ]
+    },
+    "cooking": {
+      "atlas": "woodland-village",
+      "rect": [
+        260,
+        260,
+        120,
+        120
+      ],
+      "anchor": [
+        60,
+        94
+      ]
+    },
+    "barrier": {
+      "atlas": "woodland-village",
+      "rect": [
+        388,
+        269,
+        120,
+        102
+      ],
+      "anchor": [
+        60,
+        77
+      ]
+    },
+    "rallyGrove": {
+      "atlas": "woodland-village",
+      "rect": [
+        8,
+        388,
+        112,
+        120
+      ],
+      "anchor": [
+        56,
+        92
+      ]
+    },
+    "workShelter": {
+      "atlas": "woodland-village",
+      "rect": [
+        132,
+        393,
+        120,
+        109
+      ],
+      "anchor": [
+        60,
+        87
+      ]
+    },
+    "storage": {
+      "atlas": "woodland-village",
+      "rect": [
+        260,
+        392,
+        120,
+        111
+      ],
+      "anchor": [
+        60,
+        89
+      ]
+    },
+    "canopyHut": {
+      "atlas": "woodland-village",
+      "rect": [
+        388,
+        388,
+        119,
+        120
+      ],
+      "anchor": [
+        59.5,
+        106
+      ]
+    }
   }
 }

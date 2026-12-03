@@ -9,6 +9,39 @@
   const iso = (x, y) => [(x - y) * .8, (x + y) * .42];
   function descriptor(name, stage = 4) { const m = window.ATSVisualAssets?.manifest?.settlements; return m?.construction?.[name]?.[stage] || m?.frames?.[name]; }
   function image(name) { const f = descriptor(name); return f && window.ATSVisualAssets?.get(f.atlas); }
+  function villageFrame(name, kind) {
+    const frames = window.ATSVisualAssets?.manifest?.settlements?.village;
+    return frames?.[kind] || frames?.[name];
+  }
+  function available(name, kind) {
+    const f = villageFrame(name, kind);
+    return (f && window.ATSVisualAssets.get(f.atlas)) || image(name);
+  }
+  // Fit each painted silhouette uniformly. The ground anchor sits inside the
+  // footprint so a tall tower and a low garden both meet the same shadow.
+  function village(c, name, width, height, y, kind) {
+    const f = villageFrame(name, kind), im = f && window.ATSVisualAssets.get(f.atlas);
+    if (!im) return false;
+    const [, , w, h] = f.rect, scale = Math.min(width / w, height / h);
+    const smooth = c.imageSmoothingEnabled;
+    c.imageSmoothingEnabled = scale < 1;
+    c.drawImage(im, ...f.rect, -f.anchor[0] * scale, y - f.anchor[1] * scale, w * scale, h * scale);
+    c.imageSmoothingEnabled = smooth;
+    return true;
+  }
+  function standard(r, c, width) {
+    const tribe = window.ATSTribes?.[r._tribalGame?.tribe?.id];
+    if (!tribe) return;
+    const wave = r.reducedMotion ? 0 : Math.sin(r.time * 2.5) * 1.5;
+    c.save(); c.translate(-width * .36, 6); c.scale(width / 125, width / 125);
+    line(c, 0, 0, 0, -43, '#332820', 3);
+    line(c, -.5, -2, -.5, -44, '#be9153', 1);
+    c.beginPath(); c.moveTo(1, -41); c.lineTo(21, -39 + wave); c.lineTo(16, -34 + wave);
+    c.lineTo(21, -28 + wave); c.lineTo(1, -30); c.closePath();
+    c.fillStyle = tribe.color; c.fill(); c.strokeStyle = tribe.dark; c.lineWidth = 1; c.stroke();
+    c.fillStyle = tribe.dark; c.font = 'bold 10px sans-serif'; c.textAlign = 'center';
+    c.fillText(tribe.symbol, 8, -32); c.restore();
+  }
   function art(c, name, width, height = width, x = 0, y = 0, stage = 4) {
     const f = descriptor(name, stage), im = f && window.ATSVisualAssets?.get(f.atlas); if (!im) return false;
     c.drawImage(im, ...f.rect, x - f.anchor[0] / f.rect[2] * width, y - f.anchor[1] / f.rect[3] * height, width, height); return true;
@@ -48,19 +81,23 @@
   };
   P.drawHut = function (c, h) {
     const look = appearance(h.kind || 'hut');
-    if (!look || !image(look[0])) return base.drawHut.call(this, c, h);
+    if (!look || !available(look[0], h.kind)) return base.drawHut.call(this, c, h);
     if (h.stage !== undefined && h.stage < 4) return this.drawConstruction(c, h);
     if (h.hp <= 0) return this.drawRubble(c, h);
     const [name, width, height] = look;
-    shadow(c, width); art(c, name, width, height, 0, 5); damage(this, c, h, width, height);
+    shadow(c, width);
+    if (!village(c, name, width, height, 5, h.kind)) art(c, name, width, height, 0, 5);
+    damage(this, c, h, width, height);
     if (h.hp < h.maxHp) this.health(c, h.hp / h.maxHp, -height * .78, 34, '#c4c894');
   };
   P.drawSettlement = function (c, s) {
     const stage = lodgeStage(s), name = ['hut', 'lodge', 'warLodge'][stage];
-    if (!image(name)) return base.drawSettlement.call(this, c, s);
+    if (!available(name)) return base.drawSettlement.call(this, c, s);
     const width = [102, 148, 198][stage], height = [101, 144, 188][stage];
     if (s.lodge?.hp === 0) { this.drawRubble(c, s.lodge); return; }
-    shadow(c, width); if(!window.ATSLivingArt?.structure(this,c,'lodge',width,height,6))art(c, name, width, height, 0, 6);
+    shadow(c, width);
+    if (village(c, name, width, height, 6)) standard(this, c, width);
+    else if (!window.ATSLivingArt?.structure(this, c, 'lodge', width, height, 6)) art(c, name, width, height, 0, 6);
     if (s.lodge) damage(this, c, s.lodge, width, height);
     // The existing communal fire is a visual activity, never a new worker job.
     const fx = width * .37, fy = 15;
@@ -82,14 +119,26 @@
   };
   P.drawSettlementProp = function (c, o) {
     const kind = o.kind || o.type, look = appearance(kind);
-    if (!look || !image(look[0])) return base.drawSettlementProp.call(this, c, o);
+    if (!look || !available(look[0], kind)) return base.drawSettlementProp.call(this, c, o);
     if (o.stage !== undefined && o.stage < 4) return this.drawConstruction(c, o);
     if (o.hp <= 0) return this.drawRubble(c, o);
     const [name, width, height] = look;
-    shadow(c, width); if(!window.ATSLivingArt?.structure(this,c,kind,width,height,4))art(c, name, width, height, 0, 4); damage(this, c, o, width, height);
+    shadow(c, width);
+    const painted = village(c, name, width, height, 4, kind);
+    if (!painted && !window.ATSLivingArt?.structure(this, c, kind, width, height, 4))
+      art(c, name, width, height, 0, 4);
+    damage(this, c, o, width, height);
     if (o.hp > 0 && o.hp < o.maxHp) this.health(c, o.hp / o.maxHp, -height * .84, 38, '#b7c895');
     if (this.time - (o.lastShot ?? -10) < .2) this.glow(c, 6, -height * .65, 18, '229,205,119', .2);
-    if (kind === 'cooking') { const flicker = this.reducedMotion ? 1 : 1 + Math.sin(this.time * 9) * .09; c.save(); c.translate(0, -6); c.scale(1, flicker); env(c, 'fire', 17, 25); c.restore(); ambient(this, c, 'smoke', 17, 22, 5, -30); }
+    if (kind === 'cooking') {
+      const flicker = this.reducedMotion ? 1 : 1 + Math.sin(this.time * 9) * .09;
+      if (painted) {
+        if (this.detailLevel < 2) this.glow(c, 0, 2, 13 * flicker, '255,152,48', .24);
+      } else {
+        c.save(); c.translate(0, -6); c.scale(1, flicker); env(c, 'fire', 17, 25); c.restore();
+      }
+      ambient(this, c, 'smoke', 17, 22, 5, -30);
+    }
     // Keep the existing workshop's real crafting progress visible over its new art.
     const job = kind === 'workShelter' && this._equipmentGame?.equipment?.queue?.[0];
     if (job && job.workshopId === o.id) {
@@ -101,9 +150,10 @@
   };
   P.drawVillageGeometry = function (c, kind, variant, ruin) {
     const look = appearance(kind);
-    if (!look || !image(look[0])) return base.drawVillageGeometry.call(this, c, kind, variant, ruin);
+    if (!look || !available(look[0], kind)) return base.drawVillageGeometry.call(this, c, kind, variant, ruin);
     if (ruin) return this.drawRubble(c, {id: kind + variant});
-    shadow(c, look[1]); art(c, ...look, 0, 4);
+    shadow(c, look[1]);
+    if (!village(c, ...look, 4, kind)) art(c, ...look, 0, 4);
   };
   P.drawBuildingScaffold = function (c, width, height) {
     for (const sign of [-1, 1]) { const x = sign * width * .41; line(c, x, 8, x, -height * .78, '#ad9262', 2.6); }
@@ -116,8 +166,7 @@
     if (!look || !image(look[0])) return base.drawConstruction.call(this, c, p);
     const [name, width, height] = look, stage = clamp(p.stage || 0, 0, 3), progress = clamp(p.progress || 0, 0, 1);
     shadow(c, width);
-    // Every stage is an authored sprite, including the completed frame used
-    // by drawHut/Props. The simulation's saved stage is authoritative.
+    // Keep the authored unfinished strips until the saved project is complete.
     c.save(); if (p.kind === 'barrier' && (p.h || 0) > (p.w || 0)) c.scale(-1, 1);
     art(c, name, width, height, 0, 4, stage); c.restore();
     this.health(c, progress, 22, 38, '#b6c88a');

@@ -7,8 +7,19 @@
  if(outfits&&cm){cm.atlases.push(...outfits.atlases.filter(a=>a.id.startsWith('characters-')));Object.assign(cm.frames,outfits.characterFrames)}
  if(armor&&cm){cm.atlases.push(...armor.atlases);Object.assign(cm.frames,armor.characterFrames);cm.version=String(cm.version)+':armor3'}
  if(outfits&&config.manifest['held-items'])Object.assign(config.manifest['held-items'].frames,outfits.heldFrames);
+ // Expand the uniform sheets once. Body, equipment and shadows all read
+ // the same frame and the same origin, including mirrored views.
+ if(cm)for(const sheet of config.manifest.march?.atlases||[]){
+   cm.atlases.push(sheet);
+   const name=sheet.id.slice('characters-'.length),frames=cm.frames[name]={},s=sheet.width/sheet.columns;
+   for(let row=0;row<sheet.rows;row++)for(let col=0;col<sheet.columns;col++){
+     const [lx,ly,rx,ry]=sheet.hands[row*sheet.columns+col];
+     frames[row+':'+col]={x:col*s,y:row*s,w:s,h:s,anchorX:s/2,anchorY:s*100/112,
+       hands:{left:{x:lx,y:ly},right:{x:rx,y:ry}},groundContacts:[{x:s/2,width:s*.54}]};
+   }
+ }
  const images=Object.create(null),failures=[],listeners=new Set(),pending=new Map(),lru=new Map(),lazyLimit=24;
- const lazy=id=>id.startsWith('characters-armor-')&&!id.endsWith('-base'),entries=Object.entries(config.sources),initial=entries.filter(([id])=>!lazy(id));
+ const lazy=id=>id.startsWith('characters-march-armor-')||id.startsWith('characters-armor-')&&!id.endsWith('-base'),entries=Object.entries(config.sources),initial=entries.filter(([id])=>!lazy(id));
  const assets=window.ATSVisualAssets={images,manifest:config.manifest,failures,status:'loading',total:initial.length,loaded:0,completed:0,progress:0,lazyLimit,
   get(id){if(images[id]){if(lazy(id)){lru.delete(id);lru.set(id,true)}return images[id]}if(config.sources[id]&&!failures.includes(id))decode(id);return null},
   preload(ids){return Promise.all(ids.map(decode))},
@@ -29,3 +40,4 @@
  }
  assets.ready=Promise.all(initial.map(([id])=>decode(id))).then(()=>{assets.status=failures.length?'degraded':'ready';assets.progress=1;delete window.ATS_VISUAL_BUNDLE;notify();return assets});
 })();
+

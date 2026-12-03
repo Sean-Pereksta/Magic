@@ -6,7 +6,7 @@ function load(){
  class Renderer{constructor(){this.time=1;this.detailLevel=0;this.quality='high'} health(){} glow(){} drawRubble(){} drawArtworkDamage(){}}
  for(const name of ['draw','drawObject','drawBuilding','drawSettlement','drawHut','drawSettlementProp','drawConstruction','drawVillageGeometry','drawGroundChunk'])Renderer.prototype[name]=()=>{};
  const images=Object.fromEntries(manifest.atlases.map(a=>[a.id,{id:a.id}])),c=vm.createContext({ATSRenderer:Renderer});c.window=c;c.ATSVisualAssets={manifest:{settlements:manifest},get:id=>images[id]};
- vm.runInContext(fs.readFileSync(path.join(root,'structure-art.js'),'utf8'),c);return{api:c.ATSStructureArt,Renderer,ctx,draws};
+ vm.runInContext(fs.readFileSync(path.join(root,'structure-art.js'),'utf8'),c);return{api:c.ATSStructureArt,Renderer,ctx,draws,images,world:c};
 }
 test('15 full construction journeys contain 75 distinct bounded RGBA frames with stable anchors',()=>{
  assert.equal(Object.keys(manifest.construction).length,15);
@@ -17,13 +17,15 @@ test('15 full construction journeys contain 75 distinct bounded RGBA frames with
   assert.equal(positions.size,5,'five authored source positions for '+name);
  }
 });
-test('actual construction stage chooses source art; finished homes reuse final strip frame',()=>{
+test('actual construction stage chooses source art; finished buildings use uniformly scaled woodland silhouettes',()=>{
  const{api,Renderer,ctx,draws}=load(),r=new Renderer();
  for(const kind of ['hut','lodge','longhouse','canopyHut','spearTower','spearBattery','spearBallista','workShelter','storage','training','nursery','rallyGrove','garden','orchard','cooking','barrier']){
   const name=api.appearance(kind)[0],rects=[];
   for(let stage=0;stage<4;stage++){draws.length=0;const p=Object.freeze({kind,stage,progress:stage/4});r.drawConstruction(ctx,p);const d=draws[0];assert.deepEqual(d.slice(1,5),manifest.construction[name][stage].rect);rects.push(d[1])}
   assert.equal(new Set(rects).size,4,kind);
-  draws.length=0;if(['hut','longhouse','canopyHut'].includes(kind))r.drawHut(ctx,{kind,hp:100,maxHp:100,stage:4});else r.drawSettlementProp(ctx,{kind,hp:100,maxHp:100,stage:4});assert.deepEqual(draws[0].slice(1,5),manifest.construction[name][4].rect);
+  draws.length=0;if(['hut','longhouse','canopyHut'].includes(kind))r.drawHut(ctx,{kind,hp:100,maxHp:100,stage:4});else r.drawSettlementProp(ctx,{kind,hp:100,maxHp:100,stage:4});const frame=manifest.village[kind]||manifest.village[name],d=draws[0];
+  assert.equal(d[0].id,frame.atlas);assert.deepEqual(d.slice(1,5),frame.rect);
+  assert.ok(Math.abs(d[7]/d[3]-d[8]/d[4])<1e-8,'preserve aspect ratio');
  }
 });
 test('building progression and damage read existing state without advancing construction',()=>{
@@ -60,5 +62,28 @@ test('commissioned construction renders real worker stages and preserves the par
   if(p.stage<4){draws.length=0;r.drawConstruction(ctx,p);assert.deepEqual(draws[0].slice(1,5),manifest.construction.lookout[p.stage].rect)}
   if(p.stage===2&&!saved){const restored=engine.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize()))),copy=restored.settlements[0].projects.find(q=>q.id===p.id);assert.equal(copy.stage,p.stage);assert.equal(copy.progress,p.progress);draws.length=0;r.drawConstruction(ctx,copy);assert.deepEqual(draws[0].slice(1,5),manifest.construction.lookout[2].rect);saved=true}
  }
- assert.deepEqual([...seen],[0,1,2,3,4]);assert.equal(saved,true);const tower=s.facilities.find(f=>f.kind==='spearTower');assert.ok(tower);draws.length=0;r.drawSettlementProp(ctx,tower);assert.deepEqual(draws[0].slice(1,5),manifest.construction.lookout[4].rect);
+ assert.deepEqual([...seen],[0,1,2,3,4]);assert.equal(saved,true);const tower=s.facilities.find(f=>f.kind==='spearTower');assert.ok(tower);draws.length=0;r.drawSettlementProp(ctx,tower);assert.deepEqual(draws[0].slice(1,5),manifest.village.lookout.rect);
+});
+test('woodland lodge tiers override legacy art and fall back when the new sheet is unavailable',()=>{
+ const {Renderer,ctx,draws,images,world}=load(),r=new Renderer();
+ let legacy=0;world.ATSLivingArt={structure(){legacy++;return true}};
+ for(const [expansionLevel,name] of ['hut','lodge','warLodge'].entries()){
+  draws.length=0;r.drawSettlement(ctx,{expansionLevel});
+  assert.deepEqual(draws[0].slice(1,5),manifest.village[name].rect);
+ }
+ assert.equal(legacy,0);
+ delete images[manifest.village.hut.atlas];
+ r.drawSettlement(ctx,{level:1});assert.equal(legacy,1);
+ draws.length=0;r.drawHut(ctx,{kind:'hut',hp:10,maxHp:10,stage:4});
+ assert.deepEqual(draws[0].slice(1,5),manifest.construction.hut[4].rect);
+});
+test('woodland atlas has distinct bounded frames and ground anchors',()=>{
+ const frames=Object.values(manifest.village),atlas=manifest.atlases.find(a=>a.id===frames[0].atlas);
+ assert.equal(frames.length,16);assert.equal(new Set(frames.map(f=>f.rect.join(','))).size,16);
+ for(const f of frames){
+  const [x,y,w,h]=f.rect;
+  assert.equal(f.atlas,atlas.id);
+  assert.ok(x>=0&&y>=0&&x+w<=atlas.width&&y+h<=atlas.height);
+  assert.ok(f.anchor[0]>0&&f.anchor[0]<w&&f.anchor[1]>0&&f.anchor[1]<h);
+ }
 });

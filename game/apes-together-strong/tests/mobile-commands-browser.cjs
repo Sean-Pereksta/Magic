@@ -17,11 +17,18 @@ const html=fs.readFileSync(path.join(root,'shell.html'),'utf8').replace('<!-- CA
   const pick=async(id)=>{const p=await page.evaluate(id=>{const w=ATS.mobileCommands,g=w.gesture,i=g.items.findIndex(x=>x[0]===id);if(i<0)throw Error(id+' missing');const a=g.offset+i*Math.PI*2/g.items.length;return{x:g.cx+82*Math.cos(a),y:g.cy+82*Math.sin(a),id:1}},id);await send('touchMove',[p]);return p};
   const release=()=>send('touchEnd',[]),calls=()=>page.evaluate(()=>commands);
   assert.equal(await page.locator('#armyDock').isVisible(),false);assert.equal(await page.locator('#mobileSettlementButton').isVisible(),false);
-  for(const id of ['nearestTarget','hold','call','recall']){await clear();await open();await pick(id);await release();assert.deepEqual(await calls(),[id]);assert.equal(await page.evaluate(()=>strikes),0)}
+  for(const id of ['nearestTarget','hold','call','recallField']){await clear();await open();await pick(id);await release();assert.deepEqual(await calls(),[id]);assert.equal(await page.evaluate(()=>strikes),0)}
   await clear();await open();await pick('nearestTarget');await page.waitForTimeout(310);await release();assert.deepEqual(await calls(),['nearestHuman']);
-  for(const id of ['recall','recallField','recallAll']){await clear();await open();await pick('recall');await page.waitForTimeout(650);assert.deepEqual(await calls(),[]);await pick(id);await release();assert.deepEqual(await calls(),[id])}
+  // Linger without moving. The field choice stays under the finger and fires only on release.
+  await clear();await open();await pick('recallField');await page.waitForTimeout(650);
+  assert.equal(await page.locator('#mobileCommandWheel .selected[data-command="recallField"]').count(),1);
+  assert.equal(await page.locator('#mobileCommandWheel [data-command="recallAll"]').count(),1);
+  assert.deepEqual(await calls(),[]);await release();assert.deepEqual(await calls(),['recallField']);
+  // Even after moving onto village recall the player can still cancel.
+  await clear();await open();await pick('recallField');await page.waitForTimeout(650);await pick('recallAll');await send('touchMove',[start]);await release();assert.deepEqual(await calls(),[]);
+  for(const id of ['recall','recallField','recallAll']){await clear();await open();await pick('recallField');await page.waitForTimeout(650);assert.deepEqual(await calls(),[]);await pick(id);await release();assert.deepEqual(await calls(),[id])}
   await clear();await open();await pick('call');await pick('hold');await release();assert.deepEqual(await calls(),['hold']);
-  await clear();await open();await pick('recall');await send('touchMove',[start]);await page.waitForTimeout(650);await release();assert.deepEqual(await calls(),[]);
+  await clear();await open();await pick('recallField');await send('touchMove',[start]);await page.waitForTimeout(650);await release();assert.deepEqual(await calls(),[]);
   await clear();await open();await pick('call');await send('touchCancel',[]);assert.equal(await page.locator('#mobileCommandWheel').isVisible(),false);assert.deepEqual(await calls(),[]);
   await clear();await send('touchStart',[start]);await page.waitForTimeout(70);await release();assert.equal(await page.evaluate(()=>strikes),1);assert.deepEqual(await calls(),[]);
   // A pending drag must never become a long press later.

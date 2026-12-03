@@ -77,16 +77,42 @@ class ATSRenderer {
  for(const q of chunks){const key=q.bx+','+q.by+':'+decoration+':'+resolution+':'+(world.terrainVersion||0);let cached=this.groundChunks.get(key);
  if(!cached&&this.groundBuildBudget>0){this.groundBuildBudget--;const width=Math.ceil(span*1.6+4),height=Math.ceil(span*.84+4),canvas=document.createElement('canvas');canvas.width=Math.ceil(width*resolution);canvas.height=Math.ceil(height*resolution);const sc=canvas.getContext('2d');sc.scale(resolution,resolution);sc.translate(width/2,height/2);this.drawGroundChunk(sc,world,q.bx,q.by,s,tiles,decoration);cached={canvas,width,height,pixels:canvas.width*canvas.height};while(this.groundPixels+cached.pixels>8000000&&this.groundChunks.size){const oldest=this.groundChunks.keys().next().value;this.groundPixels-=this.groundChunks.get(oldest).pixels;this.groundChunks.delete(oldest);}this.groundChunks.set(key,cached);this.groundPixels+=cached.pixels;}
  if(cached){this.groundChunks.delete(key);this.groundChunks.set(key,cached);c.drawImage(cached.canvas,q.p.x-cached.width*z/2,q.p.y-cached.height*z/2,cached.width*z,cached.height*z);}else{c.save();c.translate(q.p.x,q.p.y);c.scale(z,z);this.drawGroundChunk(c,world,q.bx,q.by,s,tiles,decoration);c.restore();}}
- // Water motion remains live above the cached floor. Trees and structures remain
- // separate depth-sorted sprites, so cached terrain never occludes the horde.
- if(!this.reducedMotion&&this.detailLevel<4)for(let ix=Math.floor((king.x-radius)/s);ix<=Math.ceil((king.x+radius)/s);ix++)for(let iy=Math.floor((king.y-radius)/s);iy<=Math.ceil((king.y+radius)/s);iy++){const x=(ix+.5)*s,y=(iy+.5)*s,p=this.project(x,y);if(!this.visible(p,90)||!this.terrain(world,x,y).water)continue;line(c,p.x-22*z+Math.sin(this.time*.4+ix)*3*z,p.y,p.x+24*z,p.y-2*z,'rgba(77,137,152,.13)',1);}
+ // The current is evaluated in world space after the static ground cache.
+ // Keep ripples off crossing decks, and fade each crest before it wraps.
+ this.drawCurrent(c,world,king,radius,z);
  c.restore();}
+ drawCurrent(c,world,king,radius,z){
+  if(this.reducedMotion||typeof world._riverInfo!=='function')return;
+  const sparse=this.quality==='low'||this.detailLevel>=3;
+  const spacing=sparse?82:48,reach=radius+90;
+  for(let i=Math.floor((king.x-reach)/spacing)-1;i<=Math.ceil((king.x+reach)/spacing);i++){
+   const sample=i*spacing,near=world._riverInfo(sample,king.y);
+   if(near.distance>reach+100)continue;
+   for(let lane=0;lane<(sparse?2:4);lane++){
+    const seed=hash(i,lane),phase=(seed+this.time*(19+lane*3)/spacing)%1;
+    const x=sample+spacing*phase,r=world._riverInfo(x,king.y);
+    const f=(lane+.22+.56*hash(lane,i))/(sparse?2:4)*1.76-.88;
+    const y=r.centerY+f*r.width,length=5+seed*10;
+    if(world.crossingAt?.(x,y,length+3))continue;
+    const p=this.project(x,y);
+    if(!this.visible(p,28*z))continue;
+    const ahead=world._riverInfo(x+length,y),dy=ahead.centerY+f*ahead.width-y;
+    const angle=Math.atan2((length+dy)*.42,(length-dy)*.8);
+    const alpha=Math.sin(phase*Math.PI)**2;
+    ellipse(c,p.x,p.y,length*z,.95*z,'rgba(125,221,202,'+(.31*alpha)+')',angle);
+    ellipse(c,p.x+2*z,p.y-2*z,length*.34*z,.65*z,'rgba(211,249,224,'+(.57*alpha)+')',angle);
+   }
+  }
+ }
  drawGroundChunk(c,world,bx,by,s,tiles,decoration){const span=s*tiles,centerX=(bx+.5)*span,centerY=(by+.5)*span;c.save();path(c,[[0,-span*.42-1],[span*.8+1,0],[0,span*.42+1],[-span*.8-1,0]],null);c.clip();
  for(let ix=bx*tiles-1;ix<bx*tiles+tiles+1;ix++)for(let iy=by*tiles-1;iy<by*tiles+tiles+1;iy++){const x=(ix+.5)*s,y=(iy+.5)*s,p={x:((x-centerX)-(y-centerY))*.8,y:((x-centerX)+(y-centerY))*.42},z=1,t=this.terrain(world,x,y),n=hash(ix,iy),colors=PALETTE[t.biome]||PALETTE.forest,color=t.water?'#12303b':t.road?'#414647':colors[Math.floor(n*colors.length)%colors.length];
  const hw=s*.8,hh=s*.42;path(c,[[p.x-hw,p.y],[p.x,p.y-hh],[p.x+hw,p.y],[p.x,p.y+hh]],color);
- if(t.road){line(c,p.x-hw*.7,p.y+hh*.12,p.x+hw*.72,p.y-hh*.12,'rgba(169,161,132,.12)',1);if(n>.72)line(c,p.x-8*z,p.y,p.x+8*z,p.y,'rgba(177,171,144,.14)',2*z);}
- else if(t.water){for(let j=0;j<3;j++){const yy=p.y+(j-1)*10;line(c,p.x-22,yy,p.x+24,yy-2,'rgba(77,137,152,.16)',1);}}
- else{if(t.biome==='farmland'&&n>.4){for(let j=0;j<3;j++)line(c,p.x-22+j*12,p.y+8,p.x-8+j*12,p.y-9,'rgba(101,117,74,.25)',2);}if(t.biome==='ruins'&&n>.65)path(c,[[p.x-10,p.y],[p.x+5,p.y-7],[p.x+16,p.y],[p.x,p.y+7]],'#3c4549');}
+ // Only the fallback renderer uses these material cues. Leave grass clear.
+ if(!t.bridge&&!t.road&&n<.42){
+   if(t.water)line(c,p.x-6,p.y,p.x+5,p.y-1,'rgba(138,211,212,.32)',1.4);
+   else if(t.biome==='wetland')for(let j=-1;j<=1;j++)line(c,p.x,p.y,p.x+j*3,p.y-5-n*9,'#537467',1.5);
+   else if(t.biome==='farmland')for(let j=-1;j<=1;j++)line(c,p.x-6,p.y+j*4+3,p.x+6,p.y+j*4-3,'#544d37',2);
+ }
  if(t.bridge&&!this.illustratedCrossings){path(c,[[p.x-hw*.8,p.y-hh*.5],[p.x+hw*.35,p.y-hh],[p.x+hw*.8,p.y+hh*.5],[p.x-hw*.35,p.y+hh]],'#5a5b4d');for(let j=-2;j<3;j++)line(c,p.x-hw*.35+j*8*z,p.y-hh*.7-j*3*z,p.x+hw*.35+j*8*z,p.y+hh*.7-j*3*z,'#303f3f',2*z);}
  }c.restore();}
  drawLights(world,lights,game){const c=this.ctx,visible=[],jobs=[],revision=(world.navRevision||0)+':'+(world.chunkRevision||0);let losBudget=96,rayCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];if(l.active===false||!l.range)continue;const p=this.project(l.x,l.y,4);if(!this.visible(p,l.range*this.camera.zoom*1.2))continue;const key=l.id||i+':'+l.kind,dir=l.dir||0;let cache=this.lightCache.get(key);if(!cache){cache={time:-Infinity,x:l.x,y:l.y,dir,range:l.range,points:[],queuedAt:this.time};this.cacheSet(this.lightCache,key,cache,512);}const dx=l.x-cache.x,dy=l.y-cache.y,expiry=.14+(idHash(key)>>>0)%5*.012;

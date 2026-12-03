@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path');
 const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','app'];
 const shell=fs.readFileSync(path.join(__dirname,'shell.html'),'utf8');
 const assetRoot=path.join(__dirname,'assets','visual'),manifest={},sources={};
-for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites']){
+for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites','march']){
  const data=JSON.parse(fs.readFileSync(path.join(assetRoot,family,'manifest.json'),'utf8'));
  if(family==='outfits'){data.atlases=data.atlases.filter(a=>['outfits-shields-tools','outfits-tribal-structures'].includes(a.id));data.characterFrames={};data.frames=Object.fromEntries(Object.entries(data.frames).filter(([id])=>['shields-tools','tribal-structures'].includes(id)))}
  manifest[family]=data;
@@ -29,3 +29,4 @@ const music='<audio id="campaignMusic" loop preload="none"></audio>'+tracks.map(
 const output=shell.replace('<!-- CAMPAIGN_MUSIC -->',music).replace('</body>',scripts+'\n</body>');
 const target=path.join(__dirname,'../apes-together-strong.html');
 if(process.argv.includes('--check')){if(!fs.existsSync(target)||fs.readFileSync(target,'utf8')!==output){console.error('Build is stale. Run node game/apes-together-strong/build.cjs');process.exit(1)}}else{fs.writeFileSync(target,output);console.log('Built '+path.relative(process.cwd(),target)+' ('+Buffer.byteLength(output)+' bytes)')}
+

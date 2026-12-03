@@ -187,26 +187,101 @@
     }
     c.restore();
   };
-  P.drawGroundChunk = function (c, world, bx, by, size, tiles, decoration) {
-    base.drawGroundChunk.call(this, c, world, bx, by, size, tiles, decoration);
-    if (!available('soil')) return;
-    const span = size * tiles, cx = (bx + .5) * span, cy = (by + .5) * span;
-    c.save(); polygon(c, [[0, -span * .42], [span * .8, 0], [0, span * .42], [-span * .8, 0]]); c.clip();
-    for (let ix = bx * tiles; ix < bx * tiles + tiles; ix++) for (let iy = by * tiles; iy < by * tiles + tiles; iy++) {
-      const x = (ix + .5) * size, y = (iy + .5) * size, px = ((x - cx) - (y - cy)) * .8, py = ((x - cx) + (y - cy)) * .42;
-      const t = this.terrain(world, x, y), n = hash(ix, iy);
-      if (t.bridge) continue;
-      const name = t.water ? 'water' : t.road || t.biome === 'rocky' || t.biome === 'ruins' ? 'road' : t.biome === 'farmland' ? 'meadow' : 'soil';
-      material(c, name, [px, py - size * .42], [size * .8, size * .42], [-size * .8, size * .42], t.water ? .42 : t.road ? .48 : .61);
-      // A second independent organic decal obscures the tile rhythm. These
-      // are floor details, not world objects or hidden movement blockers.
-      if (!t.water && !t.road && profile(this).foliage && n > .48) {
-        c.save(); c.globalAlpha *= .30 + n * .24;
-        const xx = px + (hash(ix, iy + 14) - .5) * 42, yy = py + (hash(ix + 11, iy) - .5) * 18;
-        art(c, n > .85 ? 'grass' : 'litter', 30 + n * 27, n > .85 ? 19 : 22, xx, yy);
+  // Every chunk samples the same projected texture coordinates. Bleed past
+  // the cached diamond so compositing at fractional zoom cannot expose seams.
+  function groundTexture(c, name, cx, cy, span, width, height, opacity) {
+    const f = frame(name), im = f && image(f.atlas);
+    if (!im) return;
+    const ox = (cx - cy) * .8, oy = (cx + cy) * .42;
+    const left = Math.floor((ox - span * .8 - 3) / width) * width - ox;
+    const top = Math.floor((oy - span * .42 - 3) / height) * height - oy;
+    c.save();
+    c.globalAlpha *= opacity;
+    c.imageSmoothingEnabled = false;
+    for (let y = top; y < span * .42 + 3; y += height)
+      for (let x = left; x < span * .8 + 3; x += width)
+        c.drawImage(im, ...f.rect, x, y, width, height);
+    c.restore();
+  }
+
+  // Sample the navigation curves directly. River widths and crossing deck
+  // footprints stay true to collision even on bends between tile centers.
+  function drawLandscape(c, world, cx, cy, span, decks) {
+    const iso = (x, y) => [((x - cx) - (y - cy)) * .8, ((x - cx) + (y - cy)) * .42];
+    function ribbon(samples, vertical, width, color, texture, opacity) {
+      const edge = sign => samples.map(([t, mid, w]) => {
+        const v = mid + sign * (typeof width === 'function' ? width(w) : width);
+        return vertical ? iso(v, t) : iso(t, v);
+      });
+      polygon(c, edge(-1).concat(edge(1).reverse()));
+      c.fillStyle = color;
+      c.fill();
+      if (texture) {
+        c.save(); c.clip();
+        groundTexture(c, texture, cx, cy, span, 320, 192, opacity);
         c.restore();
       }
     }
+    if (world._roadInfo) {
+      const road = world._roadInfo(cx, cy);
+      for (const vertical of [true, false]) {
+        if ((vertical ? road.dx : road.dy) > span * .6 + 40) continue;
+        const samples = [], center = vertical ? cy : cx;
+        for (let t = center - span / 2 - 18; t <= center + span / 2 + 18; t += 18) {
+          const r = vertical ? world._roadInfo(cx, t) : world._roadInfo(t, cy);
+          samples.push([t, vertical ? r.x : r.y, hash(t, 20)]);
+        }
+        ribbon(samples, vertical, n => 25 + n * 5, 'rgba(116,104,66,.42)');
+        ribbon(samples, vertical, n => 20 + n * 4, '#70634c', 'road', .62);
+      }
+    }
+    if (world._riverInfo(cx, cy).distance > span * .64 + 70) return;
+    const samples = [];
+    for (let x = cx - span / 2 - 12; x <= cx + span / 2 + 12; x += 12) {
+      const r = world._riverInfo(x, cy);
+      samples.push([x, r.centerY, r.width]);
+    }
+    ribbon(samples, false, w => w + 8, 'rgba(31,49,35,.64)');
+    ribbon(samples, false, w => w + 4, '#716449', 'soil', .60);
+    ribbon(samples, false, w => w, '#519282', 'water', .25);
+    ribbon(samples, false, w => w - 4, '#266e70', 'water', .34);
+    ribbon(samples, false, w => w * .69, '#164958', 'water', .46);
+    if (!decks) for (const bridge of world.crossingsNear?.(cx, cy, span) || []) {
+      polygon(c, [iso(bridge.minX, bridge.minY), iso(bridge.maxX, bridge.minY),
+        iso(bridge.maxX, bridge.maxY), iso(bridge.minX, bridge.maxY)]);
+      c.fillStyle = '#877551'; c.fill();
+    }
+  }
+
+  P.drawGroundChunk = function (c, world, bx, by, size, tiles, decoration) {
+    if (!available('woodland') || !world._riverInfo)
+      return base.drawGroundChunk.call(this, c, world, bx, by, size, tiles, decoration);
+    const span = size * tiles, cx = (bx + .5) * span, cy = (by + .5) * span;
+    const w = span * .8 + 2, h = span * .42 + 1;
+    c.save(); polygon(c, [[0, -h], [w, 0], [0, h], [-w, 0]]); c.clip();
+    c.fillStyle = '#143333'; c.fillRect(-w, -h, w * 2, h * 2);
+    groundTexture(c, 'woodland', cx, cy, span, 512, 336, .71);
+    // Soft biome color and individual painted tufts span chunk boundaries.
+    for (let ix = bx * tiles - 1; ix <= bx * tiles + tiles; ix++)
+      for (let iy = by * tiles - 1; iy <= by * tiles + tiles; iy++) {
+        const x = (ix + .5) * size, y = (iy + .5) * size;
+        const px = ((x - cx) - (y - cy)) * .8, py = ((x - cx) + (y - cy)) * .42;
+        const t = this.terrain(world, x, y), n = hash(ix, iy);
+        const tone = ({wetland:'19,76,83', farmland:'193,160,70', rocky:'80,85,85', ruins:'96,82,71'})[t.biome] || '13,45,44';
+        const wash = c.createRadialGradient?.(px, py, 0, px, py, 68);
+        if (wash?.addColorStop) {
+          wash.addColorStop(0, 'rgba(' + tone + ',' + (.21 + .29 * n) + ')');
+          wash.addColorStop(1, 'rgba(' + tone + ',0)');
+          c.fillStyle = wash; c.fillRect(px - 68, py - 68, 136, 136);
+        }
+        if (profile(this).foliage && n > .48) {
+          c.save(); c.globalAlpha *= .42 + n * .35;
+          art(c, n > .85 ? 'grass' : 'litter', 30 + n * 27, n > .85 ? 19 : 22,
+            px + (hash(ix, iy + 14) - .5) * 42, py + (hash(ix + 11, iy) - .5) * 18);
+          c.restore();
+        }
+      }
+    drawLandscape(c, world, cx, cy, span, this.illustratedCrossings);
     c.restore();
   };
   P.drawRock = function (c, o) {
