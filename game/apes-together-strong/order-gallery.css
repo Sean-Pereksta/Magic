@@ -1,0 +1,54 @@
+#build #equipmentCouncil.og{border:0;padding:0;margin:14px 0;color:#f4e8cf;font:15px/1.45 system-ui;text-align:left}
+#equipmentCouncil.og .og-hero{background-size:cover;background-position:center 32%;padding:24px 28px;border-radius:15px 15px 0 0;border:1px solid #997444;min-height:126px}
+#equipmentCouncil.og .og-hero h3{font:700 clamp(26px,3vw,40px)/1.13 Georgia,serif;color:#fff1cc;margin:6px 0;text-shadow:0 2px 8px #08140e}
+#equipmentCouncil.og .og-hero p{font-size:15px;max-width:48%;margin:0;color:#fff5d9}
+.og-kicker,.og-label{font:800 11px/1.3 system-ui;letter-spacing:1.8px;color:#efc573}
+.og-stock,.og-price,.og-cost{display:flex;align-items:center;flex-wrap:wrap}
+.og-stock{background:#192e26;border:1px solid #726342;border-top:none;border-radius:0 0 14px 14px;gap:10px 24px;padding:10px 18px}
+.og-cost{gap:6px;font-weight:650;color:#f8ead0}
+.og-cost img{width:31px;height:28px;object-fit:contain}
+.og-count{margin-left:auto;color:#b7d6bd}
+#equipmentCouncil.og .equipment-toolbar{gap:14px;margin:16px 0}
+#equipmentCouncil.og .equipment-toolbar label{font:650 14px system-ui;color:#e2dec7}
+#equipmentCouncil.og select{font:15px system-ui;min-width:0;width:100%;border-radius:9px;background:#18322e;color:#fff4db}
+#equipmentCouncil.og .equipment-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#equipmentCouncil.og .equipment-tabs button{display:flex;align-items:center;justify-content:center;gap:9px;margin:0;padding:6px;border-radius:10px;font:700 16px system-ui;background:#18342e;color:#ebead6;border:1px solid #48605a}
+#equipmentCouncil.og .equipment-tabs img{width:42px;height:42px;object-fit:contain}
+#equipmentCouncil.og .equipment-tabs [aria-pressed=true]{background:#f1c778;color:#20281c;border-color:#ffe4a3}
+#equipmentCouncil.og .equipment-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,269px),1fr));gap:16px;margin-top:12px}
+#equipmentCouncil.og .equipment-grid .equipment-card{padding:0;border:1px solid #65704e;border-radius:16px;overflow:hidden;background:linear-gradient(155deg,#203e33,#102825);box-shadow:0 5px 14px #040e1238}
+#equipmentCouncil.og .equipment-grid .equipment-card:not([hidden]){display:flex;flex-direction:column}
+.og-art{height:146px;position:relative;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 85%,#a4864b61,transparent 65%),linear-gradient(145deg,#35473b,#182920 70%);border-bottom:1px solid #74613c}
+.og-art img,.og-art canvas{width:85%!important;height:132px!important;object-fit:contain;margin:0!important;filter:drop-shadow(0 6px 5px #0009)}
+.og-badge{position:absolute;left:10px;top:10px;font:750 12px system-ui;color:#baf2bc;background:#10392ef5;border:1px solid #527c59;padding:4px 10px;border-radius:24px}
+.og-locked .og-badge{background:#262720;color:#e5d6b9;border-color:#786d54}
+.og-locked .og-art{background:radial-gradient(ellipse,#504d3e,#192822)}
+.og-body{display:flex;flex:1;flex-direction:column;padding:16px;gap:8px}
+#equipmentCouncil.og .og-body strong{font:700 22px/1.12 Georgia,serif;color:#ffedc6}
+#equipmentCouncil.og .og-body p{font:14px/1.4 system-ui;margin:0;color:#c9d9cb}
+#equipmentCouncil.og .og-body .og-effect{color:#92e1ba;font-weight:650;font-size:15px}
+.og-detail{margin:0 0 4px;padding:0;background:none;border:none}
+.og-detail summary{font:14px/1.5 system-ui;cursor:pointer;color:#d0ddce}
+.og-label{margin-top:auto;padding-top:13px;border-top:1px solid #395348}
+.og-price{gap:8px 14px;font-size:14px}
+.og-note{color:#bcd0c3;font-size:14px}
+.og-locked .og-note{color:#f1c892}
+#equipmentCouncil.og .og-body .button{margin:0;width:100%;font:700 15px system-ui;border-radius:9px;min-height:43px}
+#equipmentCouncil.og .og-body .og-order{background:linear-gradient(#ffdf95,#dfab53);color:#19261f;border:1px solid #ffd47b}
+#equipmentCouncil.og .og-order:disabled{background:#30443e;color:#c1cfc2;border-color:#465d54;opacity:1}
+#equipmentCouncil.og .og-body .og-save{background:transparent;border:none;color:#b7dac9;font-size:14px}
+#equipmentCouncil.og .og-body .og-save[aria-pressed=true]{background:#255044;color:white}
+#equipmentCouncil.og .equipment-presets{border-radius:10px;background:#122c28;margin:12px 0;padding:11px 15px}
+#equipmentCouncil.og .equipment-presets summary{font:650 15px/1.5 system-ui;min-height:24px}
+#equipmentCouncil.og button:hover:not(:disabled){filter:brightness(1.12)}
+#equipmentCouncil.og :focus-visible{outline:3px solid #ffdb84;outline-offset:2px}
+#equipmentCouncil.og input[type=checkbox]{accent-color:#f5c879;width:19px!important;height:19px;vertical-align:middle}
+@media(max-width:600px){
+ #equipmentCouncil.og .og-hero{padding:16px;background-position:62% center}
+ #equipmentCouncil.og .og-hero p{max-width:60%;font-size:13px}
+ .og-stock{gap:7px 12px;padding:10px;font-size:13px}.og-count{margin:0}
+ #equipmentCouncil.og .equipment-tabs button{flex-direction:column;font-size:12px;gap:3px;min-width:0;padding:6px 1px}
+ #equipmentCouncil.og .equipment-tabs{gap:4px}
+ #equipmentCouncil.og .equipment-toolbar label{min-width:110px;flex:1}
+ #equipmentCouncil.og .equipment-toolbar label:first-child{flex-basis:100%}
+}
