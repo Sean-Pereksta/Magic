@@ -167,7 +167,8 @@
     if(o.type==='tree'&&o.dead&&o.clearedBy&&window.ATSLivingArt?.fall(this,c,o))return;
     if (o.type !== 'tree' || o.dead || !available('oak')) return base.drawObject.call(this, c, o);
     const n = seed(o.id), variants = window.ATSVisualAssets.manifest.environment.treeVariants;
-    const variant = variants[(n >>> 0) % variants.length], s = clamp((o.r || 27) / 30, .58, 1.22);
+    const alpine=v.game?.world && window.ATSHabitats?.label(v.game.world,o.x,o.y)==='Snow country';
+    const variant = alpine && available('conifer')?'conifer':variants[(n >>> 0) % variants.length], s = clamp((o.r || 27) / 30, .58, 1.22);
     const width = variant === 'sapling' ? 147 : variant === 'conifer' ? 153 : 188;
     const height = variant === 'sapling' ? 183 : variant === 'conifer' ? 236 : 220;
     c.save();
@@ -253,6 +254,25 @@
     }
   }
 
+  const ground=P.drawGround;
+  P.drawGround=function(world,king,radius){
+    ground.call(this,world,king,radius);
+    const g=init(this).game,c=this.ctx,z=this.camera.zoom;
+    if(!window.ATSHabitats||!g||!world.sites)return;
+    for(const s of world.sites.values()){
+      if(Math.abs(s.x-king.x)>radius+400||Math.abs(s.y-king.y)>radius+400)continue;
+      const k=window.ATSHabitats.growth(s,g.time);
+      if(!k)continue;
+      const r=Math.min(360,s.radius||180),origin=seed(s.id);
+      for(let i=0;i<Math.ceil(96*k);i++){
+        const a=i*2.4,d=r*Math.sqrt(hash(origin,i)),x=s.x+d*Math.cos(a),y=s.y+d*Math.sin(a);
+        const p=this.project(x,y);
+        if(!this.visible(p,60)||this.terrain(world,x,y).water)continue;
+        const size=z*(18+29*k);
+        art(c,i%7===0?'sapling':'grass',size,size,p.x,p.y);
+      }
+    }
+  };
   P.drawGroundChunk = function (c, world, bx, by, size, tiles, decoration) {
     if (!available('woodland') || !world._riverInfo)
       return base.drawGroundChunk.call(this, c, world, bx, by, size, tiles, decoration);
@@ -267,13 +287,15 @@
         const x = (ix + .5) * size, y = (iy + .5) * size;
         const px = ((x - cx) - (y - cy)) * .8, py = ((x - cx) + (y - cy)) * .42;
         const t = this.terrain(world, x, y), n = hash(ix, iy);
-        const tone = ({wetland:'19,76,83', farmland:'193,160,70', rocky:'80,85,85', ruins:'96,82,71'})[t.biome] || '13,45,44';
+        const habitat=window.ATSHabitats?.label(world,x,y,t);
+        const tone = window.ATSHabitats?.colors[habitat] || ({wetland:'19,76,83', farmland:'193,160,70', rocky:'80,85,85', ruins:'96,82,71'})[t.biome] || '13,45,44';
         const wash = c.createRadialGradient?.(px, py, 0, px, py, 68);
         if (wash?.addColorStop) {
           wash.addColorStop(0, 'rgba(' + tone + ',' + (.21 + .29 * n) + ')');
           wash.addColorStop(1, 'rgba(' + tone + ',0)');
           c.fillStyle = wash; c.fillRect(px - 68, py - 68, 136, 136);
         }
+        if(habitat && !t.water && !t.road && !t.compound) window.ATSHabitats.detail(c,habitat,px,py,n,art);
         if (profile(this).foliage && n > .48) {
           c.save(); c.globalAlpha *= .42 + n * .35;
           art(c, n > .85 ? 'grass' : 'litter', 30 + n * 27, n > .85 ? 19 : 22,
