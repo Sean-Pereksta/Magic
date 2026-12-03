@@ -105,10 +105,10 @@ test('First Light gives the default draft a counter before scoring and requires 
         const mark=state.telegraphs[0];
         assert.ok(mark);
         assert.deepEqual([mark.x,mark.y], [grazer.x,grazer.y]);
-        assert.ok(mark.resolvesAt>state.nextOrderAt && mark.resolvesAt<state.nextPulseAt);
+        assert.ok(mark.resolvesAt>state.time && mark.resolvesAt<state.nextPulseAt);
       }
       if (plan==='flanks') {
-        if(state.time===1)order(leftScout,'move',1,2);
+        if(state.time===1)order(leftScout,'move',0,2);
         if(state.time===3.5)order(leftScout,'ability',3,2);
         if(state.time===5)order(rightScout,'move',5,2);
       }
@@ -116,8 +116,8 @@ test('First Light gives the default draft a counter before scoring and requires 
         if(state.time===1)order(leftScout,'move',2,2);
         if(state.time===3.2)order(grazer,'guard',grazer.x,grazer.y);
         if(state.time===6)assert.equal(grazer.hp,grazer.maxHp-2);
-        if(state.time===6.2)order(rightScout,'move',4,2);
-        if(state.time>=10 && Number.isInteger(state.time) && state.orders.player && !state.winner){
+        if(state.time===6.2)order(rightScout,'move',3,2);
+        if(state.time>=10 && Number.isInteger(state.time) && !state.winner){
           const army=state.units.filter(u=>u.side===leader.side&&u.hp>0);
           const near=p=>Math.abs(p.x-center.x)+Math.abs(p.y-center.y)<=1;
           const reinforce=army.filter(u=>!near(u)).flatMap(u=>legalActions(state,u.id)).find(a=>a.type==='move'&&near(a));

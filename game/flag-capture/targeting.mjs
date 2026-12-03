@@ -1,4 +1,5 @@
 /* Presentation-only targeting. Canonical engine actions remain unchanged. */
+import {spellRank} from './engine.mjs';
 const SELF_AREA_KINDS = new Set(['bloomcall', 'wrongnote', 'concordance', 'sanctuary', 'rootguard', 'grinward']);
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const actionSkill = (action, definition) => definition.abilities?.[action.skillIndex || 0] || definition.ability;
@@ -45,9 +46,10 @@ export function displayTargets(state, unit, actions, unitDef) {
       if (skill.kind === 'wrongnote') return target.side !== unit.side;
       if (target.side !== unit.side) return false;
       if (skill.kind === 'bloomcall') return target.hp < target.maxHp;
-      if (skill.kind === 'sanctuary') return target.shield < 4;
-      if (['rootguard','grinward'].includes(skill.kind)) return target.shield < 2;
-      return target.id !== unit.id && (target.readyAt > state.time || target.shield < 1);
+      const bonus=spellRank(unit)-1;
+      if (skill.kind === 'sanctuary') return target.shield < 4+bonus;
+      if (['rootguard','grinward'].includes(skill.kind)) return target.shield < 2+bonus;
+      return target.id !== unit.id && (target.readyAt > state.time || target.shield < 1+bonus);
     });
     if(skill.kind==='grinward'&&!targets.length&&state.units.some(target=>target.hp>0&&target.side!==unit.side&&distance(unit,target)<=skill.range))return [action];
     return targets.map(target => ({ ...action, displayX: target.x, displayY: target.y }));

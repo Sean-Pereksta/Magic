@@ -250,11 +250,10 @@ test('new guardians, rangers and shapers can be bought, positioned, refunded and
   }
 });
 
-test('tactical troop sprites select their own atlas columns while original troop art remains unchanged',()=>{
+test('draft and deployment use matching painted pieces',()=>{
   const draft=createDraft({money:40,army:['leader','guardian','ranger','shaper']});
   const html=renderDraft(draft,{phase:'deploy'});
-  for(const position of [0,50,100])assert.ok(html.includes(`class="draft-sprite tactical-sprite" style="background-position:${position}% 0%"`));
-  assert.ok(html.includes('class="draft-sprite" style="background-position:0% 0%"'));
+  for(const role of draft.army)assert.ok(html.includes(`paint/${draft.faction}-${role}.webp`));
   assert.equal((html.match(/data-draft-action="select"/g)||[]).length,4);
   assert.doesNotMatch(html,/data-draft-action="buy"/);
 });

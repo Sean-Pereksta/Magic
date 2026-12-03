@@ -1,6 +1,6 @@
 # Flag Capture: Riftbound
 
-A cooldown-based strategy game at the existing `/game/Flag.html` arcade route. Command one of three original factions against an AI army or a friend on the same device. Custom battles offer AI and same-screen play; the five-mission campaign is a solo faction tour. Each army spends a common supply of orders. Each piece recovers after acting, and a special also has its own recharge time. Every new battle begins with a 3â€“2â€“1 countdown, then both armies act during live play. Pause gives you time to inspect the battlefield.
+Riftbound is a real-time tactics game at `/game/Flag.html`. Choose a faction, draft an army and fight on a floating chessboard above the forest. Play against the AI, share one screen with a friend or explore five solo campaign missions. Both sides act after the opening countdown. Pause to inspect the board.
 
 ## Factions
 
@@ -13,6 +13,8 @@ A cooldown-based strategy game at the existing `/game/Flag.html` arcade route. C
 Every faction has seven main troop choices and 39 faction-specific skills across all three armies. Guardians, rangers, and shapers join the original commanders, scouts, brutes, and mystics; each new creature has two distinct specials. In single-player battles, the command dock stays directly below the board, with every special visible as a drawn icon alongside its name and cooldown. Buy your starting warband, choose Arrange troops, then position it on the actual seeded battlefield before starting the countdown. This flow applies to every mode and campaign mission.
 
 The battle view keeps the board, command bars, and a menu button visible. The selected creature's health bar appears beside its name, so its condition stays visible during commands. Open the menu when you want creature details, the battle journal, settings, or help. Reinforcement Clash also offers recruitment there. Creature details explain health, movement identity, attack range, faction doctrine, and ability rules; they are optional during play.
+
+Pieces travel in straight lines within their movement allowance. Commanders, guardians and shapers can use all eight directions. Brutes, rangers and summoned pieces follow ranks and files. Mystics slide diagonally or take a single orthogonal step. Scouts can jump in an L or make a shorter straight move. Attacks remain separate commands, and the selected objective determines victory.
 
 Movement also changes how each army approaches the same map:
 
@@ -71,13 +73,13 @@ The army shop offers six purchasable alternatives per faction, and native expand
 
 ## Battle rules
 
-- Each army starts with one order, gains one every 2.4 seconds and can save two. Moving, attacking, bracing, casting or recruiting spends one. Selecting a troop and inspecting targets are free.
-- A troop must finish its recovery before its next move, attack, Brace or special. Scouts recover in 2 seconds and brutes in 3.5. Each special also has an 8â€“12-second cooldown.
+- Any ready piece can act immediately. Moving takes 2–3.5 seconds of recovery, attacking adds half a second, and bracing takes 2 seconds. Casting occupies that piece for 3–10 seconds. Its individual spell also needs 8–12 seconds to recharge. Switch to another piece while it recovers.
+- Each piece starts at spell rank I. Its third successful cast uses rank II and its fifth uses rank III. Depending on the spell, each rank adds damage, healing, ward strength, summon health, reach or three seconds of field duration. The values below describe rank I. Progress lasts for the battle and survives a saved-game reload.
 - Reachable cells and valid targets are highlighted. Rocks and water block ground movement, with faction movement exceptions described above. Groves reduce ranged attack damage by one. The engine validates every command, including AI commands.
 - Objectives depend on the selected battle mode. Scoring and faction passives use a common six-second pulse for both armies; Reinforcement Clash also awards supplies on that pulse.
 - Eliminate the entire opposing army to win immediately in any mode. Otherwise, each mode's score goal or time-limit tiebreak decides the battle.
 - Standard battles use the armies chosen before deployment. Mid-battle purchases are available only in Reinforcement Clash: unspent starting coins become your supply wallet, and each pulse adds 2 supplies plus your held-beacon count. Recruit scouts for 4 supplies, brutes or guardians for 6, mystics or rangers for 5, or shapers for 6 at your home edge. Recruits wait a full movement/attack cooldown before using standard commands and a full special cooldown before using an ability.
-- Summoning abilities work in every mode and recharge in 12 seconds. Choose an empty ground tile within two cells of the caster to summon up to two little allies there and on an adjacent cell, subject to open space and the eight-creature cap. Each tiny ally has 3 HP, 1 attack damage, 2 movement range, no specials, and a one-second arrival delay. Glowgrubs benefit from the Brood's grove network, Pocket Maws move on the ground, and Bell Motes fly. Both sides obey the same army and summoning rules.
+- Summoning abilities work in every mode and recharge in 12 seconds. Choose an empty ground tile within two cells of the caster to summon up to two little allies there and on an adjacent cell, subject to open space and the eight-creature cap. At rank I each tiny ally has 3 HP, 1 attack damage, 2 movement range, no specials, and a one-second arrival delay. Glowgrubs benefit from the Brood's grove network, Pocket Maws move on the ground, and Bell Motes fly. Both sides obey the same army and summoning rules.
 - Brace covers up to 2 damage from the next hit for three seconds. Moving or attacking ends it. A braced defender holds position against Foldhorn. Wards refresh to the stronger value and the strongest protection applies per hit.
 - Pause freezes the battle clock, scoring, cooldowns, and AI commands.
 
@@ -160,7 +162,7 @@ The focused catalog tests verify the actual loader output, the stable route/key/
 
 ## Responsive controls and deployment
 
-Battle updates retain the board, buttons, creature tokens, focus, and running effects. A troop slides with its health, cooldown and shield indicators in a 210ms animation; unrelated commands do not restart that movement. Dragging shows a fingertip preview and valid drop feedback. Each gesture remembers its original troop, owner, command, and special slot. Local players can issue independent commands.
+Battle updates retain the board, buttons, creature tokens, focus, and running effects. A troop slides with its health, cooldown and shield indicators along an animated arc; unrelated commands do not restart that movement. Dragging shows a fingertip preview and valid drop feedback. Each gesture remembers its original troop, owner, command, and special slot. Local players can issue independent commands.
 
 Legal geometry stays visible during recharge. An order entered at most 0.55 seconds early is buffered once per troop; the latest valid order replaces it. An hourglass marks its destination, and its command timer reads Queued. The engine revalidates it before execution. Death, movement, changed ownership, new obstacles, pause, countdown, and victory cancel stale orders. Simulation checks queued commands every 50ms. Arrow keys navigate board focus.
 

@@ -42,7 +42,7 @@ test('Brood connected formation uses orthogonal living members, extends movement
 test('Carnival pincer requires exact opposite squares and affects only the flanked enemy',()=>{
   const s=arena('chaos','bloom'),a=add(s,'player','scout',3,3),b=add(s,'player','ranger',5,3),target=add(s,'ai','brute',4,3);
   assert.equal(formationStatus(s,a).active,true);assert.deepEqual(formationStatus(s,a).targetIds,[target.id]);hit(s,a,target);assert.equal(target.hp,target.maxHp-3);
-  b.y=2;assert.equal(formationStatus(s,a).active,false);tick(s,2.4);hit(s,a,target);assert.equal(target.hp,target.maxHp-5);
+  b.y=2;assert.equal(formationStatus(s,a).active,false);tick(s,2.5);hit(s,a,target);assert.equal(target.hp,target.maxHp-5);
 });
 
 test('Choir consecutive procession grants ranged defense and a stronger resonance ward; gaps break it',()=>{
@@ -84,13 +84,13 @@ test('sanctuary cleanses roots and curses while its ward preserves stronger prot
 
 test('prism lattice strengthens ranged basic attacks, while Dawn Seal purges hostile marks in its area',()=>{
   const s=arena('choir','chaos'),ranger=add(s,'player','ranger',3,3),scribe=add(s,'player','shaper',3,5),foe=add(s,'ai','mystic',3,1),enemyCaster=s.units.find(u=>u.side==='ai');
-  cast(s,ranger,'prismwall',{x:3,y:3});tick(s,2.4);hit(s,ranger,foe);assert.equal(foe.hp,foe.maxHp-3);
+  cast(s,ranger,'prismwall',{x:3,y:3});tick(s,5);hit(s,ranger,foe);assert.equal(foe.hp,foe.maxHp-3);
   tick(s,2.4);field(s,enemyCaster,'cinders',4,3);field(s,enemyCaster,'rift',7,3);cast(s,scribe,'dawnseal',{x:4,y:3});assert.equal(groundEffectsAt(s,4,3).some(e=>e.side==='ai'),false);assert.equal(groundEffectsAt(s,4,3)[0].kind,'sanctum');assert.equal(groundEffectsAt(s,7,3)[0].kind,'rift');
 });
 
 test('Curtain Collapse consumes its marked patch and converts a curse into one amplified burst',()=>{
   const s=arena('chaos','bloom'),caster=add(s,'player','shaper',3,5),foe=add(s,'ai','brute',4,3);
-  cast(s,caster,'rift',{x:4,y:3});assert.equal(foe.cursed,1);tick(s,2.8);cast(s,caster,'detonate',{x:4,y:3});assert.equal(foe.hp,foe.maxHp-4);assert.equal(foe.cursed,0);assert.equal(s.groundEffects.length,0);
+  cast(s,caster,'rift',{x:4,y:3});assert.equal(foe.cursed,1);tick(s,5);cast(s,caster,'detonate',{x:4,y:3});assert.equal(foe.hp,foe.maxHp-4);assert.equal(foe.cursed,0);assert.equal(s.groundEffects.length,0);
   assert.equal(legalActions(s,caster.id).some(a=>a.type==='ability'&&a.skillIndex===1),false);
 });
 
@@ -103,7 +103,7 @@ test('Pollen Skate and Riftstep leave exactly two visible lasting marks and resp
 
 test('Germinate refreshes only the standard order on friendly mycelium and never another special',()=>{
   const s=arena(),caster=add(s,'player','shaper',3,4),ally=add(s,'player','scout',4,3,{hp:2,readyAt:5,abilityReadyAt:10,abilityReadyAts:[10]});
-  cast(s,caster,'germinate',ally);assert.equal(ally.hp,5);assert.equal(ally.readyAt,5);tick(s,2.8);caster.abilityReadyAts[1]=s.time;
+  cast(s,caster,'germinate',ally);assert.equal(ally.hp,5);assert.equal(ally.readyAt,5);tick(s,4);caster.abilityReadyAts[1]=s.time;
   field(s,caster,'mycelium',ally.x,ally.y);cast(s,caster,'germinate',ally);assert.equal(ally.hp,6);assert.equal(ally.readyAt,s.time);assert.equal(ally.abilityReadyAt,10);
 });
 

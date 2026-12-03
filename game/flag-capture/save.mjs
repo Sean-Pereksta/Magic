@@ -90,7 +90,9 @@ export function parseBattleSave(value) {
     if (!integer(numericId, 1, game.nextId)) return null;
     ids.add(unit.id);
     const definition = FACTIONS[unit.faction].units[unit.role];
-    if (unit.maxHp !== definition.hp || !finite(unit.hp, 0, unit.maxHp)) return null;
+    if (unit.casts === undefined) unit.casts = 0;
+    if (!integer(unit.casts) || (unit.lastRecovery !== undefined && !finite(unit.lastRecovery,0,10))) return null;
+    if (!integer(unit.maxHp,definition.hp,definition.hp+(unit.role==='minion'?2:0)) || !finite(unit.hp, 0, unit.maxHp)) return null;
     if (unit.braceUntil === undefined) unit.braceUntil = 0;
     if (!finite(unit.braceUntil, 0, game.time + 3 + 1e-6)) return null;
     if (!['readyAt', 'abilityReadyAt', 'rootedUntil'].every(key => finite(unit[key]))) return null;
@@ -100,7 +102,7 @@ export function parseBattleSave(value) {
     if (Array.isArray(unit.abilityReadyAts) && unit.abilityReadyAts.length === 2 && abilities.length === 3) unit.abilityReadyAts.push(0);
     if (!Array.isArray(unit.abilityReadyAts) || unit.abilityReadyAts.length !== abilities.length || !unit.abilityReadyAts.every(readyAt => finite(readyAt))) return null;
     if (abilities.length ? unit.abilityReadyAts[0] !== unit.abilityReadyAt : unit.abilityReadyAt !== 0) return null;
-    if (!integer(unit.shield, 0, 5) || !integer(unit.cursed, 0, 1)) return null;
+    if (!integer(unit.shield, 0, 6) || !integer(unit.cursed, 0, 1)) return null;
     if (unit.hp > 0) {
       if (!passable(unit, definition.movement) || occupied.has(position(unit)) || ++counts[unit.side] > 8) return null;
       occupied.add(position(unit));
@@ -111,6 +113,7 @@ export function parseBattleSave(value) {
   for (const aim of game.telegraphs) {
     if (!coordinate(game, aim) || aim.kind !== 'foldhorn' || charging.has(aim.unitId)) return null;
     const ram = game.units.find(unit => unit.id === aim.unitId);
+    if (!integer(aim.bonus??0,0,2)) return null;
     if (!ram || ram.hp <= 0 || ram.side !== aim.side || ram.faction !== 'chaos' || ram.role !== 'brute') return null;
     if (ram.x !== aim.fromX || ram.y !== aim.fromY || !finite(aim.resolvesAt, game.time, game.time + 3 + 1e-6)) return null;
     const dx = Math.abs(aim.x - ram.x), dy = Math.abs(aim.y - ram.y);
@@ -126,7 +129,8 @@ export function parseBattleSave(value) {
     if(!source||source.side!==effect.side||paintedCells.has(cell))return null;
     const allowed=Object.values(FACTIONS[source.faction].units).some(def=>def.abilities.some(skill=>skill.groundKind===effect.kind));
     if(!allowed)return null;
-    if(!finite(effect.createdAt,0,game.time+1e-7)||!finite(effect.expiresAt,effect.createdAt)||effect.expiresAt<=effect.createdAt||effect.expiresAt>effect.createdAt+GROUND_EFFECTS[effect.kind].duration+1e-7)return null;
+    const maxDuration=GROUND_EFFECTS[effect.kind].duration+3*Math.min(2,Math.floor(source.casts/2));
+    if(!finite(effect.createdAt,0,game.time+1e-7)||!finite(effect.expiresAt,effect.createdAt)||effect.expiresAt<=effect.createdAt||effect.expiresAt>effect.createdAt+maxDuration+1e-7)return null;
     if(!finite(effect.nextTickAt,effect.createdAt,effect.expiresAt+3+1e-7))return null;
     effectIds.add(effect.id);paintedCells.add(cell);
   }

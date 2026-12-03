@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {ORDER_CAP,ORDER_INTERVAL,braceActive,canBrace,createGame,unitDef,at,legalActions,applyAction,formationStatus,groundEffectsAt,GROUND_EFFECTS,FACTIONS} from './engine.mjs';
+import {skillDef,spellRank,actionRecovery,braceActive,canBrace,createGame,unitDef,at,legalActions,applyAction,formationStatus,groundEffectsAt,GROUND_EFFECTS,FACTIONS} from './engine.mjs';
 import {createInputController,previewActions} from './input.mjs';
 import {actionColor,displayTargets,groundPreviewCells} from './targeting.mjs';
 import {abilityIcon} from './icons.mjs';
@@ -26,7 +26,7 @@ function fixture(){
   const app=makeNode(),board=makeNode(),clock=makeNode(),ready=makeNode();
   app.setPointerCapture=id=>calls.captures.push(id);app.contains=()=>true;
   for(const tile of game.tiles){const cell=makeNode();cell.dataset.cell=`${tile.x},${tile.y}`;cell.classList.add('tile');const unit=at(game,tile.x,tile.y);if(unit)cell.dataset.unit=unit.id;cell.closest=selector=>selector==='.board'?board:selector.split(',').some(s=>s==='[data-cell]'||s==='.tile[data-cell]'||s==='.tile[data-unit]'&&cell.dataset.unit)?cell:null;cells.set(cell.dataset.cell,cell);}
-  const context={game,ORDER_CAP,ORDER_INTERVAL,braceActive,canBrace,FACTIONS,GROUND_EFFECTS,groundEffectsAt,formationStatus,unitDef,at,previewActions,actionColor,displayTargets,groundPreviewCells,groundLayerHTML,groundDescription,formationOverlayHTML,groundArt,abilityIcon,
+  const context={game,skillDef,spellRank,actionRecovery,braceActive,canBrace,FACTIONS,GROUND_EFFECTS,groundEffectsAt,formationStatus,unitDef,at,previewActions,actionColor,displayTargets,groundPreviewCells,groundLayerHTML,groundDescription,formationOverlayHTML,groundArt,abilityIcon,
     roles:['leader','scout','brute','mystic'],tacticalRoles:['guardian','ranger','shaper'],factionKeys:['bloom','chaos','choir'],flagSVG:'<svg></svg>',
     esc:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
     scene:'battle',paused:false,countdownRemainingMs:0,inspectResult:false,activeSeat:'player',selectedId:caster.id,mode:'ability',selectedSkillIndex:0,
@@ -49,7 +49,7 @@ function fixture(){
   };
   context.$=selector=>selector==='#app'?app:selector==='.board'?board:selector==='#clock'?clock:selector==='#ready-count'?ready:selector==='.tile:hover'?context.hoverCell:selector==='#victory'?null:selector.startsWith('[data-cell=')?cells.get(/"([^"\]]+)"/.exec(selector)?.[1]):selector.startsWith('[data-unit-token=')?makeNode():selector.startsWith('[data-unit=')?cells.get(`${game.units.find(u=>u.id===/"([^"\]]+)"/.exec(selector)?.[1])?.x},${game.units.find(u=>u.id===/"([^"\]]+)"/.exec(selector)?.[1])?.y}`):null;
   vm.createContext(context);
-  for(const name of ['sprite','coordinate','alive','localGame','current','commandMode','abilities','skillIndex','setMode','selectUnit','remaining','cooldownLabel','terrainHTML','colorFor','targetActions','sideName','orderMeterHTML','foldhornForecast','battleForecastHTML','commandStatus','tileHTML','combatOutcome','abilityDockHTML','countdownHTML','compactBattleHTML','render','formatTime','readySignature','updateTimers','drawSpecial','clearGroundPreview','previewGroundAt'])vm.runInContext(functionSource(name),context);
+  for(const name of ['sprite','coordinate','alive','localGame','current','commandMode','abilities','skillIndex','setMode','selectUnit','remaining','cooldownLabel','colorFor','targetActions','sideName','readyMeterHTML','actionHint','foldhornForecast','battleForecastHTML','commandStatus','tileHTML','combatOutcome','abilityDockHTML','countdownHTML','compactBattleHTML','render','formatTime','readySignature','updateTimers','clearGroundPreview','previewGroundAt'])vm.runInContext(functionSource(name),context);
   const start=source.indexOf("document.addEventListener('pointerdown',event=>{\n  const tile="),end=source.indexOf("document.addEventListener('visibilitychange'",start);
   vm.runInContext(source.slice(start,end),context);
   const dispatch=(type,event)=>{for(const handler of handlers.get(type)||[])handler(event);};
@@ -102,14 +102,6 @@ test('field clock text and tile accessibility descriptions track game seconds to
   assert.equal(context.readySignature().split('#')[1],'','expiry triggers a battlefield redraw even without combat events');
 });
 
-test('damage from a lasting field always draws attack effects even when its creator has a support primary',()=>{
-  const {context,guardian,effects}=fixture();
-  assert.equal(actionColor({type:'ability',skillIndex:0},guardian,unitDef),'support');
-  context.drawSpecial({type:'damage',sourceId:guardian.id,groundKind:'thornfield',x:4,y:3,value:1});
-  assert.match(effects.at(-1).className,/fx-attack/);assert.match(effects.at(-1).className,/fx-thornfield/);
-  context.drawSpecial({type:'heal',sourceId:guardian.id,groundKind:'mycelium',x:4,y:3,value:1});assert.match(effects.at(-1).className,/fx-heal/);
-});
-
 test('selected-creature badges, member highlights and links use the same live formation rules',()=>{
   const {context,game,caster,guardian}=fixture();
   assert.equal(formationStatus(game,caster).active,true);
@@ -119,23 +111,24 @@ test('selected-creature badges, member highlights and links use the same live fo
   assert.match(after,/Living Constellation formation not active/);
 });
 
-test('all nine new creature sprites use their matching atlas row without replacing original or minion art',()=>{
+test('every piece including summons uses its own painted cutout',()=>{
   const {context}=fixture();
-  for(const [row,faction]of ['bloom','chaos','choir'].entries())for(const [column,role]of ['guardian','ranger','shaper'].entries()){
-    const html=context.sprite(faction,role);assert.match(html,/tactical-sprite/);assert.ok(html.includes(`background-position:${column*50}% ${[0,48,94][row]}%`));
+  for(const faction of ['bloom','chaos','choir'])for(const role of ['leader','scout','brute','mystic','guardian','ranger','shaper','minion']){
+    assert.ok(context.sprite(faction,role).includes(`paint/${faction}-${role}.webp`));
   }
-  assert.doesNotMatch(context.sprite('bloom','leader'),/tactical-sprite/);assert.doesNotMatch(context.sprite('chaos','minion'),/tactical-sprite/);
 });
 
-test('battle HUD distinguishes order reserves, contested light and actual ward damage',()=>{
+test('battle HUD distinguishes ready pieces, contested light and actual ward damage',()=>{
   const {context,game,caster}=fixture();
-  game.orders={player:0,ai:2};game.mode='control';
+  caster.casts=2;game.mode='control';
   game.flags.forEach((flag,index)=>Object.assign(flag,{owner:index===1?'ai':null,contested:index===0}));
   caster.shield=3;
   let html=context.compactBattleHTML();
-  assert.match(html,/P1 · 0 of 2 orders/);assert.match(html,/P2 · 2 of 2 orders/);
+  assert.match(html,/P1 · 4 of 4 ready/);assert.match(html,/P2 · 4 of 4 ready/);
+  assert.match(html,/Rank 2/);assert.match(html,/s recovery · [0-9]+s recharge/);
+  assert.match(html,/checker-dark/);assert.match(html,/data-faction="bloom"/);
   assert.match(html,/P1 \+0 · P2 \+1/);assert.match(html,/TIE /);assert.match(html,/OPEN /);assert.match(html,/3 ward/);
-  assert.match(html,/data-command-timer="ability"[^>]*>Order /);
+  assert.match(html,/data-command-timer="ability"[^>]*>Ready/);
   assert.equal(context.combatOutcome({type:'capture',side:null,contested:true}).main,'Contested');
   assert.equal(context.combatOutcome({type:'capture',side:null,contested:false}).main,'Uncontrolled');
   const result=context.combatOutcome({type:'damage',value:2,wardBroken:true,wardAbsorbed:1,absorbed:1});

@@ -177,3 +177,52 @@ test('native keyed indexing preserves token moves and excludes live modal descen
   assert.equal(keyed(fixture.container,'data-cell','1,0').firstChild,unit);assert.equal(dialog.firstChild,live);assert.equal(live.firstChild.nodeValue,'Live modal');
   const outside=fixture.container.firstChild.childNodes[2];assert.notEqual(outside,live);assert.equal(outside.firstChild.nodeValue,'Outside');
 });
+
+import {battleCues,animateMove} from './battle-renderer.mjs';
+test('spell traces start at the pre-warp square, grow with rank and synchronize secondary hits',()=>{
+  const state={units:[{id:'mage',faction:'chaos',x:4,y:3}]};
+  const cast={type:'ability',kind:'blinkbite',fromX:0,fromY:1,x:4,y:3,unitId:'mage'};
+  const skills=()=>[{cooldown:10}];
+  const [low]=battleCues(state,[cast],skills);
+  const [high,hit]=battleCues(state,[{...cast,rank:3},{type:'damage',sourceId:'mage',x:5,y:3,value:5}],skills);
+  assert.equal(high.faction,'chaos');assert.equal(high.x0,0);assert.equal(high.y0,1);
+  assert.ok(high.travel>0&&high.strength>low.strength&&high.life>low.life);
+  assert.equal(hit.delay,high.travel);assert.equal(hit.travel,0);
+});
+test('persistent field hits erupt on their own tile even after the caster falls',()=>{
+  const state={units:[{id:'g',faction:'bloom',x:0,y:0,hp:0}]};
+  const [field,heal]=battleCues(state,[
+    {type:'damage',sourceId:'g',groundKind:'thornfield',x:4,y:3,value:1},
+    {type:'heal',sourceId:'g',groundKind:'mycelium',x:2,y:3,value:1}
+  ]);
+  assert.equal(field.kind,'thornfield');assert.equal(field.travel,0);
+  assert.equal(field.faction,'bloom');assert.equal(heal.type,'heal');assert.equal(heal.travel,0);
+});
+test('animated movement lifts a token and returns it to its true square promptly',()=>{
+  const {frames,options}=animateMove({offsetHeight:60,animate:(frames,options)=>({frames,options})},200,0);
+  assert.match(frames[0].transform,/200px/);assert.match(frames[1].transform,/-[0-9.]+px/);
+  assert.equal(frames.at(-1).transform,'translate(0,0) scale(1)');assert.ok(options.duration<=340);
+});
+
+import {playBattleEffects} from './battle-renderer.mjs';
+test('all three factions paint valid canvas frames and release their shared surface',t=>{
+  let next,draws=0,attached=0;
+  const ctx=new Proxy({
+    ellipse(...args){assert.equal(args.length,7);assert.ok(args.every(Number.isFinite));draws++;},
+    createRadialGradient(){return {addColorStop(){}};}
+  },{get:(obj,key)=>obj[key]??(()=>{})});
+  const rect=(left,top,width=60,height=60)=>({getBoundingClientRect:()=>({left,top,width,height})});
+  const canvas={...rect(-30,-30,600,600),isConnected:true,getContext:()=>ctx,setAttribute(){},remove(){attached--;}};
+  const board={append(){attached++;},querySelector:s=>s.includes('0,0')?rect(0,0):rect(480,480)};
+  const original={document:globalThis.document,requestAnimationFrame:globalThis.requestAnimationFrame};
+  t.after(()=>Object.assign(globalThis,original));
+  globalThis.document={querySelector:()=>board,createElement:()=>canvas};
+  globalThis.requestAnimationFrame=fn=>{next=fn;};
+  for(const faction of ['bloom','choir','chaos']){
+    playBattleEffects({width:9,height:9,units:[{id:'u',faction,x:0,y:0}]},
+      [{type:'ability',unitId:'u',rank:3,x:8,y:8}],()=>[{cooldown:10}]);
+  }
+  assert.equal(attached,1);
+  const now=performance.now();next(now+40);next(now+350);next(now+1700);
+  assert.ok(draws>30);assert.equal(attached,0);
+});
