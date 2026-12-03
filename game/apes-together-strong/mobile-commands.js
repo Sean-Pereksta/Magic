@@ -1,8 +1,8 @@
 /* Touch UI only: commands are dispatched by app.js through the existing game API. */
 (() => {
 'use strict';
-const PRIMARY=[['nearestTarget','⚔️','All Charge'],['hold','✋','Hold Position'],['call','📣','Call Apes'],['recall','↩️','Recall'],['settlement','🏕️','Settlement']];
-const SCOPES=[['recall','↩️','Nearby · R'],['recallField','↩️','All field · T'],['recallAll','🏘️','All + residents']];
+const PRIMARY=[['nearestTarget','⚔️','All Charge'],['hold','✋','Hold Position'],['call','📣','Call Apes'],['recallField','↩️','Recall field'],['settlement','🏕️','Settlement']];
+const SCOPES=[['recallField','↩️','All field apes'],['recall','↩️','Nearby field'],['recallAll','🏘️','All incl. village']];
 class MobileCommands {
  constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold}) {
   Object.assign(this,{canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold});
@@ -73,9 +73,9 @@ class MobileCommands {
   const selected=center?-1:Math.floor(((Math.atan2(dy,dx)-g.offset+step/2+Math.PI*4)%(Math.PI*2))/step);
   if(selected===g.selected)return;if(g.callToken){this.callHold.cancel(g.callToken);delete g.callToken}g.selected=selected;g.selectedAt=performance.now();clearTimeout(this.scopeTimer);this.render(g);
   if(g.items===PRIMARY&&selected>=0&&g.items[selected][0]==='call'&&this.callHold){const token='wheel:'+g.id;if(this.callHold.press(token))g.callToken=token}
-  if(g.items===PRIMARY&&selected>=0&&g.items[selected][0]==='recall')this.scopeTimer=setTimeout(()=>{
+  if(g.items===PRIMARY&&selected>=0&&g.items[selected][0]==='recallField')this.scopeTimer=setTimeout(()=>{
    if(this.gesture!==g||g.selected!==selected)return;
-   // Keep Nearby in the same direction: opening scopes never escalates a recall.
+   // Keep field recall under the finger. Village mobilization requires a deliberate slide.
    g.offset=g.offset+selected*step;g.items=SCOPES;g.selected=0;this.render(g);
   },600);
  }
@@ -87,7 +87,7 @@ class MobileCommands {
    const text=document.createElement('div');text.className='mobile-wheel-label'+(i===g.selected?' selected':'');text.style.left=(r+76*Math.cos(angle))+'px';text.style.top=(r+76*Math.sin(angle))+'px';const b=document.createElement('b');b.textContent=icon;text.append(b,document.createTextNode(label));this.wheel.append(text);
   });
   const center=document.createElement('div');center.className='mobile-wheel-center';center.textContent='Cancel';this.wheel.append(center);
-  const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?'Choose recall scope · release to call':id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recall'?'Release: nearby · hold here: recall scopes':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':'Slide to choose · release to command';this.wheel.append(hint);
+  const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?(id==='recallAll'?'Release to recall everyone and clear village duties':'Slide to choose who returns · release to recall'):id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recallField'?'Release for all field apes · linger for more options':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':'Slide to choose · release to command';this.wheel.append(hint);
  }
  openSettlement(){this.cancelGesture();this.panel.hidden=false;this.panel.querySelector('[data-mobile-action=build]').disabled=this.base.hidden}
  toggleArmy(open){this.panel.hidden=true;const wasOpen=this.army.root.classList.contains('mobile-open');this.army.root.classList.toggle('mobile-open',open);if(open||wasOpen)this.army.root.classList.toggle('expanded',open)}
