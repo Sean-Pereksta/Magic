@@ -396,3 +396,20 @@ test('ranked summons, long fields and piece recovery survive a JSON round trip',
   delete leader.casts;
   assert.equal(parseBattleSave(save).game.units[0].casts,0);
 });
+
+test('devices resume with exact timers, reject duplicate cells and migrate pre-device brutes',()=>{
+  for(const playerFaction of ['bloom','chaos','choir']){
+    const save=saveFor({playerFaction,opponentMode:'local'}),s=save.game;
+    const brute=s.units.find(u=>u.side==='player'&&u.role==='brute');
+    const old=structuredClone(save);delete old.game.devices;delete old.game.nextDeviceId;
+    old.game.units.find(u=>u.id===brute.id).abilityReadyAts.pop();
+    assert.equal(parseBattleSave(old).game.units.find(u=>u.id===brute.id).abilityReadyAts.length,2);
+    const action=legalActions(s,brute.id).find(a=>a.type==='ability'&&a.skillIndex===1);
+    assert.ok(applyAction(s,action).ok);advance(s,.9);
+    const restored=parseBattleSave(JSON.stringify(save));assert.deepEqual(restored,save);
+    const corrupt=structuredClone(save);corrupt.game.devices.push({...s.devices[0],id:'d2'});corrupt.game.nextDeviceId=2;
+    assert.equal(parseBattleSave(corrupt),null);
+    for(let i=0;i<65;i++)assert.deepEqual(advance(restored.game,.2),advance(s,.2));
+    assert.deepEqual(restored.game,s);
+  }
+});

@@ -1,4 +1,4 @@
-import { FACTIONS, MAPS, MODES, DIFFICULTIES, DEFAULT_ARMY, DRAFT_ROLES, GROUND_EFFECTS, ORDER_CAP, ORDER_INTERVAL, armyCost } from './engine.mjs';
+import { FACTIONS, MAPS, MODES, DIFFICULTIES, DEFAULT_ARMY, DRAFT_ROLES, GROUND_EFFECTS, summonLimit, ORDER_CAP, ORDER_INTERVAL, armyCost } from './engine.mjs';
 import { CAMPAIGN } from './campaign.mjs';
 
 const SIDES = ['player', 'ai'];
@@ -29,6 +29,8 @@ export function parseBattleSave(value) {
   if (game.opponentMode === undefined) game.opponentMode = 'ai';
   if (game.startingMoney === undefined) game.startingMoney = 24;
   if (game.groundEffects === undefined) game.groundEffects = [];
+  if (game.devices === undefined) game.devices=[];
+  if (game.nextDeviceId === undefined) game.nextDeviceId=0;
   if (game.nextGroundId === undefined) game.nextGroundId = 0;
   if (game.armies === undefined) game.armies = {player:[...DEFAULT_ARMY],ai:[...DEFAULT_ARMY]};
   if (!own(MODES, game.mode) || !DENSITIES.has(game.terrain) || !own(DIFFICULTIES, game.difficulty)) return null;
@@ -98,13 +100,14 @@ export function parseBattleSave(value) {
     if (!['readyAt', 'abilityReadyAt', 'rootedUntil'].every(key => finite(unit[key]))) return null;
     const abilities = definition.abilities || (definition.ability ? [definition.ability] : []);
     if (unit.abilityReadyAts === undefined) unit.abilityReadyAts = abilities.map((_, index) => index === 0 ? unit.abilityReadyAt : 0);
+    if (unit.role==='brute' && Array.isArray(unit.abilityReadyAts) && unit.abilityReadyAts.length===1) unit.abilityReadyAts.push(0);
     // Older two-special creatures receive their newly added summon ready to use.
     if (Array.isArray(unit.abilityReadyAts) && unit.abilityReadyAts.length === 2 && abilities.length === 3) unit.abilityReadyAts.push(0);
     if (!Array.isArray(unit.abilityReadyAts) || unit.abilityReadyAts.length !== abilities.length || !unit.abilityReadyAts.every(readyAt => finite(readyAt))) return null;
     if (abilities.length ? unit.abilityReadyAts[0] !== unit.abilityReadyAt : unit.abilityReadyAt !== 0) return null;
     if (!integer(unit.shield, 0, 6) || !integer(unit.cursed, 0, 1)) return null;
     if (unit.hp > 0) {
-      if (!passable(unit, definition.movement) || occupied.has(position(unit)) || ++counts[unit.side] > 8) return null;
+      if (!passable(unit, definition.movement) || occupied.has(position(unit)) || ++counts[unit.side] > summonLimit(unit.faction)) return null;
       occupied.add(position(unit));
     }
   }
@@ -133,6 +136,19 @@ export function parseBattleSave(value) {
     if(!finite(effect.createdAt,0,game.time+1e-7)||!finite(effect.expiresAt,effect.createdAt)||effect.expiresAt<=effect.createdAt||effect.expiresAt>effect.createdAt+maxDuration+1e-7)return null;
     if(!finite(effect.nextTickAt,effect.createdAt,effect.expiresAt+3+1e-7))return null;
     effectIds.add(effect.id);paintedCells.add(cell);
+  }
+  if(!integer(game.nextDeviceId)||!Array.isArray(game.devices)||game.devices.length>game.tiles.length)return null;
+  const deviceIds=new Set(),deviceCells=new Set();
+  for(const d of game.devices){
+    if(!coordinate(game,d)||!passable(d)||deviceCells.has(position(d))||!integer(d.rank,1,3))return null;
+    if(typeof d.id!=='string'||!/^d[1-9][0-9]*$/.test(d.id)||deviceIds.has(d.id)||!integer(Number(d.id.slice(1)),1,game.nextDeviceId))return null;
+    const source=game.units.find(v=>v.id===d.sourceId);
+    if(!source||source.side!==d.side||source.role!=='brute'||d.kind!==FACTIONS[source.faction].units.brute.abilities[1].kind)return null;
+    const duration=d.kind==='bomb'?3:8+4*d.rank;
+    if(!finite(d.createdAt,0,game.time)||!finite(d.expiresAt,game.time)||Math.abs(d.expiresAt-d.createdAt-duration)>1e-6)return null;
+    if(!finite(d.nextPulseAt,game.time,d.expiresAt+1e-6))return null;
+    if(d.kind==='bomb'?d.nextPulseAt!==d.expiresAt:Math.abs((d.nextPulseAt-d.createdAt)/4-Math.round((d.nextPulseAt-d.createdAt)/4))>1e-6)return null;
+    deviceIds.add(d.id);deviceCells.add(position(d));
   }
   return { version: 2, game };
 }

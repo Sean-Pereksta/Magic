@@ -1,0 +1,318 @@
+/* The arena takes the space left by the two instrument panels. Never scale
+   controls with the board, so moving pieces can't change tap targets. */
+.compact-battle {
+  --ink:#101c29; --ivory:#fff2cc; --metal:#cc9b51;
+  --frame:linear-gradient(135deg,#83512c,#ffe79c 17%,#af7734 39%,#f5d98a 67%,#76482f);
+  --plate:linear-gradient(155deg,#263b47,#111d2a 64%,#202b38);
+  --shadow:inset 0 0 0 2px #09131c,inset 0 0 12px #01090dbb,0 5px 15px #04162399;
+  padding:clamp(5px,1.3dvh,15px) clamp(5px,1.4vw,20px);
+  font-variant-numeric:tabular-nums;
+}
+.compact-battle .compact-shell {
+  width:min(100%,1100px);height:100%;min-height:0;gap:8px;isolation:isolate;
+}
+.compact-battle .arena-panel {
+  display:flex;flex-direction:column;min-height:0;min-width:0;flex:1 1 0;
+}
+.compact-battle .arena {flex:1 1 0;min-height:0;min-width:0}
+.compact-shell [data-banner=bloom] {--illustration:url(assets/paint/brood.webp)}
+.compact-shell [data-banner=chaos] {--illustration:url(assets/paint/carnival.webp)}
+.compact-shell [data-banner=choir] {--illustration:url(assets/paint/choir.webp)}
+.compact-battle :is(.compact-scorebar,.command-dock) {
+  color:var(--ivory);background:var(--plate) padding-box,var(--frame) border-box;
+  border:2px solid transparent;box-shadow:var(--shadow);position:relative;z-index:4;
+}
+.compact-battle .compact-scorebar {
+  grid-template-columns:minmax(0,1fr) clamp(95px,16vw,170px) minmax(0,1fr);
+  gap:0;padding:3px;border-radius:16px 16px 5px 5px;min-height:0;
+}
+.compact-scorebar .compact-army {
+  position:relative;isolation:isolate;border-radius:10px 0 0 3px;
+  padding:4px 15px 4px 9px;gap:12px;min-height:65px;
+  background:linear-gradient(90deg,#0f222ec4,#111e2cf2 67%),var(--illustration) center 42%/cover;
+}
+.compact-scorebar .army-two {
+  padding:4px 9px 4px 15px;border-radius:0 10px 3px 0;
+  background:linear-gradient(-90deg,#0f222ec4,#111e2cf2 67%),var(--illustration) center 42%/cover;
+}
+.compact-army .army-crest,.command-dock .piece-portrait {
+  position:relative;display:grid;place-items:center;flex:none;border:2px solid transparent;
+  width:55px;height:55px;padding:0;border-radius:50%;overflow:visible;
+  background:radial-gradient(circle at 50% 70%,color-mix(in srgb,var(--faction) 50%,#07111f),#091729 70%) padding-box,var(--frame) border-box;
+  box-shadow:0 0 0 2px #101520,0 3px 9px #0009,inset 0 0 0 2px #101b25;
+}
+.army-crest .sprite,.piece-portrait .sprite {
+  position:absolute;inset:-9%;width:118%;height:118%;filter:drop-shadow(0 3px 2px #0009);
+}
+.compact-scorebar .army-legend {flex:1;gap:3px}
+.compact-army .army-name {font:700 clamp(16px,2vw,23px)/1.05 Georgia,serif;color:var(--ivory);text-shadow:0 2px 3px #000}
+.compact-army .army-readiness {display:flex;gap:8px;align-items:center;overflow:visible}
+.army-two .army-readiness {flex-direction:row-reverse}
+.army-readiness em {text-transform:uppercase;color:var(--faction);font:800 11px/1 system-ui;letter-spacing:1.2px}
+.compact-army .order-meter {font:600 12px/1.25 system-ui;color:#e1eae9}
+.victory-track {display:block;border-radius:5px;background:#030e19;box-shadow:0 1px #fffffe25;height:5px;overflow:hidden}
+.victory-track i {display:block;height:100%;background:var(--faction);transition:width .28s}
+.army-two .victory-track i {margin-left:auto}
+.compact-army .score-total {font:700 clamp(26px,4vw,42px)/1 Georgia,serif;color:var(--faction);text-shadow:0 2px #000,0 0 15px color-mix(in srgb,var(--faction) 26%,transparent)}
+.compact-scorebar .compact-clock {
+  align-self:stretch;display:grid;align-content:center;gap:2px;position:relative;
+  border-inline:1px solid #9b743e;
+  background:radial-gradient(ellipse at top,#63462855,transparent 80%),#0e1723;
+}
+.compact-clock::before,.compact-clock::after {
+  content:"";position:absolute;left:0;top:50%;width:8px;height:8px;
+  background:var(--frame);border:1px solid #352314;transform:translate(-50%,-50%) rotate(45deg);
+}
+.compact-clock::after {left:100%}
+.compact-clock #clock {font:700 clamp(23px,3vw,33px)/1 Georgia,serif;color:#ffe6a4;letter-spacing:.03em}
+.compact-scorebar .compact-clock small {font:700 11px/1.2 system-ui;letter-spacing:.06em;color:#ede0c2}
+.compact-scorebar .menu-button {
+  position:absolute;right:0;top:calc(100% + 5px);height:31px;display:flex;align-items:center;gap:4px;
+  border:1px solid #bb9357;padding:3px 9px;background:linear-gradient(#354651,#152333);color:var(--ivory);
+}
+.menu-button svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.compact-scorebar .menu-button span {font-size:12px;margin:0}
+.compact-battle .battle-forecast {
+  position:relative;z-index:3;min-height:35px;padding:5px 90px 5px 15px;border:1px solid #916e43;border-top:0;
+  color:#e1e9e2;background:linear-gradient(90deg,#102c32f5,#142132f7,#2c2333f5);
+  font:600 13px/1.25 system-ui;
+}
+.pulse-readout strong {color:#ffe496}
+.pulse-readout strong::before {content:"✦";margin-right:.45em;color:#ffce5f}
+.battle-forecast .action-hint {color:#dbe9ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ram-warning {position:relative;z-index:2}
+.compact-battle .command-dock {
+  display:grid;grid-template-columns:minmax(185px,24%) minmax(0,1fr);
+  align-items:center;gap:6px 12px;padding:10px 12px 6px;border-radius:16px;
+  background:linear-gradient(105deg,#0d1c29cc,#101e2cfc 27%,#111e2cf9) padding-box,var(--illustration) left center / 38% auto no-repeat padding-box,var(--frame) border-box;
+}
+.command-dock .dock-identity {display:flex;margin:0;gap:12px;min-width:0}
+.command-dock .piece-portrait {width:clamp(44px,6vw,72px);height:clamp(44px,6vw,72px);margin-left:3px}
+.piece-portrait:not(:disabled):hover {filter:brightness(1.17)}
+.dock-identity .piece-profile {min-width:0}
+.dock-identity .piece-profile strong {color:var(--ivory);font:700 clamp(16px,2vw,24px)/1.15 Georgia,serif;text-shadow:0 2px 3px #000}
+.command-dock .dock-rank {color:#ffdb88;font:700 11px/1.3 system-ui;letter-spacing:.04em}
+.command-dock .dock-health-wrap {display:flex;width:auto;text-align:left;font:600 12px/1.25 system-ui;color:#edf6ed;gap:4px;margin-top:4px}
+.dock-health-wrap>span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dock-health-wrap .dock-health {height:9px;border:1px solid #9f8757;background:#0a141e}
+.command-dock .dock-actions {grid-template-columns:repeat(var(--commands),minmax(0,1fr));gap:7px;min-width:0}
+.icon-dock .dock-command {--glow:#ffd982}
+.icon-dock .skill-move {--glow:#8cdfff}
+.icon-dock .skill-attack {--glow:#ffa187}
+.icon-dock .skill-heal {--glow:#94eab3}
+.compact-battle .icon-dock .dock-command {
+  display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto auto;
+  justify-items:center;align-items:center;gap:2px;height:clamp(84px,12dvh,114px);padding:3px 2px 6px;
+  border:1px solid #917247;border-radius:10px;background:
+    radial-gradient(ellipse at top,color-mix(in srgb,var(--glow) 23%,transparent),transparent 74%),#101e2c;
+  box-shadow:inset 0 0 0 2px #08111b,inset 0 0 13px #0008,0 2px 3px #030912;
+}
+.icon-dock .dock-command .command-art {display:grid;place-items:center;height:100%;max-width:100%;aspect-ratio:1;min-height:0;filter:drop-shadow(0 2px 2px #0008)}
+.command-art .ability-icon {display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.compact-battle .icon-dock .dock-command .command-name {font:700 clamp(12px,1.45vw,16px)/1.1 Georgia,serif;color:var(--ivory)}
+.compact-battle .icon-dock .dock-command small {font:700 12px/1.1 system-ui;color:#ffc382}
+.compact-battle .icon-dock .dock-command.available small {color:#a3eabc}
+.icon-dock .dock-command:not(.available) .command-art {opacity:.6;filter:saturate(.55)}
+.compact-battle .icon-dock .dock-command.active {
+  border-color:var(--glow);background:radial-gradient(ellipse at center top,color-mix(in srgb,var(--glow) 46%,#142331),#132233 95%);
+  box-shadow:inset 0 0 0 2px #0d1923,inset 0 0 0 3px var(--glow),0 0 13px color-mix(in srgb,var(--glow) 35%,transparent);
+}
+.icon-dock .dock-command>kbd {font:600 11px/1.45 system-ui;color:#f5e5bc;background:#101a24;border:1px solid #947953;padding:0 4px;top:5px;right:5px}
+.command-dock .dock-tactics {
+  grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:5px 2px 1px;
+  border:0;border-top:1px solid #987b475e;background:none;text-align:left;color:#d9e5e0;font:500 12px/1.25 system-ui;
+}
+.dock-tactics b {color:#f2cf85;white-space:nowrap}
+.dock-tactics .is-active {color:#97f2bc}
+.dock-tactics .doctrine-summary,.dock-tactics .dock-formation {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-tactics .dock-formation {display:block;margin-left:auto;flex:none;max-width:36%;font:600 12px/1.25 system-ui;padding:0;color:#e9d5ad}
+.draft-builder .draft-doctrine {margin:0 0 14px;padding:10px 12px;border-left:3px solid var(--draft-faction);background:#0d242dcc;color:#e0eeed;line-height:1.45}
+.draft-doctrine strong {color:var(--draft-faction);margin-right:.5em}
+.board .tile.resonance .tile-coord {color:#173825;background:#cbffca;border-radius:3px;padding:0 2px}
+.board .tile.resonance:not(.selected,[class*="hint-"]) {outline:2px solid #a0f8c1;outline-offset:-3px}
+
+.command-art .ability-icon {border-radius:18%;border:1px solid #c9a259aa}
+@media(pointer:coarse) {
+  .icon-dock .dock-command>kbd {display:none}
+  .compact-scorebar .menu-button {min-width:42px;justify-content:center}
+}
+@media(max-width:760px), (max-height:760px) {
+  .compact-scorebar .compact-army {min-height:48px;gap:7px;padding:3px 9px}
+  .compact-army .army-crest {width:40px;height:40px}
+  .compact-army .army-name {font-size:16px}
+  .compact-army .score-total {font-size:26px}
+  .compact-scorebar .compact-clock small {font-size:10px}
+  .compact-clock #clock {font-size:23px}
+  .compact-battle .battle-forecast {font-size:11px}
+  .compact-battle .command-dock {padding:7px;gap:5px 8px}
+  .compact-battle .icon-dock .dock-command {height:79px}
+  .command-dock .dock-actions {gap:4px}
+  .command-dock .dock-identity {gap:7px}
+  .command-dock .piece-portrait {width:44px;height:44px}
+  .dock-tactics .dock-formation,.command-dock .dock-tactics {font-size:11px}
+}
+@media(max-width:720px) {
+  .compact-battle .command-dock {grid-template-columns:minmax(0,1fr)}
+  .command-dock .piece-profile {display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,35%);align-items:center;column-gap:8px}
+  .piece-profile .dock-health-wrap {grid-column:2;grid-row:1/3;margin:0;text-align:right}
+  .compact-battle .battle-forecast {gap:3px 8px;padding:3px 48px 3px 7px}
+  .compact-scorebar .menu-button span {display:none}
+  .compact-battle .compact-scorebar {grid-template-columns:minmax(0,1fr) 83px minmax(0,1fr)}
+  .compact-scorebar .compact-army {gap:5px;padding:3px 6px}
+  .compact-army .army-crest {width:32px;height:32px}
+  .compact-army .army-name {font-size:14px}
+  .army-readiness em,.compact-army .order-meter {font-size:10px}
+  .compact-army .army-readiness {gap:4px}
+  .compact-scorebar .compact-clock small {font-size:9px;letter-spacing:0}
+  .dock-tactics .dock-formation {display:none}
+  .command-dock .piece-portrait {width:36px;height:36px}
+  .compact-battle .icon-dock .dock-command .command-name {font-size:12px}
+  .compact-battle .icon-dock .dock-command small {font-size:11px}
+  .dock-actions .dock-command>kbd {display:none}
+}
+@media(max-width:510px) {
+  .compact-scorebar .army-crest {display:none}
+  .compact-scorebar .compact-army {min-height:49px;padding:3px 7px}
+  .compact-army .score-total {font-size:22px}
+  .compact-army .army-name {font-size:13px}
+  .compact-battle .battle-forecast {display:grid;gap:1px}
+  .compact-battle .battle-forecast .pulse-readout {gap:7px}
+  .compact-battle .compact-shell {gap:4px}
+  .command-dock .dock-actions {gap:3px}
+  .compact-battle .icon-dock .dock-command {height:70px;padding:2px 1px 4px}
+  .compact-battle .icon-dock .dock-command .command-name {font-size:11px;white-space:nowrap}
+  .command-dock .dock-tactics {gap:5px;font-size:10px;padding-top:3px}
+}
+@media(orientation:portrait) and (max-width:520px) and (min-height:660px) {
+  .compact-battle:not(.local-battle) .command-dock .dock-actions:has(>:nth-child(5)) {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .compact-battle:not(.local-battle) .icon-dock .dock-command:where(:nth-child(n)) {height:74px}
+  .compact-battle:not(.local-battle) .icon-dock .dock-command .command-name {font-size:12px}
+}
+@media(orientation:portrait) and (max-width:520px) {
+  .compact-battle.local-battle .command-dock .dock-actions:has(>:nth-child(5)) {grid-template-columns:repeat(var(--commands),minmax(0,1fr))!important}
+}
+@media(max-height:800px) {
+  .local-battle .icon-dock .dock-command {height:66px}
+  .local-battle .command-dock {gap:4px;padding:5px}
+}
+@media(max-height:660px) {
+  .compact-battle .icon-dock .dock-command {height:64px}
+  .command-dock .piece-portrait {width:32px;height:32px}
+  .compact-battle .command-dock {gap:3px;padding:4px}
+  .local-battle .dock-tactics {display:none}
+}
+/* Short landscape phones keep each player's controls on their own edge. */
+@media(orientation:landscape) and (max-height:550px) and (min-width:500px) {
+  .compact-battle .compact-shell {
+    display:grid;grid-template-columns:minmax(0,1fr) var(--dock-width);grid-template-rows:minmax(0,1fr);
+    --dock-width:clamp(118px,21vw,210px);align-items:center;gap:5px;
+  }
+  .compact-battle.local-battle .compact-shell {grid-template-columns:var(--dock-width) minmax(0,1fr) var(--dock-width)}
+  .compact-battle .arena-panel {height:100%;width:100%}
+  .compact-battle .command-dock {
+    grid-template-columns:minmax(0,1fr);max-height:100%;overflow:auto;gap:4px;padding:4px;
+  }
+  .command-dock .dock-identity {display:flex;gap:4px}
+  .command-dock .piece-portrait {width:27px;height:27px}
+  .command-dock .piece-profile {display:block}
+  .command-dock .piece-profile strong {font-size:12px}
+  .command-dock .dock-rank,.piece-profile .dock-health-wrap {font-size:9px;letter-spacing:0;text-align:left;margin:0}
+  .dock-health-wrap .dock-health {height:5px}
+  .command-dock .dock-actions {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px}
+  .compact-battle .icon-dock .dock-command {height:clamp(57px,20dvh,83px);padding:2px 1px 4px}
+  .compact-battle .icon-dock .dock-command .command-name,.compact-battle .icon-dock .dock-command small {font-size:10px;white-space:nowrap}
+  .icon-dock .dock-command>kbd,.dock-tactics .doctrine-summary,.dock-tactics .dock-formation {display:none}
+  .compact-battle .command-dock .dock-tactics {display:flex;justify-content:center;font-size:10px;padding:2px}
+  .compact-scorebar .army-crest,.compact-scorebar .menu-button span {display:none}
+  .compact-battle .compact-scorebar {grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr)}
+  .compact-scorebar .compact-army {min-height:38px;padding:2px 6px}
+  .compact-army .army-name {font-size:12px}
+  .compact-army .score-total,.compact-clock #clock {font-size:18px}
+  .compact-scorebar .compact-clock small,.compact-army .order-meter,.army-readiness em {font-size:9px;letter-spacing:0}
+  .compact-scorebar .victory-track {display:none}
+  .compact-scorebar .menu-button {height:26px;top:calc(100% + 2px)}
+  .compact-battle .battle-forecast {min-height:28px;font-size:10px;padding:2px 46px 2px 5px;gap:1px 5px}
+}
+
+
+.compact-army .army-name>span {font:inherit;color:inherit}
+.compact-shell .short-name {display:none}
+.compact-battle .battle-forecast .action-hint {margin:0;min-height:0;font:inherit}
+.compact-shell .piece-profile strong {white-space:normal;overflow-wrap:anywhere;line-height:1.08}
+@media(min-width:761px) and (min-height:551px) {
+  .compact-battle .command-dock {grid-template-columns:minmax(200px,27%) minmax(0,1fr)}
+  .piece-profile .dock-rank {font-size:12px}
+}
+@media(max-width:610px), (orientation:landscape) and (max-height:550px) and (max-width:900px) {
+  .army-name .long-name {display:none}
+  .army-name .short-name {display:inline}
+  .army-readiness em {letter-spacing:0}
+  .compact-army .army-legend {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:370px) {
+  .compact-battle .compact-scorebar {grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)}
+  .compact-scorebar .compact-army {padding-inline:4px;gap:3px}
+  .compact-army .army-readiness {gap:2px}
+  .compact-army .order-meter,.army-readiness em {font-size:9px}
+  .compact-army .score-total {font-size:18px}
+  .compact-army .army-name {font-size:12px}
+}
+@media(max-width:510px) {
+  .compact-shell .dock-actions:has(>:nth-child(4)) .long-name {display:none}
+  .compact-shell .dock-actions:has(>:nth-child(4)) .short-name {display:block}
+}
+@media(orientation:portrait) and (max-width:510px) and (min-height:660px) {
+  .compact-battle:not(.local-battle) .dock-actions:has(>:nth-child(5)) .long-name {display:block}
+  .compact-battle:not(.local-battle) .dock-actions:has(>:nth-child(5)) .short-name {display:none}
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:780px) {
+  .compact-shell .dock-actions .long-name {display:none}
+  .compact-shell .dock-actions .short-name {display:block}
+}
+
+.board .upright .curse-mark {
+  position:absolute;z-index:8;left:0;bottom:13%;display:grid;place-items:center;
+  width:1.35em;height:1.35em;border:1px solid #efbcff;border-radius:50%;
+  background:#622089;color:#fff4ab;box-shadow:0 0 5px #b83eff;
+  font:800 clamp(9px,calc(var(--square)*.2),16px)/1 system-ui;
+}
+/* Match both color and stroke pattern to the projected Choir arrows. */
+.chorus-key,.chorus-bonuses {display:flex;align-items:center;gap:12px}
+.chorus-key {
+  position:relative;z-index:2;justify-content:center;align-self:center;
+  padding:4px 13px;background:#101b28ef;border:1px solid #967744;border-top:0;
+  border-radius:0 0 11px 11px;color:#ffe2a0;font:650 12px/1.3 system-ui;
+}
+.chorus-key span {display:inline-flex;align-items:center;gap:6px}
+.chorus-key i {width:22px;height:0;position:relative;border-top:2px solid currentColor}
+.chorus-key i::after {
+  content:"";position:absolute;right:-2px;top:-4px;
+  border:3px solid transparent;border-left:6px solid currentColor;border-right:0;
+}
+:is(.chorus-key,.chorus-bonuses) .link-attack {color:#ff9488}
+:is(.chorus-key,.chorus-bonuses) .link-recovery {color:#75efb1}
+:is(.chorus-key,.chorus-bonuses) .link-ward {color:#87caff}
+.chorus-key .link-recovery i {border-top-style:dashed}
+.chorus-key .link-ward i {border-top-style:dotted}
+.chorus-bonuses {gap:7px;flex:none;flex-wrap:wrap}
+.creature-dialog .chorus-bonuses {margin:10px 0}
+@media(max-width:720px), (max-height:550px) {
+  .chorus-key {font-size:10px;gap:7px;padding:3px 5px}
+  .chorus-key i {width:15px}
+  .chorus-key b {display:none}
+  .dock-tactics:has(.chorus-bonuses) .doctrine-summary {display:none}
+  .local-battle .command-dock .dock-tactics:has(.chorus-bonuses) {display:flex}
+}
+@media(orientation:landscape) and (max-height:550px) and (min-width:500px) {
+  .dock-tactics:has(.chorus-bonuses) .doctrine {display:none}
+  .dock-tactics .chorus-bonuses {gap:2px 5px;justify-content:center;flex:1}
+}
+.command-dock .chorus-bonuses {min-width:0;flex:1}
+@media(max-width:420px) {
+  .command-dock .chorus-bonuses {gap:2px 6px}
+  .dock-tactics:has(.chorus-bonuses) .doctrine {display:none}
+}
+@media(max-width:335px), (orientation:landscape) and (max-height:550px) and (max-width:650px) {
+  .chorus-key {gap:5px;font-size:9px;flex-wrap:wrap}
+  .chorus-key i {width:10px}
+}

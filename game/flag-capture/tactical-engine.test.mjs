@@ -54,7 +54,7 @@ test('Choir consecutive procession grants ranged defense and a stronger resonanc
 test('mycelium heals on three-second ticks and increases enemy ground step cost without blocking flight',()=>{
   const s=arena('bloom','choir'),caster=add(s,'player','shaper',3,4),ally=add(s,'player','ranger',4,3,{hp:2}),ground=add(s,'ai','brute',5,3);
   cast(s,caster,'mycelium',{x:4,y:3});assert.equal(s.groundEffects.length,5);assert.equal(legalActions(s,ground.id).some(a=>a.type==='move'&&a.x===4&&a.y===2),false);
-  tick(s,2.9);assert.equal(ally.hp,2);tick(s,.1);assert.equal(ally.hp,3);
+  tick(s,2.9);assert.equal(ally.hp,3);tick(s,.1);assert.equal(ally.hp,4);
   const flying=add(s,'ai','scout',5,2);assert.ok(legalActions(s,flying.id).some(a=>a.type==='move'&&a.x===4&&a.y===2));
 });
 
@@ -90,7 +90,7 @@ test('prism lattice strengthens ranged basic attacks, while Dawn Seal purges hos
 
 test('Curtain Collapse consumes its marked patch and converts a curse into one amplified burst',()=>{
   const s=arena('chaos','bloom'),caster=add(s,'player','shaper',3,5),foe=add(s,'ai','brute',4,3);
-  cast(s,caster,'rift',{x:4,y:3});assert.equal(foe.cursed,1);tick(s,5);cast(s,caster,'detonate',{x:4,y:3});assert.equal(foe.hp,foe.maxHp-4);assert.equal(foe.cursed,0);assert.equal(s.groundEffects.length,0);
+  cast(s,caster,'rift',{x:4,y:3});assert.equal(foe.cursed,1);tick(s,5);cast(s,caster,'detonate',{x:4,y:3});assert.equal(foe.hp,foe.maxHp-3);assert.equal(foe.cursed,0);assert.equal(s.groundEffects.length,0);
   assert.equal(legalActions(s,caster.id).some(a=>a.type==='ability'&&a.skillIndex===1),false);
 });
 
@@ -113,9 +113,9 @@ test('pinning quills root, crosscuts reward pincers, and Sunlance requires a lan
   s=arena('choir','bloom');caster=add(s,'player','ranger',2,3);foe=add(s,'ai','brute',4,3,{shield:5});const diagonal=add(s,'ai','scout',4,2);assert.equal(legalActions(s,caster.id).some(a=>a.type==='ability'&&a.skillIndex===0&&a.targetId===diagonal.id),false);cast(s,caster,'sunlance',foe);assert.equal(foe.hp,foe.maxHp-1);assert.equal(foe.shield,3);
 });
 
-test('Rootguard, Grinning Ward and Aegis Link support allies without granting healing',()=>{
+test('Rootguard nourishes, Snare Parade curses, and Aegis Link cleanses',()=>{
   for(const [faction,kind]of [['bloom','rootguard'],['chaos','grinward']]){
-    const s=arena(faction),caster=add(s,'player','guardian',3,3,{hp:5}),ally=add(s,'player','scout',3,4,{hp:3,shield:4}),foe=add(s,'ai','scout',4,3);cast(s,caster,kind);assert.equal(caster.shield,2);assert.equal(ally.shield,4);assert.equal(caster.hp,5);assert.equal(ally.hp,3);if(faction==='chaos')assert.equal(foe.rootedUntil,1);
+    const s=arena(faction),caster=add(s,'player','guardian',3,3,{hp:5}),ally=add(s,'player','scout',3,4,{hp:3,shield:4}),foe=add(s,'ai','scout',4,3);cast(s,caster,kind);assert.equal(caster.shield,faction==='bloom'?2:0);assert.equal(ally.shield,4);assert.equal(caster.hp,5);assert.equal(ally.hp,faction==='bloom'?4:3);if(faction==='chaos'){assert.equal(foe.rootedUntil,1);assert.equal(foe.cursed,1);}
   }
   const s=arena('choir'),caster=add(s,'player','guardian',3,3),ally=add(s,'player','scout',5,3,{hp:3,rootedUntil:10,cursed:1});cast(s,caster,'aegislink',ally);assert.equal(ally.hp,3);assert.equal(ally.shield,3);assert.equal(ally.cursed,0);assert.equal(ally.rootedUntil,0);
 });
@@ -127,14 +127,14 @@ test('Procession exchanges allies atomically, grants shields and rejects a groun
 
 test('ground persists after its caster falls, cannot stack same-side layers, and never paints blocked terrain',()=>{
   const s=arena(),caster=add(s,'player','shaper',3,4),ally=add(s,'player','scout',4,3,{hp:2});s.tiles[2*9+4].terrain='rock';s.tiles[3*9+5].terrain='water';
-  cast(s,caster,'mycelium',{x:4,y:3});assert.equal(s.groundEffects.length,3);assert.ok(s.groundEffects.every(e=>s.tiles[e.y*9+e.x].terrain==='grass'));caster.hp=0;tick(s,3);assert.equal(ally.hp,3);
+  cast(s,caster,'mycelium',{x:4,y:3});assert.equal(s.groundEffects.length,3);assert.ok(s.groundEffects.every(e=>s.tiles[e.y*9+e.x].terrain==='grass'));caster.hp=0;tick(s,3);assert.equal(ally.hp,4);
 });
 
 test('forced swaps and new arrivals trigger the same hostile ground rule as ordinary movement',()=>{
   const s=arena('chaos','choir'),caster=add(s,'player','mystic',3,3),guardian=add(s,'player','guardian',3,5),foe=add(s,'ai','guardian',4,3);
   cast(s,guardian,'cinders',{x:3,y:3});const afterPainting=foe.hp;tick(s,2.4);cast(s,caster,'crookedswap',foe);assert.equal(foe.x,3);assert.equal(foe.hp,afterPainting-1);
   const summon=arena('bloom','chaos'),leader=summon.units.find(u=>u.side==='player'),enemy=summon.units.find(u=>u.side==='ai');field(summon,enemy,'cinders',1,6);
-  cast(summon,leader,'broodlings',{x:1,y:6});assert.equal(summon.units.find(u=>u.role==='minion'&&u.x===1&&u.y===6).hp,2);
+  cast(summon,leader,'broodlings',{x:1,y:6});assert.ok(summon.log.some(line=>line.includes('hit Glowgrub for 1')));assert.equal(summon.units.find(u=>u.role==='minion'&&u.x===1&&u.y===6).hp,2);
   const clash=createGame({playerFaction:'bloom',mode:'reinforcements',startingMoney:40,playerArmy:['leader'],opponentMode:'local'}),source=clash.units.find(u=>u.side==='ai');field(clash,source,'cinders',3,6);
   assert.equal(recruit(clash,'ranger').ok,true);const fresh=clash.units.at(-1);assert.deepEqual([fresh.x,fresh.y],[3,6]);assert.equal(fresh.hp,fresh.maxHp-1);
 });

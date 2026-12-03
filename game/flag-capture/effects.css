@@ -1,4 +1,4 @@
-.board>canvas.rift-fx{position:absolute;inset:-6%;width:112%;height:112%;z-index:16;pointer-events:none;user-select:none}
+.board>canvas.rift-fx{position:absolute;inset:-32%;width:164%;height:164%;max-width:none;z-index:160;pointer-events:none;user-select:none}
 @media (prefers-reduced-motion:no-preference) {
   .board .formation-links path { animation:rift-link 1s linear infinite }
   .board .ground-rift .ground-art ellipse:nth-child(2),
@@ -17,3 +17,75 @@
 @keyframes rift-orbit { to { transform:rotate(360deg) } }
 @keyframes rift-glint { from { opacity:.45 } to { opacity:1;filter:drop-shadow(0 0 3px #fff8ab) } }
 @media (prefers-reduced-motion:reduce) { .board > canvas.rift-fx { display:none } }
+/* The warning stays flat on the board. Miniatures and clocks face the camera. */
+.board .blast-zone {
+  position:absolute;inset:2%;z-index:4;pointer-events:none;
+  border:2px dashed #ffdb64;
+  box-shadow:inset 0 0 0 2px #601023,inset 0 0 14px #ff311eaa;
+  background:repeating-linear-gradient(135deg,#ff733535 0 5px,#68132c20 5px 10px);
+}
+.board .rift-device {
+  position:absolute;inset:0;z-index:12;pointer-events:none;transform:var(--face,none);
+  --owner:#74fff1;--shine:#70ffbc;
+}
+.board .device-rival {--owner:#ff958e}
+.board .device-beacon {--shine:#ffed83}
+.board .device-bomb {--shine:#ff5941}
+.board .device-body {position:absolute;inset:-25% 5% 5%;display:grid;place-items:center}
+.board .device-body img {
+  width:100%;height:100%;object-fit:contain;position:absolute;
+  filter:drop-shadow(0 1px 1px #15122e) drop-shadow(0 0 3px var(--shine));
+}
+.board .device-body small {
+  position:absolute;bottom:0;left:50%;translate:-50% 0;white-space:nowrap;
+  font:800 clamp(9px,calc(var(--square,60px)*.17),13px)/1.2 system-ui;
+  font-variant-numeric:tabular-nums;color:var(--owner);background:#17142e;
+  border:1px solid var(--owner);border-radius:6px;padding:0 3px;
+}
+.board .device-body small b {color:white}
+.board .device-bomb .device-body small {background:#711533;border-color:#ffdb64}
+.board .rift-device.shared-square .device-body {inset:-15% 61% 38% -14%}
+.board .rift-device.urgent .device-body small {background:#ffdc5c;color:#35112a}
+.board .rift-device.urgent .device-body small b {color:#811566}
+@media (prefers-reduced-motion:no-preference) {
+  .board .device-beacon img {animation:beacon-light 2s ease-in-out infinite alternate}
+  .board .device-hatchery img {animation:nest-stir 1.7s ease-in-out infinite alternate}
+  .board .device-bomb img {animation:fuse-pop .45s ease-in-out infinite alternate}
+  .board .device-bomb.urgent img {animation-duration:.17s}
+}
+@keyframes beacon-light {to {filter:drop-shadow(0 0 3px white) drop-shadow(0 0 8px #ffca23);translate:0 -5%}}
+@keyframes nest-stir {to {scale:1.04 .94;rotate:3deg}}
+@keyframes fuse-pop {to {scale:1.13;rotate:-7deg;filter:drop-shadow(0 0 5px #ff7723)}}
+
+/* Lift miniatures out of the individual square stacking contexts only while
+   a network is present. The whole network can then sit on top of the painted
+   ground and underneath every piece, including pieces crossing a link. */
+.compact-battle .arena .board:has(>.choir-network) .tile {
+  isolation:auto;z-index:auto;filter:none;
+}
+.board:has(>.choir-network) .tile .unit-token {z-index:calc(50 + var(--depth-order,0))}
+.board:has(>.choir-network) .tile .rift-device {z-index:calc(51 + var(--depth-order,0))}
+.board:has(>.choir-network) .tile.moving .unit-token {z-index:130}
+.board:has(>.choir-network) .tile .effect.outcome {z-index:170}
+.board:has(>.choir-network) .tile .ground-badges {z-index:120}
+.board>.choir-network {
+  position:absolute;inset:0;width:100%;height:100%;overflow:visible;
+  z-index:47;pointer-events:none;user-select:none;
+}
+.board .choir-wire {fill:none;stroke-linecap:round;stroke-linejoin:round}
+.board .wire-attack {color:#ff624e}
+.board .wire-recovery {color:#54ffae}
+.board .wire-ward {color:#66d5ff}
+.board .wire-ink {stroke:#191328;stroke-width:.115}
+.board .wire-color {stroke:currentColor;stroke-width:.068}
+.board .wire-recovery .wire-color {stroke-dasharray:.12 .106}
+.board .wire-ward .wire-color {stroke-dasharray:.006 .123}
+.board .wire-arrow {fill:currentColor;stroke:#191328;stroke-width:.05;paint-order:stroke fill}
+.board .wire-light {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .board .wire-light {
+    display:inline;stroke:#ffffea;stroke-width:.036;stroke-dasharray:.055 .945;
+    animation:choir-current 1.45s linear infinite;
+  }
+}
+@keyframes choir-current {to {stroke-dashoffset:-1}}

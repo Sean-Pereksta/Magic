@@ -20,6 +20,7 @@ export function groundDescription(effects,time,definitions,viewSide='player'){
   return effects.filter(e=>e.expiresAt>time&&definitions&&Object.hasOwn(definitions,e.kind)).map(e=>`${definitions[e.kind].name}, ${viewSide==='local'?(e.side==='player'?'Player 1':'Player 2'):e.side===viewSide?'allied':'enemy'} field, ${Math.ceil(e.expiresAt-time)} seconds: ${definitions[e.kind].description}`).join('. ');
 }
 export function formationOverlayHTML(state,unit,status){
+  if(unit?.faction==='choir')return '';
   if(!unit||unit.hp<=0||!status?.active||!Array.isArray(status.unitIds)||status.unitIds.length<2)return '';
   const members=[...new Set(status.unitIds)].map(id=>state.units.find(u=>u.id===id&&u.hp>0&&u.side===unit.side&&u.faction===unit.faction)).filter(Boolean),paths=[];
   if(members.length<2||!members.some(member=>member.id===unit.id))return '';
@@ -29,3 +30,100 @@ export function formationOverlayHTML(state,unit,status){
   if(!paths.length)return '';
   return `<svg class="formation-links formation-${esc(unit.faction)}" viewBox="0 0 ${state.width} ${state.height}" preserveAspectRatio="none" aria-hidden="true" data-formation-links="${esc(unit.id)}">${paths.map(d=>`<path d="${d}" vector-effect="non-scaling-stroke"/>`).join('')}${members.map(m=>`<circle cx="${m.x+.5}" cy="${m.y+.5}" r=".32" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`;
 }
+
+// Devices share their tile with troops. The cross-shaped danger markers use
+// the same Manhattan radius as the engine, including at the board edges.
+const deviceRules={
+  hatchery:'Spore Hatchery. Hatches a Glowgrub every four seconds if space allows. Enemy occupation destroys it.',
+  beacon:'Choir Beacon. Cleanses and wards allies within two steps every four seconds. Enemy occupation destroys it.',
+  bomb:'Time Bomb. Hits enemies on this square and its four orthogonal neighbors. Allies are safe.'
+};
+
+// Directed edges come from the same live rules used for combat. Group by
+// endpoint coordinates so beacons and occupants sharing a square do not
+// draw duplicate strokes. Reverse directions occupy opposite lanes.
+export function choirOverlayHTML(game,links=[]){
+  const inside=p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.x<game.width&&p.y>=0&&p.y<game.height;
+  const groups=new Map();
+  for(const edge of links){
+    const {from,to,type,side}=edge;
+    if(!inside(from)||!inside(to)||!['attack','recovery','ward'].includes(type)||!['player','ai'].includes(side))continue;
+    const a=from.y*game.width+from.x,b=to.y*game.width+to.x;
+    if(a===b&&(!from.id||!to.id||from.id===to.id))continue;
+    const key=Math.min(a,b)+'/'+Math.max(a,b);
+    if(!groups.has(key))groups.set(key,new Map());
+    groups.get(key).set(side+'/'+type+'/'+a+(a===b?'/'+from.id:''),{from,to,type,side,direction:a<b?1:-1});
+  }
+  const rows=[];
+  const n=v=>Number(v.toFixed(4));
+  for(const group of groups.values()){
+    const edges=[...group.values()];
+    edges.forEach(({from,to,type,side,direction},i)=>{
+      const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
+      // Two distinct emitters can occupy a beacon square. Show their
+      // exchange as colored half-rings around the shared base.
+      if(!len){
+        rows.push(`<g class="choir-wire wire-${type}" data-link-side="${side}" data-link-from="${from.x},${from.y}" data-link-to="${to.x},${to.y}" transform="translate(${from.x+.5} ${from.y+.5}) rotate(${i*180})">
+          <path class="wire-ink" d="M-.43 0A.43 .43 0 0 1 .43 0"/>
+          <path class="wire-color" d="M-.43 0A.43 .43 0 0 1 .43 0"/>
+          <path class="wire-light" pathLength="1" d="M-.43 0A.43 .43 0 0 1 .43 0"/>
+          <path class="wire-arrow" transform="translate(0 -.43)" d="M-.09-.086 .11 0-.09.086-.048 0Z"/>
+        </g>`);
+        return;
+      }
+      const lane=(i-(edges.length-1)/2)*.18*direction;
+      const x=n(from.x+.5-dy/len*lane),y=n(from.y+.5+dx/len*lane);
+      const angle=n(Math.atan2(dy,dx)*180/Math.PI);
+      const path=`M.11 0H${n(len-.11)}`;
+      rows.push(`<g class="choir-wire wire-${type}" data-link-side="${side}" data-link-from="${from.x},${from.y}" data-link-to="${to.x},${to.y}" transform="translate(${x} ${y}) rotate(${angle})">
+        <path class="wire-ink" d="${path}"/><path class="wire-color" d="${path}"/>
+        <path class="wire-light" pathLength="1" d="${path}"/>
+        <path class="wire-arrow" transform="translate(${n(len*.52)} 0)" d="M-.09-.086 .11 0-.09.086-.048 0Z"/>
+      </g>`);
+    });
+  }
+  return rows.length?`<svg class="choir-network" viewBox="0 0 ${game.width} ${game.height}" preserveAspectRatio="none" aria-hidden="true">${rows.join('')}</svg>`:'';
+}
+
+function devicesNear(game,x,y){
+  const active=(game.devices||[]).filter(d=>d.expiresAt>game.time&&Object.hasOwn(deviceRules,d.kind));
+  return {
+    here:active.find(d=>d.x===x&&d.y===y),
+    danger:active.some(d=>d.kind==='bomb'&&Math.abs(d.x-x)+Math.abs(d.y-y)<=1)
+  };
+}
+function owner(game,d){
+  return d.side==='player'?'P1':game.opponentMode==='local'?'P2':'AI';
+}
+export function deviceDescription(game,x,y){
+  const {here,danger}=devicesNear(game,x,y);
+  return [here&&owner(game,here)+' '+deviceRules[here.kind],danger&&'Inside a timed blast.'].filter(Boolean).join(' ');
+}
+function deviceClock(game,d){
+  const left=Math.max(0,d.expiresAt-game.time);
+  const remaining=Math.ceil(left)+'s';
+  if(d.kind==='bomb')return {text:(Math.ceil(left*10)/10).toFixed(1)+'s',label:'Blast in '+remaining,urgent:left<=1};
+  const pulse=d.nextPulseAt<d.expiresAt?Math.ceil(Math.max(0,d.nextPulseAt-game.time)):null;
+  return {text:remaining,label:remaining+' remaining'+(pulse===null?'':', next pulse in '+pulse+'s'),urgent:false};
+}
+export function deviceHTML(game,x,y,occupied=false){
+  const {here:d,danger}=devicesNear(game,x,y);
+  const warning=danger?'<span class="blast-zone" aria-hidden="true"></span>':'';
+  if(!d)return warning;
+  const clock=deviceClock(game,d),side=owner(game,d);
+  return warning+`<span class="rift-device device-${d.kind} device-${d.side==='player'?'ally':'rival'}${occupied?' shared-square':''}${clock.urgent?' urgent':''}" data-device-id="${esc(d.id)}" role="img" aria-label="${side} ${d.kind}, ${clock.label}">
+    <span class="device-body"><img alt="" draggable="false" src="./flag-capture/assets/paint/${d.kind}.webp"><small>${side} <b>${clock.text}</b></small></span></span>`;
+}
+export function updateDeviceTimers(game,root=document){
+  const active=new Map((game.devices||[]).map(d=>[String(d.id),d]));
+  root.querySelectorAll('[data-device-id]').forEach(el=>{
+    const d=active.get(el.dataset.deviceId);
+    if(!d)return;
+    const clock=deviceClock(game,d),label=owner(game,d)+' '+d.kind+', '+clock.label;
+    const timer=el.querySelector('b');
+    if(timer&&timer.textContent!==clock.text)timer.textContent=clock.text;
+    if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
+    el.classList.toggle('urgent',clock.urgent);
+  });
+}
+

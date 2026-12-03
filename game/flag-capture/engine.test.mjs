@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FACTIONS, MAPS, MODES, DIFFICULTIES, BOARD_SIZES, DRAFT_BUDGET,DEFAULT_ARMY,draftCost,armyCost,defaultArmyForBudget,createGame, unitDef, skillDef, skillReadyAt, movementRange, spellRank, actionRecovery, at, legalActions, applyAction, advance, chooseAIAction, recruit } from './engine.mjs';
+import { FACTIONS, MAPS, MODES, DIFFICULTIES, BOARD_SIZES, DRAFT_BUDGET,DEFAULT_ARMY,draftCost,armyCost,defaultArmyForBudget,createGame, unitDef, skillDef, skillReadyAt, movementRange, zoneInfluence, armyHP, choirLinks, factionStatus, spellRank, actionRecovery, at, legalActions, applyAction, advance, chooseAIAction, recruit } from './engine.mjs';
 
 function arena(options={}) {
   const s=createGame(options);s.units=[];s.nextAiAt=Infinity;s.aiRecruitAt=Infinity;
@@ -18,7 +18,7 @@ const play=(s,u,type,target)=>{const a=find(s,u,type,target);assert.ok(a,`${unit
 const cast=(s,u,index,target)=>{const a=legalActions(s,u.id).find(a=>a.type==='ability'&&a.skillIndex===index&&(!target||a.x===target.x&&a.y===target.y));assert.ok(a,`${unitDef(u).name} can use ${skillDef(u,index).name}`);const r=applyAction(s,a);assert.equal(r.ok,true);return r;};
 function tick(s,seconds) {const events=[];while(seconds>0){const dt=Math.min(0.1,seconds);events.push(...advance(s,dt));seconds-=dt;}return events;}
 
-test('factions have 39 unique skills; player pieces start ready and AI respects the opening grace',()=>{
+test('factions have 42 unique skills; player pieces start ready and AI respects the opening grace',()=>{
   const names=new Set();
   for(const faction of Object.keys(FACTIONS))for(const map of Object.keys(MAPS)) {
     const s=createGame({playerFaction:faction,map});
@@ -29,10 +29,10 @@ test('factions have 39 unique skills; player pieces start ready and AI respects 
   }
   for(const f of Object.values(FACTIONS))for(const [role,d]of Object.entries(f.units)) {
     if(role==='minion'){assert.equal(d.ability,null);assert.equal(d.abilities.length,0);continue;}
-    assert.equal(d.ability,d.abilities[0]);const summons=d.abilities.some(a=>['broodlings','pocketmaws','bellmotes'].includes(a.kind));assert.equal(d.abilities.length,['leader','mystic'].includes(role)?2+(summons?1:0):['guardian','ranger','shaper'].includes(role)?2:1);
+    assert.equal(d.ability,d.abilities[0]);const summons=d.abilities.some(a=>['broodlings','pocketmaws','bellmotes'].includes(a.kind));assert.equal(d.abilities.length,['leader','mystic'].includes(role)?2+(summons?1:0):['brute','guardian','ranger','shaper'].includes(role)?2:1);
     for(const skill of d.abilities){names.add(skill.kind);assert.ok(skill.cooldown>=8);assert.ok(skill.cooldown<=12);}
   }
-  assert.equal(names.size,39);
+  assert.equal(names.size,42);
   assert.throws(()=>createGame({map:'missing'}));assert.throws(()=>createGame({playerFaction:'missing'}));
 });
 
@@ -71,7 +71,7 @@ test('beacon capture persists after leaving and scores exactly at the common 6-s
 test('attacks apply shields, grove cover, curses, and Chaos temper',()=>{
   const s=arena(),u=add(s,'player','chaos','mystic',2,3,{hp:6}),v=add(s,'ai','bloom','leader',4,3,{shield:1,cursed:1});
   s.tiles[3*9+4].terrain='grove';const hp=v.hp;play(s,u,'attack',v);
-  assert.equal(v.hp,hp-3);assert.equal(v.shield,0);assert.equal(v.cursed,0);assert.equal(u.readyAt,3.3);
+  assert.equal(v.hp,hp-4);assert.equal(v.shield,0);assert.equal(v.cursed,0);assert.equal(u.readyAt,3.3);
   assert.equal(applyAction(s,{type:'attack',unitId:u.id,x:v.x,y:v.y}).ok,false);
 });
 
@@ -176,12 +176,12 @@ test('Bad Omen modifies one incoming hit and leaves an independent cooldown',()=
   const s=arena(),u=add(s,'player','chaos','mystic',4,5),ally=add(s,'player','chaos','leader',4,4),v=add(s,'ai','bloom','leader',4,3);
   s.orders.player=2;
   play(s,u,'ability',v);assert.equal(v.hp,8);assert.equal(v.cursed,1);assert.equal(u.abilityReadyAt,8);
-  play(s,ally,'attack',v);assert.equal(v.hp,3);assert.equal(v.cursed,0);
+  play(s,ally,'attack',v);assert.equal(v.hp,4);assert.equal(v.cursed,0);
 });
 
 test('Concordance refreshes other allies shared cooldown without refreshing itself or other specials',()=>{
   const s=arena(),u=add(s,'player','choir','leader',4,5),ally=add(s,'player','choir','scout',4,4,{readyAt:5,abilityReadyAt:8});add(s,'ai','chaos','leader',8,0);
-  play(s,u,'ability',u);assert.equal(ally.readyAt,0);assert.equal(ally.abilityReadyAt,8);assert.equal(ally.shield,1);assert.equal(u.readyAt,8);assert.equal(u.shield,0);
+  play(s,u,'ability',u);assert.equal(ally.readyAt,0);assert.equal(ally.abilityReadyAt,8);assert.equal(ally.shield,1);assert.equal(u.readyAt,6.8);assert.equal(u.shield,0);
 });
 
 test('Mercy Arc heals and cleanses while Sanctuary shields nearby allies',()=>{
@@ -196,10 +196,10 @@ test('Judgment Ray pierces multiple enemies but stops at obstacles',()=>{
   s.tiles[2*9+4].terrain='rock';play(s,u,'ability',a);assert.equal(a.hp,8);assert.equal(b.hp,9);assert.equal(c.hp,7);
 });
 
-test('six-second common pulses heal Brood groves and shield adjacent Choir on either side',()=>{
-  const s=arena();add(s,'player','bloom','leader',8,6);const a=add(s,'ai','bloom','scout',2,2,{hp:2}),b=add(s,'ai','choir','leader',6,1),c=add(s,'ai','choir','scout',6,2);
+test('six-second common pulses heal Brood groves and shield Choir receiving a ward gift',()=>{
+  const s=arena();add(s,'player','bloom','leader',8,6);const a=add(s,'ai','bloom','scout',2,2,{hp:2}),b=add(s,'ai','choir','leader',6,1),c=add(s,'ai','choir','guardian',6,2);
   s.tiles[2*9+2].terrain='grove';tick(s,5.9);assert.equal(a.hp,2);assert.equal(b.shield,0);
-  tick(s,0.1);assert.equal(a.hp,3);assert.equal(b.shield,1);assert.equal(c.shield,1);
+  tick(s,0.1);assert.equal(a.hp,3);assert.equal(b.shield,1);assert.equal(c.shield,0);
 });
 
 test('recruitment enforces costs, cap, side, deployment and independent startup cooldowns',()=>{
@@ -269,7 +269,7 @@ test('custom boards have reproducible connected terrain, safe deployment, and sy
   const campaign=createGame({mode:'control',width:11,height:7,terrain:'wild',goal:24,duration:210});assert.equal(campaign.goal,24);assert.equal(campaign.duration,210);
 });
 
-test('Zone Control uses orthogonal nearby troop majority, makes ties contested, and scores only pulses',()=>{
+test('Zone Control compares influence, makes ties contested, and scores only pulses',()=>{
   const s=arena({mode:'control'}),flag=s.flags[1];
   add(s,'player','chaos','leader',4,4);add(s,'ai','chaos','leader',4,2);
   const diagonal=add(s,'player','chaos','scout',3,2);
@@ -403,17 +403,17 @@ test('Seedgrove creates terrain only on empty legal ground and feeds the Brood r
   tick(s,3);play(s,u,'move',{x:5,y:5});assert.equal(movementRange(s,u),3);
 });
 
-test('Nectar Mote restores two HP only to injured allies',()=>{
+test('Nectar Mote plants a grove and heals a connected ally without helping enemies',()=>{
   const s=arena(),u=add(s,'player','bloom','mystic',4,5),ally=add(s,'player','bloom','scout',4,4,{hp:3}),foe=add(s,'ai','chaos','leader',4,3,{hp:5});
   assert.equal(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===1&&a.targetId===foe.id),false);
-  cast(s,u,1,ally);assert.equal(ally.hp,5);assert.equal(foe.hp,5);assert.equal(u.abilityReadyAt,0);
+  cast(s,u,1,ally);assert.equal(ally.hp,6);assert.equal(s.tiles[4*s.width+4].terrain,'grove');assert.equal(foe.hp,5);assert.equal(u.abilityReadyAt,0);
 });
 
 test('Laughing Hex deals no immediate damage and amplifies one subsequent hit',()=>{
   const s=arena(),u=add(s,'player','chaos','leader',4,5),ally=add(s,'player','chaos','brute',4,4),foe=add(s,'ai','bloom','leader',4,3);
   s.orders.player=2;
   cast(s,u,1,foe);assert.equal(foe.hp,10);assert.equal(foe.cursed,1);
-  play(s,ally,'attack',foe);assert.equal(foe.hp,5);assert.equal(foe.cursed,0);
+  play(s,ally,'attack',foe);assert.equal(foe.hp,6);assert.equal(foe.cursed,0);
 });
 
 test('Crooked Swap moves both troops atomically and updates beacon claims',()=>{
@@ -591,12 +591,12 @@ test('all three summoning skills create controllable tiny troops in every battle
   }
 });
 
-test('summons validate empty ground targets and respect the shared army cap without spending coins',()=>{
+test('summons validate empty ground targets and respect the larger Brood cap without spending coins',()=>{
   const s=arena(),u=add(s,'player','bloom','leader',4,4);add(s,'ai','chaos','leader',8,0);
-  for(let x=0;x<6;x++)add(s,'player','bloom','scout',x,6);
+  for(let x=0;x<10;x++)add(s,'player','bloom','minion',x%9,x<9?6:5);
   s.tiles[3*9+3].terrain='water';s.tiles[3*9+4].terrain='rock';
   const targets=legalActions(s,u.id).filter(a=>a.type==='ability'&&a.skillIndex===2);assert.equal(targets.some(a=>a.x===3&&a.y===3),false);assert.equal(targets.some(a=>a.x===4&&a.y===3),false);assert.equal(targets.some(a=>a.x===4&&a.y===4),false);assert.equal(targets.some(a=>Math.abs(a.x-u.x)+Math.abs(a.y-u.y)>2),false);
-  const coins=s.supplies.player;cast(s,u,2,{x:5,y:4});assert.equal(s.units.filter(v=>v.side==='player'&&v.hp>0).length,8);assert.equal(s.units.filter(v=>v.role==='minion').length,1);assert.equal(s.supplies.player,coins);
+  const coins=s.supplies.player;cast(s,u,2,{x:5,y:4});assert.equal(s.units.filter(v=>v.side==='player'&&v.hp>0).length,12);assert.equal(s.units.filter(v=>v.role==='minion').length,11);assert.equal(s.supplies.player,coins);
   tick(s,12);assert.equal(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===2),false);
   s.units.find(v=>v.role==='minion').hp=0;assert.ok(legalActions(s,u.id).some(a=>a.type==='ability'&&a.skillIndex===2));
 });
@@ -642,7 +642,8 @@ test('Zone Control AI preserves sole defenders instead of leaving every held zon
 
 test('Zone Control AI can win a contested zone from beside an occupied flag',()=>{
   const s=arena({mode:'control',difficulty:'expert'});s.flags=[{x:4,y:3,name:'Center',owner:null,contested:true}];
-  add(s,'ai','chaos','leader',4,3,{shield:5,readyAt:1000,abilityReadyAt:1000,abilityReadyAts:[1000,1000]});add(s,'player','bloom','leader',4,2);
+  add(s,'ai','chaos','leader',4,3,{shield:5,readyAt:1000,abilityReadyAt:1000,abilityReadyAts:[1000,1000]});add(s,'player','bloom','leader',4,2);add(s,'player','bloom','scout',3,3);
+  assert.equal(zoneInfluence(s,s.flags[0],'player'),zoneInfluence(s,s.flags[0],'ai'));
   const u=add(s,'ai','chaos','scout',4,5,{shield:5,abilityReadyAt:1000,abilityReadyAts:[1000]});
   const action=chooseAIAction(s);assert.equal(action.type,'move');assert.equal(action.unitId,u.id);assert.equal(applyAction(s,action).ok,true);assert.equal(s.flags[0].owner,'ai');
 });
@@ -668,13 +669,13 @@ test('two casts promote only their caster, improving actual healing and damage u
   tick(s,6);assert.ok(cast(s,u,1,ally).events.some(e=>e.type==='rank'&&e.rank===2));
   assert.equal(spellRank(ally),1);assert.equal(spellRank(u),2);
   tick(s,4);cast(s,u,0,foe);assert.equal(foe.hp,5);
-  tick(s,6);cast(s,u,1,ally);assert.equal(ally.hp,6);
+  tick(s,6);const heals=cast(s,u,1,ally).events.filter(e=>e.type==='heal');assert.deepEqual(heals.map(e=>e.value),[3,1]);assert.equal(ally.hp,10);
   assert.equal(spellRank(u),3);assert.match(skillDef(u,0).description,/5 damage/);
   tick(s,4);cast(s,u,0,foe);assert.equal(foe.hp,0);
   u.casts=100;assert.equal(spellRank(u),3);
 });
 
-test('all 39 spells advertise a real rank upgrade with separate recovery and recharge',()=>{
+test('all 42 spells advertise a real rank upgrade with separate recovery and recharge',()=>{
   for(const [faction,f] of Object.entries(FACTIONS))for(const [role,d] of Object.entries(f.units)){
     const u={faction,role,casts:4};
     d.abilities.forEach((base,skillIndex)=>{
@@ -708,4 +709,199 @@ test('rank upgrades increase reach, ward strength and field duration, and delaye
   cast(s,gardener,0,{x:3,y:6});assert.equal(s.groundEffects[0].expiresAt,18);
   cast(s,ram,0,gardener);assert.equal(spellRank(ram),3);
   tick(s,3);assert.equal(gardener.hp,gardener.maxHp-5);
+});
+
+test('Living Garden bridges distant troops and can be cut by enemy occupation',()=>{
+  const s=arena(),leader=add(s,'player','bloom','leader',1,3),scout=add(s,'player','bloom','scout',6,3,{hp:1});
+  const foe=add(s,'ai','chaos','brute',8,3);
+  for(let x=2;x<=5;x++)s.tiles[3*s.width+x].terrain='grove';
+  assert.ok(factionStatus(s,leader).unitIds.includes(scout.id));
+  foe.x=4;assert.ok(!factionStatus(s,leader).unitIds.includes(scout.id));
+  assert.ok(!legalActions(s,leader.id).some(a=>a.skillIndex===0));
+  foe.x=8;const events=cast(s,leader,0,leader).events;
+  assert.equal(scout.hp,5);
+  assert.ok(events.some(e=>e.type==='synergy'&&e.kind==='growth'&&e.x===6));
+});
+
+test('Chain Reaction travels through cursed enemies, marks the first fresh foe and never revisits a victim',()=>{
+  const s=arena(),u=add(s,'player','chaos','leader',0,3);
+  const foes=[1,3,5,7].map((x,i)=>add(s,'ai','bloom','brute',x,3,{cursed:i<2?1:0}));
+  const {events}=play(s,u,'attack',foes[0]);
+  assert.deepEqual(foes.map(v=>v.hp),[8,10,11,12]);
+  assert.deepEqual(foes.map(v=>v.cursed),[0,0,1,0]);
+  assert.deepEqual(events.filter(e=>e.type==='synergy').map(e=>[e.fromX,e.x]),[[1,3],[3,5]]);
+});
+
+test('Chorus can turn a corner, is blocked by a rock and counts repeated ward gifts once per beam',()=>{
+  const s=arena(),lens=add(s,'player','choir','mystic',0,3),singer=add(s,'player','choir','brute',0,0);
+  const relay=add(s,'player','choir','guardian',3,0),a=add(s,'ai','chaos','brute',2,3),b=add(s,'ai','chaos','brute',4,3);
+  s.tiles[1].terrain='rock';assert.ok(!factionStatus(s,lens).unitIds.includes(relay.id));
+  s.tiles[1].terrain='grass';assert.ok(factionStatus(s,lens).unitIds.includes(relay.id));
+  cast(s,singer,0,singer);assert.deepEqual([singer.shield,relay.shield,lens.shield],[4,4,4]);
+  const {events}=cast(s,lens,0,a);
+  assert.deepEqual([a.hp,b.hp],[8,8]);assert.deepEqual([singer.shield,relay.shield,lens.shield],[4,4,4]);
+  assert.equal(events.filter(e=>e.type==='synergy'&&e.kind==='harmony').length,1);
+});
+
+test('Curtain Collapse follows a connected patch, hits each foe once and leaves isolated marks intact',()=>{
+  const s=arena(),u=add(s,'player','chaos','shaper',1,4),foe=add(s,'ai','bloom','brute',5,3);
+  s.groundEffects=[1,2,3,4,5,7].map(x=>({kind:x%2?'rift':'cinders',x,y:3,side:u.side,expiresAt:10}));
+  cast(s,u,1,{x:1,y:3});assert.equal(foe.hp,10);
+  assert.deepEqual(s.groundEffects.map(e=>e.x),[7]);
+});
+
+test('summoned creatures leave faction-specific effects when defeated',()=>{
+  for(const faction of ['bloom','chaos','choir']){
+    const s=arena(),tiny=add(s,'player',faction,'minion',3,3,{hp:1});
+    const ally=add(s,'player',faction,'leader',3,4),foe=add(s,'ai','chaos','brute',3,2);
+    play(s,foe,'attack',tiny);
+    assert.equal(tiny.hp,0);
+    assert.equal(s.tiles[3*s.width+3].terrain,faction==='bloom'?'grove':'grass');
+    assert.equal(ally.shield,faction==='choir'?2:0);
+    assert.equal(foe.hp,faction==='chaos'?11:12);assert.equal(foe.cursed,faction==='chaos'?1:0);
+  }
+});
+
+test('Hatchery pulses at placement, four and eight seconds, then expires without an extra birth',()=>{
+  const s=arena(),u=add(s,'player','bloom','brute',1,4);add(s,'ai','chaos','leader',8,0);
+  cast(s,u,1,{x:3,y:4});
+  const babies=()=>s.units.filter(v=>v.role==='minion').length;
+  assert.equal(babies(),1);assert.equal(s.devices[0].expiresAt,12);
+  tick(s,3.9);assert.equal(babies(),1);tick(s,.1);assert.equal(babies(),2);
+  tick(s,8);assert.equal(babies(),3);assert.equal(s.devices.length,0);
+});
+
+test('Choir Beacon wards and cleanses on schedule until enemy occupation',()=>{
+  const s=arena(),u=add(s,'player','choir','brute',1,3,{casts:4}),foe=add(s,'ai','chaos','brute',4,3);
+  const ally=add(s,'player','choir','scout',3,1,{cursed:1});
+  cast(s,u,1,{x:3,y:3});assert.equal(s.devices[0].expiresAt,20);
+  assert.equal(ally.shield,2);assert.equal(ally.cursed,0);
+  ally.shield=0;tick(s,4);assert.equal(ally.shield,2);
+  const {events}=play(s,foe,'move',{x:3,y:3});assert.ok(events.some(e=>e.type==='disarm'));
+  assert.equal(s.devices.length,0);ally.shield=0;tick(s,4);assert.equal(ally.shield,0);
+});
+
+test('Time Bomb warns for three seconds, permits escape, survives its caster and hits enemies only',()=>{
+  const s=arena(),u=add(s,'player','chaos','brute',1,3,{casts:4}),ally=add(s,'player','chaos','leader',3,4);
+  const foe=add(s,'ai','bloom','brute',3,3),runner=add(s,'ai','bloom','scout',4,3);
+  cast(s,u,1,foe);u.hp=0;play(s,runner,'move',{x:5,y:3});
+  tick(s,2.9);assert.equal(foe.hp,12);const events=tick(s,.1);
+  assert.ok(events.some(e=>e.type==='detonate'&&e.rank===3));assert.equal(s.devices.length,0);
+  assert.equal(foe.hp,6);assert.equal(foe.cursed,1);assert.equal(ally.hp,ally.maxHp);assert.equal(runner.hp,runner.maxHp);
+});
+
+test('Chorus publishes reciprocal role gifts and buffs an unshielded attack through a corner',()=>{
+  const s=arena(),leader=add(s,'player','choir','leader',1,1),relay=add(s,'player','choir','guardian',1,3);
+  const ranger=add(s,'player','choir','ranger',4,3),foe=add(s,'ai','chaos','brute',2,1);
+  const links=choirLinks(s,'player');
+  assert.equal(links.length,4);
+  assert.ok(links.some(e=>e.from.id===leader.id&&e.to.id===relay.id&&e.type==='recovery'));
+  assert.ok(links.some(e=>e.from.id===relay.id&&e.to.id===leader.id&&e.type==='ward'));
+  assert.deepEqual(new Set(factionStatus(s,leader).boosts),new Set(['attack','ward']));
+  assert.equal(actionRecovery(ranger,{type:'attack'},s),2.1);
+  assert.equal(leader.shield,0);play(s,leader,'attack',foe);assert.equal(foe.hp,9);
+  play(s,ranger,'move',{x:5,y:3});
+  assert.equal(ranger.lastRecovery,1.7);
+  assert.equal(actionRecovery(ranger,{type:'move'},s),2);
+  assert.deepEqual(factionStatus(s,leader).boosts,['ward']);
+});
+
+test('a beacon bridges singers and loses its link instantly when occupied by an enemy',()=>{
+  const s=arena(),brute=add(s,'player','choir','brute',0,3),lens=add(s,'player','choir','mystic',6,3);
+  const foe=add(s,'ai','chaos','brute',3,4);
+  assert.deepEqual(factionStatus(s,brute).boosts,[]);
+  cast(s,brute,1,{x:3,y:3});assert.ok(factionStatus(s,brute).boosts.includes('attack'));
+  assert.ok(choirLinks(s).some(e=>e.from.id===s.devices[0].id&&e.to.id===lens.id&&e.type==='ward'));
+  play(s,foe,'move',{x:3,y:3});assert.deepEqual(choirLinks(s),[]);
+});
+
+test('three distinct Chorus gifts amplify a beam without wards and shorten only piece recovery',()=>{
+  const s=arena(),lens=add(s,'player','choir','mystic',1,3),foe=add(s,'ai','chaos','brute',3,3);
+  add(s,'player','choir','ranger',1,1);add(s,'player','choir','guardian',4,1);add(s,'player','choir','scout',6,1);
+  assert.equal(factionStatus(s,lens).boosts.length,3);
+  cast(s,lens,0,foe);assert.equal(foe.hp,6);assert.equal(lens.readyAt,6.8);assert.equal(lens.abilityReadyAt,10);
+});
+
+test('a troop on the flag counts twice and an active Choir Beacon breaks a tie within two tiles',()=>{
+  const s=arena({mode:'control'}),flag=s.flags[1];
+  s.flags=[flag];
+  add(s,'player','bloom','minion',4,3);
+  add(s,'ai','choir','scout',3,3);add(s,'ai','choir','scout',5,3);
+  const brute=add(s,'ai','choir','brute',4,0);
+  advance(s,.1);
+  assert.equal(zoneInfluence(s,flag,'player'),2);assert.equal(zoneInfluence(s,flag,'ai'),2);
+  assert.equal(flag.contested,true);
+  cast(s,brute,1,{x:4,y:1});
+  assert.equal(zoneInfluence(s,flag,'ai'),3);assert.equal(flag.owner,'ai');
+  assert.equal(zoneInfluence(s,{x:4,y:4},'ai'),0,'a beacon three tiles away gives no influence');
+  tick(s,6);assert.equal(s.scores.ai,1);
+  tick(s,6.1);assert.equal(s.devices.length,0);assert.equal(flag.owner,null);assert.equal(flag.contested,true);
+});
+
+test('a Choir Beacon can hold an empty control zone until an enemy destroys it',()=>{
+  const s=arena({mode:'control'}),flag=s.flags[1];s.flags=[flag];
+  const brute=add(s,'player','choir','brute',4,6),foe=add(s,'ai','chaos','brute',5,5);
+  cast(s,brute,1,{x:4,y:5});assert.equal(flag.owner,'player');
+  play(s,foe,'move',{x:4,y:5});assert.equal(s.devices.length,0);
+  assert.equal(flag.owner,null);assert.equal(flag.contested,false);
+});
+
+test('summons keep an army alive but contribute no HP to any mode tiebreak',()=>{
+  for(const mode of Object.keys(MODES)){
+    const s=arena({mode,duration:60});
+    const leader=add(s,'player','bloom','leader',0,6,{hp:5});
+    add(s,'player','bloom','minion',8,6,{hp:5,maxHp:5});
+    add(s,'ai','choir','leader',8,0,{hp:6});
+    assert.equal(armyHP(s,'player'),5);
+    leader.hp=0;advance(s,.1);assert.equal(s.winner,null);assert.equal(armyHP(s,'player'),0);
+    leader.hp=5;s.time=59;s.nextPulseAt=60;advance(s,1);
+    assert.equal(s.winner,'ai',mode);
+  }
+});
+
+test('a warded curse adds two and strips one ward, while a chain spark leaves the ward intact until absorption',()=>{
+  const s=arena(),scout=add(s,'player','chaos','scout',1,3);
+  const first=add(s,'ai','bloom','brute',2,3,{shield:2,cursed:1});
+  const next=add(s,'ai','bloom','brute',4,3,{shield:2,cursed:1});
+  const hits=play(s,scout,'attack',first).events.filter(e=>e.type==='damage');
+  assert.deepEqual(hits.map(e=>[e.value,e.wardAbsorbed]),[[3,1],[1,2]]);
+  assert.deepEqual([first.cursed,next.cursed,first.shield,next.shield],[0,0,0,0]);
+});
+
+test('Glowgrubs connect a garden without taking its extra cast heal, and still benefit from direct healing',()=>{
+  const s=arena(),leader=add(s,'player','bloom','leader',1,3);
+  const tiny=add(s,'player','bloom','minion',2,3,{hp:1}),ally=add(s,'player','bloom','brute',3,3,{hp:4});
+  add(s,'ai','chaos','leader',8,0);s.tiles[3*s.width+1].terrain='grove';
+  cast(s,leader,1,{x:1,y:1});assert.equal(ally.hp,5);assert.equal(tiny.hp,1);
+  tick(s,3);cast(s,leader,0,leader);assert.equal(tiny.hp,3);
+});
+
+test('a Brood hit from a grove bypasses one ward point without weakening Brace',()=>{
+  for(const [grove,brace,loss,ward] of [[false,false,0,0],[true,false,1,1],[true,true,0,2]]){
+    const s=arena(),scout=add(s,'player','bloom','scout',1,3);
+    const foe=add(s,'ai','choir','brute',2,3,{shield:2,braceUntil:brace?3:0});
+    if(grove)s.tiles[3*s.width+1].terrain='grove';
+    play(s,scout,'attack',foe);assert.equal(foe.hp,foe.maxHp-loss);assert.equal(foe.shield,ward);
+  }
+});
+
+test('Carnival basic damage against summons stacks with injury and the stronger summon curse',()=>{
+  for(const [injured,cursed,loss] of [[false,false,3],[true,false,4],[false,true,5]]){
+    const s=arena(),scout=add(s,'player','chaos','scout',1,3,{hp:injured?5:6});
+    const tiny=add(s,'ai','bloom','minion',2,3,{hp:5,maxHp:5,cursed:Number(cursed)});
+    play(s,scout,'attack',tiny);assert.equal(tiny.hp,5-loss);assert.equal(tiny.cursed,0);
+  }
+});
+test('Last Army Standing reduces each heal and block by one starting at 30 seconds',()=>{
+  for(const [mode,time,reduced] of [['elimination',29.95,0],['elimination',30,1],['beacons',60,0]]){
+    const s=arena({mode});s.time=time;
+    const healer=add(s,'player','choir','scout',3,4);
+    const ally=add(s,'player','choir','brute',4,4,{hp:5,shield:2});
+    const enemy=add(s,'ai','chaos','leader',4,3);
+    cast(s,healer,0,ally);
+    assert.equal(ally.hp,9-reduced);
+    play(s,enemy,'attack',ally);
+    assert.equal(ally.hp,8-2*reduced);
+    assert.equal(ally.shield,reduced);
+  }
 });

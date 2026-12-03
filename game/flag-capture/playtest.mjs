@@ -4,22 +4,14 @@ import {resolve} from 'node:path';
 
 const args=Object.fromEntries(process.argv.slice(2).map(a=>a.replace(/^--/,'').split('=')));
 const E=await import(args.engine?pathToFileURL(resolve(args.engine)).href:'./engine.mjs');
-const swap=side=>side==='player'?'ai':side==='ai'?'player':side;
+import {northView} from './bot-view.mjs';
 const point=(s,p)=>({...p,x:s.width-1-p.x,y:s.height-1-p.y});
 const alive=(s,side)=>s.units.filter(u=>u.hp>0&&u.side===side);
 const rosters={balanced:['leader','scout','scout','brute','mystic'],swift:['leader',...Array(6).fill('scout')],bulwark:['leader','brute','brute','brute'],coven:['leader','mystic','mystic','mystic','mystic']};
 const decisionTimes=[];
 
 function commandFor(s,side,recruitAt){
-  const view=structuredClone(s);view.opponentMode='ai';
-  if(side==='player'){
-    view.units=view.units.map(u=>({...point(s,u),side:swap(u.side)}));
-    view.tiles=view.tiles.map(t=>point(s,t)).sort((a,b)=>a.y-b.y||a.x-b.x);
-    view.flags=view.flags.map(f=>({...point(s,f),owner:swap(f.owner)}));
-    view.groundEffects=(view.groundEffects||[]).map(effect=>({...point(s,effect),side:swap(effect.side)}));
-    view.telegraphs=(view.telegraphs||[]).map(mark=>({...mark,side:swap(mark.side),x:s.width-1-mark.x,y:s.height-1-mark.y,fromX:s.width-1-mark.fromX,fromY:s.height-1-mark.fromY}));
-    for(const name of ['factions','scores','supplies','armies','orders'])if(s[name])view[name]={player:s[name].ai,ai:s[name].player};
-  }
+  const view=side==='player'?northView(s):{...s};view.opponentMode='ai';
   view.aiRecruitAt=recruitAt;
   const before=performance.now();
   const action=E.chooseAIAction(view);

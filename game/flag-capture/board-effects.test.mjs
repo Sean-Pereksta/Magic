@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FACTIONS,GROUND_EFFECTS,formationStatus} from './engine.mjs';
-import {groundArt,GROUND_ART_KINDS,groundLayerHTML,groundDescription,formationOverlayHTML} from './board-effects.mjs';
+import {groundArt,GROUND_ART_KINDS,groundLayerHTML,groundDescription,formationOverlayHTML,choirOverlayHTML} from './board-effects.mjs';
 
 const field=(kind,id,side='player',expiresAt=12)=>({kind,id,side,x:2,y:3,sourceId:'u1',createdAt:0,expiresAt,nextTickAt:3});
 const troop=(id,x,y,faction='bloom',side='player',hp=6)=>({id,x,y,faction,side,hp,maxHp:6,role:'scout'});
@@ -94,13 +94,29 @@ test('Brood links connect only live orthogonal members of the selected formation
   assert.match(html,/viewBox="0 0 9 7"/);
 });
 
-test('Choir procession draws a consecutive firing line without diagonal or remote connections',()=>{
-  const line=[1,2,3,4].map((x,i)=>troop(`c${i}`,x,3,'choir')),outside=troop('outside',5,4,'choir');
-  const game=state([...line,outside]),status=formationStatus(game,line[0]),html=formationOverlayHTML(game,line[0],status);
-  assert.deepEqual(normalized(segments(html)),normalized([[1.5,3.5,2.5,3.5],[2.5,3.5,3.5,3.5],[3.5,3.5,4.5,3.5]]));
-  assert.equal(rings(html).length,4);
-  line[2].hp=0;
-  assert.equal(formationOverlayHTML(game,line[0],formationStatus(game,line[0])),'');
+test('Choir boosts stay visible for both sides without selection, including beacon endpoints and reciprocal arrows',()=>{
+  const a=troop('a',1,2,'choir'),b=troop('b',2,2,'choir'),game=state([a,b]);
+  const links=deepFreeze([
+    {from:a,to:b,type:'attack',side:'player'},
+    {from:b,to:a,type:'recovery',side:'player'},
+    {from:{x:4,y:5,id:'beacon'},to:{x:4,y:6},type:'ward',side:'ai'}
+  ]);
+  const html=choirOverlayHTML(game,links);
+  assert.match(html,/wire-attack.*translate\(1.5 2.41\) rotate\(0\)/);
+  assert.match(html,/wire-recovery.*translate\(2.5 2.59\) rotate\(180\)/);
+  assert.match(html,/wire-ward.*data-link-side="ai".*data-link-from="4,5"/);
+  assert.equal((html.match(/class="wire-arrow"/g)||[]).length,3);
+  assert.equal((html.match(/class="wire-light"/g)||[]).length,3);
+  assert.equal(formationOverlayHTML(game,a,{active:true,unitIds:['a','b']}),'');
+});
+test('Choir network skips stale or invalid endpoints, merges duplicate paths and vanishes with the last link',()=>{
+  const game=state([]),edge={from:{x:1,y:2},to:{x:2,y:3},type:'ward',side:'ai'};
+  assert.equal(choirOverlayHTML(game,[edge,edge]),choirOverlayHTML(game,[edge]));
+  const shared={...edge,from:{x:2,y:2,id:'beacon'},to:{x:2,y:2,id:'singer'}};
+  const ring=choirOverlayHTML(game,[shared,{...shared,from:shared.to,to:shared.from}]);
+  assert.match(ring,/rotate\(180\)/);assert.doesNotMatch(ring,/NaN/);
+  assert.equal(choirOverlayHTML(game,[{...edge,to:edge.from},{...edge,to:{x:12,y:0}},{...edge,type:'other'}]),'');
+  assert.equal(choirOverlayHTML(game,[]),'');
 });
 
 test('Chaos pincer links point from opposite hunters to their enemy, never hunter to hunter',()=>{
@@ -139,4 +155,27 @@ test('inactive, empty and missing selections draw nothing, and rendering never m
   assert.equal(formationOverlayHTML(game,null,status),'');
   assert.equal(formationOverlayHTML(game,a,{...status,active:false}),'');
   assert.equal(formationOverlayHTML(game,a,{active:true,unitIds:[]}),'');
+});
+
+import {deviceHTML,deviceDescription,updateDeviceTimers} from './board-effects.mjs';
+test('bomb warning covers its square and orthogonal neighbors, never diagonals or expired devices',()=>{
+  const game={time:1.25,opponentMode:'local',devices:[{id:'b',kind:'bomb',side:'ai',x:2,y:3,expiresAt:4}]};
+  assert.match(deviceHTML(game,2,3,true),/shared-square/);
+  assert.match(deviceHTML(game,2,3),/bomb.webp/);
+  assert.match(deviceHTML(game,2,3),/P2 <b>2.8s/);
+  assert.match(deviceHTML(game,1,3),/blast-zone/);
+  assert.match(deviceDescription(game,2,4),/timed blast/);
+  assert.equal(deviceHTML(game,1,4),'');
+  game.time=3.1;assert.match(deviceHTML(game,2,3),/urgent/);
+  game.time=4;assert.equal(deviceHTML(game,2,3),'');assert.equal(deviceHTML(game,2,4),'');
+});
+test('hatchery and beacon markers retain ownership, lifetime and accessible pulse timing',()=>{
+  for(const kind of ['hatchery','beacon']){
+    const game={time:1,devices:[{id:3,kind,side:'player',x:0,y:0,expiresAt:12,nextPulseAt:4}]};
+    const html=deviceHTML(game,0,0);
+    assert.ok(html.includes(kind+'.webp'));assert.match(html,/P1 <b>11s/);assert.match(html,/next pulse in 3s/);
+    const timer={},marker={dataset:{deviceId:'3'},querySelector:()=>timer,getAttribute(){},setAttribute(k,v){this[k]=v;},classList:{toggle(){}}};
+    game.time=2;updateDeviceTimers(game,{querySelectorAll:()=>[marker]});
+    assert.equal(timer.textContent,'10s');assert.match(marker['aria-label'],/next pulse in 2s/);
+  }
 });
