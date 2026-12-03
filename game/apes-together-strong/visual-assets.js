@@ -18,7 +18,7 @@
        hands:{left:{x:lx,y:ly},right:{x:rx,y:ry}},groundContacts:[{x:s/2,width:s*.54}]};
    }
  }
- const images=Object.create(null),failures=[],listeners=new Set(),pending=new Map(),lru=new Map(),lazyLimit=48;
+ const images=Object.create(null),failures=[],listeners=new Set(),pending=new Map(),lru=new Map(),lazyLimit=24;
  const lazy=id=>id.startsWith('characters-march-armor-')||id.startsWith('characters-armor-')&&!id.endsWith('-base'),entries=Object.entries(config.sources),initial=entries.filter(([id])=>!lazy(id));
  const assets=window.ATSVisualAssets={images,manifest:config.manifest,failures,status:'loading',total:initial.length,loaded:0,completed:0,progress:0,lazyLimit,
   get(id){if(images[id]){if(lazy(id)){lru.delete(id);lru.set(id,true)}return images[id]}if(config.sources[id]&&!failures.includes(id))decode(id);return null},

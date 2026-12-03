@@ -107,6 +107,12 @@ class ATSRenderer {
  drawGroundChunk(c,world,bx,by,s,tiles,decoration){const span=s*tiles,centerX=(bx+.5)*span,centerY=(by+.5)*span;c.save();path(c,[[0,-span*.42-1],[span*.8+1,0],[0,span*.42+1],[-span*.8-1,0]],null);c.clip();
  for(let ix=bx*tiles-1;ix<bx*tiles+tiles+1;ix++)for(let iy=by*tiles-1;iy<by*tiles+tiles+1;iy++){const x=(ix+.5)*s,y=(iy+.5)*s,p={x:((x-centerX)-(y-centerY))*.8,y:((x-centerX)+(y-centerY))*.42},z=1,t=this.terrain(world,x,y),n=hash(ix,iy),colors=PALETTE[t.biome]||PALETTE.forest,color=t.water?'#12303b':t.road?'#414647':colors[Math.floor(n*colors.length)%colors.length];
  const hw=s*.8,hh=s*.42;path(c,[[p.x-hw,p.y],[p.x,p.y-hh],[p.x+hw,p.y],[p.x,p.y+hh]],color);
+ // Only the fallback renderer uses these material cues. Leave grass clear.
+ if(!t.bridge&&!t.road&&n<.42){
+   if(t.water)line(c,p.x-6,p.y,p.x+5,p.y-1,'rgba(138,211,212,.32)',1.4);
+   else if(t.biome==='wetland')for(let j=-1;j<=1;j++)line(c,p.x,p.y,p.x+j*3,p.y-5-n*9,'#537467',1.5);
+   else if(t.biome==='farmland')for(let j=-1;j<=1;j++)line(c,p.x-6,p.y+j*4+3,p.x+6,p.y+j*4-3,'#544d37',2);
+ }
  if(t.bridge&&!this.illustratedCrossings){path(c,[[p.x-hw*.8,p.y-hh*.5],[p.x+hw*.35,p.y-hh],[p.x+hw*.8,p.y+hh*.5],[p.x-hw*.35,p.y+hh]],'#5a5b4d');for(let j=-2;j<3;j++)line(c,p.x-hw*.35+j*8*z,p.y-hh*.7-j*3*z,p.x+hw*.35+j*8*z,p.y+hh*.7-j*3*z,'#303f3f',2*z);}
  }c.restore();}
  drawLights(world,lights,game){const c=this.ctx,visible=[],jobs=[],revision=(world.navRevision||0)+':'+(world.chunkRevision||0);let losBudget=96,rayCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];if(l.active===false||!l.range)continue;const p=this.project(l.x,l.y,4);if(!this.visible(p,l.range*this.camera.zoom*1.2))continue;const key=l.id||i+':'+l.kind,dir=l.dir||0;let cache=this.lightCache.get(key);if(!cache){cache={time:-Infinity,x:l.x,y:l.y,dir,range:l.range,points:[],queuedAt:this.time};this.cacheSet(this.lightCache,key,cache,512);}const dx=l.x-cache.x,dy=l.y-cache.y,expiry=.14+(idHash(key)>>>0)%5*.012;
