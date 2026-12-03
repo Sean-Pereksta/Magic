@@ -1,6 +1,6 @@
 // Project a square grid and keep its occupants upright. The browser hit-tests
 // the actual transformed buttons, including during simultaneous touch drags.
-export function projection(width,height,cols,rows,flat=false) {
+export function projection(width,height,cols,rows,flat=true) {
   const compact=width<540 || height<370;
   const angle=flat?0:(compact?26:34)*Math.PI/180;
   const a=Math.cos(angle),s=Math.sin(angle);
@@ -24,8 +24,10 @@ export function projection(width,height,cols,rows,flat=false) {
 
 if(typeof document!=='undefined'){
   const root=document.documentElement,app=document.getElementById('app');
-  let flat=false,arena=null;
-  try{flat=localStorage.getItem('rift.camera')==='flat'}catch{}
+  // Start everyone overhead, including returning players from the angled release.
+  const cameraKey='rift.camera.v2';
+  let flat=true,arena=null;
+  try{flat=localStorage.getItem(cameraKey)!=='angled'}catch{}
   function fit(){
     if(!arena?.isConnected)return;
     const board=arena.querySelector('.board');
@@ -48,7 +50,7 @@ if(typeof document!=='undefined'){
     const button=event.target.closest('button[data-camera]');
     if(!button)return;
     flat=!flat;
-    try{localStorage.setItem('rift.camera',flat?'flat':'angled')}catch{}
+    try{localStorage.setItem(cameraKey,flat?'flat':'angled')}catch{}
     fit();
     button.textContent=flat?'Use angled board':'Use overhead board';
   });
