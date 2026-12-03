@@ -11,7 +11,9 @@
   Object.defineProperty(ATSRenderer.prototype, 'graphicsProfile', {
     get() { return presets[this.quality] || presets.high; }
   });
+  // Only the world canvas scales down. DOM controls and menus retain their native pixel density.
   ATSRenderer.prototype.desiredDpr = function () {
+    if(this.crowdResolution)return .8;
     return this.detailLevel >= 4 ? 1 : Math.min(devicePixelRatio || 1, this.graphicsProfile.maxDpr);
   };
 })();

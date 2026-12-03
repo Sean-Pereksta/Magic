@@ -126,7 +126,8 @@ U.update=function(...args){
    const src=window.ATSPainted?.icon(25+5*idx);if(src)portrait.src=src;
    row.style.cssText='min-height:74px;line-height:1.45;clear:both';
    const action=window.ATSFrontierActions?.descriptions?.[z.id]||'';
-   row.append(portrait,title,document.createElement('br'),z.name+'. '+z.behavior+' '+action);guide.append(row);
+   const name=document.createElement('strong');name.textContent=z.name;name.style.color='#fff4d1';
+   row.append(portrait,title,document.createElement('br'),name,' · '+action,document.createElement('br'),z.behavior);guide.append(row);
   }
   this.root.before(guide);
  }

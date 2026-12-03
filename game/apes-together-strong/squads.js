@@ -48,7 +48,7 @@ function install({army,renderer,getGame,playing,reset}){
  let mode='',drag=null,add=false,saving=false,cam=null,last=0,owner=null;
  const button=(parent,label,action)=>{const b=el('button',parent,label);b.type='button';b.onclick=()=>{action();refresh()};return b};
  const active=()=>getGame()?.siege,members=()=>active()?.selected.length?active().selectedMembers():[];
- const toggle=button(bar,'Squads',()=>{tray.hidden=!tray.hidden;mode=''});
+ const toggle=button(bar,'Squads',()=>{tray.hidden=!tray.hidden;mode='';if(!tray.hidden&&intel.open)updateIntel()});
  const exit=button(bar,'Exit map',()=>{map.hidden=true;mode='';tray.hidden=true});
  const tray=el('div',bar);tray.id='fieldTray';tray.hidden=exit.hidden=true;
  const note=el('div',tray,'Drag a box or tap one field ape. Shift-drag also works anywhere in play.');
@@ -74,6 +74,14 @@ function install({army,renderer,getGame,playing,reset}){
  el('div',tray,'Alt + 1–4 selects a squad. Add Shift to save it.');
  const maps=el('div',tray);
  button(maps,'Kingdom map',()=>{cam={x:getGame().king.x,y:getGame().king.y,z:.08};map.hidden=false;tray.hidden=true;mode='';last=0});
+ const intel=el('details',maps);intel.style.cssText='margin:10px 0;padding:10px;background:#17352d;border-radius:9px';
+ const summary=el('summary',intel,'Human cities');summary.style.cssText='cursor:pointer;font-weight:bold;padding:6px';
+ const reports=el('div',intel);
+ const updateIntel=()=>window.ATSCityIntel?.report(reports,getGame(),s=>{
+   cam={x:s.x,y:s.y,z:clamp(Math.min(innerWidth,innerHeight)/((s.radius||470)*2.8),.05,.65)};
+   map.hidden=false;tray.hidden=true;mode='';last=0;refresh();
+ });
+ intel.ontoggle=()=>{if(intel.open)updateIntel()};
  const controls=el('span',maps);
  button(controls,'−',()=>zoom(.65));button(controls,'+',()=>zoom(1.5));
  button(controls,'Center',()=>Object.assign(cam,members().length?active().center():{x:getGame().king.x,y:getGame().king.y}));
@@ -135,6 +143,7 @@ function install({army,renderer,getGame,playing,reset}){
    if(p.x+d<0||p.x>w||p.y+d<0||p.y>h)continue;
    const t=g.world.terrain(x+size/2,y+size/2);c.fillStyle=t.water?'#216076':t.road?'#726a53':'#264838';c.fillRect(p.x,p.y,d+.5,d+.5);
   }
+  window.ATSCityIntel?.paint(c,g,project,cam.z);
   function dot(u,color,r,label){const p=project(u);c.fillStyle=color;c.beginPath();c.arc(p.x,p.y,r,0,7);c.fill();if(label){c.font='bold 13px system-ui';c.fillText(label,p.x+9,p.y+5)}}
   for(const s of g.settlements||[])dot(s,'#ffca88',6,s.name||'Village');
   const selected=new Set(members());
@@ -143,7 +152,7 @@ function install({army,renderer,getGame,playing,reset}){
   dot(g.king,'#ffcd48',7,'King');
   c.fillStyle='#fff4c9';c.font='14px system-ui';c.fillText('Kingdom   /   Drag to pan   ·   Open Squads for zoom and orders',14,h-22);
  }
- return {refresh,tick(t){if(!playing()){cancel();tray.hidden=map.hidden=exit.hidden=true;return}if(!map.hidden&&t-last>80){last=t;paint()}}};
+ return {refresh,tick(t){if(!playing()){cancel();tray.hidden=map.hidden=exit.hidden=true;return}window.ATSCityIntel?.tick(getGame(),renderer);if(!map.hidden&&t-last>80){last=t;paint()}}};
 }
 window.ATSSquads={install,picked,march};
 })();

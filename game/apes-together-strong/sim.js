@@ -20,7 +20,13 @@ class PerformanceMonitor{
  beginStep(g){this.stepStart=now();this.thinkRemaining=32;this.apeThinkRemaining=20;this.losRemaining=96;this.airReserve=g?.helis.some(h=>h.hp>0)?2:0;this.vehicleReserve=g?.vehicles.some(v=>v.hp>0)?6:this.airReserve;this.heavyLosReserve=this.vehicleReserve?18:0;Object.assign(this.counters,{simulatedApes:0,simulatedHumans:0,abstractApes:0,abstractHumans:0,aiThinks:0,losTests:0,losCacheHits:0,separationPairs:0,blastIntegrations:0,blastCollisionSweeps:0})}
  think(kind='human'){const reserve=kind==='air'?0:kind==='vehicle'?this.airReserve:this.vehicleReserve;if(this.thinkRemaining<=reserve||kind==='ape'&&this.apeThinkRemaining<=0)return false;if(kind==='ape')this.apeThinkRemaining--;this.thinkRemaining--;this.counters.aiThinks++;return true}
  finishStep(g){this.simulationMs=now()-this.stepStart;this.navigationMs=g.navigation.stats?.frameMs||0;Object.assign(this.counters,{activeApes:g.apesById.size,activeHumans:g.humansById.size,projectiles:g.bullets.length,effects:g.effects.length,aStarSearches:g.navigation.stats?.searches||g.navigation.searches||0,navigationCacheHits:g.navigation.stats?.cacheHits||0,navigationQueue:g.navigation.stats?.queueLength||0})}
- frame(ms,simulationMs,renderMs,dt,active){this.frameMs=ms;this.simulationMs=simulationMs;this.renderMs=renderMs;if(!active||dt<=0)return;this.samples[this.cursor++%180]=ms;this.sampleCount=Math.min(180,this.sampleCount+1);if(ms>25)this.slowFrames++;this.ema+=.04*(ms-this.ema);this.slowTime=this.ema>23?this.slowTime+dt:Math.max(0,this.slowTime-dt);this.recoveryTime=this.ema<18?this.recoveryTime+dt:0;if(this.slowTime>3&&this.qualityLevel<5){this.qualityLevel++;this.slowTime=0;this.recoveryTime=0}if(this.recoveryTime>8&&this.qualityLevel>0){this.qualityLevel--;this.recoveryTime=0}}
+ frame(ms,simulationMs,renderMs,dt,active){this.frameMs=ms;this.simulationMs=simulationMs;this.renderMs=renderMs;if(!active||dt<=0)return;this.samples[this.cursor++%180]=ms;this.sampleCount=Math.min(180,this.sampleCount+1);if(ms>25)this.slowFrames++;this.ema+=.04*(ms-this.ema);
+ // Hysteresis avoids repeated canvas resizes and scheduling changes near a threshold.
+ this.crowdSlow=this.ema>34?(this.crowdSlow||0)+dt:0;
+ this.crowdFast=this.ema<26?(this.crowdFast||0)+dt:0;
+ if(this.crowdSlow>.45)this.crowdPressure=true;
+ if(this.crowdFast>3)this.crowdPressure=false;
+ this.slowTime=this.ema>23?this.slowTime+dt:Math.max(0,this.slowTime-dt);this.recoveryTime=this.ema<18?this.recoveryTime+dt:0;if(this.slowTime>3&&this.qualityLevel<5){this.qualityLevel++;this.slowTime=0;this.recoveryTime=0}if(this.recoveryTime>8&&this.qualityLevel>0){this.qualityLevel--;this.recoveryTime=0}}
  snapshot(){return{frameMs:this.frameMs||0,simulationMs:this.simulationMs||0,renderMs:this.renderMs||0,navigationMs:this.navigationMs||0,slowFrames:this.slowFrames,qualityLevel:this.qualityLevel,...this.counters}}
 }
 class Pool{
@@ -34,7 +40,7 @@ class Spatial{
  add(a){if(a.hp<=0)return;const k=Math.floor(a.x/this.size)+','+Math.floor(a.y/this.size);let bucket=this.cells.get(k);if(!bucket){bucket=this.free.pop()||[];this.cells.set(k,bucket)}bucket.push(a)}
  // The crowd query retains exactly the nearest eight eligible neighbors, using
  // one fixed scratch buffer instead of two arrays and a predicate per resident.
- separationNeighbors(a,stamp,out,ds){out.length=0;ds.length=0;const r=48,limit=8;for(let i=Math.floor((a.x-r)/this.size);i<=Math.floor((a.x+r)/this.size);i++)for(let j=Math.floor((a.y-r)/this.size);j<=Math.floor((a.y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const p of list){if(p===a||p.hp<=0||p._separationStamp===stamp&&p.id<=a.id)continue;const dx=p.x-a.x,dy=p.y-a.y,d=dx*dx+dy*dy;if(d>r*r||out.length===limit&&d>=ds[limit-1])continue;let n=Math.min(out.length,limit-1);while(n>0&&ds[n-1]>d){if(n<limit){out[n]=out[n-1];ds[n]=ds[n-1]}n--}out[n]=p;ds[n]=d}}return out}
+ separationNeighbors(a,stamp,out,ds){out.length=0;ds.length=0;const r=48,limit=8;for(let i=Math.floor((a.x-r)/this.size);i<=Math.floor((a.x+r)/this.size);i++)for(let j=Math.floor((a.y-r)/this.size);j<=Math.floor((a.y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const p of list){if(p===a||p.hp<=0)continue;const dx=p.x-a.x,dy=p.y-a.y,d=dx*dx+dy*dy;if(d>r*r||out.length===limit&&d>=ds[limit-1]||p._separationStamp===stamp&&p.id<=a.id)continue;let n=Math.min(out.length,limit-1);while(n>0&&ds[n-1]>d){if(n<limit){out[n]=out[n-1];ds[n]=ds[n-1]}n--}out[n]=p;ds[n]=d}}return out}
  near(x,y,r){const out=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(list)for(const a of list)if((a.x-x)**2+(a.y-y)**2<=r*r)out.push(a)}return out}
  nearest(x,y,r,limit=8,accept=()=>true){const out=[],ds=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const a of list){const d=(a.x-x)**2+(a.y-y)**2;if(d>r*r||!accept(a)||out.length===limit&&d>=ds[limit-1])continue;let n=out.length;while(n>0&&ds[n-1]>d)n--;out.splice(n,0,a);ds.splice(n,0,d);if(out.length>limit){out.pop();ds.pop()}}}return out}
 }
@@ -335,7 +341,7 @@ class Game{
  for(const a of this.apes){
  if(a.hp<=0||this.blastActive(a)||a.wallClimb||a.onWallId||a.siegeTransition)continue;
  const st=a.settlementId?this.settlement(a.settlementId):null;
- if(a._simTier===2||a._simTier===1&&a._lodAt!==this.time||st&&dist(a,this.king)>1800&&!st.attack)continue;
+ if(a._simTier===2||(a._simTier===1||a._crowdActive)&&a._lodAt!==this.time||st&&dist(a,this.king)>1800&&!st.attack)continue;
  a._separationStamp=stamp;a._separationX=0;a._separationY=0;actors.push(a);
  }
  // Slow actors still participate as neighbors between their own updates.
@@ -345,7 +351,7 @@ class Game{
  for(const p of this.apeGrid.separationNeighbors(a,stamp,neighbors,distances)){
  this.performance.counters.separationPairs++;
  const spacing=p.id==='king'?36:a.state==='young'||p.state==='young'?24:a.attackTimer>0||p.attackTimer>0||a.state==='charge'||p.state==='charge'?32:42;
- let dx=a.x-p.x,dy=a.y-p.y,d=Math.hypot(dx,dy);if(d>=spacing)continue;
+ let dx=a.x-p.x,dy=a.y-p.y,d2=dx*dx+dy*dy;if(d2>=spacing*spacing)continue;let d=Math.sqrt(d2);
  if(!this.navigation.separationClear(a,p))continue;
  if(d<.001){
  // A stable, opposite direction for each pair also separates identical save positions.
@@ -359,7 +365,7 @@ class Game{
  for(const a of actors){
  const force=Math.hypot(a._separationX,a._separationY);if(force<=.5)continue;const dx=a._separationX/force,dy=a._separationY/force,speed=Math.min(70,force);
  const moving=a.moving,dir=a.dir;
- this.navigation.move(a,dx*40,dy*40,speed,a._simTier===1?Math.min(.1,a._lodInterval||dt):dt,true);
+ this.navigation.move(a,dx*40,dy*40,speed,(a._simTier===1||a._crowdActive)?Math.min(.1,a._lodInterval||dt):dt,true);
  a.moving=a.moving||moving;if(a.attackTimer>0)a.dir=dir;
  }
  this.apeGrid.rebuild(this.apes,this.king);
@@ -388,9 +394,25 @@ class Game{
  if(d<(this.performance.qualityLevel>=5?1300:1650)**2)return 1;return 2;
  }
  simulateActor(a,dt,kind){
- if(this.blastActive(a)||a.wallClimb){a._simTier=0;a._lodElapsed=0;if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
+ if(this.blastActive(a)||a.wallClimb){a._crowdActive=false;a._lodInterval=0;a._simTier=0;a._lodElapsed=0;if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
  const tier=this.actorTier(a),previousTier=a._simTier;a._simTier=tier;
  a._navPriority=a.id==='king'?0:a.state==='combat'||a.attackTimer>0?1:a._nav?.stuck>.8?2:kind==='ape'?3:4;
+ // On overloaded frames, distribute ordinary nearby followers over three ticks.
+ // Keep them fully simulated, retaining elapsed time and interpolating their
+ // display between updates. Immediate orders, wall transitions and the King
+ // stay at the normal cadence. Projectile collisions still run every step.
+ const stagger=tier===0&&kind==='ape'&&this.performance.crowdPressure&&this.apes.length>=120&&
+   a.state==='follow'&&!a.armyOrder&&!a.siegeTransition&&!a.onWallId&&!a.palisadeClimb;
+ if(stagger){
+   if(!a._crowdActive){a._crowdActive=true;a._lodElapsed=0;a._crowdWait=ATSUtil.hash(a.id)%3}
+   a._lodElapsed+=dt;
+   if(a._crowdWait-->0)return 0;
+   a._crowdWait=2;
+   const elapsed=a._lodElapsed;a._lodElapsed=0;
+   a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=3*dt;
+   this.performance.counters.simulatedApes++;return elapsed;
+ }
+ if(a._crowdActive){dt+=a._lodElapsed||0;a._lodElapsed=0;a._crowdActive=false;a._lodInterval=0}
  if(tier===0){a._lodInterval=0;a._lodElapsed=0;if(previousTier>0){a.perceptionTimer=0;a._sense=null}if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
  const interval=tier===1?1/15:(this.performance.qualityLevel>=5?.8:.5);
  if(a._lodElapsed===undefined)a._lodElapsed=0;
@@ -737,7 +759,7 @@ class Game{
  if(!clearSegment(endX,endY)){
  let lo=0,hi=hit;for(let i=0;i<5;i++){const mid=(lo+hi)/2;if(clearSegment(x+dx*mid,y+dy*mid,mid))lo=mid;else hi=mid}
  b.x=x+dx*lo;b.y=y+dy*lo;b.life=0;this.effect('hit',b.x,b.y,{life:.16,color:'#c7bfa3'});
- }else{b.x=endX;b.y=endY;b.z=z+(endZ-z)*hit;if(target){this.hurt(target,b.damage,{x,y,type:'bullet',owner:b.owner});b.life=0}}
+ }else{b.x=endX;b.y=endY;b.z=z+(endZ-z)*hit;if(target){this.hurt(target,b.damage,{x,y,type:'bullet',owner:b.owner,frontier:b.frontier});b.life=0}}
  }
  this.compact(this.bullets,b=>b.life>0,this.bulletPool);
  }
