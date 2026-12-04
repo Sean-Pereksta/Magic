@@ -422,7 +422,7 @@ class Game{
  // Local steps bypass route finding but retain wall, trunk and water clearance.
  const actors=this._separationActors||(this._separationActors=[]),neighbors=this._separationNeighbors||(this._separationNeighbors=[]),distances=this._separationDistances||(this._separationDistances=[]),stamp=this._separationStamp=(this._separationStamp||0)+1;actors.length=0;
  for(const a of this.apes){
- if(a.hp<=0||this.blastActive(a)||a.wallClimb||a.onWallId||a.siegeTransition)continue;
+ if(a.hp<=0||this.blastActive(a)||a.wallClimb||a.onWallId||a.siegeTransition||a.palisadeClimb)continue;
  const st=a.settlementId?this.settlement(a.settlementId):null;
  if(a._simTier===2||(a._simTier===1||a._crowdActive)&&a._lodAt!==this.time||st&&dist(a,this.king)>1800&&!st.attack)continue;
  a._separationStamp=stamp;a._separationX=0;a._separationY=0;actors.push(a);
@@ -435,7 +435,7 @@ class Game{
  this.performance.counters.separationPairs++;
  const spacing=p.id==='king'?36:a.state==='young'||p.state==='young'?24:a.attackTimer>0||p.attackTimer>0||a.state==='charge'||p.state==='charge'?32:42;
  let dx=a.x-p.x,dy=a.y-p.y,d2=dx*dx+dy*dy;if(d2>=spacing*spacing)continue;let d=Math.sqrt(d2);
- if(!this.navigation.separationClear(a,p))continue;
+ if(p.palisadeClimb||!this.navigation.separationClear(a,p))continue;
  if(d<.001){
  // A stable, opposite direction for each pair also separates identical save positions.
  const first=a.id<p.id,angle=ATSUtil.hash(first?a.id+':'+p.id:p.id+':'+a.id)/4294967296*TAU;
@@ -450,7 +450,7 @@ class Game{
  const force2=a._separationX*a._separationX+a._separationY*a._separationY;if(force2<=.25)continue;
  const beforeX=Math.floor(a.x/size),beforeY=Math.floor(a.y/size),force=Math.sqrt(force2);const dx=a._separationX/force,dy=a._separationY/force,speed=Math.min(70,force);
  const moving=a.moving,dir=a.dir;
- this.navigation.move(a,dx*40,dy*40,speed,(a._simTier===1||a._crowdActive)?Math.min(.1,a._lodInterval||dt):dt,true);
+ this.navigation.move(a,dx*40,dy*40,speed,(a._simTier===1||a._crowdActive)?Math.min(.1,a._lodInterval||dt):dt,true,false);
  a.moving=a.moving||moving;if(a.attackTimer>0)a.dir=dir;
  if(!crossed&&(Math.floor(a.x/size)!==beforeX||Math.floor(a.y/size)!==beforeY))crossed=true;
  }
@@ -510,6 +510,7 @@ class Game{
  if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return elapsed;
  }
  abstractActor(a,dt,kind){
+ if(a.palisadeClimb)return;
  if(this.updateBlastReaction(a,dt))return;
  a.moving=false;a.hitTimer=Math.max(0,(a.hitTimer||0)-dt);a.attackTimer=Math.max(0,(a.attackTimer||0)-dt);
  let target=null,speed=0;
@@ -528,7 +529,18 @@ class Game{
  // cannot fight or pass through obstacles while abstract.
  if(target){
  if(kind==='vehicle'&&a.state==='raid'&&this.forces.vehicleMove){a._navPriority=5;this.forces.vehicleMove(a,target,dt);return}
- const radius=a.radius||(kind==='vehicle'?21:a.state==='young'?7:10),profile=kind==='vehicle'?a.vehicleClass:kind==='ape'?'ape':'human',step=point=>{const dx=point.x-a.x,dy=point.y-a.y,d=Math.hypot(dx,dy),travel=Math.min(60,speed*dt,d);if(d<.001||!this.navigation.clearSegment(a.x,a.y,a.x+dx/d*travel,a.y+dy/d*travel,radius,profile))return false;a.x+=dx/d*travel;a.y+=dy/d*travel;a.dir=Math.atan2(dy,dx);a.moving=true;return true};
+ const radius=a.radius||(kind==='vehicle'?21:a.state==='young'?7:10),profile=kind==='vehicle'?a.vehicleClass:kind==='ape'?'ape':'human',step=point=>{const dx=point.x-a.x,dy=point.y-a.y,d=Math.hypot(dx,dy),travel=Math.min(60,speed*dt,d);if(d<.001)return false;
+ const tx=a.x+dx/d*travel,ty=a.y+dy/d*travel;
+ if(!this.navigation.clearSegment(a.x,a.y,tx,ty,radius,profile)){
+   // A coarse tick can span a whole wall. Approach in short physical steps
+   // until contact, then let the same timed climb run even off screen.
+   if(kind!=='ape'||!this.navigation.routeSegment(a.x,a.y,tx,ty,radius,profile))return false;
+   for(let left=travel;left>0&&!a.palisadeClimb;left-=4){
+     this.navigation.move(a,point.x-a.x,point.y-a.y,Math.min(4,left),1,true);
+     if(!a.moving)break;
+   }
+   return !!(a.moving||a.palisadeClimb);
+ }a.x+=dx/d*travel;a.y+=dy/d*travel;a.dir=Math.atan2(dy,dx);a.moving=true;return true};
  // Far followers keep the same committed crossing and shared local corridors
  // as visible apes, evaluated only at their existing staggered coarse cadence.
  if(kind==='ape'&&a.state==='follow'){a._navPriority=a.recallOrder?2:5;if(a._navCrossing||distance2(a,target)>30**2)step(this.navigation.steer(a,target,radius,dt));return}

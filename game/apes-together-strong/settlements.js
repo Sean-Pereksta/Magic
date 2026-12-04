@@ -3,9 +3,11 @@
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hash=value=>{let n=0;for(const c of String(value))n=(Math.imul(n,31)+c.charCodeAt(0))>>>0;return n};
-const LABELS={hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
+const LABELS={hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',upgradeBarrier:'Upgrade palisade',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
 const WORK={hut:18,garden:22,cooking:24,storage:35,workShelter:28,lodge:35,barrier:35,lookout:40,repairHut:16,rebuildHut:24,repairBarrier:18,repairFacility:20,lumber:6};
 const TIMBER={hut:6,garden:6,cooking:6,storage:6,workShelter:8,lodge:10,barrier:8,lookout:12,repairHut:4,rebuildHut:6,repairBarrier:4,repairFacility:4,lumber:0};
+const WALL_UPGRADES={2:{timber:10,work:40,hp:180},3:{timber:18,work:65,hp:260}};
+const wallTier=b=>clamp(Math.floor(Number(b?.wallTier)||1),1,3);
 const HOUSING={hut:{capacity:10,hp:100},longhouse:{capacity:24,hp:220},canopyHut:{capacity:40,hp:340}};
 const DEFENSES={spearTower:{range:900,damage:18,speed:360,reload:2.4,hp:220,height:90},spearBattery:{range:1000,damage:22,speed:410,reload:1.2,hp:360,height:70},spearBallista:{range:1150,damage:62,speed:480,reload:3.4,hp:520,height:45}};
 const FACILITIES=new Set([...Object.keys(DEFENSES),'training','nursery','rallyGrove','orchard']);
@@ -32,6 +34,7 @@ class Settlements {
  tier(){const tier=this.game.progression?.tier;if(tier!==undefined)return clamp(tier,0,2);const p=this.game.population||0;return p>=200?2:p>=100?1:0}
  expansion(s){return clamp(Math.floor(s.expansionLevel||0),0,2)}
  evaluate(x,y){const w=this.game.world,t=w.terrain(x,y),objects=w.getObjects(x,y,390),trees=objects.filter(o=>o.type==='tree'&&!o.dead).length,berries=objects.filter(o=>o.type==='berry').length,region=w.districtAt(x,y);let water=false;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(w.terrain(x+Math.cos(a)*210,y+Math.sin(a)*210).water)water=true}const risk=w.getSites(x,y,700).filter(s=>!s.cleared&&s.guards>0).length;return {fertility:region.fertility,wood:trees,berries,water,cover:clamp(trees/16,.1,1),capacity:Math.round(12+berries*5+(water?12:0)+region.fertility*10),risk,biome:t.biome,region:region.name}}
+ baseTowerStats(kind){return DEFENSES[kind]}
  init(s){
   if(this.initialized.get(s)===this.game.world&&s.structuresVersion===1&&s.livingVersion===1&&s.economyVersion===2&&s._initializedCommissions===s.commissions&&s._initializedHutCount===s.huts?.length)return;
   const legacyProduction=s.livingVersion!==1?{garden:s.gardens||0,cooking:s.cooking||0,storage:s.stores||0}:null;
@@ -70,8 +73,9 @@ class Settlements {
    const reason=!near?'Visit the great lodge to commission construction.':c.expansion&&built?'This lodge upgrade is complete.':c.expansion&&queued?'This lodge upgrade is already queued.':s.wood<c.wood?'Not enough village timber.':s.food<c.food?'Not enough village food.':'';
    return{kind,label:c.label,description:c.description,cost:{wood:c.wood,food:c.food},totalWork:c.work,limit,built,queued,unlocked:true,available:!reason,reason};
   });
-  const p=s.perimeter,coverage=this.perimeterCoverage(s),pending=p&&coverage.complete<coverage.total&&p.stage!=='blocked',wood=p?.totalWood||Math.ceil((this.defenseExtent(s)+70)*8/64)*8+16;
-  catalog.push({kind:'perimeter',label:'Complete Palisade Perimeter',description:'Survey walls and four gates around the settlement. Workers build progressively, spending timber per section as supplies arrive.',cost:{wood,food:0},totalWork:0,built:coverage.complete,queued:coverage.total-coverage.complete,limit:Infinity,available:near&&!pending,reason:!near?'Visit the great lodge to plan defenses.':pending?'Perimeter blueprint in progress.':'',blueprint:true});
+  const p=s.perimeter,coverage=this.perimeterCoverage(s),pending=p&&coverage.complete<coverage.total&&p.stage!=='blocked';
+  const estimate=pending?p:this.perimeterPlan(s);
+  catalog.push({kind:'perimeter',label:'Complete Palisade Perimeter',description:'Build joined walls and four friendly gates. The King and apes can climb solid sections. Workers spend 8 timber per wall and 12 per gate as they finish. '+this.perimeterStatus(s),cost:{wood:estimate.totalWood,food:0},totalWork:0,built:coverage.complete,queued:pending?coverage.total-coverage.complete:0,limit:Infinity,available:near&&!pending,reason:!near?'Visit the great lodge to plan defenses.':pending?this.perimeterStatus(s):'',blueprint:true});
   return catalog;
  }
  commission(id,kind){const s=this.game.settlement(id);if(!s)return{ok:false,reason:'This village no longer exists.'};if(kind==='perimeter'){this.init(s);return this.completePerimeter(s)}const entry=this.catalog(s).find(c=>c.kind===kind);if(!entry)return{ok:false,reason:'Unknown construction commission.'};if(!entry.available)return{ok:false,reason:entry.reason};const spec=COMMISSIONS[kind],p=this.queue(s,spec.kind,null,{commissioned:true});if(!p)return{ok:false,reason:'The project could not be queued.'};
@@ -105,12 +109,19 @@ class Settlements {
   for(const a of new Set(actors)){
    const profile=a.id?.startsWith('human')?'human':'ape',radius=a.id==='king'?12:10;if(a.hp<=0||w.fortificationPassable(wall,profile)||!w._touches(wall,a.x,a.y,radius))continue;
    const vertical=(wall.w||0)<(wall.h||0),half=(vertical?wall.w:wall.h)/2,offset=vertical?a.x-wall.x:a.y-wall.y,preferred=Math.sign(offset)||Math.sign(vertical?s.x-wall.x:s.y-wall.y)||1;
-   for(const sign of[preferred,-preferred]){const point={x:vertical?wall.x+sign*(half+radius+3):a.x,y:vertical?a.y:wall.y+sign*(half+radius+3)};if(w.actorBlocked(point.x,point.y,radius,profile))continue;a.x=point.x;a.y=point.y;a._nav=null;break}
+   if(a.palisadeClimb)continue; // The climb controller validates moving landings.
+   // At a corner both straight exits can be inside the neighboring wall.
+   release:for(const sign of [preferred,-preferred])for(const along of [0,12,-12,24,-24,36,-36,48,-48]){
+    const point={x:vertical?wall.x+sign*(half+radius+3):a.x+along,y:vertical?a.y+along:wall.y+sign*(half+radius+3)};
+    if(w.actorBlocked(point.x,point.y,radius,profile))continue;
+    a.x=point.x;a.y=point.y;a._nav=null;break release;
+   }
   }
  }
  raidEntrance(s,a,target){
   const p=s.perimeter;if(!p||p.stage==='surveying'||p.stage==='blocked')return null;
-  const outside=q=>Math.max(Math.abs(q.x-s.x),Math.abs(q.y-s.y))>p.radius-24;if(!outside(a)||outside(target))return null;
+  const [east,south,west,north]=p.sides||Array(4).fill(p.radius);
+  const outside=q=>q.x-s.x>east-24||q.y-s.y>south-24||s.x-q.x>west-24||s.y-q.y>north-24;if(!outside(a)||outside(target))return null;
   if(!s._raidEntries||this.game.time>=(s._raidEntriesAt||0)||s._raidRevision!==this.game.world.navRevision){s._raidEntriesAt=this.game.time+3;s._raidRevision=this.game.world.navRevision;const walls=new Map(s.barriers.map(b=>[b.id,b]));s._raidEntries=p.plots.map(o=>({plot:o,wall:walls.get(o.existingId||o.projectId+'-barrier')})).filter(e=>e.plot.gate||!e.wall||e.wall.hp<=0)}
   const entry=s._raidEntries.slice().sort((a1,b1)=>Number(!!a1.wall&&a1.wall.hp>0)-Number(!!b1.wall&&b1.wall.hp>0)||distance(a,a1.plot)-distance(a,b1.plot))[0];if(!entry)return null;
   const point=entry.plot,vertical=Math.abs(Math.cos(point.barrierDir))<.5,sign=vertical?Math.sign(point.x-s.x):Math.sign(point.y-s.y),inside=distance(a,point)<60||!entry.wall||entry.wall.hp<=0;
@@ -220,39 +231,223 @@ class Settlements {
   const p=s.perimeter;if(!p)return{complete:0,total:0};const completed=new Set((s.barriers||[]).filter(b=>b.hp>0).map(b=>b.id));
   return{complete:p.plots.filter(o=>completed.has(o.projectId+'-barrier')||o.existingId&&completed.has(o.existingId)).length,total:p.total||p.plots.length};
  }
+ wallPolicy(s){
+  return s.wallPolicy??={mode:'manual',repairs:true,reserve:0,tier:1};
+ }
+ setWallPolicy(s,patch={}){
+  if(!s)return {ok:false,reason:'Village unavailable.'};
+  const next={...this.wallPolicy(s),...patch};
+  if(!['manual','maintain','ring','expand'].includes(next.mode)||![1,2,3].includes(Number(next.tier))||
+     !Number.isFinite(Number(next.reserve))||Number(next.reserve)<0)return {ok:false,reason:'Choose a wall policy, tier and nonnegative timber reserve.'};
+  s.wallPolicy={mode:next.mode,repairs:!!next.repairs,reserve:Math.floor(Number(next.reserve)),tier:Number(next.tier)};
+  s.wallOrdersConfigured=true;s._wallCouncilAt=0;this.invalidate(s);this.scheduleWalls(s);
+  return {ok:true,reason:this.wallStatus(s)};
+ }
+ wallTimberNeed(s){
+  let cost=0;
+  for(const p of s.projects)if(!p.done&&!p.paidCost&&['repairBarrier','upgradeBarrier','barrier'].includes(p.kind)&&
+   (!p.pausedForWallPolicy||p.pausedForWallPolicy==='timber'))cost=Math.max(cost,p.timber||0);
+  return cost?this.wallPolicy(s).reserve+cost:0;
+ }
+ wallStatus(s){
+  const policy=this.wallPolicy(s),notes=[];
+  if(policy.mode!=='manual'&&s.governorId==null)notes.push('Appoint a governor to run this wall policy.');
+  if(!policy.repairs)notes.push('Automatic wall repairs are off.');
+  const jobs=s.projects.filter(p=>!p.done&&p.kind==='upgradeBarrier');
+  if(jobs.length)notes.push(jobs.length+' upgrade '+(jobs.length===1?'project':'projects')+' queued.');
+  const held=s.projects.find(p=>p.pausedForWallPolicy==='timber');
+  if(held&&policy.reserve+held.timber>this.woodCapacity(s))notes.push('Lower the reserve or increase timber storage to fund this work.');
+  else if(held)notes.push('Waiting for '+Math.ceil(Math.max(0,policy.reserve+held.timber-s.wood))+' more timber to protect the reserve.');
+  if(s.barriers.some(b=>b.hp<=0)&&!policy.repairs)notes.push('Enable repairs to restore breaches before upgrading them.');
+  return notes.join(' ')||({manual:'Existing village construction rules apply.',maintain:'Maintain existing defenses without starting a new ring.',ring:'Build and maintain one perimeter.',expand:'Add an outer ring when completed buildings extend beyond the current walls.'})[policy.mode];
+ }
+ upgradeWalls(s,tier){
+  tier=Number(tier);
+  if(!s||this.lodgeAt()!==s)return {ok:false,reason:'Visit the great lodge to order upgrades.'};
+  if(!WALL_UPGRADES[tier])return {ok:false,reason:'Choose tier 2 or 3.'};
+  let count=0,wood=0;
+  for(const b of s.barriers){
+   const from=Math.max(wallTier(b),b.orderedWallTier||1);
+   if(from>=tier)continue;
+   b.orderedWallTier=tier;count++;
+   for(let t=from+1;t<=tier;t++)wood+=WALL_UPGRADES[t].timber;
+  }
+  if(!count)return {ok:false,reason:'No existing walls or gates need that order.'};
+  s._wallCouncilAt=0;this.scheduleWalls(s);this.invalidate(s);
+  return {ok:true,reason:'Ordered upgrades for '+count+' sections. Builders use up to '+wood+' timber as work finishes.'};
+ }
+ outgrewWalls(s){
+  const p=s.perimeter;if(!p||p.stage!=='complete')return false;
+  const [east,south,west,north]=p.sides||Array(4).fill(p.radius);
+  // A wall, upgrade, proposed plot or expanding simulation radius must never
+  // itself trigger another enclosure. Only actual completed buildings count.
+  return [s.huts,s.structures,s.facilities].some(list=>list?.some(o=>{
+   if(o.activityZone||o.fortification||o.dead||o.hp<=0||(o.stage??4)<4)return false;
+   const dx=o.x-s.x,dy=o.y-s.y,w=Math.max(20,(o.w||0)/2),h=Math.max(20,(o.h||0)/2);
+   return dx+w>east||w-dx>west||dy+h>south||h-dy>north;
+  }));
+ }
+ scheduleWalls(s){
+  const policy=this.wallPolicy(s),governed=policy.mode!=='manual'&&s.governorId!=null;
+  const target=b=>Math.max(b.orderedWallTier||1,governed?policy.tier:1);
+  const now=this.game.time;
+  if(now>=(s._wallCouncilAt||0)){
+   s._wallCouncilAt=now+5;
+   const p=s.perimeter;
+   if(governed&&!s.attack&&s.population>0&&['ring','expand'].includes(policy.mode)&&
+      (!p||p.stage==='blocked'&&now>=(p.retryAfter||0)||policy.mode==='expand'&&this.outgrewWalls(s))){
+    this.beginPerimeter(s,true);
+   }
+   // Keep only a few upgrade sites on the job board. The durable order lives
+   // on each selected wall so newly constructed walls are not added to a
+   // one-time order, and tier 3 always requires finishing tier 2 first.
+   const queued=new Set(s.projects.filter(o=>!o.done&&o.kind==='upgradeBarrier').map(o=>o.structureId));
+   for(const b of s.barriers){
+    if(queued.size>=3)break;
+    const tier=wallTier(b)+1;
+    if(b.hp<=0||b.dead||tier>target(b)||queued.has(b.id))continue;
+    const spec=WALL_UPGRADES[tier],job=this.queue(s,'upgradeBarrier',b);
+    if(!job)continue;
+    Object.assign(job,{targetTier:tier,timber:spec.timber,totalWork:spec.work,gate:!!b.gate,
+     barrierWidth:Math.max(b.w||0,b.h||0)||b.width||64,barrierDir:b.w<b.h?Math.PI/2:0});
+    if(b.pausedWallUpgrade?.tier===tier){
+     job.work=clamp(b.pausedWallUpgrade.work||0,0,spec.work);job.progress=job.work/spec.work;
+     job.stage=Math.min(3,Math.floor(job.progress*3)+1);delete b.pausedWallUpgrade;
+    }
+    queued.add(b.id);
+   }
+  }
+  if(policy.repairs&&(s.perimeter||governed||s.wallOrdersConfigured||s.barriers.some(b=>b.orderedWallTier))&&!s.projects.some(p=>p.kind==='repairBarrier')){
+   const damaged=s.barriers.find(b=>b.hp<=0)||s.barriers.find(b=>b.hp<b.maxHp);
+   if(damaged)this.queue(s,'repairBarrier',damaged);
+  }
+  let changed=false;
+  for(const p of s.projects){
+   if(!['barrier','repairBarrier','upgradeBarrier'].includes(p.kind)||p.done||p.paidCost)continue;
+   const b=p.structureId&&s.barriers.find(o=>o.id===p.structureId);
+   let pause='';
+   if(p.kind==='repairBarrier'&&!policy.repairs)pause='repairs';
+   if(p.kind==='upgradeBarrier'){
+    if(!b||wallTier(b)>=p.targetTier){p.done=true;changed=true;continue}
+    if(target(b)<p.targetTier){
+     // A revoked governor order must not monopolize the three active sites.
+     if(p.work>0)b.pausedWallUpgrade={tier:p.targetTier,work:p.work};
+     p.done=true;changed=true;continue;
+    }
+    else if(b.hp<=0||b.dead)pause='breach';
+   }
+   if(!pause&&(policy.reserve>0||p.kind==='upgradeBarrier')&&s.wood<policy.reserve+p.timber&&!p.treeIds?.length)pause='timber';
+   if((p.pausedForWallPolicy||'')!==pause){p.pausedForWallPolicy=pause;changed=true}
+  }
+  if(changed){s.projects=s.projects.filter(p=>!p.done);s._wallCouncilAt=0;this.invalidate(s)}
+ }
+ perimeterStatus(s){
+  const p=s.perimeter;if(!p)return 'Timber is estimated until the survey finishes.';
+  if(p.stage==='blocked')return 'No clear route found. Retry the survey when the ground is clear.';
+  if(p.stage==='surveying')return 'Surveying '+p.cursor+' of '+p.total+' sites. No timber spent.';
+  const {complete,total}=this.perimeterCoverage(s),count=complete+' of '+total+' sections standing. ';
+  if(complete===total)return count+'A new order adds an outer wall.';
+  if(s.attack)return count+'Construction pauses during raids. Repairs continue.';
+  if(!s.builders)return count+'Waiting for builders.';
+  const next=s.projects.find(o=>o.perimeter&&!o.done&&!o.waiting);
+  if(next?.treeIds?.length)return count+'Clearing the approaches.';
+  if(next&&s.wood<next.timber)return count+'Need '+Math.ceil(next.timber-s.wood)+' more timber for the next section.';
+  return count+(p.stage==='complete'?'Repairing breaches.':'Construction underway.');
+ }
+ perimeterPlan(s){
+  // Size each face independently. A distant orchard to the east should
+  // not push all four walls into rivers or neighboring settlements.
+  const extents=s.perimeter?.stage==='complete'?[...(s.perimeter.sides||Array(4).fill(s.perimeter.radius))]:[100,100,100,100];
+  for(const list of [s.huts,s.structures,s.facilities,s.projects,s.barriers])for(const o of list||[]){
+   if(o.activityZone||o.awaitingPlot||o.kind==='lumber'||!Number.isFinite(o.x)||!Number.isFinite(o.y))continue;
+   const dx=o.x-s.x,dy=o.y-s.y,w=Math.max(40,(o.w||0)/2),h=Math.max(40,(o.h||0)/2);
+   [dx+w,dy+h,w-dx,h-dy].forEach((v,i)=>extents[i]=Math.max(extents[i],v));
+  }
+  // Keep compact villages square so their gates line up across rings.
+  if(Math.max(...extents)<=Math.min(...extents)*2)extents.fill(Math.max(...extents));
+  const p={version:2,serial:(s.perimeterSerial||0)+1,sides:extents.map(v=>Math.ceil((v+70)/30)*30),attempts:0,createdAt:this.game.time};
+  this.resetSurvey(p);return p;
+ }
+ resetSurvey(p){
+  const [e,s,w,n]=p.sides;
+  p.radius=Math.max(...p.sides);p.counts=[s+n,e+w,s+n,e+w].map(span=>Math.ceil(span/64));
+  p.slots=Math.max(...p.counts);p.total=p.counts.reduce((a,b)=>a+b,0);p.totalWood=p.total*8+16;
+  p.plots=[];p.cursor=0;p.stage='surveying';
+ }
  completePerimeter(s){
   if(this.lodgeAt()!==s)return{ok:false,reason:'Visit the main hut to plan defenses.'};
-  if(s.perimeter&&this.perimeterCoverage(s).complete<this.perimeterCoverage(s).total&&s.perimeter.stage!=='blocked')return{ok:false,reason:'The perimeter blueprint is already in progress.'};
-  const radius=Math.ceil((this.defenseExtent(s)+70)/30)*30,slots=Math.ceil(2*radius/64),serial=(s.perimeterSerial||0)+1;s.perimeterSerial=serial;
-  s.perimeter={version:1,serial,radius,slots,total:slots*4,plots:[],cursor:0,stage:'surveying',totalWood:slots*4*8+4*4,createdAt:this.game.time};s._jobsAt=0;
-  this.advancePerimeter(s);return{ok:true,reason:'Perimeter blueprint planned. Workers use timber as each section is built.'};
+  return this.beginPerimeter(s,false);
+ }
+ beginPerimeter(s,governor){
+  const coverage=this.perimeterCoverage(s);
+  if(s.perimeter&&coverage.complete<coverage.total&&s.perimeter.stage!=='blocked')return{ok:false,reason:'The perimeter blueprint is already in progress.'};
+  const p=s.perimeter=this.perimeterPlan(s);p.governor=governor;s.perimeterSerial=p.serial;s._jobsAt=0;this._plotIndex=null;
+  this.advancePerimeter(s);return{ok:true,reason:'Perimeter planned. '+this.perimeterStatus(s)};
+ }
+ perimeterPoint(s,p){
+  // Preserve unfinished square surveys and their original slot IDs on load.
+  const counts=p.counts||Array(4).fill(p.slots),[e,so,w,n]=p.sides||Array(4).fill(p.radius);
+  let side=0,i=p.cursor;while(i>=counts[side])i-=counts[side++];
+  const vertical=side%2===0,step=(vertical?so+n:e+w)/counts[side];
+  const reverse=p.version===2&&(side===1||side===2);
+  const along=(reverse?counts[side]-i-.5:i+.5)*step-(vertical?n:w);
+  return {x:s.x+(side===0?e:side===2?-w:along),y:s.y+(side===1?so:side===3?-n:along),
+   side,gate:i===Math.floor(counts[side]/2),barrierDir:vertical?Math.PI/2:0,barrierWidth:step+6};
+ }
+ surveyWall(s,point){
+  const w=this.game.world,vertical=Math.abs(Math.cos(point.barrierDir))<.5,trees=new Set();
+  const probes=[],width=point.barrierWidth,steps=Math.ceil(width/16);
+  for(let i=0;i<=steps;i++)probes.push([width*(i/steps-.5),0,14]);
+  // Reserve a clear approach and landing on each side of the wall. In
+  // particular a completed friendly gate must never open straight into a tree.
+  for(const sign of [-1,1])for(const across of point.gate?[20,40]:[24])probes.push([0,sign*across,14]);
+  for(const [along,across,r] of probes){
+   const x=point.x+(vertical?across:along),y=point.y+(vertical?along:across);
+   const info=w.settlementPlot?.(x,y,r,{settlementId:s.id,requestId:s.id+'-perimeter',clearTerrain:true});
+   if(info?.pending)return {pending:true};
+   if(info?.water||info?.valid===false&&!info.blocked?.length||w.terrain(x,y).water)return {blocked:true};
+   for(const o of (info?.blocked||w.getObjects(x,y,28)).concat(info?.trees||[],info?.rocks||[])){
+    if(!o.solid||o.dead||o.hp===0||o.type==='apeBarricade'&&o.settlementId===s.id)continue;
+    if(o.type==='tree'||o.type==='rock')trees.add(o.id);
+    else return {blocked:true};
+   }
+  }
+  return {treeIds:[...trees]};
  }
  advancePerimeter(s){
-  const p=s.perimeter;if(!p||p.stage==='blocked')return;
+  const p=s.perimeter;if(!p||p.stage==='blocked'||p.stage==='complete')return;
   if(p.stage==='surveying'){
-   const step=2*p.radius/p.slots,w=this.game.world;let budget=32;
+   // Bound terrain queries per economy tick even on a very large map.
+   let budget=8;
    while(p.cursor<p.total&&budget-->0){
-    const i=p.cursor%p.slots,side=Math.floor(p.cursor/p.slots),along=-p.radius+(i+.5)*step,vertical=side%2===0;
-    const point={x:s.x+(side===0?p.radius:side===2?-p.radius:along),y:s.y+(side===1?p.radius:side===3?-p.radius:along)};
-    const gate=i===Math.floor(p.slots/2),width=step+6,trees=new Set();let pending=false,blocked=false;
-    // Sample the full segment footprint, including both ends, not just its centre.
-    for(const t of[-.5,0,.5]){const x=point.x+(vertical?0:width*t),y=point.y+(vertical?width*t:0),info=w.settlementPlot?.(x,y,12,{settlementId:s.id,requestId:s.id+'-perimeter',clearTerrain:true});if(info?.pending){pending=true;break}if(w.terrain(x,y).water||info?.water){blocked=true;break}for(const o of (info?.blocked||w.getObjects(x,y,28)).concat(info?.trees||[],info?.rocks||[])){if(!o.solid||o.dead||o.hp===0||o.type==='apeBarricade'&&o.settlementId===s.id)continue;if(['tree','rock'].includes(o.type))trees.add(o.id);else{blocked=true;break}}}
-    if(pending)return;
-    if(blocked){p.attempts=(p.attempts||0)+1;if(p.attempts>=16){p.stage='blocked';this.warn(s,'perimeter','perimeter survey needs open ground; no timber spent');return}p.radius+=30;p.slots=Math.ceil(2*p.radius/64);p.total=p.slots*4;p.cursor=0;p.plots=[];p.totalWood=p.total*8+16;return}
-    const existing=(s.barriers||[]).find(b=>b.hp>0&&Math.abs(b.x-point.x)<5&&Math.abs(b.y-point.y)<5&&Math.max(b.w,b.h)>=width-4&&!!b.gate===gate);
-    p.plots.push({...point,gate,barrierDir:vertical?Math.PI/2:0,barrierWidth:width,ringLayout:'enclosure-v1',ringId:'perimeter-'+p.serial,ringSlot:p.cursor,ringRadius:p.radius,treeIds:[...trees],projectId:s.id+'-perimeter-'+p.serial+'-'+p.cursor,existingId:existing?.id});p.cursor++;
+    const point=this.perimeterPoint(s,p),survey=this.surveyWall(s,point);
+    if(survey.pending)return;
+    if(survey.blocked){
+     p.attempts=(p.attempts||0)+1;
+     if(p.attempts>=16){p.stage='blocked';p.retryAfter=this.game.time+120;p.plots=[];this._plotIndex=null;this.warn(s,'perimeter','perimeter survey needs open ground. No timber spent.');return}
+     p.sides??=Array(4).fill(p.radius);p.sides[point.side]+=30;p.version=2;this.resetSurvey(p);this._plotIndex=null;return;
+    }
+    const existing=(s.barriers||[]).find(b=>Math.abs(b.x-point.x)<2&&Math.abs(b.y-point.y)<2&&
+     (b.w<b.h)===(point.side%2===0)&&Math.max(b.w,b.h)>=point.barrierWidth-2&&!!b.gate===point.gate);
+    p.plots.push({...point,ringLayout:'enclosure-v1',ringId:'perimeter-'+p.serial,ringSlot:p.cursor,ringRadius:p.radius,
+      treeIds:survey.treeIds,projectId:s.id+'-perimeter-'+p.serial+'-'+p.cursor,existingId:existing?.id});p.cursor++;
    }
-   if(p.cursor>=p.total){p.stage='building';p.totalWood=p.plots.reduce((n,o)=>n+(o.existingId?0:o.gate?12:8),0);p.cursor=0;this.warn(s,'blueprint','perimeter surveyed: '+p.totalWood+' timber, including four gates','green')}
+   if(p.cursor>=p.total){p.stage='building';p.totalWood=p.plots.reduce((n,o)=>n+(o.existingId?0:o.gate?12:8),0);p.cursor=0;this.warn(s,'blueprint','perimeter surveyed. '+p.totalWood+' timber including four gates.','green')}
   }
   if(p.stage==='building'){
-   // At most six material projects at once; the saved blueprint holds the rest.
-   const pending=s.projects.filter(o=>o.perimeter&&!o.done).length;if(pending>=6)return;
-   let added=false;for(let n=0;n<6-pending&&p.cursor<p.plots.length;n++){
-    const plot=p.plots[p.cursor++];if(plot.existingId)continue;
-    const project={...plot,id:plot.projectId,kind:'barrier',perimeter:true,stage:0,progress:0,work:0,totalWork:plot.gate?45:35,timber:plot.gate?12:8,clearProgress:0,createdAt:this.game.time};s.projects.push(project);added=true;
+   const jobs=new Set(s.projects.filter(o=>o.perimeter&&!o.done).map(o=>o.id));if(jobs.size>=6)return;
+   const built=new Set(s.barriers.map(o=>o.id));let added=false;
+   // Reconcile the blueprint with actual walls and jobs. An interrupted or
+   // missing project can be requeued without duplicating or charging for a wall.
+   for(let n=0;n<p.plots.length&&jobs.size<6;n++){
+    const plot=p.plots[p.cursor%p.plots.length];p.cursor=(p.cursor%p.plots.length)+1;
+    if(built.has(plot.existingId)||built.has(plot.projectId+'-barrier')||jobs.has(plot.projectId))continue;
+    delete plot.existingId;
+    const project={...plot,treeIds:[...(plot.treeIds||[])],id:plot.projectId,kind:'barrier',perimeter:true,stage:0,progress:0,work:0,totalWork:plot.gate?45:35,timber:plot.gate?12:8,clearProgress:0,createdAt:this.game.time};
+    s.projects.push(project);jobs.add(project.id);added=true;
    }
    if(added)this.invalidate(s);
-   if(p.cursor===p.plots.length&&this.perimeterCoverage(s).complete===p.total)p.stage='complete';
+   if(!jobs.size&&this.perimeterCoverage(s).complete===p.total){p.stage='complete';p.cursor=p.total;this.warn(s,'wallsFinished','the village perimeter and four gates are complete.','green')}
   }
  }
 
@@ -296,6 +491,15 @@ class Settlements {
     if([0,Math.PI*.68,Math.PI*1.37].some(a=>Math.cos(angle-a)>0&&Math.abs(Math.sin(angle-a))*radius<30)){search.slot++;continue}
    }
    this.counters.plotChecks++;let occupied=false;const cx=Math.floor(point.x/160),cy=Math.floor(point.y/160);for(let x=cx-1;x<=cx+1&&!occupied;x++)for(let y=cy-1;y<=cy+1&&!occupied;y++)for(const o of index.cells.get(x+','+y)||[]){if(kind==='barrier'&&(o.fortification||o.kind==='barrier')?distance(o,point)<(point.barrierWidth||62)*.45:distance(o,point)<plotRadius+size(o.kind||'hut')+34){occupied=true;break}}if(occupied){search.slot++;continue}
+   if(kind==='barrier'){
+    const check=this.surveyWall(s,point);
+    if(check.pending)return null;
+    search.slot++;
+    if(!check.blocked)return {...point,treeIds:check.treeIds};
+    // Keep a paid order resumable without scanning a whole forest in one tick.
+    if(attempt>=7)return null;
+    continue;
+   }
    const info=w.settlementPlot?.(point.x,point.y,plotRadius,{settlementId:s.id,requestId:search.id||s.id,clearTerrain:true});
    if(info?.pending)return null; // Retry this same location once streaming finishes.
    search.slot++;
@@ -366,7 +570,7 @@ class Settlements {
   let b=this.boards.get(s);const concurrency=clamp(Math.ceil((s.builders||0)/12),1,6);
   if(b&&b.projects===s.projects&&b.length===s.projects.length&&b.concurrency===concurrency)return b;
   b={projects:s.projects,length:s.projects.length,concurrency,byId:new Map(),ordered:[],lumber:[],waiting:[],clearing:[],repairReserve:0};
-  for(const p of s.projects){if(p.done)continue;b.byId.set(p.id,p);if(p.awaitingPlot)b.waiting.push(p);else if(p.kind==='lumber')b.lumber.push(p);else b.ordered.push(p);if(!p.paidCost&&['repairHut','rebuildHut','repairBarrier'].includes(p.kind))b.repairReserve+=p.timber||0}
+  for(const p of s.projects){if(p.done)continue;b.byId.set(p.id,p);if(p.pausedForWallPolicy){p.waiting=true;continue}if(p.awaitingPlot)b.waiting.push(p);else if(p.kind==='lumber')b.lumber.push(p);else b.ordered.push(p);if(!p.paidCost&&['repairHut','rebuildHut','repairBarrier'].includes(p.kind))b.repairReserve+=p.timber||0}
   const priority=p=>['repairHut','rebuildHut','repairBarrier','repairFacility'].includes(p.kind)?4:p.materialTripStarted||p.work>0?3:p.commissioned?2:0;
   b.ordered.sort((a,b)=>priority(b)-priority(a)||a.createdAt-b.createdAt);b.active=b.ordered.slice(0,concurrency);
   for(let i=0;i<b.ordered.length;i++){const p=b.ordered[i];p.waiting=i>=concurrency;if(!p.waiting&&p.treeIds?.length)b.clearing.push(p)}
@@ -389,7 +593,7 @@ class Settlements {
   for(let i=0;i<buildings.workshops.length;i++){const workshop=buildings.workshops[i],worker=workHands.get(workshop.id),staffed=worker&&distance(worker,workshop)<85&&!s.attack;workshop.staffedBy=worker?.id||null;if(staffed){wood+=.2/(1+i*.08)*(s.specialization==='workshop'?1.2:1);worker.activity='sawing'}}
   wood*=g.tribe?.id==='emberwood'?1.15:1;return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
  }
- assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),40+board.ordered.length*8),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
+ assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s))),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
   const want=(job,count)=>{const take=Math.min(left,Math.max(0,Math.ceil(count)));wanted[job]=take;left-=take};
   want('guardian',n>=8?Math.max(2,n*(s.attack?.45:s.specialization==='warcamp'?.25:.12)):0);
   want('gardener',s.attack?0:Math.min(buildings.gardens.length,Math.ceil(n*.2)));
@@ -397,7 +601,12 @@ class Settlements {
   if(shortFood&&!s.attack)want('forager',berries?Math.max(1,n*(s.policy==='forage'?.5:.32)):0);
   const anticipates=board.ordered.length||board.waiting.length||s.housing<s.population+Math.max(8,s.population*.15)||income.food<income.consumption;
   want('builder',anticipates?Math.max(1,Math.min(n*.5,Math.max(2,board.ordered.length*4,n*.25))):0);
-  if(!s.attack)want('lumber',trees&&shortWood?Math.max(1,n*.18):0);
+  if(!s.attack){
+   // A small crew can otherwise assign every adult to building while its
+   // unpaid wall waits forever for the next log. Keep one timber gatherer.
+   if(!left&&trees&&wanted.builder>1&&s.wood<this.wallTimberNeed(s)){wanted.builder--;left++}
+   want('lumber',trees&&shortWood?Math.max(1,n*.18):0);
+  }
   if(wanted.forager===undefined)want('forager',berries&&s.food<this.foodCapacity(s)*.9?Math.max(1,n*.12):0);
   want('cook',!s.attack&&buildings.cooking.length?Math.min(buildings.cooking.length,Math.ceil(n*.03)):0);
   want('caretaker',members.some(a=>a.state==='young')?Math.max(1,n*.03):0);
@@ -444,11 +653,12 @@ class Settlements {
   // A second cohort supplies communal facilities even while housing expands.
   if(!needsFood&&s.population>=24&&s.builders>=5&&s.projects.length<limit+1&&!s.cooking&&!queued('cooking')&&s.wood>s.essentialWoodReserve+TIMBER.cooking)this.queue(s,'cooking');
   if(needsFood&&s.builders>=3&&s.projects.length<limit+1&&!s.projects.some(p=>p.kind==='garden'))this.queue(s,'garden');
-  if((s.wood<[60,320,650][this.tier()]||s.targetRadius>s.developedRadius+4)&&s.lumberWorkers&&!queued('lumber'))this.queue(s,'lumber');
-  if(s.wood>s.essentialWoodReserve+16&&((s.level>=6&&s.population>=100)||(s.policy==='fortify'&&s.population>=18))){const target=s.level>=6?this.palisadePlan(s).length:3;
+  if((s.wood<Math.max([60,320,650][this.tier()],this.wallTimberNeed(s))||s.targetRadius>s.developedRadius+4)&&s.lumberWorkers&&!queued('lumber'))this.queue(s,'lumber');
+  if(s.wood>s.essentialWoodReserve+16&&((s.level>=6&&s.population>=100)||(s.policy==='fortify'&&s.population>=18))){if(this.wallPolicy(s).mode==='manual'){const target=s.level>=6?this.palisadePlan(s).length:3;
    const damaged=s.barriers.find(b=>b.hp<b.maxHp&&!queued('repairBarrier'));
-   if(damaged&&s.projects.length<limit+2)this.queue(s,'repairBarrier',damaged);
-   else if(s.barriers.length+s.projects.filter(p=>p.kind==='barrier').length<target&&!queued('barrier')&&s.projects.length<limit+2)this.queue(s,'barrier');
+   if(this.wallPolicy(s).repairs&&damaged&&s.projects.length<limit+2)this.queue(s,'repairBarrier',damaged);
+   else if((!s.perimeter||s.perimeter.stage==='blocked')&&s.barriers.length+s.projects.filter(p=>p.kind==='barrier').length<target&&!queued('barrier')&&s.projects.length<limit+2)this.queue(s,'barrier');
+   }
    if(s.level>=6&&!s.lookouts.length&&!queued('lookout')&&s.projects.length<limit+2)this.queue(s,'lookout');
   }
   const next=s.projects.find(p=>p.kind!=='lumber');s.project=COMMISSIONS[next?.commissionKind||next?.kind]?.label||LABELS[next?.kind]||'Food stores';s.buildProject=s.project;s._planAt=this.game.time+4;
@@ -464,11 +674,21 @@ class Settlements {
   else if(p.kind==='rebuildHut'){target.hp=target.maxHp;target.stage=4;delete target.destroyedAt;this.updateHousing(s)}
   else if(p.kind==='repairHut')target.hp=Math.min(target.maxHp,target.hp+45);
   else if(p.kind==='repairFacility'){const f=this.structure(s,p.structureId);if(f){f.hp=f.maxHp||100;f.stage=4;delete f.dead;delete f.destroyedAt;s._staffAt=0}}
-  else if(p.kind==='repairBarrier'){const barrier=s.barriers.find(b=>b.id===p.structureId);if(barrier){if(g.world.repairFortification)g.world.repairFortification(barrier,90,g.time);else {barrier.hp=Math.min(barrier.maxHp,barrier.hp+90);barrier.dead=false;barrier.solid=true}this.clearWallOccupants(s,barrier)}}
+  else if(p.kind==='upgradeBarrier'){
+   const b=s.barriers.find(o=>o.id===p.structureId),spec=WALL_UPGRADES[p.targetTier];
+   if(!b||b.dead||b.hp<=0||!spec||wallTier(b)+1!==p.targetTier)return;
+   // Upgrade the indexed object in place. Preserve its gate, footprint,
+   // existing damage and any active crossings, including across save/load.
+   b.wallTier=p.targetTier;b.maxHp+=spec.hp;b.hp+=spec.hp;b.weak=false;
+   b.damageStage=b.hp/b.maxHp>.65?'healthy':b.hp/b.maxHp>.3?'damaged':'critical';
+   if(b.orderedWallTier<=b.wallTier)delete b.orderedWallTier;
+   s._wallCouncilAt=0;
+  }
+  else if(p.kind==='repairBarrier'){const barrier=s.barriers.find(b=>b.id===p.structureId);if(barrier){if(g.world.repairFortification)g.world.repairFortification(barrier,90,g.time);else {barrier.hp=Math.min(barrier.maxHp,barrier.hp+90);barrier.dead=false;barrier.solid=true}barrier.damageStage=barrier.hp/barrier.maxHp>.65?'healthy':barrier.hp/barrier.maxHp>.3?'damaged':'critical';this.clearWallOccupants(s,barrier)}}
   else if(/Expansion$/.test(p.kind)){const level=p.kind==='warlordExpansion'?2:1;s.expansionLevel=Math.max(this.expansion(s),level);s.lodge.expansionLevel=s.expansionLevel;s.lodge.maxHp=400+s.expansionLevel*300;s.lodge.hp=Math.min(s.lodge.maxHp,s.lodge.hp+300);s.developedRadius=Math.max(s.developedRadius,[100,420,900][level]);s.radius=this.footprint(s);this.layout(s);this.palisadePlan(s);g.notify?.(s.name+' completes its '+(level===2?'Warlord citadel':'Royal lodge')+' — lodge reinforced and district expanded.','green')}
   else if(p.kind==='lodge'){s.level=Math.min(10,s.level+1);s.lodge.level=s.level;g.notify?.(s.name+' finishes lodge level '+s.level+'.','green')}
   else if(p.kind==='barrier'){
-   const angle=Math.atan2(p.y-s.y,p.x-s.x),weak=s.barriers.length%5===3,width=p.barrierWidth||clamp(62+Math.floor((s.population||0)/100)*7,62,132),hp=(weak?180:320)+this.expansion(s)*70,o=g.world.addFortification?.({id:p.id+'-barrier',type:'apeBarricade',owner:'ape',team:'ape',settlementId:s.id,x:p.x,y:p.y,width,height:16,dir:p.barrierDir??angle+Math.PI/2,hp,maxHp:hp,weak,ringId:p.ringId||1,ringRadius:p.ringRadius,ringSlot:p.ringSlot,ringLayout:p.ringLayout,settlementWall:true,gate:!!p.gate,kind:p.gate?'gate':'basic'});
+   const angle=Math.atan2(p.y-s.y,p.x-s.x),weak=s.barriers.length%5===3,width=p.barrierWidth||clamp(62+Math.floor((s.population||0)/100)*7,62,132),hp=(weak?180:320)+this.expansion(s)*70,o=g.world.addFortification?.({id:p.id+'-barrier',type:'apeBarricade',owner:'ape',team:'ape',settlementId:s.id,x:p.x,y:p.y,width,height:16,dir:p.barrierDir??angle+Math.PI/2,hp,maxHp:hp,weak,ringId:p.ringId||1,ringRadius:p.ringRadius,ringSlot:p.ringSlot,ringLayout:p.ringLayout,settlementWall:true,wallTier:1,gate:!!p.gate,kind:p.gate?'gate':'basic'});
    if(o){o.worldId=o.id;s.barriers.push(o);this.clearWallOccupants(s,o);s.maxDefense+=35;s.defense=Math.min(s.maxDefense,s.defense+35)}
   }else if(p.kind==='lookout'){const o={id:p.id+'-lookout',kind:'lookout',x:p.x,y:p.y,stage:4,hp:150,maxHp:150,warningRadius:500};s.lookouts.push(o);s.structures.push(o);this.connect(s,o)}
   else if(FACILITIES.has(p.kind)){const spec=DEFENSES[p.kind],hp=spec?.hp||180,o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,progress:1,hp,maxHp:hp,variant:s.facilities.length%3};if(spec){o.range=spec.range;o.shotAt=g.time+1;o.station={x:o.x-42,y:o.y+24}}else if(p.kind==='training'){o.trainingResidents=[];o.trained=0}s.facilities.push(o);this.connect(s,o);s._staffAt=0;this._defenseRosterAt=0}
@@ -476,18 +696,35 @@ class Settlements {
   if(p.commissioned){const entry=s.commissions.find(c=>c.projectId===p.id);if(entry){entry.status='complete';entry.completedAt=g.time;entry.structureId=HOUSING[p.kind]?p.structureId:/Expansion$/.test(p.kind)?s.lodge.id:p.id+(p.kind==='barrier'?'-barrier':'-built')}this.trimCommissions(s)}
   p.done=true;p.completedAt=g.time;this.invalidate(s);g.world.syncSettlementBuildings?.(s,g);
  }
- work(s){this.advancePerimeter(s);if(s.perimeter&&!s.projects.some(p=>p.kind==='repairBarrier')){const damaged=s.barriers.find(b=>b.hp<b.maxHp);if(damaged)this.queue(s,'repairBarrier',damaged)}this.locateCommissions(s);const g=this.game,builders=s.builders||0,board=this.board(s),sites=board.byId,nearHands=new Map();this.counters.projectsWorked=0;
+ work(s){this.scheduleWalls(s);this.advancePerimeter(s);this.locateCommissions(s);const g=this.game,builders=s.builders||0,board=this.board(s),sites=board.byId,nearHands=new Map();this.counters.projectsWorked=0;
   // One shared arrival pass per economy tick, rather than one planner for
   // every builder. Carrying is a visual resource trip, without inventories.
   for(const a of s._members||[]){if(a.hp<=0||a.job!=='builder'||a.kingdomMission||a.expeditionCargo||a.towerId||a.trainingFacilityId||g.blastActive?.(a))continue;const p=sites.get(a.workTargetId);if(!p||p.treeIds.length||distance(a,p)>48)continue;nearHands.set(p.id,(nearHands.get(p.id)||0)+(g.outfitModifiers?.(a)?.build||1));if(a.carrying==='wood'){p.deliveries=(p.deliveries||0)+1;p.lastDeliveryAt=g.time;a.workDeliveryAt=g.time;a.carrying=false}a.activity='building';a.workFacing=Math.atan2(p.y-a.y,p.x-a.x);if(s.simLOD===0)a.workAnimationAt=g.time}
   let active=0,completed=false;for(const p of board.active.concat(board.lumber.slice(0,2))){this.counters.projectsWorked++;if(p.kind==='lumber'){if(!s.attack&&p.treeIds.length)this.clearWork(s,p,s.lumberWorkers);if(!p.treeIds.length){p.done=true;completed=true}continue}
    if(p.awaitingPlot||p.waiting||g.time<=p.createdAt||s.attack&&!['repairBarrier','repairHut'].includes(p.kind))continue;
    const assigned=nearHands.get(p.id)||0;p.cohortId=s.cohorts.find(c=>c.job==='builder')?.id;
-   const essential=!!p.perimeter||!!HOUSING[p.kind]||['repairHut','rebuildHut','repairBarrier','repairFacility','garden','workShelter'].includes(p.kind),reserved=essential?0:board.repairReserve+(s.essentialWoodReserve||0);
+   const wallCrew=['barrier','repairBarrier','upgradeBarrier'].includes(p.kind);
+   const essential=!!p.perimeter||!!HOUSING[p.kind]||['repairHut','rebuildHut','repairBarrier','upgradeBarrier','repairFacility','garden','workShelter'].includes(p.kind);
+   const reserved=Math.max(wallCrew?this.wallPolicy(s).reserve:0,essential?0:board.repairReserve+(s.essentialWoodReserve||0));
    if(p.treeIds.length){const hut=s.huts.find(h=>h.id===p.structureId);if(hut&&HOUSING[p.kind]){hut.treeIds=p.treeIds;hut.clearProgress=p.clearProgress/5}this.clearWork(s,p,builders);continue}if(!assigned||!builders||!p.paidCost&&s.wood<p.timber+reserved)continue;
-   active++;p.work+=Math.min(p.totalWork*.22,assigned*1.25)*(s.attack?.45:1)*(g.kingdom?.modifiers(s).construction||1)*(g.tribalConstruction?.(s)||1);p.progress=clamp(p.work/p.totalWork,0,1);p.stage=Math.min(3,1+Math.floor(p.progress*3));const h=s.huts.find(h=>h.id===p.structureId);if(h&&HOUSING[p.kind]){h.stage=p.stage;h.progress=p.progress}
+   // A coordinated wall crew sets repeated panels faster than a bespoke building.
+   active++;p.work+=Math.min(p.totalWork*(wallCrew ? .32 : .22),assigned*(wallCrew?2.5:1.25))*(s.attack?.45:1)*(g.kingdom?.modifiers(s).construction||1)*(g.tribalConstruction?.(s)||1);p.progress=clamp(p.work/p.totalWork,0,1);p.stage=Math.min(3,1+Math.floor(p.progress*3));const h=s.huts.find(h=>h.id===p.structureId);if(h&&HOUSING[p.kind]){h.stage=p.stage;h.progress=p.progress}
    if(p.work>=p.totalWork){if(!p.paidCost){s.wood-=p.timber;p.paidCost={wood:p.timber,food:0}}this.complete(s,p);p.stage=4;p.progress=1;completed=true}
   }if(completed){s.projects=s.projects.filter(p=>!p.done);this.invalidate(s)}s.buildProgress=this.board(s).active[0]?.work||0;s.activeConstruction=active;
+ }
+ wallWorkPoint(s,p,a){
+  const wall=['repairBarrier','upgradeBarrier'].includes(p.kind)?s.barriers.find(o=>o.id===p.structureId):p;
+  if(!wall)return p;
+  const vertical=wall.w&&wall.h?wall.w<wall.h:Math.abs(Math.cos(wall.barrierDir||0))<.5;
+  const inside=Math.sign(vertical?s.x-wall.x:s.y-wall.y)||1;
+  const offset=(hash(a.id)%5-2)*5;
+  // Stand within hammer reach on the village side. Never aim directly at
+  // a solid repair target, which would repeatedly trigger a climb.
+  for(const sign of [inside,-inside])for(const along of [offset,0,16,-16]){
+   const x=wall.x+(vertical?sign*28:along),y=wall.y+(vertical?along:sign*28);
+   if(!this.game.world.actorBlocked?.(x,y,11,'ape'))return {x,y,wallWork:true};
+  }
+  return p;
  }
  activityTarget(a,s){
   if(s.livingVersion!==1)this.init(s);const g=this.game,index=hash(a.id),offset=(index%17-8)*2.2,job=a.state==='young'?'young':a.state==='scout'?'scout':a.job||'guardian';let target,activity,carrying=false,speed=.55;
@@ -496,7 +733,10 @@ class Settlements {
   if(tower&&job!=='young'){target=tower.station||{x:tower.x-36,y:tower.y+22};activity='guarding spear tower';speed=.7}
   else if(training&&!s.attack&&job!=='young'){target={x:training.x+62,y:training.y+12};activity='training';speed=.65}
   else if(s.attack){if(job==='young'||job==='forager'||job==='cook'||job==='caretaker'||job==='workshop'||job==='gardener'){target=this.zone(s,'communal');activity=job==='young'?'sheltering':'returning home';speed=.9}
-   else if(job==='builder'||job==='lumber'){target=s.barriers.find(b=>b.hp<b.maxHp)||this.zone(s,'wood');activity='repairing defenses';carrying='wood'}
+   else if(job==='builder'||job==='lumber'){const repair=this.board(s).active.find(p=>p.kind==='repairBarrier');
+    target=repair?this.wallWorkPoint(s,repair,a):this.zone(s,'wood');
+    if(repair)a.workTargetId=repair.id;
+    activity='repairing defenses';carrying='wood'}
    else if(job==='scout'){target={x:s.x+Math.cos(a.phase||index)*s.radius*1.12,y:s.y+Math.sin(a.phase||index)*s.radius*1.12};activity='watching approaches'}
    else {target=s.entrances?.[index%(s.entrances?.length||1)]||this.zone(s,'guard');activity='defending entrance';speed=.85}
   }else if(job==='young'){const phase=g.time*.2+(a.phase||0);target={x:s.x+Math.cos(phase)*Math.min(55,s.radius*.22),y:s.y+Math.sin(phase)*Math.min(55,s.radius*.22)};activity=g.time%24<15?'playing':'rest';speed=.7}
@@ -505,7 +745,7 @@ class Settlements {
   else if(job==='builder'||job==='lumber'){const board=this.board(s),candidates=job==='lumber'?board.clearing:board.active,committed=board.byId.get(a.materialProjectId),p=committed&&!committed.done&&!committed.awaitingPlot&&!committed.waiting?committed:candidates[index%Math.max(1,candidates.length)];// Finish the material trip before switching destinations, even on outer rings.
    if(p&&distance(a,this.zone(s,'wood'))<48){a.materialProjectId=p.id;p.materialTripStarted=true}const fetching=p&&a.materialProjectId!==p.id;
    if(p?.treeIds.length){const tree=g.world.objects?.get(p.treeIds[0])||(s._trees||[]).find(t=>t.id===p.treeIds[0]);target=tree||p;if(tree){const dx=a.x-tree.x,dy=a.y-tree.y,d=Math.hypot(dx,dy)||1,r=Math.max(tree.moveRadius||tree.r||20,(tree.w||0)*.5,(tree.h||0)*.5)+22;target={x:tree.x+dx/d*r,y:tree.y+dy/d*r}}activity=tree?.type==='rock'?'clearing rocks':distance(a,target)<48?'chopping':'clearing woodland';a.workTargetId=p.treeIds[0]}
-   else if(p){target=fetching?this.zone(s,'wood'):p;activity=fetching?'collecting timber':distance(a,p)<38?'building':'carrying timber';carrying=activity==='carrying timber'?'wood':false;a.workTargetId=p.id}
+   else if(p){target=fetching?this.zone(s,'wood'):['barrier','repairBarrier','upgradeBarrier'].includes(p.kind)?this.wallWorkPoint(s,p,a):p;activity=fetching?'collecting timber':distance(a,p)<38?'building':'carrying timber';carrying=activity==='carrying timber'?'wood':false;a.workTargetId=p.id}
    else {target=this.zone(s,'work');activity='rest'}
   }else if(job==='gardener'){const garden=this.structure(s,a.gardenId);target=garden?.hp>0?garden:this.zone(s,'communal');activity=target.id===a.gardenId?'gardening':'rest'}
   else if(job==='workshop'){const place=this.structure(s,a.workshopId),workshop=place?.hp>0?place:null;target=workshop?{x:workshop.x+45,y:workshop.y+14}:this.zone(s,'communal');activity=workshop?'sawing':'rest'}
@@ -513,7 +753,7 @@ class Settlements {
   else if(job==='caretaker'){target=this.zone(s,'residential');activity='tending young'}
   else if(job==='hauler'){const wood=index%2===0,returning=(g.time+index%6)%14>=7;target=this.zone(s,returning?(wood?'work':'cook'):(wood?'wood':'food'));activity='hauling';carrying=returning?(wood?'wood':'food'):false}
   else {const phase=(g.time+index%31)%36;if(phase<22){const entrance=s.entrances?.[index%(s.entrances?.length||1)]||this.zone(s,'guard'),angle=g.time*.035+index;target={x:entrance.x+Math.cos(angle)*18,y:entrance.y+Math.sin(angle)*18};activity='patrolling'}else {target=this.zone(s,index%3===0?'cook':index%3===1?'residential':'communal');activity=['groom','rest','social'][index%3];speed=.35}}
-  target=target||s;let x=target.x+(tower?0:offset),y=target.y+(tower?0:Math.sin(index)*12);
+  target=target||s;let x=target.x+(tower||target.wallWork?0:offset),y=target.y+(tower||target.wallWork?0:Math.sin(index)*12);
   // Residents use the radial paths for long trips without individual planning.
   if(distance(a,target)>90&&job!=='scout'&&job!=='young'){const dot=(a.x-s.x)*(target.x-s.x)+(a.y-s.y)*(target.y-s.y);if(distance(a,s)>40&&dot<0){x=s.x+offset;y=s.y}}
   a.activity=activity;a.carrying=carrying;return {x,y,speed:(a.speed||90)*speed,activity,carrying,projectId:a.workTargetId};
@@ -531,7 +771,7 @@ class Settlements {
   // Reserve existing crew first, including monkeys still walking to a station.
   for(const tower of towers){const a=byId.get(tower.staffedBy);tower.staffedBy=a&&!reserved.has(a.id)?a.id:null;if(tower.staffedBy)reserved.add(a.id)}
   for(const tower of towers){
-   tower.station=tower.station||{x:tower.x-42,y:tower.y+24};tower.range=DEFENSES[tower.kind].range;
+   tower.station=tower.station||{x:tower.x-42,y:tower.y+24};tower.range=(window.ATSVillageTowers?.stats(tower,DEFENSES[tower.kind])||DEFENSES[tower.kind]).range;
    let a=byId.get(tower.staffedBy);
    if(!a){let best=Infinity;for(const candidate of available){if(reserved.has(candidate.id))continue;const score=distance(candidate,tower.station)+(candidate.job==='guardian'?0:200);if(score<best){best=score;a=candidate}}}
    tower.staffedBy=a?.id||null;if(a){a.towerId=tower.id;reserved.add(a.id)}
@@ -564,7 +804,7 @@ class Settlements {
   for(const s of g.settlements)s.spears=s.spears.filter(p=>p.life>0);let count=active.filter(p=>p.spear.life>0).length;
   if(g.time>=(this._defenseRosterAt||0)){this._defenseRosterAt=g.time+1;this._defenseRoster=g.settlements.flatMap(s=>(s.facilities||[]).filter(f=>DEFENSES[f.kind]&&f.hp>0&&f.stage===4).map(tower=>({s,tower})));this._defenseCursor=(this._defenseCursor||0)%Math.max(1,this._defenseRoster.length)}
   const roster=this._defenseRoster||[],actors=g.apesById||new Map((g.apes||[]).map(a=>[a.id,a]));for(let i=0;i<Math.min(16,roster.length);i++){const {s,tower}=roster[this._defenseCursor++%roster.length];counters.towerChecks++;if(tower.hp<=0||s.spears.length>=32||count>=128||g.time<(tower.shotAt||0)||g.time<(tower.acquireAt||0))continue;const a=actors.get(tower.staffedBy),station=tower.station||tower;if(!a||a.hp<=0||a.state==='young'||a.settlementId!==s.id||g.blastActive?.(a)||distance(a,station)>42)continue;
-   tower.acquireAt=g.time+.3;const spec=DEFENSES[tower.kind]||DEFENSES.spearTower,candidates=(g.humanGrid?.near(tower.x,tower.y,spec.range)||[]).concat(g.vehicleGrid?.near(tower.x,tower.y,spec.range)||[]).filter(h=>h.hp>0&&h.team!=='ape'&&h.owner!=='ape'&&distance(h,tower)<=spec.range).sort((a,b)=>distance(a,tower)-distance(b,tower)).slice(0,24);let target=null;
+   tower.acquireAt=g.time+.3;const spec=window.ATSVillageTowers?.stats(tower,DEFENSES[tower.kind])||DEFENSES[tower.kind]||DEFENSES.spearTower,candidates=(g.humanGrid?.near(tower.x,tower.y,spec.range)||[]).concat(g.vehicleGrid?.near(tower.x,tower.y,spec.range)||[]).filter(h=>h.hp>0&&h.team!=='ape'&&h.owner!=='ape'&&distance(h,tower)<=spec.range).sort((a,b)=>distance(a,tower)-distance(b,tower)).slice(0,24);let target=null;
    target=candidates[0]||null;
    if(!target)continue;const range=distance(target,tower)||1,launch={x:tower.x+(target.x-tower.x)/range*Math.min(30,range*.2),y:tower.y+(target.y-tower.y)/range*Math.min(30,range*.2)},length=distance(target,launch)||1,speed=spec.speed,serial=s.spearSerial=(s.spearSerial||0)+1,training=this.trainingBonus(a),damage=spec.damage*training.damageMultiplier;s.spears.push({id:s.id+'-spear-'+serial,towerId:tower.id,sourceId:tower.id,sourceCollisionId:tower.id+':collision',fromZ:spec.height,targetZ:(target.elevation||0)+20,team:'ape',x:launch.x,y:launch.y,prevX:launch.x,prevY:launch.y,fromX:tower.x,fromY:tower.y,targetX:target.x,targetY:target.y,targetId:target.id,start:g.time,duration:length/speed,elapsed:0,life:length/speed+.2,speed,vx:(target.x-launch.x)/length*speed,vy:(target.y-launch.y)/length*speed,damage});count++;tower.lastShot=g.time;tower.shotAt=g.time+spec.reload*(tower.masterwork?.75:1)+(hash(tower.id)%7)*.05;tower.targetId=target.id;a.dir=Math.atan2(target.y-a.y,target.x-a.x);a.attackTimer=.25;
   }

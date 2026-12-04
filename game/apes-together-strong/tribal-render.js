@@ -41,8 +41,11 @@ const ape=P.drawApe;P.drawApe=function(c,a,king,...args){const simulationDir=a.d
 const sprite=P.drawApeSprite;P.drawApeSprite=function(c,a){const before=this._tribalOverlaySerial||0,r=sprite.call(this,c,a);if(before===(this._tribalOverlaySerial||0))this.drawTribalOverlay(c,a,false);return r};
 const human=P.drawHuman;P.drawHuman=function(c,a){human.call(this,c,a);if(a.eliteGuard){c.save();c.translate(0,-(a.elevation||0));poly(c,[[-12,-49],[0,-55],[12,-49],[8,-40],[-8,-40]],'#5b3434');line(c,-7,-50,7,-50,'#e5ad74',3);poly(c,[[0,-64],[4,-60],[0,-56],[-4,-60]],'#e9b96d');c.restore()}};
 const prop=P.drawSettlementProp;P.drawSettlementProp=function(c,o){prop.call(this,c,o);const g=this._tribalGame,t=ATSTribes[g?.tribe.id];if(!t||o.hp<=0||(o.stage??4)<4||!['lodge','mainHut','main','greatLodge','spearTower','spearBattery','spearBallista'].includes(o.kind))return;
+ const tower=this.villageTowerFrame?.(o);
+ if(tower){c.save();c.translate(o.kind==='spearTower'?-34:-42,0);c.scale(.74,.74)}
  line(c,-24,0,-24,-65,t.dark,3);poly(c,[[-24,-64],[3,-61],[-2,-49],[-24,-48]],t.color);line(c,-18,-58,-10,-53,t.dark,2);
  if(o.masterwork){line(c,-18,-20,-9,-50,t.color,4);line(c,18,-20,9,-50,t.color,4)}
+ if(tower)c.restore();
 };
 const object=P.drawObject;P.drawObject=function(c,o){object.call(this,c,o);if(o.dead)return;
  if(o.eliteForm&&this._tribalGame?.siege.known(o)){const color=ATSEliteForms[o.eliteForm]?.color||'#e4c583';line(c,-23,-46,23,-46,color,4);poly(c,[[0,-62],[7,-54],[0,-46],[-7,-54]],color)}
@@ -67,7 +70,12 @@ const siege=P.drawSiege;P.drawSiege=function(g){siege.call(this,g);const s=g.sie
   let prev=this.project(a.x,a.y);for(const step of steps){if(!s.known({...step,type:'ground'}))continue;const wall=g.world.objects.get(step.wallId);if(wall&&!s.known(wall))continue;const p=this.project(step.x,step.y),color=step.blocked||group?.blocked?'#e78f77':'#91c7b0';c.setLineDash([3,6]);line(c,prev.x,prev.y,p.x,p.y,color,1.5);c.setLineDash([]);if(wall){const q=this.project(wall.x,wall.y,wall.visualHeight||60);line(c,p.x,p.y,q.x,q.y,color,1.5);poly(c,[[q.x,q.y-7],[q.x-4,q.y],[q.x+4,q.y]],color)}prev=p}
  }
  if(this.distractionPreview&&s.selected.length){const p=this.project(this.distractionPreview.x,this.distractionPreview.y),r=g.distractionRadius(s.selectedMembers()[0]);c.beginPath();c.ellipse(p.x,p.y,r*.8*z,r*.42*z,0,0,Math.PI*2);c.strokeStyle='#a1ccb0';c.setLineDash([6,5]);c.stroke();c.setLineDash([]);c.fillStyle='#d2e5d6';c.fillText('Noise area',p.x,p.y-12)}
- for(const home of g.settlements)for(const tower of home.facilities||[]){if(!['spearTower','spearBattery','spearBallista'].includes(tower.kind))continue;const a=g.apesById.get(tower.staffedBy),station=tower.station||tower,p=this.project(tower.x,tower.y,76);if(!this.visible(p,40))continue;const ready=a?.hp>0&&a.state==='settled'&&a.settlementId===home.id&&Math.hypot(a.x-station.x,a.y-station.y)<=42&&!g.blastActive(a);if(tower.hp<=0||(tower.stage??4)<4||!ready){c.fillStyle='#e4a776';c.fillText(tower.hp<=0?'Disabled':(tower.stage??4)<4?'Building':a?.hp>0?'Crew approaching':'Unstaffed',p.x,p.y)}}
+ for(const home of g.settlements)for(const tower of home.facilities||[]){if(!['spearTower','spearBattery','spearBallista'].includes(tower.kind))continue;const a=g.apesById.get(tower.staffedBy),station=tower.station||tower,
+   painted=tower.hp>0&&(tower.stage??4)>=4&&this.villageTowerFrame?.(tower),
+   height=painted?(tower.kind==='spearTower'?145:119)+8*((tower.towerTier||1)-1)+12:76,
+   p=this.project(tower.x,tower.y,height);if(!this.visible(p,40))continue;const ready=a?.hp>0&&a.state==='settled'&&a.settlementId===home.id&&Math.hypot(a.x-station.x,a.y-station.y)<=42&&!g.blastActive(a);if(tower.hp<=0||(tower.stage??4)<4||!ready){const label=tower.hp<=0?'Disabled':(tower.stage??4)<4?'Building':a?.hp>0?'Crew approaching':'Unstaffed';
+   if(painted){c.strokeStyle='#091b19';c.lineWidth=3;c.strokeText(label,p.x,p.y)}
+   c.fillStyle='#e4a776';c.fillText(label,p.x,p.y)}}
  c.restore();
 };
 })();

@@ -95,6 +95,8 @@ R.drawSettlementProp=function(c,o){
   return;
  }
  if(kind==='food'){if(!s||s.food>0)paint(c,16,0,12,65,55);return}
+ // A commissioned tower keeps its actual upgrade tier as the city grows.
+ if(this.villageTowerFrame?.(o))return prop.call(this,c,o);
  const col={workShelter:2,workshop:2,storage:3,lookout:4,spearTower:4}[kind];
  if(!t||!col||!paint(c,(t-1)*5+col,0,12,95,col===4?145:97)){
   prop.call(this,c,o);
@@ -114,6 +116,7 @@ R.drawSettlementProp=function(c,o){
 R.drawConstruction=function(c,p){
  if(p.kind==='lumber'||p.kind==='wood'){paint(c,15,0,8,46,35);return}
  const result=project.call(this,c,p);
+ if(['upgradeBarrier','towerUpgrade','repairBarrier','repairFacility'].includes(p.kind))return result;
  if(p.stage<4&&!p.done)paint(c,p.stage>=2?17:15,-22,10,27,23);
  return result;
 };

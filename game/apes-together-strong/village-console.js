@@ -129,7 +129,7 @@ function overview(g,refresh,open){
  const local=g.colonies.lodgeAt(g.king)?.id===s.id||g.equipment.workshopAt?.()?.settlement?.id===s.id;
  panels.Orders.append(el('p',local?'Choose a department. Work starts when you resume play.':'Visit this village’s main hut or workshop to place orders. Trade and council decisions are available from anywhere.'));
  const links=el('div',null,'vc-nav');
- for(const [label,tab] of [['Buildings','Build'],['Weapons & armor','Equipment'],['Gather supplies','Gather'],['View queue','Queue']]){
+ for(const [label,tab] of [['Buildings','Build'],['Village walls','Walls'],['Weapons & armor','Equipment'],['Gather supplies','Gather'],['View queue','Queue']]){
   const b=button(label,()=>{lastBuild=s;buildTab=tab;open(s,tab)});b.disabled=!local;links.append(b)
  }
  panels.Orders.append(links,el('p',s.projects?.length+' construction projects · '+(g.equipment.batches||[]).filter(b=>b.settlementId===s.id).length+' equipment batches'));
@@ -140,9 +140,162 @@ function overview(g,refresh,open){
  panels.Council.append(el('h3','Village role'),spec,desc,council);
  kingdom.querySelector('select[aria-label$="supply destination"]')?.closest('.kingdom-actions')?.remove();
  const events=kingdom.querySelector('.kingdom-events');if(events)panels.Village.append(el('h3','Recent events'),events);
+ if(overviewTab==='Defense'){const walls=wallPanel(g,s,refresh,false),manage=button('Manage walls',()=>{lastBuild=s;buildTab='Walls';notice='';open(s,'Walls')});manage.disabled=!local;walls.append(manage);if(!local)walls.append(el('p','Visit the main hut to order walls.'));panels.Defense.append(walls)}
  panels.Defense.append(el('h3','Protection and reinforcements'),kingdom);
  const close=button('Back to the forest',()=>$('closeOverview').click());close.style.marginTop='10px';list.append(close);
 }
+function defenseIcon(id){
+ const c=el('canvas');c.width=192;c.height=160;c.style.cssText='display:block;width:96px;height:80px;margin:0 auto 6px';
+ c.setAttribute('aria-hidden','true');
+ const draw=()=>{const f=window.ATSWallArt?.get(id);if(!f)return;const z=Math.min(c.width/f.w,c.height/f.h);c.getContext('2d').drawImage(f.image,f.x,f.y,f.w,f.h,(192-f.w*z)/2,160-f.h*z,f.w*z,f.h*z)};
+ draw();window.ATSWallArt?.ready?.then(draw);return c;
+}
+function defenseOrders(g,s,refresh,local){
+ const root=el('div'),policy=g.colonies.wallPolicy(s),names=['','Timber','Reinforced timber','Ironbound'];
+ const field=(parent,title,options,value)=>{
+  const label=el('label',title),select=el('select');
+  for(const [id,text] of options){const opt=el('option',text);opt.value=id;opt.selected=String(id)===String(value);select.append(opt)}
+  label.append(select);parent.append(label);return select;
+ };
+ const form=el('div',null,'vc-grid'),status=el('div',notice,'vc-note');status.setAttribute('role','status');
+ if(notice)status.style.cssText='position:sticky;top:0;z-index:2;padding:10px;background:#19392e;border-radius:8px';
+ root.append(status,el('h3','Governor orders'),el('p',s.governorId==null?'No governor is seated. Appoint one in the village council to carry out automatic wall orders. You can save instructions now.':'These orders apply to '+s.name+' only.'),form);
+ const mode=field(form,'Wall construction',[['manual','Standard village planning'],['maintain','Maintain existing walls'],['ring','Complete one perimeter'],['expand','Expand when the village outgrows its walls']],policy.mode);
+ const tier=field(form,'Automatic upgrade target',[[1,'Keep current tiers'],[2,names[2]],[3,names[3]]],policy.tier);
+ const repairs=field(form,'Automatic repairs',[[1,'Repair damaged sections'],[0,'Do not order repairs']],policy.repairs?1:0);
+ const label=el('label','Timber to keep in reserve'),reserve=el('input');reserve.type='number';reserve.min='0';reserve.step='1';reserve.value=policy.reserve;label.append(reserve);form.append(label);
+ const apply=button('Save governor orders',()=>{
+  if(!reserve.value||!reserve.checkValidity()){status.textContent='Enter a whole number of timber to keep.';return}
+  const r=g.colonies.setWallPolicy(s,{mode:mode.value,tier:+tier.value,repairs:!!+repairs.value,reserve:+reserve.value});
+  if(!r.ok){status.textContent=r.reason;return}
+  notice='Governor orders saved for '+s.name+'.';refresh();
+ });
+ root.append(el('p','Standard planning keeps the village’s usual building decisions. Choose a maintenance or perimeter order to automate upgrades. Lowering the target keeps existing upgrades. An approved ring continues construction. The reserve applies to unpaid wall work. Other village spending can still use that timber.'),apply,el('p',g.colonies.wallStatus(s)));
+ if(!local)return root;
+ root.append(el('h3','Upgrade walls and gates'),el('p','Builders improve existing sections in place. Costs are per section and apply one tier at a time.'));
+ const cards=el('div',null,'vc-grid');root.append(cards);
+ for(const t of [1,2,3]){
+  const card=el('div',null,'vc-box'),count=(s.barriers||[]).filter(b=>(b.wallTier||1)===t).length;
+  const art=el('div');art.style.cssText='display:flex;flex-wrap:wrap;justify-content:center';art.append(defenseIcon('wall'+t),defenseIcon('gate'+t));card.append(art,el('strong',names[t]),el('p',num(count)+' sections'));
+  if(t>1){
+   card.append(el('p',t===2?'10 timber adds 180 durability.':'18 timber adds another 260 durability after reinforcement.'));
+   const cost=(s.barriers||[]).reduce((n,b)=>{
+    const from=Math.max(b.wallTier||1,b.orderedWallTier||1);
+    return n+(from<2?10:0)+(t===3&&from<3?18:0);
+   },0);
+   const b=button('Upgrade to '+names[t].toLowerCase(),()=>{const r=g.colonies.upgradeWalls(s,t);notice=r.reason||'Upgrade ordered.';refresh()});
+   b.disabled=!cost||g.colonies.lodgeAt(g.king)!==s;
+   if(cost)card.append(el('p',num(cost)+' additional timber for this order.'));
+   card.append(b);
+  }
+  cards.append(card);
+ }
+ root.append(el('h3','Village towers'));
+ const towers=window.ATSVillageTowers.list(g,s),grid=el('div',null,'vc-grid');
+ const catalog=el('div',null,'vc-grid');
+ for(const item of g.colonies.catalog(s).filter(o=>['spearTower','spearBattery','spearBallista'].includes(o.kind))){
+  const card=el('div',null,'vc-box'),b=button('Build '+item.label.toLowerCase(),()=>{
+   const r=g.colonies.commission(s.id,item.kind);notice=r.reason||item.label+' ordered.';refresh();
+  });
+  b.disabled=!item.available;card.append(el('strong',item.label),el('p',item.description),
+    el('p',num(item.cost.wood)+' timber · '+num(item.cost.food)+' food · '+num(item.queued)+' queued'),b);
+  if(item.reason)card.append(el('p',item.reason));catalog.append(card);
+ }
+ root.append(catalog);
+ if(towers.length)root.append(el('h3','Tower upgrades'));
+ root.append(grid);
+ for(const t of towers){
+  const card=el('div',null,'vc-box'),n=t.next;
+  card.append(defenseIcon('tower'+t.tier),el('strong',t.label+' · Tier '+t.tier),
+   el('p',(t.staffed?'Staffed':'Needs a defender')+' · '+num(t.hp)+' / '+num(t.maxHp)+' durability'),
+   el('p','Range '+num(t.range)+' · Damage '+num(t.damage)+' · Reload '+Number(t.reload).toFixed(1)+' s'));
+  if(t.hp<t.maxHp){
+   const b=button(t.repairing?'Repair queued':'Repair for 4 timber',()=>{const r=ATSVillageTowers.repair(g,s,t.id);notice=r.reason;refresh()});
+   b.disabled=!t.canRepair;card.append(b);
+  }
+  if(t.queued)card.append(el('p','Upgrade queued · '+Math.round((t.progress||0)*100)+'%'));
+  else if(n){
+   card.append(el('p','Next tier gives '+num(n.maxHp)+' durability, '+num(n.range)+' range, '+num(n.damage)+' damage and a '+Number(n.reload).toFixed(1)+' s reload.'));
+   const b=button('Upgrade for '+num(n.wood)+' timber and '+num(n.food)+' food',()=>{const r=ATSVillageTowers.upgrade(g,s,t.id);notice=r.reason||'Tower upgrade ordered.';refresh()});
+   b.disabled=!t.available;card.append(b);if(!t.available&&t.reason)card.append(el('p',t.reason));
+  }else card.append(el('p','Fully upgraded'));
+  grid.append(card);
+ }
+ return root;
+}
+
+function wallPanel(g,s,refresh,order){
+ const root=el('section',null,'vc-box'),p=s.perimeter,all=s.barriers||[],jobs=(s.projects||[]).filter(j=>!j.done&&j.kind==='barrier');
+ const live=all.filter(b=>b.hp>0&&!b.dead),damaged=all.filter(b=>b.dead||b.hp<b.maxHp);
+ const grid=el('div',null,'vc-grid'),info=el('div');
+ root.append(el('h3','Village walls'),grid);
+ // Project the actual planned and installed sections in the same orientation as the field.
+ // This runs only when the paused management panel opens or an order changes.
+ const parts=new Map(),colors={Planned:'#839896',Queued:'#ffd177',Built:'#75dfaa',Damaged:'#ff907d'};
+ const add=(id,o,state)=>parts.set(id,{o,state});
+ for(const o of p?.plots||[])add(o.existingId||o.projectId+'-barrier',o,'Planned');
+ for(const j of jobs)if(!j.awaitingPlot)add(j.id+'-barrier',j,'Queued');
+ for(const b of all)add(b.id,b,b.dead||b.hp<b.maxHp?'Damaged':'Built');
+ if(parts.size){
+  const box=el('div'),map=el('canvas');map.width=720;map.height=440;
+  map.style.cssText='display:block;width:100%;height:auto;max-width:480px;margin:auto;background:#091e1d;border-radius:10px';
+  map.setAttribute('role','img');map.setAttribute('aria-label','Village wall layout around the main hut. Diamonds mark gates.');
+  const ctx=map.getContext('2d'),project=(x,y)=>[(x-s.x-y+s.y)*.8,(x-s.x+y-s.y)*.42];
+  let scale=2;
+  const lines=[];
+  for(const {o,state} of parts.values()){
+   const vertical=o.barrierDir!=null?Math.abs(Math.sin(o.barrierDir))>.707:o.h>o.w;
+   const half=(o.barrierWidth||Math.max(o.w||0,o.h||0)||64)/2,dx=vertical?0:half,dy=vertical?half:0;
+   const a=project(o.x-dx,o.y-dy),b=project(o.x+dx,o.y+dy);
+   for(const [x,y] of [a,b])scale=Math.min(scale,326/Math.max(1,Math.abs(x)),186/Math.max(1,Math.abs(y)));
+   lines.push({a,b,state,gate:o.gate});
+  }
+  ctx.translate(360,220);ctx.lineWidth=9;
+  for(const {a,b,state} of lines){
+   ctx.strokeStyle=colors[state];ctx.beginPath();ctx.moveTo(a[0]*scale,a[1]*scale);ctx.lineTo(b[0]*scale,b[1]*scale);ctx.stroke();
+  }
+  for(const {a,b,state,gate} of lines)if(gate){
+   ctx.save();ctx.translate((a[0]+b[0])*scale/2,(a[1]+b[1])*scale/2);ctx.rotate(Math.PI/4);
+   ctx.fillStyle='#091e1d';ctx.fillRect(-12,-12,24,24);ctx.strokeStyle=colors[state];ctx.lineWidth=5;ctx.strokeRect(-12,-12,24,24);ctx.restore();
+  }
+  ctx.fillStyle='#fff0c9';ctx.textAlign='center';ctx.font='bold 26px system-ui';ctx.fillText('Main hut',0,8);
+  box.append(map);
+  const key=el('div');key.style.cssText='display:flex;gap:5px 14px;flex-wrap:wrap;margin-top:8px';
+  for(const [name,color] of Object.entries(colors)){const label=el('span','■ '+name);label.style.color=color;key.append(label)}
+  key.append(el('span','◇ Gate'));box.append(key);grid.append(box);
+ }
+ grid.append(info);
+ info.append(el('strong',num(live.length)+' standing  ·  '+num(live.filter(b=>b.gate).length)+' gates  ·  '+num(damaged.length)+' need repair'));
+ if(p){
+  const n=g.colonies.perimeterCoverage(s),bar=el('progress');
+  bar.max=Math.max(1,n.total);bar.value=n.complete;bar.style.cssText='width:100%;accent-color:#75dfaa;margin-top:12px';
+  bar.setAttribute('aria-label','Completed sections of current perimeter');
+  info.append(bar,el('p',g.colonies.perimeterStatus(s)));
+  if(p.stage==='building'){
+   const installed=new Set(all.map(b=>b.id)),paid=new Set(jobs.filter(j=>j.paidCost).map(j=>j.id));
+   const remaining=p.plots.reduce((sum,o)=>sum+(installed.has(o.existingId)||installed.has(o.projectId+'-barrier')||paid.has(o.projectId)?0:o.gate?12:8),0);
+   info.append(el('p',num(remaining)+' timber left for new sections, excluding repairs.'));
+  }
+ }else info.append(el('p','Survey a ring around the village with a gate on each side. Builders spend timber one section at a time.'));
+ const repairs=(s.projects||[]).filter(j=>!j.done&&j.kind==='repairBarrier').length;
+ if(jobs.length||repairs)info.append(el('p',num(jobs.length)+' sections queued or underway  ·  '+num(repairs)+' repairs queued'));
+ if(order){
+  const item=g.colonies.catalog(s).find(i=>i.kind==='perimeter');
+  if(item){
+   if(item.available)info.append(el('p','Estimated construction cost is '+num(item.cost.wood)+' timber. The final cost depends on the terrain.'));
+   const b=button(p?.stage==='blocked'?'Retry wall survey':p?.stage==='complete'&&item.available?'Plan an outer wall':p?'Wall plan active':'Plan village walls',()=>{
+    const result=g.colonies.commission(s.id,'perimeter');notice=result.ok?'Wall order placed.':result.reason||'';refresh();
+   });
+   b.disabled=!item.available;b.classList.add('vc-go');info.append(b);
+   if(!item.available&&item.reason&&item.reason!==g.colonies.perimeterStatus(s))info.append(el('p',item.reason));
+  }
+  info.append(el('p','Resume play to survey, gather timber and build.'));
+ }
+ root.append(defenseOrders(g,s,refresh,order));
+ root.append(el('h3','Crossing your walls'),el('p','Keep moving toward a friendly wall to climb over it. Followers climb automatically. Leave room to land on both sides, or use a gate.'));
+ return root;
+}
+
 function build(g,s,refresh){
  style();g.kingdom.ensure(s);
  const resources=$('buildResources'),dialog=resources.closest('.dialog');
@@ -152,9 +305,10 @@ function build(g,s,refresh){
  const tier=Math.max(0,(window.ATSMetropolis?.info(s)?.tier||1)-1)*5;
  resources.classList.add('vc');resources.replaceChildren(header(g,s));
  const choose=name=>{buildTab=name;notice='';build(g,s,refresh)};
- resources.append(navigation(['Build','Equipment','Trade','Gather','Queue','Tribe'],buildTab,choose));
+ resources.append(navigation(['Build','Walls','Equipment','Trade','Gather','Queue','Tribe'],buildTab,choose));
  const orders=$('equipmentCouncil'),progress=dialog.querySelector('.build-progress');
  for(const [tab,items] of Object.entries({Build:[$('buildCatalog'),$('buildFeedback')],Equipment:[orders],Gather:[$('resourceExpeditions')],Queue:[progress],Tribe:[$('tribalBuild'),$('buildTraining')]}))for(const e of items)hide(e,tab!==buildTab);
+ if(buildTab==='Walls')resources.append(wallPanel(g,s,refresh,true));
  if(buildTab==='Trade'){
   resources.append(trade(g,s,refresh));
   const box=el('section',null,'vc-box'),label=el('label','Regular deliveries'),menu=el('select');
@@ -173,7 +327,7 @@ function build(g,s,refresh){
  for(const card of $('buildCatalog').children){
   if(card.querySelector('.vc-icon'))continue;
   const k=card.querySelector('[data-structure]')?.dataset.structure||'';
-  card.prepend(icon(tier+(/tower|watch|guard|wall|barrier|palisade/i.test(k)?4:/storage|food|farm|garden/i.test(k)?3:/work|train|forge|mill/i.test(k)?2:/hut|home|house|nursery/i.test(k)?1:0)));
+  card.prepend(icon(tier+(/tower|watch|guard|wall|barrier|palisade|perimeter/i.test(k)?4:/storage|food|farm|garden/i.test(k)?3:/work|train|forge|mill/i.test(k)?2:/hut|home|house|nursery/i.test(k)?1:0)));
  }
 }
 window.ATSVillageConsole={overview,build,send,limits};
