@@ -1,0 +1,522 @@
+{
+  "games": [
+    {
+      "id": "academystandards",
+      "title": "Academy Standards · The Banner Trial",
+      "description": "Command your students, capture rival banners, and unite ten houses in a tactical academy contest.",
+      "url": "https://sean-pereksta.github.io/Truth/games/academy-standards/",
+      "controls": "Mouse and keyboard"
+    },
+    {
+      "id": "acornrally",
+      "title": "Acorn Rally",
+      "description": "Race eight woodland drivers across forest, canyon, and coastal courses. Drift through time trials, share a split screen, or join friends in a private room.",
+      "url": "https://sean-pereksta.github.io/Truth/games/acorn-rally/",
+      "controls": "Touch steering or gamepad"
+    },
+    {
+      "id": "apestogetherstrong",
+      "title": "Apes Together Strong",
+      "description": "Lead a living ape horde through a procedural night world. Rescue captives, evade human search parties, flank special forces and grow woodland settlements.",
+      "url": "https://www.catnmice.com/game/apes-together-strong.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "arcanewilds",
+      "title": "Arcane Wilds",
+      "description": "Arcane Winds / Arcane Wilds: explore a sprawling isometric RPG with evolving spells, rare affixed gear, dangerous outer regions, living villages, quests, trinkets, materials and forging.",
+      "url": "https://www.catnmice.com/game/arcane-wilds.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "bannerlands",
+      "title": "Bannerlands · The War of Crowns",
+      "description": "Command armies, conquer an isometric battlefield, and unite the realm in a war of rival houses.",
+      "url": "https://sean-pereksta.github.io/Truth/games/bannerlands/",
+      "controls": "Tap to command, drag to select, pinch to zoom"
+    },
+    {
+      "id": "trumprev",
+      "title": "Base Defense: Revenge (Incomplete)",
+      "description": "Four-player base defense.",
+      "url": "https://www.catnmice.com/game/donrevenge.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "basketball2",
+      "title": "Basketball 2",
+      "description": "Hit the court in an arcade basketball challenge.",
+      "url": "https://www.catnmice.com/game/Basketball%202.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "biblegame",
+      "title": "Bible Game",
+      "description": "Train solo in Scripture Quest and Bible challenges, or join a large multiplayer Bible match.",
+      "url": "https://www.catnmice.com/game/biblegame.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "bibleroguelike",
+      "title": "Bible Game — Roguelike",
+      "description": "Fight through Scripture Quest alone or together. Shared enemies, unique verse attacks, personal builds, compact co-op health bars and branching rooms.",
+      "url": "https://www.catnmice.com/game/biblegame.html?mode=roguelike",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "border",
+      "title": "Border Trials",
+      "description": "Hold the border and survive.",
+      "url": "https://www.catnmice.com/game/border.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "bramblebound",
+      "title": "Bramblebound · The Endless Road",
+      "description": "Guide Pip across 35 regions in an endless expedition roguelite. Fuse 284 elemental relics, unleash 12 weapon signatures, counter enemy ailments, and battle 289 creatures. Encrypted Firebase cloud journeys and local autosaves.",
+      "url": "https://www.catnmice.com/game/bramblebound/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "cat",
+      "title": "Cat & Mouse",
+      "description": "Gather cheese, build a fortress, and survive the Cat in painted battlefields.",
+      "url": "https://www.catnmice.com/game/catandmouse/edition/index.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "catmobile",
+      "title": "Cat vs Mouse Mobile (Incomplete)",
+      "description": "Mobile-friendly eight-player chase.",
+      "url": "https://www.catnmice.com/game/catmousemobile.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "cheesehold",
+      "title": "Cheesehold 3D",
+      "description": "Collect cheese, build defenses, upgrade your mouse, and survive escalating cats and minions.",
+      "url": "https://www.catnmice.com/game/Cheesehold_3D_Progression_Upgrade.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "chesswarlord",
+      "title": "Chess Warlord",
+      "description": "An eight-player real-time faction chess war with territory control, kings, cooldowns, AI seats, and Firebase multiplayer.",
+      "url": "https://www.catnmice.com/game/chess_warlord.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "chesswarlordsolo",
+      "title": "Chess Warlord · Vastboard Solo",
+      "description": "Command a faction and battle computer-controlled warlords across the vast chessboard.",
+      "url": "https://www.catnmice.com/game/chess_warlord_solo.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "chrisrunner",
+      "title": "Chris Runner",
+      "description": "Sprint, dodge, and chase a high score.",
+      "url": "https://www.catnmice.com/game/chrisrunner.html",
+      "controls": "Touch stick and sprint button"
+    },
+    {
+      "id": "cinderrelay",
+      "title": "Cinder Relay",
+      "description": "Bring your saved hero into endless labyrinths, solo or in same-screen co-op. Collect 43 guns, print turrets with Fabricators, and string electric fences across chokepoints.",
+      "url": "https://sean-pereksta.github.io/Truth/games/cinder-relay/",
+      "controls": "Dual touch sticks or gamepad"
+    },
+    {
+      "id": "circuitbound",
+      "title": "Circuitbound",
+      "description": "Build programmable machines from conductive blocks, signals, motors, gears, pistons, conveyors, winches, and linked structures.",
+      "url": "https://www.catnmice.com/game/circuitbound.html",
+      "controls": "On-screen movement and action buttons"
+    },
+    {
+      "id": "critteratlas",
+      "title": "Critter Atlas",
+      "description": "Explore eight regions with your Critters. Flank wild tribes in turn-based grid battles, capture weakened rivals, and evolve your party.",
+      "url": "https://sean-pereksta.github.io/Truth/games/critter-atlas/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "crownlands",
+      "title": "Crownlands Online (Incomplete)",
+      "description": "Enter a persistent online strategy world.",
+      "url": "https://www.catnmice.com/game/crownlands.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "deepsea",
+      "title": "Deep Sea",
+      "description": "Swim, grow, evolve, and survive below.",
+      "url": "https://www.catnmice.com/game/deep_sea.html",
+      "controls": "Touch sticks to move and look"
+    },
+    {
+      "id": "dwarfworld",
+      "title": "DwarfWorld",
+      "description": "Explore, build, and survive underground.",
+      "url": "https://www.catnmice.com/game/DwarfWorld.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "estate",
+      "title": "Estate Defense (Incomplete)",
+      "description": "Defend the estate together.",
+      "url": "https://www.catnmice.com/game/estatedefense.html",
+      "controls": "On-screen controls"
+    },
+    {
+      "id": "crowncouncil",
+      "title": "Faction Forge",
+      "description": "Draft animated armies, conquer a campaign, and build your troop collection.",
+      "url": "https://www.catnmice.com/game/crowncouncil.html?mode=solo",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "balatlesolo",
+      "title": "Felt & Fortune Solo",
+      "description": "Build a poker deck, stack Joker combos, and conquer eight rising antes before an endless run.",
+      "url": "https://www.catnmice.com/game/balatlesolo.html",
+      "controls": "Tap to select and play cards"
+    },
+    {
+      "id": "flag",
+      "title": "Flag Capture: Riftbound",
+      "description": "Choose 21 troops across three factions. Capture flags with formations and lasting ground effects in cooldown-based battles against AI or a friend on one screen. Five campaign missions.",
+      "url": "https://www.catnmice.com/game/Flag.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "forgeflight",
+      "title": "Forge & Flight",
+      "description": "Enter a fast solo aerial adventure.",
+      "url": "https://www.catnmice.com/game/forge&flight.html",
+      "controls": "Touch joystick, double-tap to dodge"
+    },
+    {
+      "id": "goofywizard",
+      "title": "Goofy Wizard",
+      "description": "Cast quirky spells in a whimsical adventure.",
+      "url": "https://www.catnmice.com/game/Goofy%20Wizard.html",
+      "controls": "Gamepad or keyboard and mouse"
+    },
+    {
+      "id": "gridbound",
+      "title": "Gridbound Realms",
+      "description": "Enter a persistent shared isometric RPG world with every active adventurer.",
+      "url": "https://www.catnmice.com/game/Gridbound_RPG_MMO.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "hearthmouse",
+      "title": "Hearthmouse",
+      "description": "Forage through a full-size 3D house, feed your mouse colony, and survive a towering cat that hunts by sight and sound.",
+      "url": "https://www.catnmice.com/game/hearthmouse/",
+      "controls": "Touch controls"
+    },
+    {
+      "id": "historyrush",
+      "title": "History Rush",
+      "description": "Grow an empire across eight painted battle maps. Answer history questions, play offline against bots, or compete online with up to four players.",
+      "url": "https://www.catnmice.com/game/historyrush.html?mode=solo",
+      "controls": "Touch controls"
+    },
+    {
+      "id": "starcraft2",
+      "title": "HTML Craft",
+      "description": "Command units in a browser RTS survival challenge.",
+      "url": "https://www.catnmice.com/game/starcraft2.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "ironthrone",
+      "title": "Iron Thrones",
+      "description": "Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",
+      "url": "https://www.catnmice.com/game/iron-throne/index.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "ironfield",
+      "title": "IRONFIELD",
+      "description": "Build armies, command formations, and watch thousands of soldiers clash. Cavalry charges, castle sieges, 23 troop types, and 22 battlefields in an offline battle simulator.",
+      "url": "https://www.catnmice.com/game/ironfield/index.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "jesusjumper",
+      "title": "Jesus Run",
+      "description": "Choose a branching Journey or test an endless, escalating platforming run.",
+      "url": "https://www.catnmice.com/game/jesus/",
+      "controls": "On-screen movement pad"
+    },
+    {
+      "id": "killerqueen",
+      "title": "Killer Queen Style",
+      "description": "Lead a hive against a rival queen in an arcade battle with AI teammates and optional local two-player play.",
+      "url": "https://www.catnmice.com/game/Killer%20Queen.html",
+      "controls": "External keyboard required · Space to start"
+    },
+    {
+      "id": "lastsignal",
+      "title": "Last Signal",
+      "description": "Survive a first-person wilderness arena. Hunt, craft and build against 23 bots, or join a player-hosted match on desktop or mobile.",
+      "url": "https://sean-pereksta.github.io/Truth/games/last-signal/source/Mobile/?mode=solo",
+      "controls": "On-screen controls"
+    },
+    {
+      "id": "matchwars",
+      "title": "Match Wars",
+      "description": "Command 18 animated elemental classes through 134 battles. Master 36 specializations, chain strategic combos, discover rare rune events, and challenge the shared daily battlefield.",
+      "url": "https://www.catnmice.com/game/matchwars.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "microwars",
+      "title": "Micro Wars (Incomplete)",
+      "description": "Small units clash in a tactical battlefield.",
+      "url": "https://www.catnmice.com/game/microwars.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "microwars4",
+      "title": "Micro Wars Nexus",
+      "description": "A legacy Micro Wars battlefield.",
+      "url": "https://www.catnmice.com/game/microwaves4.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "mobamania",
+      "title": "MOBA Mania",
+      "description": "A pixel-art MOBA with eighteen heroes. Play 3v3 online with six players and bot fill, or play solo up to Impossible 3v4.",
+      "url": "https://www.catnmice.com/game/CatLanes.html",
+      "controls": "Movement stick, tap to attack"
+    },
+    {
+      "id": "monkeytrails",
+      "title": "Monkey Trails · Wild Companions",
+      "description": "Turn a walk into an adventure: collect 60 animated monkeys, lead a team of three, discover elemental supplies, and hunt eight extraordinary Ultras on your own safe route. Tactical team battles, a permanent sanctuary, and encrypted saves.",
+      "url": "https://www.catnmice.com/game/monkey-trails.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "monstermallexpanded",
+      "title": "Monster Mall — Expanded Edition",
+      "description": "Survive a deserted 3D shopping mall after hours. Face five difficulty levels with keyboard, touch, or controller controls.",
+      "url": "https://sean-pereksta.github.io/Truth/games/monster-mall-expanded/",
+      "controls": "Touch or gamepad"
+    },
+    {
+      "id": "microwars2",
+      "title": "Monster Quest (Incomplete)",
+      "description": "Catch monsters, train them, and battle.",
+      "url": "https://www.catnmice.com/game/microwaves2.html",
+      "controls": "Tap a tile to move"
+    },
+    {
+      "id": "mountain",
+      "title": "Mountain Blade (Incomplete)",
+      "description": "Command troops through a medieval battlefield.",
+      "url": "https://www.catnmice.com/game/mountainblade.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "mountonline",
+      "title": "Mountain Blade Online",
+      "description": "Raise a medieval company, command animated armies, and conquer a living realm.",
+      "url": "https://www.catnmice.com/game/mountonline.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "neonbreach",
+      "title": "Neon Breach",
+      "description": "Fight adaptive bots across three neon arenas, build destructible cover, or add a second local player with keyboard or controllers.",
+      "url": "https://www.catnmice.com/game/neon-arena/",
+      "controls": "Movement stick, swipe to look"
+    },
+    {
+      "id": "onehitknight",
+      "title": "One Hit Knight",
+      "description": "Dash, slash, and survive a one-hit challenge.",
+      "url": "https://www.catnmice.com/game/onehitknight.html",
+      "controls": "Touch stick, slash and dash · Gamepad supported"
+    },
+    {
+      "id": "operationwhiskerfall",
+      "title": "Operation Whiskerfall · MeowQuest",
+      "description": "Explore and liberate animal kingdoms in an open-world action adventure. Play solo or with a second player on the same device.",
+      "url": "https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "orbitbloom",
+      "title": "Orbit Bloom",
+      "description": "Raise glowing celestial flowers in ten pixel-art greenhouses. Juggle pot changes, ingredients and thermal booths solo or in a four-player shift.",
+      "url": "https://sean-pereksta.github.io/Truth/games/orbit-bloom/",
+      "controls": "Tap to move and work"
+    },
+    {
+      "id": "cardrealms",
+      "title": "Orbital Rivals",
+      "description": "Build a painted starship fleet, watch rival plays, and battle AI, the solo Gauntlet, or a friend in local two-player hotseat.",
+      "url": "https://www.catnmice.com/game/cardrealms.html",
+      "controls": "Tap cards and actions"
+    },
+    {
+      "id": "cardrealmsmulti",
+      "title": "Orbital Rivals — Online",
+      "description": "Duel another captain in a two-player fleet deckbuilder with illustrated ships and a compact tactical board.",
+      "url": "https://www.catnmice.com/game/cardrealmsmulti.html",
+      "controls": "Tap cards and actions · Online duel"
+    },
+    {
+      "id": "pacmanblackout",
+      "title": "Pac-Man: Blackout",
+      "description": "The maze is watching. Build a base, command units, and fight through fog of war in a Pac-Man strategy game with four AI difficulties.",
+      "url": "https://sean-pereksta.github.io/Truth/games/pacman/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "pirates",
+      "title": "Pirates — Crown of the Tides",
+      "description": "Sail the seas, trade for fortune, battle rival ships, and board enemy decks in a pirate adventure.",
+      "url": "https://sean-pereksta.github.io/Truth/games/pirates/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "quipclash",
+      "title": "Quip Clash",
+      "description": "Write outrageous answers, vote for your favorites, and battle for the biggest laugh. Two prompts each, double-point round two, and a triple-point finale. Play together on your phones with 4–12 account holders.",
+      "url": "https://www.catnmice.com/game/quip-clash.html",
+      "controls": "Type answers and tap to vote · CatnMice sign-in"
+    },
+    {
+      "id": "receiverwindowqb",
+      "title": "Receiver Window QB",
+      "description": "Build a receiving corps in an endless football franchise. Train athleticism, hands, size and jukes; earn cash on wins and losses; relive big throws with ball-cam replays. Local and cloud saves.",
+      "url": "https://www.catnmice.com/game/receiver-window-qb.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "warofthegoldhouses",
+      "title": "Red Rising: War of the Gold Houses",
+      "description": "Lead a Gold House across all eight planets and three moons. Command squads in live battles, build around each world's economy, and earn larger rewards by controlling the Core or Outer Rim.",
+      "url": "https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "rogueworld",
+      "title": "Rogue World",
+      "description": "Explore a dangerous solo world.",
+      "url": "https://www.catnmice.com/game/rogueworld.html",
+      "controls": "Touch sticks to move and look"
+    },
+    {
+      "id": "spacetyrants",
+      "title": "Space Tyrants: Galactic Mandate",
+      "description": "Rule a living autonomous empire where planets, populations, supply chains, governors, and fleets act on your strategic mandates.",
+      "url": "https://www.catnmice.com/game/space-tyrants.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "spelltower",
+      "title": "Spell Tower",
+      "description": "Defend a magical woodland tower with elemental spell combos. Electrify puddles, ignite vines, freeze paths, and pass the spellbook in hot-seat co-op. Play solo, with 2–4 on one device, or with up to 8 online.",
+      "url": "https://www.catnmice.com/game/spelltower.html?mode=solo",
+      "controls": "Touch controls"
+    },
+    {
+      "id": "splinters",
+      "title": "Splinters",
+      "description": "A cozy 3D card table with three curious creatures. Swap drawn symbols, discover magical sets, and burn your matches to cast them.",
+      "url": "https://www.catnmice.com/game/Splinters.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "stockkings",
+      "title": "Stock Kings (Incomplete)",
+      "description": "Compete in a multiplayer market battle.",
+      "url": "https://www.catnmice.com/game/stockkings.html",
+      "controls": "On-screen boost and touch controls"
+    },
+    {
+      "id": "swarm",
+      "title": "Swarm Wars (Incomplete)",
+      "description": "Vast armies collide.",
+      "url": "https://www.catnmice.com/game/swarms.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "gateguard",
+      "title": "The Last Five",
+      "description": "Command five defenders in an endless tactical last stand.",
+      "url": "https://www.catnmice.com/game/gateguard.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "roguecards",
+      "title": "Tiny Troops Emoji Battle",
+      "description": "Build a tiny squad, stack synergies, and fight waves.",
+      "url": "https://www.catnmice.com/game/roguecard.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "trashtactics",
+      "title": "Trash Tactics",
+      "description": "Command painted cut-out armies, defend high-ground bases, and outmaneuver rivals in solo skirmishes or online 1v1 matches.",
+      "url": "https://www.catnmice.com/game/trash-tactics/index.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "trials",
+      "title": "Trials Rogue-like (Incomplete)",
+      "description": "Survive an evolving rogue-like challenge.",
+      "url": "https://www.catnmice.com/game/trials.html",
+      "controls": "On-screen joystick"
+    },
+    {
+      "id": "turncraft",
+      "title": "TurnCraft — Shattered Front",
+      "description": "Command three factions through a story campaign, endless survival and shared multiplayer battlefields.",
+      "url": "https://www.catnmice.com/game/turncraft.html",
+      "controls": "Touch commands"
+    },
+    {
+      "id": "village",
+      "title": "Village",
+      "description": "Build and manage your village.",
+      "url": "https://www.catnmice.com/game/villagelobby.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "warrealms",
+      "title": "War Realms",
+      "description": "Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",
+      "url": "https://www.catnmice.com/game/warrealms.html?mode=singleplayer",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "warspan",
+      "title": "Warspan",
+      "description": "Command a card-driven battlefield.",
+      "url": "https://www.catnmice.com/game/Warspan.html",
+      "controls": "Tap to play · Shared-screen hot seat"
+    },
+    {
+      "id": "knightwarfare",
+      "title": "World Quest",
+      "description": "Explore countries, flags, regions, seas, GDP, and population in five global challenges.",
+      "url": "https://www.catnmice.com/game/Knight.html",
+      "controls": "Phone controls unverified"
+    },
+    {
+      "id": "zombiezone",
+      "title": "Zombie Zone (Incomplete)",
+      "description": "Survive the horde with up to four players.",
+      "url": "https://www.catnmice.com/game/zombiezone.html",
+      "controls": "Phone controls unverified"
+    }
+  ]
+}

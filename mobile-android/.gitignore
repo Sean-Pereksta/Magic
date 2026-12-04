@@ -1,0 +1,10 @@
+/.gradle/
+/app/build/
+/local.properties
+/build/
+*.jks
+*.keystore
+*.p12
+*.class
+__pycache__/
+/app/src/main/assets/
