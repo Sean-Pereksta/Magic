@@ -35,21 +35,40 @@ class Pool{
  release(object){if(this.free.length<this.limit)this.free.push(object)}
 }
 class Spatial{
- constructor(size=120){this.size=size;this.cells=new Map();this.free=[]}
- rebuild(items,extra){for(const bucket of this.cells.values()){bucket.length=0;if(this.free.length<4096)this.free.push(bucket)}this.cells.clear();if(extra)this.add(extra);for(const a of items)this.add(a)}
- add(a){if(a.hp<=0)return;const k=Math.floor(a.x/this.size)+','+Math.floor(a.y/this.size);let bucket=this.cells.get(k);if(!bucket){bucket=this.free.pop()||[];this.cells.set(k,bucket)}bucket.push(a)}
+
+ // Numeric columns avoid string allocation for each lookup and let a wide
+ // query skip an entire empty strip. Keep x/y traversal and insertion order
+ // stable, including ties in targeting and collision resolution.
+ constructor(size=120){this.size=size;this.columns=new Map();this.free=[];this.freeColumns=[]}
+ rebuild(items,extra){
+   for(const column of this.columns.values()){
+     for(const bucket of column.values()){bucket.length=0;if(this.free.length<4096)this.free.push(bucket)}
+     column.clear();if(this.freeColumns.length<256)this.freeColumns.push(column);
+   }
+   this.columns.clear();if(extra)this.add(extra);for(const a of items)this.add(a);
+ }
+ add(a){
+   if(a.hp<=0)return;
+   const i=Math.floor(a.x/this.size),j=Math.floor(a.y/this.size);
+   let column=this.columns.get(i);
+   if(!column){column=this.freeColumns.pop()||new Map();this.columns.set(i,column)}
+   let bucket=column.get(j);
+   if(!bucket){bucket=this.free.pop()||[];column.set(j,bucket)}
+   bucket.push(a);
+ }
  // The crowd query retains exactly the nearest eight eligible neighbors, using
  // one fixed scratch buffer instead of two arrays and a predicate per resident.
  separationNeighbors(a,stamp,out,ds){
  const x=a.x,y=a.y,size=this.size,r=48,maxX=Math.floor((x+r)/size),maxY=Math.floor((y+r)/size);
  let count=0,limit=r*r;
  for(let i=Math.floor((x-r)/size);i<=maxX;i++){
+   const column=this.columns.get(i);if(!column)continue;
    const dx=Math.max(i*size-x,0,x-(i+1)*size);
    for(let j=Math.floor((y-r)/size);j<=maxY;j++){
      // A full shortlist bounds the remaining cells without changing tie order.
      const dy=Math.max(j*size-y,0,y-(j+1)*size);
      if(dx*dx+dy*dy>limit)continue;
-     const list=this.cells.get(i+','+j);if(!list)continue;
+     const list=column.get(j);if(!list)continue;
      for(let k=0;k<list.length;k++){
        const p=list[k],px=p.x-x,py=p.y-y,d=px*px+py*py;
        if(d>limit||count===8&&d===limit||p===a||p.hp<=0||p._separationStamp===stamp&&p.id<=a.id)continue;
@@ -61,9 +80,35 @@ class Spatial{
  }
  out.length=ds.length=count;return out;
  }
- near(x,y,r){const out=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(list)for(const a of list)if((a.x-x)**2+(a.y-y)**2<=r*r)out.push(a)}return out}
- nearest(x,y,r,limit=8,accept=()=>true){const out=[],ds=[];for(let i=Math.floor((x-r)/this.size);i<=Math.floor((x+r)/this.size);i++)for(let j=Math.floor((y-r)/this.size);j<=Math.floor((y+r)/this.size);j++){const list=this.cells.get(i+','+j);if(!list)continue;for(const a of list){const d=(a.x-x)**2+(a.y-y)**2;if(d>r*r||!accept(a)||out.length===limit&&d>=ds[limit-1])continue;let n=out.length;while(n>0&&ds[n-1]>d)n--;out.splice(n,0,a);ds.splice(n,0,d);if(out.length>limit){out.pop();ds.pop()}}}return out}
+
+ near(x,y,r){return this.scan(x,y,r,[],0)}
+ nearest(x,y,r,limit=8,accept){return limit>0?this.scan(x,y,r,[],limit,accept):[]}
+ any(x,y,r,accept){return this.scan(x,y,r,null,0,accept)}
+ scan(x,y,r,out,limit,accept){
+   if(!this.columns.size)return out||false;
+   const size=this.size,r2=r*r,ds=limit?[]:null;
+   const minY=Math.floor((y-r)/size),maxY=Math.floor((y+r)/size),maxX=Math.floor((x+r)/size);
+   for(let i=Math.floor((x-r)/size);i<=maxX;i++){
+     const column=this.columns.get(i);if(!column)continue;
+     for(let j=minY;j<=maxY;j++){
+       const list=column.get(j);if(!list)continue;
+       for(const a of list){
+         const d=(a.x-x)**2+(a.y-y)**2;
+         if(!(d<=r2)||accept&&!accept(a,d))continue;
+         if(!out)return true;
+         if(!limit){out.push(a);continue}
+         if(out.length===limit&&d>=ds[limit-1])continue;
+         // Insert in place, dropping the farthest entry when full.
+         let n=Math.min(out.length,limit-1);
+         while(n>0&&ds[n-1]>d){out[n]=out[n-1];ds[n]=ds[n-1];n--}
+         out[n]=a;ds[n]=d;
+       }
+     }
+   }
+   return out||false;
+ }
 }
+const insideFocus=(f,d)=>d<f.radius*f.radius;
 // Preserve the original stable distance ordering, but materialize only the
 // nearest candidates actually inspected. A deferred sight check keeps its
 // current heap root and original distance snapshot until it can resume.
@@ -422,7 +467,7 @@ class Game{
  }
  buildRelevance(){
  const focus=[];this.rescueFocus=this.rescueFocus.filter(f=>f.until>this.time);
- for(const s of this.settlements){if(!s.attack&&(this.humanGrid.near(s.x,s.y,(s.radius||90)+160).some(h=>h.hp>0&&h.state!=='patrol')||this.vehicleGrid.nearest(s.x,s.y,(s.radius||90)+160,1,v=>v.hp>0).length)){s.attack=true;if(this.time>=(s.attackAlertAt||0)){s.attackAlertAt=this.time+20;this.notify(s.name+' is under attack.','red','villageAttack')}}if(s.attack)focus.push({x:s.x,y:s.y,hp:1,radius:(s.radius||90)+320})}
+ for(const s of this.settlements){if(!s.attack&&(this.humanGrid.any(s.x,s.y,(s.radius||90)+160,h=>h.hp>0&&h.state!=='patrol')||this.vehicleGrid.any(s.x,s.y,(s.radius||90)+160,v=>v.hp>0))){s.attack=true;if(this.time>=(s.attackAlertAt||0)){s.attackAlertAt=this.time+20;this.notify(s.name+' is under attack.','red','villageAttack')}}if(s.attack)focus.push({x:s.x,y:s.y,hp:1,radius:(s.radius||90)+320})}
  for(const s of this.world.sites.values())if(s.alarm)focus.push({x:s.x,y:s.y,hp:1,radius:600});
  for(const h of this.humans)if(h.hp>0&&['combat','alarm','radio'].includes(h.state))focus.push({x:h.x,y:h.y,hp:1,radius:380});
  for(const a of this.apes)if(a.hp>0&&this.time-(a.lastHit??-100)<2)focus.push({x:a.x,y:a.y,hp:1,radius:300});
@@ -432,7 +477,7 @@ class Game{
  }
  actorTier(a){
  const d=distance2(a,this.king);if(a.scoutMission||a.villageReport)return d<750**2?0:1;if(a.armyOrder||a.siegeTransition||a.onWallId)return d<1200**2?0:1;if(d<750**2)return 0;
- for(const f of this.focusGrid.near(a.x,a.y,900))if(distance2(a,f)<f.radius**2)return 0;
+ if(this.focusGrid.any(a.x,a.y,900,insideFocus))return 0;
  if(d<(this.performance.qualityLevel>=5?1300:1650)**2)return 1;return 2;
  }
  simulateActor(a,dt,kind){
@@ -703,7 +748,7 @@ class Game{
  this.spreadApes(dt);
  this.humanUpdateOffset=((this.humanUpdateOffset||0)+1)%Math.max(1,this.humans.length);for(let i=0;i<this.humans.length;i++){const h=this.humans[(i+this.humanUpdateOffset)%this.humans.length];if(h.hp>0){const elapsed=this.simulateActor(h,dt,'human');if(elapsed&&!this.updateBlastReaction(h,elapsed)&&!this.siege?.updateHuman(h,elapsed)&&!this.colonies.scoutHuman(h,elapsed)&&!this.forces.update(h,elapsed))this.updateHuman(h,elapsed)}}
  this.vehicleUpdateOffset=((this.vehicleUpdateOffset||0)+1)%Math.max(1,this.vehicles.length);for(let i=0;i<this.vehicles.length;i++){const v=this.vehicles[(i+this.vehicleUpdateOffset)%this.vehicles.length];if(v.hp>0){const elapsed=this.simulateActor(v,dt,'vehicle');if(elapsed)this.updateVehicle(v,elapsed)}}
- for(const h of this.helis){if(distance2(h,this.king)>1650**2&&!this.focusGrid.near(h.x,h.y,600).length){h._lodElapsed=(h._lodElapsed||0)+dt;if(h._lodElapsed<.25)continue;const elapsed=h._lodElapsed;h._lodElapsed=0;this.updateHeli(h,elapsed)}else this.updateHeli(h,dt)}
+ for(const h of this.helis){if(distance2(h,this.king)>1650**2&&!this.focusGrid.any(h.x,h.y,600)){h._lodElapsed=(h._lodElapsed||0)+dt;if(h._lodElapsed<.25)continue;const elapsed=h._lodElapsed;h._lodElapsed=0;this.updateHeli(h,elapsed)}else this.updateHeli(h,dt)}
  this.compact(this.helis,h=>h.hp>0&&Math.abs(h.x-this.king.x)<3500&&Math.abs(h.y-this.king.y)<3500);
  this.updateBullets(dt);this.colonies.updateDefenses?.(dt);this.forces.tick(dt);for(const c of this.corpses){c.age+=dt;c.life-=dt;this.updateBlastReaction(c,dt)}this.compact(this.corpses,c=>c.life>0);this.king.hitTimer=Math.max(0,(this.king.hitTimer||0)-dt);
  this.secondTimer+=dt;if(this.secondTimer>=1){this.secondTimer-=1;this.tickSecond(true)}this.tickColonies();

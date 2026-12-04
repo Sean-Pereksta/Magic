@@ -35,7 +35,7 @@ function read(key,fallback){try{let raw=localStorage.getItem(key);return raw?JSO
 function write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{storageAvailable=false;return false}}
 settings={...settings,...read(SETTINGS,{})};settings.quality=window.ATSGraphics?.normalize(settings.quality)||settings.quality;histories=read(LEGACY,[]);if(!Array.isArray(histories))histories=[];saved=read(SAVE,null);if(saved?.ended||!saved?.king||saved.king.hp<=0)saved=null;
 audio.setSettings(settings);audio.pause(true);renderer.quality=settings.quality;renderer.reducedMotion=settings.reducedMotion;document.body.classList.toggle('reduced-motion',settings.reducedMotion);
-function show(id){if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
+function show(id){if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;hudTimer=1;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
 function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
@@ -51,14 +51,56 @@ function startNew(){
 }
 function loadGame(data=saved){audio.unlock();try{validateSave(data);game=ATSGame.fromJSON(data,hooks);renderer.camera.x=game.king.x;renderer.camera.y=game.king.y;deathShown=false;$('toastArea').replaceChildren();show('play');return true}catch(e){toast('Could not load this run: '+e.message,'red','menu');return false}}
 function validateSave(d){if(!d||d.version!==1||!d.king||!Number.isFinite(d.king.x)||!Number.isFinite(d.king.y)||!Number.isFinite(d.king.hp)||d.king.hp<=0||d.ended)throw new Error('The file does not contain a living run.');if(!Number.isFinite(d.time)||d.time<0||!Array.isArray(d.apes)||d.apes.length>3000||!Array.isArray(d.humans)||d.humans.length>3000||!Array.isArray(d.settlements)||!d.world)throw new Error('The save data is incomplete.');if(d.apes.filter(a=>a.hp>0).length>MAX_APE_POPULATION)throw new Error('The saved population exceeds '+MAX_APE_POPULATION.toLocaleString()+'.');for(const list of [d.apes,d.humans,d.settlements,d.vehicles||[],d.helis||[]])for(const a of list)if(!Number.isFinite(a.x)||!Number.isFinite(a.y))throw new Error('A saved position is invalid.')}
-function saveGame(announce=true){if(!game||game.ended)return false;try{const data=game.serialize();if(!write(SAVE,data)){if(announce||!saveWarned)toast('Device storage is unavailable. Export a save file from Pause.','red','menu');saveWarned=true;return false}saved=data;saveWarned=false;if(announce)toast('Your living run is saved on this device.','green','menu');updateMenu();return true}catch(e){if(announce)toast('Save failed. Export a save file to keep this run.','red','menu');return false}}
+// Keep periodic serialization and synchronous storage out of the animation
+// callback. A manual save supersedes a queued one, including on tab hide.
+let pendingSave=null;
+function scheduleAutosave(){
+ if(pendingSave||!game||game.ended)return;
+ const job=pendingSave={owner:game,deadline:performance.now()+1000};
+ function flush(idle){
+  if(pendingSave!==job)return;
+  if(job.owner!==game||game.ended){pendingSave=null;return}
+  const remaining=job.deadline-performance.now();
+  if(idle&&!idle.didTimeout&&remaining>0&&idle.timeRemaining()<5){
+   window.requestIdleCallback(flush,{timeout:Math.ceil(remaining)});return;
+  }
+  pendingSave=null;
+  saveGame(false);
+ }
+ if(window.requestIdleCallback)window.requestIdleCallback(flush,{timeout:1000});
+ else setTimeout(flush,0);
+}
+function saveGame(announce=true){pendingSave=null;if(!game||game.ended)return false;try{const data=game.serialize();if(!write(SAVE,data)){if(announce||!saveWarned)toast('Device storage is unavailable. Export a save file from Pause.','red','menu');saveWarned=true;return false}saved=data;saveWarned=false;if(announce)toast('Your living run is saved on this device.','green','menu');updateMenu();return true}catch(e){if(announce)toast('Save failed. Export a save file to keep this run.','red','menu');return false}}
 function recordLegacy(g){const h={score:g.score,title:g.title,seed:g.seed,difficulty:g.difficulty,time:g.time,stats:{...g.stats},date:new Date().toISOString()};histories.unshift(h);histories.sort((a,b)=>b.score-a.score);histories=histories.slice(0,12);write(LEGACY,histories);updateMenu()}
 function renderLegacy(){const list=$('legacyList');list.replaceChildren();if(!histories.length){list.textContent='Every kingdom begins with one ape. Your legacy awaits.';return}for(const h of histories){const row=document.createElement('div');row.className='legacy-row';const title=document.createElement('span');title.textContent=h.title;const score=document.createElement('strong');score.textContent=fmt(h.score);const details=document.createElement('small');details.textContent='Seed '+h.seed+' · '+Math.floor(h.time/60)+'m · '+h.stats.freed+' freed · '+h.difficulty;row.append(title,score,details);list.append(row)}}
 function deathScreen(){if(deathShown||!game)return;deathShown=true;show('death');$('legacyTitle').textContent=game.title;$('legacyScore').textContent=fmt(game.score);const stats=$('deathStats');stats.replaceChildren();const lines=[['Apes freed',game.stats.freed],['Apes born',game.stats.born],['Largest traveling horde',game.stats.largestHorde],['Settlements founded',game.stats.settlements],['Settlements surviving',game.settlements.filter(s=>s.population>0).length],['Humans defeated',game.stats.humans],['Bases liberated',game.stats.bases],['Structures destroyed',game.stats.structures],['Days survived',game.day],['Highest human threat',ATSTierNames[game.stats.highestThreat-1]],['Seed',game.seed]];for(const [label,value]of lines){const row=document.createElement('div');row.style.display='flex';row.style.justifyContent='space-between';row.style.gap='20px';const a=document.createElement('span');a.textContent=label;const b=document.createElement('strong');b.textContent=String(value);b.style.color='#cfb46e';row.append(a,b);stats.append(row)}}
-function updateHud(){if(!game)return;army.update();fieldTools.refresh();const hp=Math.max(0,game.king.hp);$('hpFill').style.width=(hp/game.king.maxHp*100)+'%';$('hpFill').style.background=hp<40?'#e37b6b':'';$('hpText').textContent=Math.ceil(hp)+' / '+game.king.maxHp;$('hordeCount').textContent=game.followers.length;$('populationCount').textContent='Population '+fmt(game.population)+' / '+fmt(MAX_APE_POPULATION);$('foodCount').textContent=fmt(game.food);$('threatText').textContent=ATSTierNames[game.tier-1];$('dayText').textContent='NIGHT '+game.day+' · '+(window.ATSTribes?.[game.tribe?.id]?.name||'Balanced kingdom');$('regionText').textContent=(window.ATSHabitats?.label(game.world,game.king.x,game.king.y)||'Wilds')+' / '+game.world.districtAt(game.king.x,game.king.y).name+' · '+(game.weatherInfo?.().label||'Clear night');$('exposureFill').style.width=(game.exposure*100)+'%';$('exposureText').textContent=game.exposure>.5?'IN THE LIGHT':game.time-game.lastContact<12?'BEING HUNTED':'IN THE SHADOWS';$('exposureText').style.color=game.exposure>.5?'#e37b6b':'#9facaa';
+function hudText(el,value){
+ const text=String(value);
+ if(el.textContent!==text)el.textContent=text;
+}
+function updateHud(){
+ if(!game||$('hud').hidden)return;
+ army.update();fieldTools.refresh();
+ const hp=Math.max(0,game.king.hp),king=game.king;
+ $('hpFill').style.width=(hp/king.maxHp*100)+'%';
+ $('hpFill').style.background=hp<40?'#e37b6b':'';
+ hudText($('hpText'),Math.ceil(hp)+' / '+king.maxHp);
+ hudText($('hordeCount'),game.followers.length);
+ hudText($('populationCount'),'Population '+fmt(game.population)+' / '+fmt(MAX_APE_POPULATION));
+ hudText($('foodCount'),fmt(game.food));
+ hudText($('threatText'),ATSTierNames[game.tier-1]);
+ hudText($('dayText'),'NIGHT '+game.day+' · '+(window.ATSTribes?.[game.tribe?.id]?.name||'Balanced kingdom'));
+ hudText($('regionText'),(window.ATSHabitats?.label(game.world,king.x,king.y)||'Wilds')+' / '+game.world.districtAt(king.x,king.y).name+' · '+(game.weatherInfo?.().label||'Clear night'));
+ $('exposureFill').style.width=(game.exposure*100)+'%';
+ hudText($('exposureText'),game.exposure>.5?'IN THE LIGHT':game.time-game.lastContact<12?'BEING HUNTED':'IN THE SHADOWS');
+ $('exposureText').style.color=game.exposure>.5?'#e37b6b':'#9facaa';
  window.ATSCommandHUD?.update(game);
- mobileCommands.update({near:game.colonies.lodgeAt(game.king),workshop:game.equipment?.workshopAt?.(),playing:screen==='play'&&!game.ended});
- $('buildButton').firstChild.textContent=game.equipment?.workshopAt?.()?'Workshop ':'Build ';$('reignLabel').textContent=['♛ First crown','♛ Jungle King','♛ Warlord'][game.progression?.tier||0];$('buildButton').hidden=screen!=='play'||game.ended||!(game.colonies.lodgeAt(game.king)||game.equipment?.workshopAt?.());
+ const near=game.colonies.lodgeAt(king),workshop=game.equipment?.workshopAt?.(),playing=screen==='play'&&!game.ended;
+ mobileCommands.update({near,workshop,playing});
+ const build=$('buildButton'),hidden=!playing||!(near||workshop);
+ hudText(build.firstChild,workshop?'Workshop ':'Build ');
+ hudText($('reignLabel'),['♛ First crown','♛ Jungle King','♛ Warlord'][game.progression?.tier||0]);
+ if(build.hidden!==hidden)build.hidden=hidden;
 }
 function openBuild(){
  if(screen!=='play'||!game||game.ended)return;const settlement=game.colonies.lodgeAt(game.king)||game.equipment?.workshopAt?.()?.settlement;if(!settlement)return;buildSettlementId=settlement.id;$('buildFeedback').textContent='';saveGame(false);show('build');updateBuild();$('closeBuild').focus({preventScroll:true});
@@ -172,14 +214,15 @@ $('attackButton').addEventListener('pointerdown',e=>{if(screen!=='play'||strikeP
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('attackButton').addEventListener(event,e=>{if(strikePointer===e.pointerId){strikePointer=null;pointer.active=false}});
 
 window.addEventListener('blur',()=>{cancelNearestKey();hordeInput.cancel();army.cancel();pointer.aiming=false;keys.clear();pointer.active=false;resetJoy();if(screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});document.addEventListener('visibilitychange',()=>{lastTime=0;accumulator=0;audio.pause(document.hidden||!running);if(document.hidden){cancelNearestKey();hordeInput.cancel();army.cancel();pointer.active=false;pointer.aiming=false;keys.clear();resetJoy()}if(document.hidden&&screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});window.addEventListener('beforeunload',()=>saveGame(false));window.addEventListener('resize',()=>{mobileCommands.cancel();renderer.resize();if(screen==='overview')updateOverview()});
+const coarsePointer=matchMedia('(pointer:coarse)');
 function input(){
  let sx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touchMove.x,sy=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touchMove.y;
- let x=sx/.8+sy/.42,y=sy/.42-sx/.8,d=Math.hypot(x,y);if(d>1){x/=d;y/=d}const coarse=matchMedia('(pointer:coarse)').matches;if(coarse&&d>.04)game.aim={x,y};return {x,y,sneak:keys.has('control'),sprint:keys.has('shift'),attack:!game.siege?.selected.length&&(pointer.active||keys.has(' ')),aim:coarse?game.aim:currentAim()};
+ let x=sx/.8+sy/.42,y=sy/.42-sx/.8,d=Math.hypot(x,y);if(d>1){x/=d;y/=d}const coarse=coarsePointer.matches;if(coarse&&d>.04)game.aim={x,y};return {x,y,sneak:keys.has('control'),sprint:keys.has('shift'),attack:!game.siege?.selected.length&&(pointer.active||keys.has(' ')),aim:coarse?game.aim:currentAim()};
 }
 // Keep the fast tick for normal play. Under sustained load, combine two
 // ticks and pass their full elapsed time to movement, timers and production.
 // Separate entry and exit thresholds prevent oscillation near 30 FPS.
-let loadedClock=false,slowFor=0,fastFor=0,lastWorldPaint=-Infinity,lastScene='';
+let loadedClock=false,slowFor=0,fastFor=0,lastWorldPaint=-Infinity,lastScene='',audioElapsed=0,paintElapsed=0;
 function stepDuration(g,dt){
  const ms=g.performance.ema||0;
  slowFor=ms>26?slowFor+dt:0;fastFor=ms>0&&ms<21?fastFor+dt:0;
@@ -190,23 +233,34 @@ function stepDuration(g,dt){
 function frame(timestamp){
  const frameInterval=lastTime?Math.max(0,timestamp-lastTime):1000/60,dt=Math.min(.05,frameInterval/1000);lastTime=timestamp;
  if(document.hidden){accumulator=0;requestAnimationFrame(frame);return}
- fieldTools.tick(timestamp);const frameStart=performance.now();let simulationMs=0,renderMs=0,navigationMs=0;
+ fieldTools.tick(timestamp);const frameStart=performance.now();let simulationMs=0,renderMs=0,navigationMs=0,stepped=false;
  try{
- if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;const step=stepDuration(game,dt);let steps=0;while(running&&accumulator+1e-9>=step&&steps<3){game.update(step,input());navigationMs+=game.performance.navigationMs;accumulator=Math.max(0,accumulator-step);steps++;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3&&accumulator>=step)accumulator%=step;simulationMs=performance.now()-simStart;
- audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},dt);autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;saveGame(false)}if(game.ended&&game.deathTimer>2.4)deathScreen()}
+ if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;const step=stepDuration(game,dt);let steps=0;while(running&&accumulator+1e-9>=step&&steps<3){game.update(step,input());navigationMs+=game.performance.navigationMs;accumulator=Math.max(0,accumulator-step);steps++;stepped=true;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3&&accumulator>=step)accumulator%=step;simulationMs=performance.now()-simStart;
+ // Ambient audio ramps over hundreds of milliseconds. Direct action sounds
+ // still play immediately through the game hooks.
+ audioElapsed+=dt;
+ if(audioElapsed>=1/30-1e-9){audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},audioElapsed);audioElapsed=0}
+ autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}if(game.ended&&game.deathTimer>2.4)deathScreen()}
  const renderStart=performance.now();
  if(screen==='build'&&game?.ended)deathScreen();
  if(screen==='bootError'){}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
    // The strategic map is opaque and paused menus only need occasional
    // refreshes for late artwork and settings. Resume immediately on close.
    const covered=screen==='play'&&$('fieldMap')?.hidden===false,scene=covered?'map':screen;
-   if(scene!==lastScene||(!covered&&(running||timestamp-lastWorldPaint>=250))){
-    renderer.draw(game,running?dt:0);lastWorldPaint=timestamp;
+   // High-refresh displays and the adaptive clock can request several
+   // paints of one simulation state. Keep camera easing smooth while moving.
+   const cam=renderer.camera,focus=cam.armyFocus&&game.siege?.selected.length?cam.armyFocus:game.king;
+   const moving=Math.abs(cam.x-focus.x)+Math.abs(cam.y-focus.y)>.5;
+   if(running&&!covered)paintElapsed+=dt;
+   else paintElapsed=0;
+   const due=running?(stepped||moving||timestamp-lastWorldPaint>=33):timestamp-lastWorldPaint>=250;
+   if(scene!==lastScene||(!covered&&due)){
+    renderer.draw(game,paintElapsed);paintElapsed=0;lastWorldPaint=timestamp;
    }
    lastScene=scene;
   }else{lastScene='menu';renderer.drawMenu(timestamp/1000)}
  renderMs=performance.now()-renderStart;
- hudTimer+=dt;if(hudTimer>.12){hudTimer=0;updateHud();if(debugPerf&&game){const p=game.performance.snapshot(),f=n=>Number(n||0).toFixed(1);perfPanel.textContent='Frame '+f(p.frameMs)+' ms · Sim '+f(p.simulationMs)+' · Render '+f(p.renderMs)+' · Nav '+f(p.navigationMs)+'\nApes '+p.simulatedApes+'/'+p.activeApes+' · Humans '+p.simulatedHumans+'/'+p.activeHumans+' · Visible '+(p.visibleActors||0)+'\nA* '+p.aStarSearches+' · Cache '+p.navigationCacheHits+' · Queue '+p.navigationQueue+' · Think '+p.aiThinks+' · LOS '+p.losTests+'\nBullets '+p.projectiles+' · Effects '+p.effects+' · Slow frames '+p.slowFrames+' · Quality '+p.qualityLevel}}
+ hudTimer+=dt;if(hudTimer>(running?(loadedClock ? .2 : .12):.5)){hudTimer=0;updateHud();if(debugPerf&&game){const p=game.performance.snapshot(),f=n=>Number(n||0).toFixed(1);perfPanel.textContent='Frame '+f(p.frameMs)+' ms · Sim '+f(p.simulationMs)+' · Render '+f(p.renderMs)+' · Nav '+f(p.navigationMs)+'\nApes '+p.simulatedApes+'/'+p.activeApes+' · Humans '+p.simulatedHumans+'/'+p.activeHumans+' · Visible '+(p.visibleActors||0)+'\nA* '+p.aStarSearches+' · Cache '+p.navigationCacheHits+' · Queue '+p.navigationQueue+' · Think '+p.aiThinks+' · LOS '+p.losTests+'\nBullets '+p.projectiles+' · Effects '+p.effects+' · Slow frames '+p.slowFrames+' · Quality '+p.qualityLevel}}
  if(game){game.performance.enabled=debugPerf;game.performance.frame(Math.max(frameInterval,performance.now()-frameStart),simulationMs,renderMs,dt,running);game.performance.navigationMs=navigationMs}
  }catch(e){handleError(e)}requestAnimationFrame(frame);
 }

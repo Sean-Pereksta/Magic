@@ -36,7 +36,7 @@ class ATSRenderer {
  terrain(world,x,y){const key=x+','+y;let t=this.floorCache.get(key);if(!t){try{t=world.terrain(x,y);}catch{t={biome:'forest'};}this.cacheSet(this.floorCache,key,t,8192);}return t;}
  isExplored(world,x,y){if(!world.discovered||!world.discovered.size)return true;const s=world.revealCellSize||192;return world.discovered.has(Math.floor(x/s)+','+Math.floor(y/s));}
  draw(game,dt=1/60){this.busyScene=!!game.performance?.crowdPressure||this.detailLevel>=2||(game.apes?.length||0)+(game.humans?.length||0)>=90;
- this.crowdResolution=!!game.performance?.crowdPressure&&(game.apes?.length||0)>=120;this.detailLevel=clamp(Math.max(game.performance?.qualityLevel||0,this.graphicsProfile?.detailFloor||0),0,5);if(this.dpr!==this.desiredDpr())this.resize();const c=this.ctx;this.time=game.time||this.time+dt;this.actorSpriteBudget=8;this.groundBuildBudget=2;if(game.world!==this.lastWorld){this.floorCache.clear();this.lightCache.clear();this.groundChunks.clear();this.groundPixels=0;this.entryPool.length=0;this.lastWorld=game.world;this.camera.x=game.king.x;this.camera.y=game.king.y;}
+ this.crowdResolution=!!game.performance?.crowdPressure&&(game.apes?.length||0)>=120;this.detailLevel=clamp(Math.max(game.performance?.qualityLevel||0,this.graphicsProfile?.detailFloor||0),0,5);if(this.dpr!==this.desiredDpr())this.resize();const c=this.ctx;this.time=game.time||this.time+dt;this.actorSpriteBudget=8;if(game.world!==this.lastWorld){this.floorCache.clear();this.lightCache.clear();this.groundChunks.clear();this.groundPixels=0;this.entryPool.length=0;this.mapTerrain=null;this.lastWorld=game.world;this.camera.x=game.king.x;this.camera.y=game.king.y;}
  const king=game.king,world=game.world,view=game.viewRadius||760;const smooth=1-Math.exp(-Math.min(dt,.08)*7);const focus=this.camera.armyFocus&&game.siege?.selected.length?this.camera.armyFocus:king;this.camera.x=lerp(this.camera.x,focus.x,smooth);this.camera.y=lerp(this.camera.y,focus.y,smooth);this.camera.zoom=clamp(this.camera.zoom,.38,1.8);
  this.shake=Math.max(this.shake,clamp(game.cannonShake||0,0,15));c.setTransform(this.dpr,0,0,this.dpr,0,0);c.fillStyle='#071216';c.fillRect(0,0,this.w,this.h);c.save();if(this.shake>0){if(!this.reducedMotion)c.translate((Math.random()-.5)*this.shake,(Math.random()-.5)*this.shake);this.shake=Math.max(0,this.shake-dt*35);}
  this.drawGround(world,king,view);
@@ -78,11 +78,13 @@ class ATSRenderer {
  // lighting, units and fog are still drawn separately on every frame.
  const pad=64,scale=this.dpr,pw=Math.ceil((this.w+2*pad)*scale),ph=Math.ceil((this.h+2*pad)*scale);
  const usePage=this.busyScene&&pw*ph<=3500000;
- const key=[pw,ph,scale,z,this.quality,decoration,world.terrainVersion||0,world.chunkRevision||0,window.ATSVisualAssets?.status||'',
-   Math.floor((king.x-radius-70)/span),Math.floor((king.x+radius+70)/span),Math.floor((king.y-radius-70)/span),Math.floor((king.y+radius+70)/span)].join('/');
+ const key=[pw,ph,scale,z,this.quality,decoration,world.terrainVersion||0,world.chunkRevision||0,window.ATSVisualAssets?.status||''].join('/');
  const page=this.groundPage,anchor=page&&this.project(page.x,page.y);
  const sx=anchor?anchor.x-this.w*.5:0,sy=anchor?anchor.y-this.h*.53:0;
- const reuse=usePage&&page?.world===world&&page.key===key&&Math.abs(sx)<pad-4&&Math.abs(sy)<pad-4;
+ // Test the actual coverage, so crossing an arbitrary chunk boundary does
+ // not force a repaint. The king and camera may move independently.
+ const reuse=usePage&&page?.world===world&&page.key===key&&Math.abs(sx)<pad-4&&Math.abs(sy)<pad-4
+   &&Math.hypot(king.x-page.kingX,king.y-page.kingY)+radius<=page.radius;
  const kp=this.project(king.x,king.y);c.save();c.beginPath();c.ellipse(kp.x,kp.y,(radius+70)*Math.SQRT2*.8*z,(radius+70)*Math.SQRT2*.42*z,0,0,TAU);c.clip();
  if(reuse)c.drawImage(page.canvas,sx-pad,sy-pad,pw/scale,ph/scale);
  else{
@@ -92,18 +94,32 @@ class ATSRenderer {
    if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
    target=canvas.getContext('2d');target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,pw,ph);
    target.setTransform(scale,0,0,scale,pad*scale,pad*scale);
-   this.groundPage={world,key,canvas,x:this.camera.x,y:this.camera.y};
+   this.groundPage={world,key,canvas,x:this.camera.x,y:this.camera.y,kingX:king.x,kingY:king.y,radius:radius+pad};
  }else this.groundPage=null;
- this.paintGroundTiles(target,world,king,radius,z,resolution,decoration,s,tiles,span,usePage?pad:0);
+ this.paintGroundTiles(target,world,king,usePage?this.groundPage.radius:radius,z,resolution,decoration,s,tiles,span,usePage?pad:0);
  if(usePage)c.drawImage(this.groundPage.canvas,-pad,-pad,pw/scale,ph/scale);
  }
  this.drawCurrent(c,world,king,radius,z);
  c.restore();}
  paintGroundTiles(c,world,king,radius,z,resolution,decoration,s,tiles,span,pad){
- const chunks=[];for(let bx=Math.floor((king.x-radius-70)/span);bx<=Math.floor((king.x+radius+70)/span);bx++)for(let by=Math.floor((king.y-radius-70)/span);by<=Math.floor((king.y+radius+70)/span);by++){const x=(bx+.5)*span,y=(by+.5)*span,p=this.project(x,y);if(p.x < -span*.81*z-pad || p.x>this.w+span*.81*z+pad || p.y < -span*.43*z-pad || p.y>this.h+span*.43*z+pad)continue;chunks.push({bx,by,x,y,p,d2:(x-king.x)**2+(y-king.y)**2});}chunks.sort((a,b)=>a.d2-b.d2);
+ const chunks=[];for(let bx=Math.floor((king.x-radius-70)/span);bx<=Math.floor((king.x+radius+70)/span);bx++)for(let by=Math.floor((king.y-radius-70)/span);by<=Math.floor((king.y+radius+70)/span);by++){const x=(bx+.5)*span,y=(by+.5)*span;
+ // The isometric clip ellipse is a circle in world coordinates. Reject
+ // chunks whose nearest corner/edge misses it, allowing for tile bleed.
+ const dx=Math.max(0,Math.abs(x-king.x)-span*.5),dy=Math.max(0,Math.abs(y-king.y)-span*.5);
+ if(dx*dx+dy*dy>(radius+76)**2)continue;
+ const p=this.project(x,y);if(p.x < -span*.81*z-pad || p.x>this.w+span*.81*z+pad || p.y < -span*.43*z-pad || p.y>this.h+span*.43*z+pad)continue;chunks.push({bx,by,x,y,p,d2:(x-king.x)**2+(y-king.y)**2});}chunks.sort((a,b)=>a.d2-b.d2);
+ // Keep the whole visible working set resident at wide zoom. Otherwise
+ // near tiles evict far tiles and vice versa every frame on high-DPI screens.
+ // Use discrete scales so a small camera movement can reuse the same tiles.
+ const width=Math.ceil(span*1.6+4),height=Math.ceil(span*.84+4),pixelLimit=8000000;
+ resolution=Math.min(resolution,Math.max(.5,Math.ceil(z*this.dpr*4)/4));
+ while(resolution>.5&&Math.ceil(width*resolution)*Math.ceil(height*resolution)*Math.ceil(chunks.length/8)*8>pixelLimit)
+   resolution=Math.max(.5,Math.ceil(resolution*4-1)/4);
  for(const q of chunks){const key=q.bx+','+q.by+':'+decoration+':'+resolution+':'+(world.terrainVersion||0);let cached=this.groundChunks.get(key);
- if(!cached&&(pad||this.groundBuildBudget>0)){if(!pad)this.groundBuildBudget--;const width=Math.ceil(span*1.6+4),height=Math.ceil(span*.84+4),canvas=document.createElement('canvas');canvas.width=Math.ceil(width*resolution);canvas.height=Math.ceil(height*resolution);const sc=canvas.getContext('2d');sc.scale(resolution,resolution);sc.translate(width/2,height/2);this.drawGroundChunk(sc,world,q.bx,q.by,s,tiles,decoration);cached={canvas,width,height,pixels:canvas.width*canvas.height};while(this.groundPixels+cached.pixels>8000000&&this.groundChunks.size){const oldest=this.groundChunks.keys().next().value;this.groundPixels-=this.groundChunks.get(oldest).pixels;this.groundChunks.delete(oldest);}this.groundChunks.set(key,cached);this.groundPixels+=cached.pixels;}
- if(cached){this.groundChunks.delete(key);this.groundChunks.set(key,cached);c.drawImage(cached.canvas,q.p.x-cached.width*z/2,q.p.y-cached.height*z/2,cached.width*z,cached.height*z);}else{c.save();c.translate(q.p.x,q.p.y);c.scale(z,z);this.drawGroundChunk(c,world,q.bx,q.by,s,tiles,decoration);c.restore();}}
+ // A miss must be painted either way. Keep that first paint instead of
+ // drawing the same uncached geometry again on every warm-up frame.
+ if(!cached){const canvas=document.createElement('canvas');canvas.width=Math.ceil(width*resolution);canvas.height=Math.ceil(height*resolution);const sc=canvas.getContext('2d');sc.scale(resolution,resolution);sc.translate(width/2,height/2);this.drawGroundChunk(sc,world,q.bx,q.by,s,tiles,decoration);cached={canvas,width,height,pixels:canvas.width*canvas.height};while(this.groundPixels+cached.pixels>pixelLimit&&this.groundChunks.size){const oldest=this.groundChunks.keys().next().value;this.groundPixels-=this.groundChunks.get(oldest).pixels;this.groundChunks.delete(oldest);}this.groundChunks.set(key,cached);this.groundPixels+=cached.pixels;}
+ this.groundChunks.delete(key);this.groundChunks.set(key,cached);c.drawImage(cached.canvas,q.p.x-cached.width*z/2,q.p.y-cached.height*z/2,cached.width*z,cached.height*z);}
  }
  drawCurrent(c,world,king,radius,z){
   if(this.reducedMotion||typeof world._riverInfo!=='function')return;
@@ -117,9 +133,8 @@ class ATSRenderer {
     const x=sample+spacing*phase,r=world._riverInfo(x,king.y);
     const f=(lane+.22+.56*hash(lane,i))/(sparse?2:4)*1.76-.88;
     const y=r.centerY+f*r.width,length=5+seed*10;
-    if(world.crossingAt?.(x,y,length+3))continue;
     const p=this.project(x,y);
-    if(!this.visible(p,28*z))continue;
+    if(!this.visible(p,28*z)||world.crossingAt?.(x,y,length+3))continue;
     const ahead=world._riverInfo(x+length,y),dy=ahead.centerY+f*ahead.width-y;
     const angle=Math.atan2((length+dy)*.42,(length-dy)*.8);
     const alpha=Math.sin(phase*Math.PI)**2;
@@ -284,8 +299,41 @@ class ATSRenderer {
  const ax=this.w*.73,ay=this.h*.83,size=Math.min(3.8,this.w/350,this.h/200);c.save();c.translate(ax,ay);c.scale(size,size);this.drawRock(c,{r:45});c.translate(-3,-13);this.drawApe(c,{id:'king',tribeId:this.menuTribeId||'ironback',species:'gorilla',x:0,y:0,hp:100,maxHp:100,dir:Math.PI*.1,phase:0,fur:'#586a5d',crownTier:1,equipment:{armorLevel:1}},true);c.restore();
  for(let i=0;i<5;i++){const x=this.w*(.52+i*.075),y=this.h*.92+(i%2)*8;c.save();c.translate(x,y);c.scale(1.2,1.2);c.globalAlpha=.8;this.drawApe(c,{id:'menu-companion-'+i,species:['chimpanzee','orangutan','gibbon','mandrill','capuchin'][i],coatVariant:i%3,dir:.1},false);c.restore();}
  const fog=c.createLinearGradient(0,this.h*.7,0,this.h);fog.addColorStop(0,'rgba(31,66,62,0)');fog.addColorStop(.5,'rgba(40,77,72,.15)');fog.addColorStop(1,'rgba(4,14,17,.65)');c.fillStyle=fog;c.fillRect(0,this.h*.7,this.w,this.h*.3);for(let i=0;i<25;i++){const x=(hash(i,91)*this.w+time*(2+hash(i,1)*3))%this.w,y=hash(i,5)*this.h;c.globalAlpha=.1+Math.sin(time*.8+i)*.08;ellipse(c,x,y,1.5,1,'#f3d89a');}c.globalAlpha=1;const shade=c.createLinearGradient(0,0,this.w,0);shade.addColorStop(0,'rgba(4,13,17,.86)');shade.addColorStop(.35,'rgba(4,13,17,.6)');shade.addColorStop(.7,'rgba(4,13,17,0)');c.fillStyle=shade;c.fillRect(0,0,this.w,this.h);}
- drawMap(game,canvas){const c=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),w=rect.width||640,h=rect.height||420,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#0b1d22';c.fillRect(0,0,w,h);const world=game.world,cell=world.revealCellSize||192,keys=world.discovered?Array.from(world.discovered):[];let minX=game.king.x/cell-4,maxX=game.king.x/cell+4,minY=game.king.y/cell-4,maxY=game.king.y/cell+4;const cells=[];for(const key of keys){const q=key.split(',').map(Number);if(!Number.isFinite(q[0])||!Number.isFinite(q[1]))continue;cells.push(q);minX=Math.min(minX,q[0]);maxX=Math.max(maxX,q[0]+1);minY=Math.min(minY,q[1]);maxY=Math.max(maxY,q[1]+1);}const scale=Math.min((w-56)/((maxX-minX)*cell),(h-60)/((maxY-minY)*cell)),ox=(w-(maxX-minX)*cell*scale)/2-minX*cell*scale,oy=(h-(maxY-minY)*cell*scale)/2-minY*cell*scale;const point=(x,y)=>({x:ox+x*scale,y:oy+y*scale});
- for(const [x,y] of cells){const t=world.terrain((x+.5)*cell,(y+.5)*cell),p=point(x*cell,y*cell);c.fillStyle=t.water?'#1c4653':t.road?'#61685a':t.biome==='rocky'?'#4a5e5b':t.biome==='farmland'?'#455a3c':'#2a4b42';c.fillRect(p.x,p.y,cell*scale+.5,cell*scale+.5);c.strokeStyle='rgba(125,153,125,.06)';c.lineWidth=.5;c.strokeRect(p.x,p.y,cell*scale,cell*scale);}
+ drawMap(game,canvas){const c=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),w=rect.width||640,h=rect.height||420,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#0b1d22';c.fillRect(0,0,w,h);const world=game.world,cell=world.revealCellSize||192;
+ // Discovery is append-only within a campaign. Rebuild the terrain layer on
+ // discovery or a viewport change, while drawing live units and sites on top.
+ const count=world.discovered?.size||0,version=world.terrainVersion||0;
+ let map=this.mapTerrain;
+ if(!map||map.world!==world||map.discovered!==world.discovered||map.count!==count||map.cell!==cell||map.version!==version){
+   const cells=[];let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+   for(const key of world.discovered||[]){
+     const [x,y]=key.split(',').map(Number);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+     left=Math.min(left,x);right=Math.max(right,x+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1);
+     const t=world.terrain((x+.5)*cell,(y+.5)*cell);
+     const color=t.water?'#1c4653':t.road?'#61685a':t.biome==='rocky'?'#4a5e5b':t.biome==='farmland'?'#455a3c':'#2a4b42';
+     cells.push({x,y,color});
+   }
+   map=this.mapTerrain={world,discovered:world.discovered,count,cell,version,cells,left,right,top,bottom,canvas:map?.canvas};
+ }
+ const minX=Math.min(game.king.x/cell-4,map.left),maxX=Math.max(game.king.x/cell+4,map.right),
+   minY=Math.min(game.king.y/cell-4,map.top),maxY=Math.max(game.king.y/cell+4,map.bottom);
+ const scale=Math.min((w-56)/((maxX-minX)*cell),(h-60)/((maxY-minY)*cell)),ox=(w-(maxX-minX)*cell*scale)/2-minX*cell*scale,oy=(h-(maxY-minY)*cell*scale)/2-minY*cell*scale;const point=(x,y)=>({x:ox+x*scale,y:oy+y*scale});
+ const key=[w,h,dpr,scale,ox,oy].join('/'),cacheable=canvas.width*canvas.height<=3500000;
+ if(!cacheable||map.key!==key){
+   let target=c;
+   if(cacheable){
+     const layer=map.canvas||(map.canvas=document.createElement('canvas'));
+     if(layer.width!==canvas.width||layer.height!==canvas.height){layer.width=canvas.width;layer.height=canvas.height}
+     target=layer.getContext('2d');target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,layer.width,layer.height);
+     target.setTransform(dpr,0,0,dpr,0,0);map.key=key;
+   }else{map.canvas=null;map.key=null}
+   target.strokeStyle='rgba(125,153,125,.06)';target.lineWidth=.5;
+   for(const {x,y,color} of map.cells){
+     const p=point(x*cell,y*cell);target.fillStyle=color;
+     target.fillRect(p.x,p.y,cell*scale+.5,cell*scale+.5);target.strokeRect(p.x,p.y,cell*scale,cell*scale);
+   }
+ }
+ if(cacheable)c.drawImage(map.canvas,0,0,canvas.width/dpr,canvas.height/dpr);
  const sites=world.getSites(game.king.x,game.king.y,Math.max((maxX-minX)*cell,(maxY-minY)*cell)*2)||[];c.textAlign='center';for(const s of sites){if(!s.known&&!this.isExplored(world,s.x,s.y))continue;const p=point(s.x,s.y);const liberated=s.liberated||s.cleared||s.destroyed;round(c,p.x-4,p.y-4,8,8,2,liberated?'#9cba83':'#d3a179','#152c26');c.font='9px system-ui';c.fillStyle=liberated?'#b7cf9d':'#d7cbb0';c.fillText(s.name||s.type||'Camp',p.x,p.y+16);}
  for(const s of game.settlements||[]){const p=point(s.x,s.y);ellipse(c,p.x,p.y,Math.max(5,s.radius*scale),Math.max(5,s.radius*scale),'rgba(203,187,99,.18)');path(c,[[p.x-6,p.y+4],[p.x-6,p.y-3],[p.x,p.y-9],[p.x+6,p.y-3],[p.x+6,p.y+4]],'#e4c67d','#152c26',1);c.font='10px system-ui';c.fillStyle='#ead8a1';c.fillText(s.name||'Ape settlement',p.x,p.y+20);if(s.known){line(c,p.x-9,p.y-13,p.x+9,p.y+5,'#e98368',2);line(c,p.x+9,p.y-13,p.x-9,p.y+5,'#e98368',2);}}
  for(const a of game.apes||[]){if(a.state!=='scout')continue;const p=point(a.x,a.y);ellipse(c,p.x,p.y,2,2,'#bad4a0');}

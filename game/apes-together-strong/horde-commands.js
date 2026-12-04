@@ -8,7 +8,7 @@ function inferOwner(a){if(a.hordeOwner===undefined)a.hordeOwner=OWNED_STATES.has
 P.ownsApe=function(a){return !!a&&a.id!=='king'&&a.hp>0&&inferOwner(a)};
 P.isSettledApe=function(a){return !!a.settlementId};
 const make=P.makeApe;
-P.makeApe=function(...args){const a=make.apply(this,args);if(a){inferOwner(a);const grid=this.apeGrid,key=Math.floor(a.x/grid.size)+','+Math.floor(a.y/grid.size),cell=grid.cells.get(key);if(cell)cell.push(a);else grid.cells.set(key,[a])}return a};
+P.makeApe=function(...args){const a=make.apply(this,args);if(a){inferOwner(a);this.apeGrid.add(a)}return a};
 const restore=ATSGame.fromJSON;
 ATSGame.fromJSON=function(...args){const g=restore.apply(this,args);for(const a of g.apes)inferOwner(a);return g};
 const clear=ATSApeTactics.prototype.clearOrder;

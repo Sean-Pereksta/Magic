@@ -61,6 +61,22 @@
   const WALL_HEIGHT = [0, 28, 45, 68, 95], WALL_HP = [0, 700, 2100, 3700, 5400];
   const VEHICLE_CLEARANCE = { jeep: 21, armored: 23, command: 22, truck: 24, apc: 25, ifv: 27, tank: 31 };
 
+  // Use exact integer keys in the common range. Beyond it, strings keep the
+  // procedural world unbounded without wrapping onto another collision cell.
+  function cellKey(x, y) {
+    return x >= -32768 && x < 32768 && y >= -32768 && y < 32768
+      ? x * 65536 + y : x + ',' + y;
+  }
+
+  // Movement and sight repeatedly test the same padded chunk rectangles.
+  // Keep the public string keys and save format. Invalidate even on a direct
+  // map mutation, including eviction followed by replacement at the same size.
+  class LoadedChunks extends Map {
+    set(key, value) { this.lastBounds = null; return super.set(key, value); }
+    delete(key) { this.lastBounds = null; return super.delete(key); }
+    clear() { this.lastBounds = null; super.clear(); }
+  }
+
   class ATSWorld {
     constructor(seed) {
       this.seed = String(seed === undefined ? Date.now() : seed);
@@ -68,7 +84,7 @@
       this.navRevision = 0;
       this.chunkSize = CHUNK;
       this.revealCellSize = DISCOVERY;
-      this.chunks = new Map();
+      this.chunks = new LoadedChunks();
       this.sites = new Map();
       this.objects = new Map();
       this.discovered = new Set();
@@ -348,12 +364,21 @@
       // Fortified compounds can overlap the owning chunk. Require their
       // neighboring blueprint before permitting movement along a chunk edge.
       const pad = 384;
-      for (let cy = Math.floor((minY - pad) / CHUNK); cy <= Math.floor((maxY + pad) / CHUNK); cy++) {
-        for (let cx = Math.floor((minX - pad) / CHUNK); cx <= Math.floor((maxX + pad) / CHUNK); cx++) {
-          if (!this.chunks.has(cx + ',' + cy)) return false;
+      const x0 = Math.floor((minX - pad) / CHUNK), x1 = Math.floor((maxX + pad) / CHUNK);
+      const y0 = Math.floor((minY - pad) / CHUNK), y1 = Math.floor((maxY + pad) / CHUNK);
+      const chunks = this.chunks, cached = chunks.lastBounds;
+      if (cached && cached.x0 === x0 && cached.x1 === x1 && cached.y0 === y0 && cached.y1 === y1) return cached.ready;
+      let ready = true;
+      rows: for (let cy = y0; cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          if (!chunks.has(cx + ',' + cy)) { ready = false; break rows; }
         }
       }
-      return true;
+      if (chunks instanceof LoadedChunks) {
+        const entry = cached || (chunks.lastBounds = {});
+        entry.x0 = x0; entry.x1 = x1; entry.y0 = y0; entry.y1 = y1; entry.ready = ready;
+      }
+      return ready;
     }
 
     trimDistant(x, y, pins = [], distance = 6500, maxChunks = 6) {
@@ -418,7 +443,7 @@
       const hy = Math.max(object.r || 0, (object.h || 0) / 2) + 3;
       for (let cy = Math.floor((object.y - hy) / cell); cy <= Math.floor((object.y + hy) / cell); cy++) {
         for (let cx = Math.floor((object.x - hx) / cell); cx <= Math.floor((object.x + hx) / cell); cx++) {
-          const key = cx + ',' + cy, bucket = this._spatial.get(key);
+          const key = cellKey(cx, cy), bucket = this._spatial.get(key);
           if (!bucket) continue;
           bucket.delete(object);
           if (!bucket.size) this._spatial.delete(key);
@@ -1044,9 +1069,10 @@
       const hy = Math.max(object.r || 0, (object.h || 0) / 2) + 3;
       for (let cy = Math.floor((object.y - hy) / cell); cy <= Math.floor((object.y + hy) / cell); cy++) {
         for (let cx = Math.floor((object.x - hx) / cell); cx <= Math.floor((object.x + hx) / cell); cx++) {
-          const key = cx + ',' + cy;
-          if (!this._spatial.has(key)) this._spatial.set(key, new Set());
-          this._spatial.get(key).add(object);
+          const key = cellKey(cx, cy);
+          let bucket = this._spatial.get(key);
+          if (!bucket) this._spatial.set(key, bucket = new Set());
+          bucket.add(object);
           object._spatialKeys.push(key);
         }
       }
@@ -1060,9 +1086,10 @@
       this._queryDepth++;
       this.stats.collisionQueries++;
       try {
-      for (let cy = Math.floor(minY / cell); cy <= Math.floor(maxY / cell); cy++) {
-        for (let cx = Math.floor(minX / cell); cx <= Math.floor(maxX / cell); cx++) {
-          const bucket = this._spatial.get(cx + ',' + cy);
+      const x0 = Math.floor(minX / cell), x1 = Math.floor(maxX / cell), y1 = Math.floor(maxY / cell);
+      for (let cy = Math.floor(minY / cell); cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          const bucket = this._spatial.get(cellKey(cx, cy));
           if (!bucket) continue;
           for (const object of bucket) {
             if (seen ? seen.has(object) : object._atsQueryStamp === stamp) continue;
@@ -1573,7 +1600,7 @@
       if (!data || !data.seed) throw new Error('This world save is incomplete.');
       const world = new ATSWorld(data.seed);
       world._fortificationSerial = data.fortificationSerial || 0;
-      world.chunks = new Map(data.chunks || []);
+      world.chunks = new LoadedChunks(data.chunks || []);
       world.sites = new Map(data.sites || []);
       for (const site of world.sites.values()) world._indexRegionalSite(site);
       world.discoveries = new Map(data.discoveries || []);
