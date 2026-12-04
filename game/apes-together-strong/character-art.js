@@ -45,7 +45,11 @@
   }
   // Pure resolver, also used by QA and the sprite browser. No entity writes.
   function resolve(a={},time=0,options={}){
-    const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(a.dir||0),
+    // Lock the illustrated facing and hand sequence to the crossing itself.
+    // A new order, idle input or a save reload must not restart the climb.
+    const crossing=a.palisadeClimb,wallPose=crossing&&window.ATSPalisadePose?.(a);
+    const facing=wallPose?Math.atan2(crossing.exitY-crossing.fromY,crossing.exitX-crossing.fromX):a.dir;
+    const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(facing||0),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),seed=(a.phase??hash(a.id)%628/100),
       hz=options.animationHz||18,clock=options.reducedMotion?0:Math.floor(time*hz)/hz,
       commandOrder=human||king?null:window.ATSCommandAnimation?.orderFor(a,options.game,time),
@@ -53,7 +57,8 @@
       urgent=commandOrder==='charge'||commandOrder==='retreat'||commandOrder==='attack'||a.state==='charge'||a.sprinting||a.urgent||a.state==='retreat',
       commandTempo=commandOrder?window.ATSCommandAnimation.tempo(a,options.game,time,commandOrder):urgent?1.35:1,
       cycle=((clock*(human?1.9:tempos[index])*commandTempo+seed/TAU)%1+1)%1,
-      beat=Math.floor(cycle*4),anim=a.animation,
+      wallPhase=wallPose?(wallPose.phase==='climb'?wallPose.progress*.5:wallPose.phase==='crest' ? .5+wallPose.progress*.125:.625+wallPose.progress*.375):null,
+      beat=Math.floor((wallPhase??cycle)*4),anim=a.animation,
       active=anim&&time>=anim.start&&time<anim.start+(anim.duration||.5),
       progress=active?clamp((time-anim.start)/(anim.duration||.5),0,1):0;
     let state='idle',column=0,event=null,phase=cycle;
@@ -62,7 +67,7 @@
     if(a.hp<=0||a.state==='fallen'){state='death';column=human?7:king?5:5;phase=clamp((a.deathAge??(king?0:a.age)??0)/.65,0,1)}
     else if(a.blastReaction?.stage==='flight'||a.knockbackUntil>time){state='knockback';column=king?5:human?4:5}
     else if(a.blastReaction?.stage==='gettingUp'||a.staggerUntil>time||a.hitTimer>0){state='hurt';column=king?5:human?4:5}
-    else if(climbing){state='climb';column=king?(beat%2?3:4):human?(beat%2?5:6):beat%2?5:(d.rear?3:1);event=beat%2?'gripRight':'gripLeft'}
+    else if(climbing){state='climb';phase=wallPhase??phase;column=king?(beat%2?3:4):human?(beat%2?5:6):beat%2?5:(d.rear?3:1);event=beat%2?'gripRight':'gripLeft'}
     else if(human&&(a.gunFlashUntil>time||active&&anim.kind==='recoil'||a.attackTimer>0)){state='fire';column=progress<.45?4:3;phase=progress;event='muzzle'}
     else if(active&&(anim.kind==='rally'||a.rallyCast)||king&&!active&&a.attackTimer>0){state='command';column=king?3:5;phase=progress;event='command'}
     else if(active&&anim.kind==='throw'){
@@ -146,7 +151,11 @@
       case 'heavyAttack':column=still?16:clip([20,19,18,16,15,14,13,0]);break;
       case 'throw':column=still?16:clip([17,18,19,20,16,15,14,13,0]);break;
       case 'command':case 'victory':column=still?19:clip([17,18,19,20,20,19,18,17]);break;
-      case 'climb':column=still?15:clip([13,14,15,16,15,14,13,21,22,23,22,21]);break;
+      case 'climb':
+        // Reach, pull over the crest, release and return to planted feet.
+        column=still?15:a.palisadeClimb?clip([13,14,15,16,15,14,21,22,23,23,22,21,14,13,0,0])
+          :clip([13,14,15,16,15,14,13,21,22,23,22,21]);
+        break;
       case 'chopping':case 'building':column=still?15:clip([17,18,19,18,16,15,14,13]);break;
       case 'gathering':case 'cooking':case 'sawing':column=still?13:clip([13,14,15,14,13,0]);break;
       case 'prepare':column=13;break;

@@ -117,11 +117,39 @@
     }
     if (s.maxDefense > 0) this.health(c, (s.defense || 0) / s.maxDefense, 27, 55, '#9db899');
   };
+  const towerHeights = { spearTower: 90, spearBattery: 70, spearBallista: 45 };
+  P.villageTowerFrame = function (o) {
+    if (!towerHeights[o.kind || o.type]) return null;
+    return window.ATSWallArt?.get('tower' + clamp(o.towerTier || 1, 1, 3)) || null;
+  };
+  function drawTower(r, c, o, kind, f) {
+    const tier = clamp(o.towerTier || 1, 1, 3), rise = (tier - 1) * 8;
+    const battery = kind === 'spearBattery', engine = kind !== 'spearTower';
+    // Batteries and ballistas keep their distinctive machinery in front of
+    // the upgraded tower. Leave the crew and shot effects at gameplay height.
+    const height = (engine ? 119 : 145) + rise;
+    const scale = Math.min((engine ? 79 : 104) / f.w, height / f.h);
+    const w = f.w * scale, h = f.h * scale, x = engine ? -16 : 0;
+    shadow(c, engine ? 109 : w);
+    c.drawImage(f.image, f.x, f.y, f.w, f.h, x - w / 2, 7 - h, w, h);
+    if (engine) {
+      c.save(); c.translate(20, 5);
+      if (!village(c, kind, 76, battery ? 91 : 64, 0, kind))
+        art(c, kind, 76, battery ? 91 : 64);
+      c.restore();
+    }
+    damage(r, c, o, w, h);
+    if (o.hp < o.maxHp) r.health(c, o.hp / o.maxHp, -h - 3, 42, '#b7c895');
+    if (r.time - (o.lastShot ?? -10) < .2)
+      r.glow(c, 6, -towerHeights[kind] - rise, 18, '229,205,119', .2);
+  }
   P.drawSettlementProp = function (c, o) {
     const kind = o.kind || o.type, look = appearance(kind);
-    if (!look || !available(look[0], kind)) return base.drawSettlementProp.call(this, c, o);
+    const tower = this.villageTowerFrame(o);
+    if (!tower && (!look || !available(look[0], kind))) return base.drawSettlementProp.call(this, c, o);
     if (o.stage !== undefined && o.stage < 4) return this.drawConstruction(c, o);
     if (o.hp <= 0) return this.drawRubble(c, o);
+    if (tower) return drawTower(this, c, o, kind, tower);
     const [name, width, height] = look;
     shadow(c, width);
     const painted = village(c, name, width, height, 4, kind);
@@ -162,9 +190,31 @@
     env(c, 'fallenLog', width * .4, 22, -width * .25, 10);
   };
   P.drawConstruction = function (c, p) {
+    // In-place work already has a real structure in the depth-sorted scene.
+    // Show its work meter without adding an unrelated scaffold or building.
+    if (p.kind === 'upgradeBarrier' || p.kind === 'towerUpgrade' || p.kind === 'repairBarrier' || p.kind === 'repairFacility') {
+      if (!p.done) this.health(c, clamp(p.progress || 0, 0, 1), 23, 42, '#f0c46a');
+      return;
+    }
     const look = appearance(constructionKind(p.kind || 'hut'));
     if (!look || !image(look[0])) return base.drawConstruction.call(this, c, p);
     const [name, width, height] = look, stage = clamp(p.stage || 0, 0, 3), progress = clamp(p.progress || 0, 0, 1);
+    const length = p.barrierWidth || Math.max(p.w || 0, p.h || 0);
+    if (p.kind === 'barrier' && length > 0) {
+      const vertical = Number.isFinite(p.barrierDir)
+        ? Math.abs(Math.sin(p.barrierDir)) > Math.SQRT1_2 : (p.h || 0) > (p.w || 0);
+      // The strip has transparent margins and its posts slope in the
+      // opposite direction to the finished tribal sheet. Match the same
+      // projected endpoints throughout construction, including old saves.
+      const w = (length * .8 + 8) / .86, h = 53;
+      c.save();
+      if (vertical) c.scale(-1, 1);
+      c.transform(1, .42 / .8 - .4 * h / w, 0, 1, 0, 0);
+      art(c, name, w, h, 0, 5, stage);
+      c.restore();
+      this.health(c, progress, 22, 38, '#b6c88a');
+      return;
+    }
     shadow(c, width);
     // Keep the authored unfinished strips until the saved project is complete.
     c.save(); if (p.kind === 'barrier' && (p.h || 0) > (p.w || 0)) c.scale(-1, 1);

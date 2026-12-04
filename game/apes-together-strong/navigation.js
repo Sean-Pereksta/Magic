@@ -68,7 +68,7 @@ class Navigation {
  return t.road?.6:t.compound?.8:t.biome==='forest'?(profile==='tank'?5:3.5):t.biome==='rocky'?3:t.biome==='wetland'?8:1.25;
  }
  preferredSegment(ax,ay,bx,by,r,profile=''){
- if(!this.clearSegment(ax,ay,bx,by,r,profile))return false;
+ if(!this.routeSegment(ax,ay,bx,by,r,profile))return false;
  if(!this.isVehicle(profile))return true;
  const d=Math.hypot(bx-ax,by-ay);if(d<64)return true;
  const steps=Math.ceil(d/28);for(let i=0;i<=steps;i++)if(this.terrainCost(ax+(bx-ax)*i/steps,ay+(by-ay)*i/steps,profile)>1.5)return false;
@@ -100,16 +100,22 @@ class Navigation {
  }
  return this.clearSegment(a.x,a.y,b.x,b.y,0,'',undefined,cell.objects);
  }
- clearSegment(ax,ay,bx,by,r=10,profile='',ignoreId,objects){
+ // A planned route may cross a climbable panel. Physical collision, sight,
+ // separation and projectile checks still use the ordinary solid geometry.
+ routeSegment(ax,ay,bx,by,r,profile){
+ const climb=profile==='ape'&&this.hasFortifications!==false&&this.climbablePanel;
+ return this.clearSegment(ax,ay,bx,by,r,profile,undefined,undefined,climb);
+ }
+ clearSegment(ax,ay,bx,by,r=10,profile='',ignoreId,objects,routeIgnore){
  profile=this.profile(profile);if(this.isVehicle(profile))r=Math.max(r,this.world.vehicleRadius?.(profile)||r);
  const dx=bx-ax,dy=by-ay,length2=dx*dx+dy*dy,pad=r;
  if(this.world.boundsReady&&!this.world.boundsReady(Math.min(ax,bx)-pad,Math.min(ay,by)-pad,Math.max(ax,bx)+pad,Math.max(ay,by)+pad))return false;
  const cacheable=!ignoreId&&ax%this.cell===0&&ay%this.cell===0&&bx%this.cell===0&&by%this.cell===0;
- const key=cacheable?ax+','+ay+','+bx+','+by+','+r+','+profile+','+this._regionVersion(Math.min(ax,bx)-pad,Math.min(ay,by)-pad,Math.max(ax,bx)+pad,Math.max(ay,by)+pad):null;
+ const key=cacheable?(routeIgnore?'climb:':'')+ax+','+ay+','+bx+','+by+','+r+','+profile+','+this._regionVersion(Math.min(ax,bx)-pad,Math.min(ay,by)-pad,Math.max(ax,bx)+pad,Math.max(ay,by)+pad):null;
  if(key&&this.segmentCache.has(key))return this.segmentCache.get(key);
  let clear=true;
  const check=o=>{
- if(o.id===ignoreId||!o.solid||o.dead||o.hp<=0||o.fortification&&this.world.fortificationPassable?.(o,profile))return;
+ if(o.id===ignoreId||routeIgnore&&routeIgnore(o)||Array.isArray(ignoreId)&&ignoreId.includes(o.id)||!o.solid||o.dead||o.hp<=0||o.fortification&&this.world.fortificationPassable?.(o,profile))return;
  const obstacleRadius=this.isVehicle(profile)&&this.world.vehicleObstacleRadius?this.world.vehicleObstacleRadius(o,profile):(o._collision?.radius??o.moveRadius??o.r??15);if(obstacleRadius<0)return;
  if(o.collision==='rect'){
  const hx=o._collision?.hx??(o.w||o.r*2)/2,hy=o._collision?.hy??(o.h||o.r*2)/2,minX=o.x-hx,maxX=o.x+hx,minY=o.y-hy,maxY=o.y+hy;
@@ -134,13 +140,13 @@ class Navigation {
  }
  if(key)this.segmentCache.set(key,clear);return clear;
  }
- walk(x,y,r,profile='',cell=this.cell){const px=x*cell,py=y*cell,pad=r+1;let key=x+','+y+','+r+','+profile+','+cell+','+this._regionVersion(px-pad,py-pad,px+pad,py+pad);if(!this.walkCache.has(key))this.walkCache.set(key,!this.blocked(px,py,pad,profile));return this.walkCache.get(key)}
+ walk(x,y,r,profile='',cell=this.cell){const px=x*cell,py=y*cell,pad=r+1;let key=x+','+y+','+r+','+profile+','+cell+','+this._regionVersion(px-pad,py-pad,px+pad,py+pad);if(!this.walkCache.has(key))this.walkCache.set(key,!this.blocked(px,py,pad,profile)||profile==='ape'&&!!this.climbablePanel&&this.hasFortifications!==false&&this.routeSegment(px,py,px,py,pad,profile));return this.walkCache.get(key)}
  _nearestStep(job,which){
  const cell=job.cell||this.cell;let scan=job.scan;
  if(!scan){const point=which==='start'?job.from:job.to;scan=job.scan={cx:Math.round(point.x/cell),cy:Math.round(point.y/cell),ring:0,dx:0,dy:0,best:null,score:Infinity,point}}
  const {ring,dx,dy}=scan,x=scan.cx+dx,y=scan.cy+dy;
  if(Math.max(Math.abs(dx),Math.abs(dy))===ring&&this.walk(x,y,job.r,job.profile,cell)&&
- (which!=='start'||this.clearSegment(job.from.x,job.from.y,x*cell,y*cell,job.r,job.profile))){const score=(x*cell-scan.point.x)**2+(y*cell-scan.point.y)**2;if(score<scan.score){scan.best={x,y};scan.score=score}}
+ (which!=='start'||this.routeSegment(job.from.x,job.from.y,x*cell,y*cell,job.r,job.profile))){const score=(x*cell-scan.point.x)**2+(y*cell-scan.point.y)**2;if(score<scan.score){scan.best={x,y};scan.score=score}}
  scan.dy++;
  if(scan.dy>ring){scan.dy=-ring;scan.dx++}
  if(scan.dx>ring){
@@ -193,13 +199,13 @@ class Navigation {
  if(dx&&dy&&(!this._jobWalk(job,cur.x+dx,cur.y,cell)||!this._jobWalk(job,cur.x,cur.y+dy,cell)))continue;
  const g=cur.g+length*this.terrainCost(x*cell,y*cell,job.profile);
  if(old&&g>=old.g)continue;
- if(!this.clearSegment(cur.x*cell,cur.y*cell,x*cell,y*cell,r,job.profile))continue;
+ if(!this.routeSegment(cur.x*cell,cur.y*cell,x*cell,y*cell,r,job.profile))continue;
  const node={x,y,g,f:g+job.heuristic(x,y)*(this.isVehicle(job.profile)?.6:.92),parent:cur};job.nodes.set(id,node);job.heap.push(node)
  }return false;
  }
  if(job.phase==='reconstruct'){
  if(job.cursor){job.path.push({x:job.cursor.x*cell,y:job.cursor.y*cell});job.cursor=job.cursor.parent;return false}
- job.path.reverse();const last=job.path.at(-1);if(last&&!this.blocked(job.to.x,job.to.y,job.r,job.profile)&&this.clearSegment(last.x,last.y,job.to.x,job.to.y,job.r,job.profile))job.path.push({...job.to});
+ job.path.reverse();const last=job.path.at(-1);if(last&&!this.blocked(job.to.x,job.to.y,job.r,job.profile)&&this.routeSegment(last.x,last.y,job.to.x,job.to.y,job.r,job.profile))job.path.push({...job.to});
  job.smooth=[];job.index=0;job.next=1;job.phase='smooth';return false;
  }
  const path=job.path,i=job.index;
@@ -247,11 +253,11 @@ class Navigation {
  if(i>=path.length)return null;
  // Local steering joins the shared corridor only through a reachable segment;
  // followers on the other side of a wall share a local recovery corridor.
- for(let next=Math.min(path.length-1,i+2);next>=i;next--){const p=path[next];if(this.clearSegment(a.x,a.y,p.x,p.y,r,nav.profile)){nav.sharedIndex=next;nav.sharedPoint=p;nav.sharedAt=this.time+.12;this.stats.sharedHits++;if(Math.hypot(a.x-p.x,a.y-p.y)<22&&next<path.length-1&&this.clearSegment(a.x,a.y,path[next+1].x,path[next+1].y,r,nav.profile))nav.sharedIndex++;return p}}
+ for(let next=Math.min(path.length-1,i+2);next>=i;next--){const p=path[next];if(this.routeSegment(a.x,a.y,p.x,p.y,r,nav.profile)){nav.sharedIndex=next;nav.sharedPoint=p;nav.sharedAt=this.time+.12;this.stats.sharedHits++;if(Math.hypot(a.x-p.x,a.y-p.y)<22&&next<path.length-1&&this.routeSegment(a.x,a.y,path[next+1].x,path[next+1].y,r,nav.profile))nav.sharedIndex++;return p}}
  // A follower can slide away from the corridor while the shared request is
  // being solved. Rejoin a reachable earlier waypoint before trying to turn
  // across a river or wall; proximity alone does not make that turn safe.
- for(let previous=i-1;previous>=Math.max(0,i-8);previous--){const p=path[previous];if(this.clearSegment(a.x,a.y,p.x,p.y,r,nav.profile)){nav.sharedIndex=previous;nav.sharedPoint=p;nav.sharedAt=this.time+.12;this.stats.sharedHits++;return p}}
+ for(let previous=i-1;previous>=Math.max(0,i-8);previous--){const p=path[previous];if(this.routeSegment(a.x,a.y,p.x,p.y,r,nav.profile)){nav.sharedIndex=previous;nav.sharedPoint=p;nav.sharedAt=this.time+.12;this.stats.sharedHits++;return p}}
  return null;
  }
  resetActor(a){
@@ -369,8 +375,8 @@ class Navigation {
  const path=this.findPath(nav.request.from,nav.request.to,r,priority,profile);
  if(path!==null){nav.path=path;nav.index=0;nav.goal={...nav.request.to};nav.revision=this.revision;nav.retry=this.time+(path.length?.35:1.1);nav.request=null;nav.stuck=0;nav.pointAt=-1}
  }
- while(nav.index<nav.path.length-1&&Math.hypot(a.x-nav.path[nav.index].x,a.y-nav.path[nav.index].y)<22&&this.clearSegment(a.x,a.y,nav.path[nav.index+1].x,nav.path[nav.index+1].y,r,profile))nav.index++;
- if(nav.index<nav.path.length){const point=nav.path[nav.index];if(nav.point!==point||this.time>=nav.pointAt||nav.revision!==this.revision){nav.point=point;nav.pointClear=this.clearSegment(a.x,a.y,point.x,point.y,r,profile);nav.pointAt=this.time+.1}if(nav.pointClear)return point;nav.path=[];nav.retry=0}
+ while(nav.index<nav.path.length-1&&Math.hypot(a.x-nav.path[nav.index].x,a.y-nav.path[nav.index].y)<22&&this.routeSegment(a.x,a.y,nav.path[nav.index+1].x,nav.path[nav.index+1].y,r,profile))nav.index++;
+ if(nav.index<nav.path.length){const point=nav.path[nav.index];if(nav.point!==point||this.time>=nav.pointAt||nav.revision!==this.revision){nav.point=point;nav.pointClear=this.routeSegment(a.x,a.y,point.x,point.y,r,profile);nav.pointAt=this.time+.1}if(nav.pointClear)return point;nav.path=[];nav.retry=0}
  return this.isVehicle(profile)?{x:a.x,y:a.y}:target;
  }
  interactFortification(a,target,r,dt){
@@ -393,9 +399,12 @@ class Navigation {
  if(this.blocked(point.x,point.y,r,profile,b.id)){action.remaining=.25;return false}
  a._barrierCrossing={...point,id:b.id,until:now+1.5};a._barrierIgnore=b.id;a.barrierAction=null;return a._barrierCrossing;
  }
- move(a,dx,dy,speed,dt,controlled=false){
+ move(a,dx,dy,speed,dt,controlled=false,allowClimb=true){
  const profile=this.profile(a),r=Math.max(a.radius||(a.id==='king'?12:a.id?.startsWith('vehicle')?21:a.state==='young'?7:10),this.isVehicle(profile)?(this.world.vehicleRadius?.(profile)||21):0);if(dx*dx+dy*dy<2.25&&(controlled||!a._navCrossing)){a.moving=false;return}
- const intended={x:a.x+dx,y:a.y+dy},planned=controlled?intended:this.steer(a,intended,r,dt),interaction=this.interactFortification(a,planned,r,dt);if(interaction===false){a.moving=false;return}const target=interaction||planned;dx=target.x-a.x;dy=target.y-a.y;const d=Math.hypot(dx,dy)||1,travel=Math.min(d,speed*dt),steps=Math.max(1,Math.ceil(travel/5));let vx=dx/d*travel/steps,vy=dy/d*travel/steps;const ox=a.x,oy=a.y;
+ const intended={x:a.x+dx,y:a.y+dy},planned=controlled?intended:this.steer(a,intended,r,dt);
+ // Use the actual next waypoint, including turns around buildings.
+ if(allowClimb&&profile==='ape'&&this.startPalisadeClimb?.(a,planned.x-a.x,planned.y-a.y,speed,dt))return;
+ const interaction=this.interactFortification(a,planned,r,dt);if(interaction===false){a.moving=false;return}const target=interaction||planned;dx=target.x-a.x;dy=target.y-a.y;const d=Math.hypot(dx,dy)||1,travel=Math.min(d,speed*dt),steps=Math.max(1,Math.ceil(travel/5));let vx=dx/d*travel/steps,vy=dy/d*travel/steps;const ox=a.x,oy=a.y;
  for(let i=0;i<steps;i++){if(!this.blocked(a.x+vx,a.y+vy,r,profile,a._barrierIgnore)){a.x+=vx;a.y+=vy;continue}if(!this.blocked(a.x+vx,a.y,r,profile,a._barrierIgnore)){a.x+=vx;continue}if(!this.blocked(a.x,a.y+vy,r,profile,a._barrierIgnore)){a.y+=vy;continue}
  // Stage one/two recovery: deterministic local sliding and alternative angles.
  // A stalled actor then rejoins its corridor or earns a prioritized A* job.

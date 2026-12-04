@@ -385,10 +385,19 @@ P.drawObject=function(c,o){
  return livingObject.call(this,c,o);
 };
 P.drawFieldBarrier=function(c,o){
- const damage=o.dead||o.hp<=0?3:o.hp/o.maxHp<.3?2:o.hp/o.maxHp<.65?1:0,w=o.w||74,h=o.h||16,key=(this._tribalGame?.tribe.id||'ironback')+':'+o.team+':'+o.kind+':'+!!o.gate+':'+w+':'+h+':'+damage;
+ const damage=o.dead||o.hp<=0?3:o.hp/o.maxHp<.3?2:o.hp/o.maxHp<.65?1:0,w=o.w||74,h=o.h||16,frame=damage===3?null:this.wallFrame?.(o),key=(frame?'painted'+o.wallTier:'fallback')+':'+(this._tribalGame?.tribe.id||'ironback')+':'+o.team+':'+o.kind+':'+!!o.gate+':'+w+':'+h+':'+damage;
+ // Leave room for the nearer end of long panels in either orientation.
+ const foot=Math.max(24,Math.ceil(Math.max(w,h)*.21+15));
  this.barrierSprites=this.barrierSprites||new Map();let sprite=this.barrierSprites.get(key);
- if(!sprite&&this.actorSpriteBudget>0){this.actorSpriteBudget--;sprite=document.createElement('canvas');sprite.width=Math.ceil((w+h)*.8+32);sprite.height=Math.ceil((w+h)*.42+92);const sc=sprite.getContext('2d');sc.translate(sprite.width/2,sprite.height-24);this.drawBarrierGeometry(sc,o,damage);this.cacheSet(this.barrierSprites,key,sprite,72);}
- if(sprite)c.drawImage(sprite,-sprite.width/2,-sprite.height+24);else this.drawBarrierGeometry(c,o,damage);
+ if(!sprite&&this.actorSpriteBudget>0){this.actorSpriteBudget--;sprite=document.createElement('canvas');sprite.width=Math.ceil((w+h)*.8+32);sprite.height=Math.ceil((w+h)*.42+92);const sc=sprite.getContext('2d');sc.translate(sprite.width/2,sprite.height-foot);this.drawBarrierGeometry(sc,o,damage,frame);this.cacheSet(this.barrierSprites,key,sprite,72);}
+ if(sprite)c.drawImage(sprite,-sprite.width/2,-sprite.height+foot);else this.drawBarrierGeometry(c,o,damage,frame);
+ if(frame&&damage){
+   // Keep wear on a gatepost, away from the transparent passage.
+   c.save();
+   if(o.gate)c.translate((w>=h?1:-1)*Math.max(w,h)*.27,Math.max(w,h)*.14);
+   this.drawArtworkDamage?.(c,o,o.gate?5:Math.max(w,h)*.45,36);
+   c.restore();
+ }
  if(o.hp>0&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-51,42,damage===2?'#e9a17b':'#d4c596');
 };
 P.drawBarrierGeometry=function(c,o,damage){
