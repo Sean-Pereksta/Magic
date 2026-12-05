@@ -501,11 +501,17 @@ class Game{
  }
  if(a._crowdActive){dt+=a._lodElapsed||0;a._lodElapsed=0;a._crowdActive=false;a._lodInterval=0}
  if(tier===0){a._lodInterval=0;a._lodElapsed=0;if(previousTier>0){a.perceptionTimer=0;a._sense=null}if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
- const interval=tier===1?1/15:(this.performance.qualityLevel>=5?.8:.5);
+ let interval=tier===1?1/15:(this.performance.qualityLevel>=5?.8:.5);
+ if(tier===1&&a.divisionId&&this.companyInterval){
+   interval=this.companyInterval(a);
+   // Respond promptly when a resting formation encounters opposition.
+   if(a._lodDue>this.time+interval)a._lodDue=this.time+interval;
+ }
  if(a._lodElapsed===undefined)a._lodElapsed=0;
  if(previousTier!==tier||a._lodDue===undefined)a._lodDue=this.time+(ATSUtil.hash(a.id)%997)/997*interval;
  a._lodElapsed+=dt;if(this.time<(a._lodDue||0))return 0;
- const elapsed=Math.min(a._lodElapsed,interval+dt);a._lodElapsed=0;a._lodDue=this.time+interval;a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=interval;
+ const elapsedLimit=a.divisionId&&previousTier===1?Math.max(interval,a._lodInterval||0):interval;
+ const elapsed=Math.min(a._lodElapsed,elapsedLimit+dt);a._lodElapsed=0;a._lodDue=this.time+interval;a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=interval;
  if(tier===2){this.abstractActor(a,elapsed,kind);if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'abstractApes':'abstractHumans']++;return 0}
  if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return elapsed;
  }

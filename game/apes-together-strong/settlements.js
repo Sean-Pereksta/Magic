@@ -486,7 +486,8 @@ class Settlements {
    }else{
     const radius=102+search.ring*126,slots=Math.max(5,Math.floor(Math.PI*2*radius/126));
     if(search.slot>=slots){search.ring++;search.slot=0;continue}
-    const seed=hash(s.id+':ring:'+search.ring),angle=(seed%997)/997*Math.PI*2+search.slot*Math.PI*2/slots;
+    const seed=hash(s.id+':ring:'+search.ring);
+    const angle=window.ATSCapital?.plotAngle(s,kind,search,slots,seed)??(seed%997)/997*Math.PI*2+search.slot*Math.PI*2/slots;
     point={x:s.x+Math.cos(angle)*radius,y:s.y+Math.sin(angle)*radius,layoutRing:search.ring,layoutSlot:search.slot};
     if([0,Math.PI*.68,Math.PI*1.37].some(a=>Math.cos(angle-a)>0&&Math.abs(Math.sin(angle-a))*radius<30)){search.slot++;continue}
    }
@@ -595,7 +596,9 @@ class Settlements {
  }
  assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s))),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
   const want=(job,count)=>{const take=Math.min(left,Math.max(0,Math.ceil(count)));wanted[job]=take;left-=take};
-  want('guardian',n>=8?Math.max(2,n*(s.attack?.45:s.specialization==='warcamp'?.25:.12)):0);
+  const guardFloor=[.25,.4].includes(s.realmGuard)?s.realmGuard:0;
+  const guardShare=s.attack?.45:s.specialization==='warcamp'?.25:.12;
+  want('guardian',n>=8?Math.max(2,n*Math.max(guardFloor,guardShare)):0);
   want('gardener',s.attack?0:Math.min(buildings.gardens.length,Math.ceil(n*.2)));
   want('workshop',s.attack?0:Math.min(buildings.workshops.length,Math.ceil(n*.18)));
   if(shortFood&&!s.attack)want('forager',berries?Math.max(1,n*(s.policy==='forage'?.5:.32)):0);

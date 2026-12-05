@@ -93,6 +93,7 @@ function install({army,renderer,getGame,playing,reset}){
   const s=active();if(!s)return;
   if(owner!==s){owner=s;cancel();tray.hidden=map.hidden=true;saving=add=false}
   const n=members().length;
+  realm?.refresh();
   toggle.textContent=mode?mode+' · Cancel':'Squads'+(n?' · '+n:'');
   toggle.setAttribute('aria-expanded',String(!tray.hidden));exit.hidden=controls.hidden=map.hidden;
   plus.setAttribute('aria-pressed',String(add));save.setAttribute('aria-pressed',String(saving));
@@ -101,6 +102,7 @@ function install({army,renderer,getGame,playing,reset}){
  }
  const project=u=>map.hidden?renderer.project(u.x,u.y,(u.elevation||0)+18):{x:innerWidth/2+(u.x-cam.x)*cam.z,y:innerHeight/2+(u.y-cam.y)*cam.z};
  const target=p=>map.hidden?renderer.unproject(p.x,p.y):{x:cam.x+(p.x-innerWidth/2)/cam.z,y:cam.y+(p.y-innerHeight/2)/cam.z};
+ const realm=window.ATSRealm?.install({bar,tray,map,getGame,project,arm,center:p=>{cam.x=p.x;cam.y=p.y}});
  const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
  window.addEventListener('pointerdown',e=>{
   if(!playing()||![world,map].includes(e.target)||e.button!==0)return;
@@ -119,7 +121,8 @@ function install({army,renderer,getGame,playing,reset}){
   if(drag?.id!==e.pointerId)return;stop(e);
   const d=drag,b={x:e.clientX,y:e.clientY};cancel();if(!playing())return;
   const s=active();
-  if(d.action==='Select'){
+  if(d.action==='Hold here'||(d.action==='Pan'&&Math.hypot(d.x-b.x,d.y-b.y)<9))realm?.tap(d.action,target(b),b);
+  else if(d.action==='Select'){
    const ids=picked(s.members(ATSSiegeSpecies).filter(a=>!map.hidden||Math.hypot(a.x-s.g.king.x,a.y-s.g.king.y)<(s.g.viewRadius||760)+95),project,d,b);
    s.selectUnits([...(d.add?members().map(a=>a.id):[]),...ids]);army.mode='route';s.status=s.unitIds.length+' field apes selected';
   }else if(d.action==='Move')march(s,target(b),shape.value);
@@ -141,7 +144,9 @@ function install({army,renderer,getGame,playing,reset}){
   for(const key of g.world.discovered||[]){
    const [x,y]=key.split(',').map(n=>Number(n)*size),p=project({x,y}),d=size*cam.z;
    if(p.x+d<0||p.x>w||p.y+d<0||p.y>h)continue;
-   const t=g.world.terrain(x+size/2,y+size/2);c.fillStyle=t.water?'#216076':t.road?'#726a53':'#264838';c.fillRect(p.x,p.y,d+.5,d+.5);
+   const t=g.world.terrain(x+size/2,y+size/2);
+   c.fillStyle=t.water?'#216076':realm?.tint(g,key,x+size/2,y+size/2)||(t.road?'#726a53':'#264838');
+   c.fillRect(p.x,p.y,d+.5,d+.5);
   }
   window.ATSCityIntel?.paint(c,g,project,cam.z);
   function dot(u,color,r,label){const p=project(u);c.fillStyle=color;c.beginPath();c.arc(p.x,p.y,r,0,7);c.fill();if(label){c.font='bold 13px system-ui';c.fillText(label,p.x+9,p.y+5)}}
@@ -149,10 +154,11 @@ function install({army,renderer,getGame,playing,reset}){
   const selected=new Set(members());
   for(const a of active().members(ATSSiegeSpecies))if(!selected.has(a))dot(a,'#eee4bc',2);
   for(const a of selected)dot(a,'#57ffd1',4);
+  realm?.paint(c,g);
   dot(g.king,'#ffcd48',7,'King');
-  c.fillStyle='#fff4c9';c.font='14px system-ui';c.fillText('Kingdom   /   Drag to pan   ·   Open Squads for zoom and orders',14,h-22);
+  c.fillStyle='#fff4c9';c.font='14px system-ui';c.fillText('Kingdom   /   Drag to pan   ·   Tap to survey   ·   Realm for orders',14,h-22);
  }
- return {refresh,tick(t){if(!playing()){cancel();tray.hidden=map.hidden=exit.hidden=true;return}window.ATSCityIntel?.tick(getGame(),renderer);if(!map.hidden&&t-last>80){last=t;paint()}}};
+ return {refresh,tick(t){if(!playing()){cancel();tray.hidden=map.hidden=exit.hidden=true;realm?.refresh();return}window.ATSCityIntel?.tick(getGame(),renderer);if(!map.hidden&&t-last>80){last=t;paint()}}};
 }
 window.ATSSquads={install,picked,march};
 })();
