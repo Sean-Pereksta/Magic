@@ -129,7 +129,7 @@
     const outfit=window.ATSOutfitArt,opts={king:p.king,tribeId:options.tribeId||a.tribeId};
     const base=p.human?'march-human'+humanRow(a):outfit.marchBase(a,opts);
     const wanted=p.human?base:outfit.marchFor(a,opts);
-    const atlas=art().get('characters-'+wanted)?wanted:base;
+    const atlas=art().get('characters-'+wanted)?wanted:art().compactFor?.(wanted)||base;
     let state=p.state,worker=false;
     if(!p.human&&!a.moving&&a.hp>0&&['idle','carry'].includes(state)){
       const task=a.activity||'';
@@ -197,7 +197,7 @@
   }
   function frame(r,c,a,pose,slot,geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a)){
     if(!image||!geometry){if(art()?.manifest?.march)return false;const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
-    const f=geometry.f;if(!window.ATSOutfitArt?.frame(r,c,a,pose,slot,geometry,image))c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
+    const f=geometry.f;c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
     r.characterArtworkDraws=(r.characterArtworkDraws||0)+1;return true;
   }
   function stamp(r,a,pose){

@@ -155,6 +155,8 @@ def bake(s):
     s.update(width=new.width,columns=34,frameCount=170,hands=hands,origins=origins,
              sha256=hashlib.sha256(target.read_bytes()).hexdigest())
 if __name__=='__main__':
-    for sheet in data['atlases']:bake(sheet)
+    for sheet in data['atlases']:
+        if not sheet['file'].startswith('march/armor-'):
+            bake(sheet)
     (root/'manifest.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
 

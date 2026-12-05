@@ -9,20 +9,45 @@
  if(outfits&&config.manifest['held-items'])Object.assign(config.manifest['held-items'].frames,outfits.heldFrames);
  // Expand the uniform sheets once. Body, equipment and shadows all read
  // the same frame and the same origin, including mirrored views.
- if(cm)for(const sheet of config.manifest.march?.atlases||[]){
-   cm.atlases.push(sheet);
-   const name=sheet.id.slice('characters-'.length),frames=cm.frames[name]={},s=sheet.width/sheet.columns;
+ const compact=config.manifest.march?.compact,smallNames=new Map();
+ function register(sheet,id,cell,x=0,y=0){
+   const s=sheet.width/sheet.columns,k=cell/s;
+   cm.atlases.push(id===sheet.id?sheet:{id,width:cell*sheet.columns,height:cell*sheet.rows,columns:sheet.columns,rows:sheet.rows});
+   const name=id.slice('characters-'.length),frames=cm.frames[name]={};
    for(let row=0;row<sheet.rows;row++)for(let col=0;col<sheet.columns;col++){
      const [lx,ly,rx,ry]=sheet.hands[row*sheet.columns+col];
      const [anchorX,anchorY,scale]=col>=13&&sheet.origins?sheet.origins[row*(sheet.columns-13)+col-13]:[s/2,s*100/112,1];
-     frames[row+':'+col]={x:col*s,y:row*s,w:s,h:s,anchorX,anchorY,scale,
-       hands:{left:{x:lx,y:ly},right:{x:rx,y:ry}},groundContacts:[{x:anchorX,width:s*.54*scale}]};
+     frames[row+':'+col]={x:x+col*cell,y:y+row*cell,w:cell,h:cell,anchorX:anchorX*k,anchorY:anchorY*k,scale,
+       hands:{left:{x:lx*k,y:ly*k},right:{x:rx*k,y:ry*k}},groundContacts:[{x:anchorX*k,width:cell*.54*scale}]};
    }
+ }
+ if(cm)for(const sheet of config.manifest.march?.atlases||[]){
+   register(sheet,sheet.id,sheet.width/sheet.columns);
+   const index=compact?.ids.indexOf(sheet.id)??-1;
+   if(index<0)continue;
+   const name=sheet.id.slice('characters-'.length),small=name+'-compact';
+   smallNames.set(name,small);
+   register(sheet,'characters-'+small,compact.cell,
+     index%compact.across*sheet.columns*compact.cell,
+     Math.floor(index/compact.across)*sheet.rows*compact.cell);
  }
  const images=Object.create(null),failures=[],listeners=new Set(),pending=new Map(),lru=new Map(),lazyLimit=24;
  const lazy=id=>id.startsWith('characters-march-armor-')||id.startsWith('characters-armor-')&&!id.endsWith('-base'),entries=Object.entries(config.sources),initial=entries.filter(([id])=>!lazy(id));
+ // Keep every visible armor sheet resident. Otherwise a mixed army can
+ // evict its own artwork on each frame and flicker back to bare bodies.
+ let visible;
+ function trim(){
+  if(lru.size<=lazyLimit)return;
+  for(const id of lru.keys()){
+   if(visible?.has(id))continue;
+   lru.delete(id);delete images[id];
+   if(lru.size<=lazyLimit)break;
+  }
+ }
  const assets=window.ATSVisualAssets={images,manifest:config.manifest,failures,status:'loading',total:initial.length,loaded:0,completed:0,progress:0,lazyLimit,
-  get(id){if(images[id]){if(lazy(id)){lru.delete(id);lru.set(id,true)}return images[id]}if(config.sources[id]&&!failures.includes(id))decode(id);return null},
+  beginFrame(){trim();visible??=new Set();visible.clear()},
+  compactFor(name){return images['characters-march-compact']&&smallNames.get(name)},
+  get(id){if(id.endsWith('-compact'))return images['characters-march-compact']||null;if(lazy(id))visible?.add(id);if(images[id]){if(lazy(id)){lru.delete(id);lru.set(id,true)}return images[id]}if(config.sources[id]&&!failures.includes(id))decode(id);return null},
   preload(ids){return Promise.all(ids.map(decode))},
   onProgress(fn){listeners.add(fn);report(fn);return()=>listeners.delete(fn)},ready:null,
   cacheStats(){return{decoded:Object.keys(images).length,lazy:lru.size,pending:pending.size,limit:lazyLimit}}
@@ -32,9 +57,9 @@
   if(images[id])return Promise.resolve(images[id]);if(pending.has(id))return pending.get(id);if(!config.sources[id]||failures.includes(id))return Promise.resolve(null);
   const promise=new Promise(resolve=>{const im=new Image();let finished=false;
    const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);im.onload=im.onerror=null;
-    if(ok&&im.naturalWidth&&im.naturalHeight){images[id]=im;if(lazy(id)){lru.set(id,true);while(lru.size>lazyLimit){const oldest=lru.keys().next().value;lru.delete(oldest);delete images[oldest]}}else assets.loaded++}
+    if(ok&&im.naturalWidth&&im.naturalHeight){images[id]=im;if(lazy(id)){lru.set(id,true);trim()}else assets.loaded++}
     else{failures.push(id);assets.status='degraded'}
-    if(!lazy(id)){assets.completed++;assets.progress=assets.completed/Math.max(1,assets.total)}pending.delete(id);resolve(images[id]||null);notify();
+    if(!lazy(id)){assets.completed++;assets.progress=assets.completed/Math.max(1,assets.total)}pending.delete(id);resolve(ok&&im.naturalWidth&&im.naturalHeight?im:null);notify();
    };
    const timer=setTimeout(()=>finish(false),20000);im.onload=()=>finish(true);im.onerror=()=>finish(false);im.src=config.sources[id];
   });pending.set(id,promise);return promise;
