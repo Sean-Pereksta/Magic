@@ -10,9 +10,10 @@ test('pooled crowd queries retain the exact nearest eligible neighbors and clear
   const expected=grid.nearest(a.x,a.y,48,8,p=>p!==a&&p.hp>0&&(p.id>a.id||p._separationStamp!==12));
   assert.deepEqual(Array.from(grid.separationNeighbors(a,12,out,distances),p=>p.id),Array.from(expected,p=>p.id));
  }
- const oldBuckets=Array.from(grid.cells.values());grid.rebuild([{id:'new',x:900,y:900,hp:1}]);
+ const buckets=()=>Array.from(grid.columns.values()).flatMap(column=>Array.from(column.values()));
+ const oldBuckets=buckets();grid.rebuild([{id:'new',x:900,y:900,hp:1}]);
  assert.equal(grid.near(0,0,100).length,0,'removed actors do not remain indexed');
- assert.ok(oldBuckets.includes(Array.from(grid.cells.values())[0]),'bucket arrays are reused');
+ assert.ok(oldBuckets.includes(buckets()[0]),'bucket arrays are reused');
  assert.ok(grid.free.length<=4096);
 });
 
