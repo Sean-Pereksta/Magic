@@ -25,6 +25,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
   await page.click('#resumeRun');await page.keyboard.press('m');
   const list=page.locator('#settlementList');
   await list.getByRole('button',{name:'Council',exact:true}).click();
+  await list.getByText('Quick appointment',{exact:true}).click();
   await list.getByLabel(/^Governor /).selectOption({index:1},{timeout:5000});
   await list.getByRole('button',{name:'Defense',exact:true}).click();
   await list.getByLabel('Wall construction').selectOption('ring');

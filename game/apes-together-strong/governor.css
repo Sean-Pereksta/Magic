@@ -1,0 +1,71 @@
+.gov,.gov-summary{font:15px/1.4 system-ui;text-align:left;color:#f5f0dd;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
+.gov{--edge:#436258;--gold:#ffda86;--muted:#c3d4cb;container-type:inline-size}
+.gov button,.gov-summary{cursor:pointer;border:1px solid #56776a;border-radius:10px;background:#18372f;color:#fff1cf;min-height:44px;padding:9px 14px;font:600 14px/1.3 system-ui;text-transform:none;letter-spacing:normal;box-shadow:none;white-space:normal}
+.gov button:hover,.gov-summary:hover{background:#24493b;border-color:#d0b275}
+.gov :is(button,select,input):focus-visible,.gov-summary:focus-visible{outline:3px solid #97e3ff;outline-offset:2px}
+.gov-summary,.gov-person,.gov-row,.gov-hero,.gov-pages,.gov-actions,.gov-key{display:flex;align-items:center;gap:12px}
+.gov-summary{width:100%;margin:12px 0;text-align:left;background:linear-gradient(115deg,#243f36,#122928)}
+.gov-summary>span,.gov-person>span,.gov-row strong{flex:1}
+.gov-summary span span,.gov small,.gov-reason span{display:block;color:#c3d4cb;font:normal 13px/1.45 system-ui}
+.gov-summary b,.gov-person b,.gov-kicker{color:#ffda86}
+.gov-art{display:block;object-fit:cover}
+.gov-summary .gov-art,.gov-person .gov-art,.gov-hero>.gov-art:nth-child(2){width:54px;height:54px;border-radius:50%;border:2px solid #bb9959;background:#1d332f;flex:none}
+.gov-hero{position:relative;isolation:isolate;padding:24px;min-height:182px;overflow:hidden;border:1px solid #907749;border-radius:15px;gap:20px}
+.gov-hero>.gov-art:first-child,.gov-hero:after{position:absolute;inset:0;width:100%;height:100%;object-position:78% center;z-index:-2}
+.gov-hero:after{content:"";background:linear-gradient(90deg,#091e1df7 0%,#0a201eed 30%,#0d211ba8 50%,transparent 84%);z-index:-1}
+.gov-hero>.gov-art:nth-child(2){width:108px;height:108px;box-shadow:0 3px 18px #0008}
+.gov-copy{max-width:440px;text-shadow:0 1px 5px #071710}
+.gov-copy>strong{display:block;font:bold 32px/1.14 Georgia,serif;margin:5px 0}
+.gov .gov-kicker{font:700 12px/1.4 system-ui;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold)}
+.gov-actions,.gov-pages,.gov-key{flex-wrap:wrap;margin-top:12px}
+.gov-actions button:first-child,.gov-person b{color:#162a21;background:#f4d288;border-color:#f4d288}
+.gov-actions button:first-child:hover{background:#ffe8ac}
+.vc .gov h3,#build .vc .gov h3{margin:20px 0 8px;font:bold 21px/1.25 Georgia,serif;color:#ffe2a4}
+.gov-stocks{display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:14px}
+.gov-stocks b{color:#fff1cf}
+.gov-message:not(:empty){padding:12px;background:#633727;color:white}
+.gov-choices,.gov-orders,.gov-people{display:grid;gap:10px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.gov button.gov-choice{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:0 0 14px;overflow:hidden;border:2px solid var(--edge);background:#102924}
+.gov-choice img{width:100%;height:auto;aspect-ratio:1.6;object-position:center 48%}
+.gov-choice strong{font:bold 19px Georgia,serif;margin:10px 12px 4px}
+.gov-choice small{margin:0 12px}
+.gov button.gov-choice:hover{border-color:#91b79f}
+.gov button.gov-choice[aria-pressed=true]{border-color:var(--gold);background:#304530}
+.gov-check{position:absolute;top:7px;right:7px;background:#ffda86;color:#14231d;border:2px solid #172725;border-radius:50%;width:28px;height:28px;text-align:center;font:bold 18px/24px system-ui}
+.gov-reason{border-left:4px solid #86d7af;background:#163832;margin-top:12px;padding:12px 16px}
+.gov-reason strong{color:#a2eac8}
+.gov-orders,.gov-people{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.gov-order,.gov-work,.gov-log{border:1px solid var(--edge);padding:15px;background:#102623;border-radius:12px}
+.gov-row{gap:8px;margin-bottom:12px}
+.gov-row img{width:44px;height:44px;border-radius:7px}
+.gov-row button{padding:6px 9px;font-size:13px}
+.gov-order select,.gov-candidates input{display:block;margin:4px 0 10px;min-height:44px}
+.gov-order progress{width:100%;accent-color:#efbd64}
+.gov button.gov-person{text-align:left;padding:12px}
+.gov-person b{display:inline-block;border-radius:5px;padding:4px 10px;margin-top:6px}
+.gov-work,.gov-log{margin-top:14px}
+.gov-work h3,.gov-log h3,#build .vc .gov-work h3,#build .vc .gov-log h3{margin-top:0}
+.gov-bar{display:flex;gap:2px;height:14px;overflow:hidden;border-radius:5px}
+.gov-key span{border-left:5px solid;padding-left:7px;text-transform:capitalize;font-size:13px}
+.gov-log div{padding:7px 0;color:var(--muted)}
+.gov-log div+div{border-top:1px solid var(--edge)}
+@container(max-width:760px){
+ .gov-orders{grid-template-columns:1fr}
+ .gov-people,.gov-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gov-hero{padding:18px;gap:12px}
+ .gov-hero>.gov-art:nth-child(2){width:74px;height:74px}
+ .gov-copy>strong{font-size:26px}
+ .gov-hero:after{background:linear-gradient(90deg,#081b1ce8,#0a201dc4 65%,#081b1c6b)}
+}
+@container(max-width:480px){
+ .gov-people,.gov-choices{grid-template-columns:1fr}
+ .gov button.gov-choice{display:grid;grid-template-columns:82px 1fr;padding:0;align-items:center;min-height:84px}
+ .gov-choice img{grid-row:1/3;height:100%;aspect-ratio:auto}
+ .gov-choice strong{align-self:end;margin:8px 33px 2px 10px}
+ .gov-choice small{align-self:start;margin:0 10px 9px}
+ .gov-hero{align-items:flex-start;padding:14px}
+ .gov-hero>.gov-art:nth-child(2){width:54px;height:54px}
+ .gov-actions button{width:100%}
+ .gov-row img{width:36px;height:36px}
+ .gov-order{padding:12px}
+}

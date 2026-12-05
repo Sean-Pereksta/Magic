@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','realm','grand-battles','app'];
+const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','realm','grand-battles','governor','app'];
 const shell=fs.readFileSync(path.join(__dirname,'shell.html'),'utf8');
 const assetRoot=path.join(__dirname,'assets','visual'),manifest={},sources={};
 for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites','march']){
@@ -27,6 +27,9 @@ manifest.ascendant=JSON.parse(fs.readFileSync(path.join(assetRoot,'ascendant.jso
 sources.ascendant='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'ascendant.webp')).toString('base64');
 sources.paving='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'paving.webp')).toString('base64');
 sources.urban='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'urban.webp')).toString('base64');
+for(const id of ['banner','auto','growth','supply','defense','industry']){
+ sources['governor-'+id]='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'governor',id+'.webp')).toString('base64');
+}
 const bundle='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest,sources}).replace(/</g,'\\u003c')+';</script>\n';
 const commandRoot=path.join(__dirname,'assets','command-sounds');
 const commandSounds=JSON.parse(fs.readFileSync(path.join(commandRoot,'manifest.json'),'utf8')).map(file=>{
@@ -41,7 +44,8 @@ const wallArt={frames:JSON.parse(fs.readFileSync(path.join(assetRoot,'village-wa
 const scripts=bundle+commandBundle+'<script>window.ATS_WALL_ART='+JSON.stringify(wallArt)+'</script>\n'+'<script>window.ATS_ORDER_ART='+JSON.stringify(orderArt)+'</script>\n'+parts.map(name=>'<script>\n'+fs.readFileSync(path.join(__dirname,name+'.js'),'utf8')+'\n</script>').join('\n');
 const tracks=['underpowered-king','ceremonial-tom','primal-roar'];
 const music='<audio id="campaignMusic" loop preload="none"></audio>'+tracks.map(id=>'<script type="text/plain" id="music-source-'+id+'">data:audio/mpeg;base64,'+fs.readFileSync(path.join(__dirname,'assets',id+'.mp3')).toString('base64')+'</script>').join('\n');
-const output=shell.replace('<!-- CAMPAIGN_MUSIC -->',music).replace('</body>',scripts+'\n</body>');
+const governorStyle=fs.readFileSync(path.join(__dirname,'governor.css'),'utf8');
+const output=shell.replace('</head>','<style>'+governorStyle+'</style></head>').replace('<!-- CAMPAIGN_MUSIC -->',music).replace('</body>',scripts+'\n</body>');
 const target=path.join(__dirname,'../apes-together-strong.html');
 if(process.argv.includes('--check')){if(!fs.existsSync(target)||fs.readFileSync(target,'utf8')!==output){console.error('Build is stale. Run node game/apes-together-strong/build.cjs');process.exit(1)}}else{fs.writeFileSync(target,output);console.log('Built '+path.relative(process.cwd(),target)+' ('+Buffer.byteLength(output)+' bytes)')}
 
