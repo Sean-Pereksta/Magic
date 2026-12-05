@@ -118,21 +118,109 @@ E.fitItem=function(a,id){
  delete a._outfitModifiers;outfit.version=2;a.outfitFittedAt=this.g.time;this.g._lightsAt=-1;return true;
 };
 E.batchState=function(b){const station=this.station(b.settlementId,b.stationId),a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(!station)return'Paused — station destroyed';if(station.s.attack)return'Paused — village under attack';if(!a||a.hp<=0)return'Paused — recipient lost; cancel for supplies';if(a.kingdomMission||a.recoveryRemaining||a.siegeTransition||a.wallClimb||a.onWallId||this.g.blastActive(a)||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient unavailable';if(b.orders?.[a.id]!==undefined?b.orders[a.id]!==orderStamp(a):b.orderGroup!==undefined&&b.orderGroup!==(a.armyOrder?.group||null))return'Paused — new army orders';return dist(a,station.w)>85?'Traveling to fitting station':'Fitting'};
+// A governor can deliver an existing paid order without diverting workers
+// from their posts. Keep royal orders and ungoverned villages player-directed.
+function managed(e,s){return s?.governorId!=null&&e.g.apesById.get(s.governorId)?.hp>0}
+function reachable(e,s,a){
+ return a?.hp>0&&!a.kingdomMission&&!a.expeditionCargo&&!a.recoveryRemaining&&!a.siegeTransition&&!a.wallClimb&&
+  e.g.time-(a.lastHit??-100)>=3&&!e.g.blastActive?.(a)&&
+  (a.settlementId===s.id&&a.state==='settled'||dist(a,s)<=Math.max(160,(s.radius||0)+45));
+}
+function substitute(e,s,it,busy){
+ return (e.g.settlementMembers?.get(s.id)||e.g.apes).find(a=>a.settlementId===s.id&&!busy.has(a.id)&&
+  reachable(e,s,a)&&e.outfitEligible(a,it)&&
+  (it.slot==='body'||it.slot==='shield'&&!(a.shield?.hp>0)||!a.outfit?.[it.slot]&&it.slot!=='shield')&&
+  !(it.slot==='weapon'&&(a.equipment?.torch||a.equipment?.spear||a.equipment?.cuffs)));
+}
+E.reviewOrders=function(){
+ const g=this.g,busy=new Set(this.queue.map(j=>j.actorId));
+ for(const b of this.batches||[])for(let i=b.index;i<b.ids.length;i++)busy.add(b.ids[i]);
+ for(const j of [...this.queue]){
+  const s=g.settlement(j.settlementId);
+  if(j.kind==='armor'||!managed(this,s)||s.attack)continue;
+  const station=this.workshop(s.id,j.workshopId)||this.workshops().find(p=>p.s===s);
+  if(!station)continue;
+  j.workshopId=station.w.id;
+  const current=this.actor(j),it=ITEMS[j.kind];
+  if(reachable(this,s,current)&&this.outfitEligible(current,it))continue;
+  const next=substitute(this,s,it,busy);
+  if(next){j.actorId=next.id;busy.add(next.id)}
+  else if(!current||current.hp<=0)this.cancel(j.id);
+ }
+ for(const b of [...(this.batches||[])]){
+  const s=g.settlement(b.settlementId),it=ITEMS[b.item];
+  if(it.king||!managed(this,s)||s.attack)continue;
+  if(!this.station(s.id,b.stationId)){
+   const replacement=this.workshops().find(p=>p.s===s);
+   if(replacement)b.stationId=replacement.w.id;
+   else if(!it.workshop)b.stationId=s.id+':camp';
+  }
+  const valid=id=>{const a=g.apesById.get(id);return reachable(this,s,a)&&this.outfitEligible(a,it)};
+  const id=b.ids[b.index];
+  if(valid(id))continue;
+  const j=b.ids.findIndex((other,i)=>i>b.index&&valid(other));
+  if(j>=0){[b.ids[b.index],b.ids[j]]=[b.ids[j],id];continue}
+  const next=substitute(this,s,it,busy);
+  if(next){b.ids[b.index]=next.id;busy.add(next.id);(b.orders??={})[next.id]=orderStamp(next);continue}
+  // Return unspent materials if no surviving order can use this fitting.
+  if(b.ids.slice(b.index).every(key=>!(g.apesById.get(key)?.hp>0)))this.cancelBatch(b.id);
+ }
+};
+const manualState=E.batchState;
+E.batchState=function(b){
+ const s=this.g.settlement(b.settlementId),it=ITEMS[b.item];
+ if(it.king||!managed(this,s))return manualState.call(this,b);
+ if(!this.station(s.id,b.stationId))return 'Waiting for replacement station';
+ if(s.attack)return 'Paused - village under attack';
+ const a=this.g.apesById.get(b.ids[b.index]);
+ return reachable(this,s,a)&&this.outfitEligible(a,it)?'Fitting':'Governor seeking a recipient';
+};
+const manualJob=E.state;
+E.state=function(j=this.queue[0]){
+ const s=j&&this.g.settlement(j.settlementId);
+ if(j&&j.kind!=='armor'&&managed(this,s)&&!s.attack&&this.workshop(s.id,j.workshopId))return reachable(this,s,this.actor(j))&&this.outfitEligible(this.actor(j),ITEMS[j.kind])?'Equipping':'Governor seeking a recipient';
+ return manualJob.call(this,j);
+};
 E.tickOutfitting=function(dt){
  this.initOutfitting();this.fitting.clear();let active=0;const stations=new Set();
- for(const b of this.batches){if(active>=4)break;if(stations.has(b.stationId))continue;stations.add(b.stationId);active++;const a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;this.fitting.set(b.ids[b.index],b);const state=this.batchState(b);if(state!=='Fitting')continue;b.progress+=Math.min(dt,1);const it=ITEMS[b.item];if(b.progress>=it.seconds){this.fitItem(a,b.item);b.index++;b.completed++;b.progress=0;delete b.orderGroup;this.outfitStats.equipped++;if(b.index>=b.ids.length)b.done=true}}
+ for(const b of this.batches){
+  if(active>=4)break;
+  if(stations.has(b.stationId))continue;
+  const it=ITEMS[b.item],delivery=!it.king&&managed(this,this.g.settlement(b.settlementId));
+  const id=b.ids[b.index],a=id==='king'?this.g.king:this.g.apesById.get(id);
+  if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;
+  const state=this.batchState(b);
+  // A waiting delivery must not occupy a shared crafting slot.
+  if(delivery&&state!=='Fitting')continue;
+  stations.add(b.stationId);active++;
+  if(!delivery)this.fitting.set(id,b);
+  if(state!=='Fitting')continue;
+  b.progress=Math.min(it.seconds,b.progress+Math.min(dt,1));
+  if(b.progress>=it.seconds&&this.fitItem(a,b.item)){
+   b.index++;b.completed++;b.progress=0;delete b.orderGroup;
+   this.outfitStats.equipped++;
+   if(b.index>=b.ids.length)b.done=true;
+  }
+ }
  this.batches=this.batches.filter(b=>!b.done);this.outfitStats.active=active;
  if(this.medics.size&&this.g.time>=(this.nextMedical||0)){this.nextMedical=this.g.time+4;const roster=Array.from(this.medics),count=Math.min(8,roster.length);for(let k=0;k<count;k++){const id=roster[((this.medicalCursor||0)+k)%roster.length];const a=this.g.apesById.get(id);if(!a||a.hp<=0){this.medics.delete(id);continue}if(this.g.humanGrid.nearest(a.x,a.y,230,1,h=>h.hp>0).length||this.g.vehicleGrid.nearest(a.x,a.y,230,1,v=>v.hp>0).length)continue;const s=this.g.settlement(a.settlementId),supplies=s||this.g;if(supplies.food<1)continue;const target=this.g.apeGrid.nearest(a.x,a.y,70,1,p=>p.hp>0&&p.hp<p.maxHp&&this.g.time-(p.lastHit??-100)>6)[0];if(target){supplies.food--;target.hp=Math.min(target.maxHp,target.hp+4)}}this.medicalCursor=((this.medicalCursor||0)+count)%Math.max(1,roster.length)}
 };
-const tick=E.tick;E.tick=function(dt){tick.call(this,dt);if(!this.g.ended&&dt>0&&(this.batches?.length||this.medics?.size))this.tickOutfitting(dt)};
-const update=E.updateApe;E.updateApe=function(a,dt){const b=this.fitting?.get(a.id);if(!b)return update.call(this,a,dt);const state=this.batchState(b);if(!['Traveling to fitting station','Fitting'].includes(state))return false;const p=this.station(b.settlementId,b.stationId);if(state==='Traveling to fitting station')this.g.move(a,p.w.x+40-a.x,p.w.y+15-a.y,(a.speed||90)*.9,dt);else{a.moving=false;a.activity='fitting equipment';a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true};
+const tick=E.tick;E.tick=function(dt){
+ if(!this.g.ended&&dt>0&&(this.queue.length||this.batches?.length)&&this.g.time>=(this.nextReview||0)){
+  this.nextReview=this.g.time+1;this.reviewOrders();
+  const i=this.queue.findIndex(j=>this.state(j)==='Equipping');
+  if(i>0&&managed(this,this.g.settlement(this.queue[0].settlementId)))this.queue.unshift(...this.queue.splice(i,1));
+ }
+ tick.call(this,dt);if(!this.g.ended&&dt>0&&(this.batches?.length||this.medics?.size))this.tickOutfitting(dt)
+};
+const update=E.updateApe;E.updateApe=function(a,dt){const b=this.fitting?.get(a.id);if(!b){const job=this.queue[0];if(job?.actorId===a.id&&job.kind!=="armor"&&managed(this,this.g.settlement(job.settlementId)))return false;return update.call(this,a,dt)}const state=this.batchState(b);if(!['Traveling to fitting station','Fitting'].includes(state))return false;const p=this.station(b.settlementId,b.stationId);if(state==='Traveling to fitting station')this.g.move(a,p.w.x+40-a.x,p.w.y+15-a.y,(a.speed||90)*.9,dt);else{a.moving=false;a.activity='fitting equipment';a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true};
 const oldArmor=Object.getOwnPropertyDescriptor(E,'armor').get;Object.defineProperty(E,'armor',{configurable:true,get(){return oldArmor.call(this)||ITEMS[this.g.king.outfit?.royal]||null}});
 const finish=E.finish;E.finish=function(job){finish.call(this,job);if(job.kind==='armor'&&this.g.king.equipment?.armorLevel){if(this.g.king.outfit)delete this.g.king.outfit.royal}};
 const save=E.serialize;E.serialize=function(){const d=save.call(this);this.initOutfitting();d.outfitting={version:2,serial:this.outfitSerial,rareMaterials:this.rareMaterials,loadouts:this.loadouts,batches:this.batches.map(b=>({...b,ids:[...b.ids]}))};return d};
 const restore=E.restore;E.restore=function(data){restore.call(this,data);this.initOutfitting();this.batches=[];this.fitting.clear();this.medics.clear();const saved=data?.outfitting;this.loadouts={};this.outfitSerial=Math.max(0,Math.floor(saved?.serial||0));this.rareMaterials=clamp(Math.floor(saved?.rareMaterials||0),0,10000);
  for(const a of [...this.g.apes,this.g.king]){const o=a.outfit;if(!o)continue;const clean={version:2};for(const slot of SLOTS){const it=ITEMS[o[slot]];if(it?.slot===slot&&a.id!=='king'&&it.species.includes(a.species))clean[slot]=it.id}const royal=ITEMS[o.royal];if(a.id==='king'&&royal?.king&&!this.armorLevel){clean.royal=royal.id;a.maxHp=royal.maxHp;a.hp=clamp(a.hp,1,a.maxHp)}a.outfit=clean;if(clean.utility==='medical')this.medics.add(a.id);delete a._outfitModifiers;}
  if(saved?.version!==2)return;for(const p of Object.values(saved.loadouts||{}).slice(0,12))this.saveLoadout(p.name,p.items);
- const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(!a||assigned.has(key)||!this.outfitEligible(a,it))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:0,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
+ const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(assigned.has(key)||(!a||!this.outfitEligible(a,it))&&(it.king||this.g.settlement(b.settlementId)?.governorId==null))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:0,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
 };
 const move=G.move;G.move=function(a,dx,dy,speed,dt,...args){return move.call(this,a,dx,dy,speed*(this.outfitModifiers(a)?.speed||1),dt,...args)};
 const damage=G.apeDamage;G.apeDamage=function(a,n){const m=this.outfitModifiers(a);return damage.call(this,a,n)*(n<=8?m?.ranged||1:m?.damage||1)};

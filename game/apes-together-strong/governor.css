@@ -41,6 +41,13 @@
 .gov-row button{padding:6px 9px;font-size:13px}
 .gov-order select,.gov-candidates input{display:block;margin:4px 0 10px;min-height:44px}
 .gov-order progress{width:100%;accent-color:#efbd64}
+.gov-leadership .gov-order{min-width:0;background:linear-gradient(155deg,#203e36,#102623 65%)}
+.gov-leadership .gov-order>*+*{margin-top:10px}
+.gov-leadership select,.gov-leadership button{max-width:100%;width:100%;box-sizing:border-box}
+.gov-leadership .gov-error{color:#ffbc98}
+.gov-leadership .gov-error:empty{display:none}
+.gov-member{padding:9px 0;border-top:1px solid var(--edge)}
+.gov-leadership summary{cursor:pointer;color:var(--gold);padding:10px 0}
 .gov button.gov-person{text-align:left;padding:12px}
 .gov-person b{display:inline-block;border-radius:5px;padding:4px 10px;margin-top:6px}
 .gov-work,.gov-log{margin-top:14px}

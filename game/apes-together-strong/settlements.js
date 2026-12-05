@@ -3,15 +3,16 @@
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hash=value=>{let n=0;for(const c of String(value))n=(Math.imul(n,31)+c.charCodeAt(0))>>>0;return n};
-const LABELS={hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',upgradeBarrier:'Upgrade palisade',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
+const LABELS={governmentHall:'Government Hall',hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',upgradeBarrier:'Upgrade palisade',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
 const WORK={hut:18,garden:22,cooking:24,storage:35,workShelter:28,lodge:35,barrier:35,lookout:40,repairHut:16,rebuildHut:24,repairBarrier:18,repairFacility:20,lumber:6};
 const TIMBER={hut:6,garden:6,cooking:6,storage:6,workShelter:8,lodge:10,barrier:8,lookout:12,repairHut:4,rebuildHut:6,repairBarrier:4,repairFacility:4,lumber:0};
 const WALL_UPGRADES={2:{timber:10,work:40,hp:180},3:{timber:18,work:65,hp:260}};
 const wallTier=b=>clamp(Math.floor(Number(b?.wallTier)||1),1,3);
 const HOUSING={hut:{capacity:10,hp:100},longhouse:{capacity:24,hp:220},canopyHut:{capacity:40,hp:340}};
 const DEFENSES={spearTower:{range:900,damage:18,speed:360,reload:2.4,hp:220,height:90},spearBattery:{range:1000,damage:22,speed:410,reload:1.2,hp:360,height:70},spearBallista:{range:1150,damage:62,speed:480,reload:3.4,hp:520,height:45}};
-const FACILITIES=new Set([...Object.keys(DEFENSES),'training','nursery','rallyGrove','orchard']);
+const FACILITIES=new Set([...Object.keys(DEFENSES),'training','nursery','rallyGrove','orchard','governmentHall']);
 const COMMISSIONS={
+ governmentHall:{kind:'governmentHall',label:'Government Hall',description:'At 100 residents, build a regional seat. Promote a governor and link another village of at least 100 in Governor.',wood:180,food:160,work:150,population:100},
  spearTower:{kind:'spearTower',label:'Spear tower',description:'A staffed watchtower launches visible spears up to 900 units, beyond enemy gun range.',wood:26,food:12,work:54,population:24},
  training:{kind:'training',label:'Training ground',description:'Adults practice in small groups, earning up to three permanent strength levels.',wood:24,food:20,work:48,population:30},
  defense:{kind:'barrier',label:'Palisade section',description:'Build a physical defensive section while leaving village entrances open.',wood:12,food:0,work:35,population:6},
@@ -67,11 +68,12 @@ class Settlements {
  }
  lodgeAt(king=this.game.king){if(!king||king.hp<=0)return null;return this.game.settlements.filter(s=>s.population>0&&s.lodge?.hp!==0&&distance(king,s)<=90).sort((a,b)=>distance(king,a)-distance(king,b))[0]||null}
  commissioningSlots(s){return{active:(s.projects||[]).filter(p=>p.commissioned&&!p.done).length,limit:Infinity}}
- facilityLimit(s,kind){return /Expansion$/.test(kind)?1:Infinity}
+ facilityLimit(s,kind){return kind==='governmentHall'||/Expansion$/.test(kind)?1:Infinity}
  catalog(s){if(typeof s==='string')s=this.game.settlement(s);if(!s)return[];this.init(s);const near=this.lodgeAt()===s;
   const catalog=Object.entries(COMMISSIONS).map(([kind,c])=>{const collection=HOUSING[c.kind]?s.huts:c.kind==='barrier'?s.barriers:FACILITIES.has(c.kind)?s.facilities:s.structures,built=c.expansion?(this.expansion(s)>=c.expansion?1:0):collection.filter(o=>(c.kind==='barrier'||(o.kind||'hut')===c.kind)&&o.hp>0&&(o.stage??4)===4).length,queued=s.projects.filter(p=>p.kind===c.kind&&!p.done).length,limit=this.facilityLimit(s,c.kind);
-   const reason=!near?'Visit the great lodge to commission construction.':c.expansion&&built?'This lodge upgrade is complete.':c.expansion&&queued?'This lodge upgrade is already queued.':s.wood<c.wood?'Not enough village timber.':s.food<c.food?'Not enough village food.':'';
-   return{kind,label:c.label,description:c.description,cost:{wood:c.wood,food:c.food},totalWork:c.work,limit,built,queued,unlocked:true,available:!reason,reason};
+   const unlocked=kind!=='governmentHall'||s.population>=c.population;
+   const reason=!unlocked?'Requires 100 residents.':kind==='governmentHall'&&built?'Government Hall complete.':kind==='governmentHall'&&queued?'Government Hall already commissioned.':!near?'Visit the great lodge to commission construction.':c.expansion&&built?'This lodge upgrade is complete.':c.expansion&&queued?'This lodge upgrade is already queued.':s.wood<c.wood?'Not enough village timber.':s.food<c.food?'Not enough village food.':'';
+   return{kind,label:c.label,description:c.description,cost:{wood:c.wood,food:c.food},totalWork:c.work,limit,built,queued,unlocked,available:!reason,reason};
   });
   const p=s.perimeter,coverage=this.perimeterCoverage(s),pending=p&&coverage.complete<coverage.total&&p.stage!=='blocked';
   const estimate=pending?p:this.perimeterPlan(s);
@@ -592,7 +594,7 @@ class Settlements {
   for(const garden of buildings.gardens){const worker=gardenHands.get(garden.id),tended=worker&&distance(worker,garden)<85&&!s.attack;food+=(.7+fertility*.25+water+(tended?.2:0))*(modifiers.food||1)}
   for(const orchard of buildings.orchards)food+=(3.8+fertility*.6+water*3)*(modifiers.food||1);
   for(let i=0;i<buildings.workshops.length;i++){const workshop=buildings.workshops[i],worker=workHands.get(workshop.id),staffed=worker&&distance(worker,workshop)<85&&!s.attack;workshop.staffedBy=worker?.id||null;if(staffed){wood+=.2/(1+i*.08)*(s.specialization==='workshop'?1.2:1);worker.activity='sawing'}}
-  wood*=g.tribe?.id==='emberwood'?1.15:1;return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
+  wood*=(g.tribe?.id==='emberwood'?1.15:1)*(modifiers.workshop||1);return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
  }
  assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s))),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
   const want=(job,count)=>{const take=Math.min(left,Math.max(0,Math.ceil(count)));wanted[job]=take;left-=take};
@@ -694,7 +696,7 @@ class Settlements {
    const angle=Math.atan2(p.y-s.y,p.x-s.x),weak=s.barriers.length%5===3,width=p.barrierWidth||clamp(62+Math.floor((s.population||0)/100)*7,62,132),hp=(weak?180:320)+this.expansion(s)*70,o=g.world.addFortification?.({id:p.id+'-barrier',type:'apeBarricade',owner:'ape',team:'ape',settlementId:s.id,x:p.x,y:p.y,width,height:16,dir:p.barrierDir??angle+Math.PI/2,hp,maxHp:hp,weak,ringId:p.ringId||1,ringRadius:p.ringRadius,ringSlot:p.ringSlot,ringLayout:p.ringLayout,settlementWall:true,wallTier:1,gate:!!p.gate,kind:p.gate?'gate':'basic'});
    if(o){o.worldId=o.id;s.barriers.push(o);this.clearWallOccupants(s,o);s.maxDefense+=35;s.defense=Math.min(s.maxDefense,s.defense+35)}
   }else if(p.kind==='lookout'){const o={id:p.id+'-lookout',kind:'lookout',x:p.x,y:p.y,stage:4,hp:150,maxHp:150,warningRadius:500};s.lookouts.push(o);s.structures.push(o);this.connect(s,o)}
-  else if(FACILITIES.has(p.kind)){const spec=DEFENSES[p.kind],hp=spec?.hp||180,o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,progress:1,hp,maxHp:hp,variant:s.facilities.length%3};if(spec){o.range=spec.range;o.shotAt=g.time+1;o.station={x:o.x-42,y:o.y+24}}else if(p.kind==='training'){o.trainingResidents=[];o.trained=0}s.facilities.push(o);this.connect(s,o);s._staffAt=0;this._defenseRosterAt=0}
+  else if(FACILITIES.has(p.kind)){const spec=DEFENSES[p.kind],hp=spec?.hp||(p.kind==='governmentHall'?500:180),o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,progress:1,hp,maxHp:hp,variant:s.facilities.length%3};if(spec){o.range=spec.range;o.shotAt=g.time+1;o.station={x:o.x-42,y:o.y+24}}else if(p.kind==='training'){o.trainingResidents=[];o.trained=0}s.facilities.push(o);this.connect(s,o);s._staffAt=0;this._defenseRosterAt=0}
   else if(p.kind!=='lumber'){const o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,hp:100,maxHp:100,variant:s.structures.length%3};s.structures.push(o);if(p.kind==='garden')s.gardens++;else if(p.kind==='cooking')s.cooking++;else if(p.kind==='storage'){s.stores++;s.food+=16}this.connect(s,o);this.layout(s)}
   if(p.commissioned){const entry=s.commissions.find(c=>c.projectId===p.id);if(entry){entry.status='complete';entry.completedAt=g.time;entry.structureId=HOUSING[p.kind]?p.structureId:/Expansion$/.test(p.kind)?s.lodge.id:p.id+(p.kind==='barrier'?'-barrier':'-built')}this.trimCommissions(s)}
   p.done=true;p.completedAt=g.time;this.invalidate(s);g.world.syncSettlementBuildings?.(s,g);

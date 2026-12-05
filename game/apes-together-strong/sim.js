@@ -392,7 +392,7 @@ class Game{
  }
  spawnSites(){
  if(this.time>=(this.nextStreamAt||0)){this.nextStreamAt=this.time+2;this.sleepDistantForces()}
- const sites=this.world.getSites(this.king.x,this.king.y,1050);
+ const sites=this.world.getSites(this.king.x,this.king.y,1050);for(const site of this._regionalSites||[])if(!sites.includes(site))sites.push(site);
  for(const s of sites){
  let budget=this.responseBudget-this.forceWeight();
  while(s.sleepingHumans?.length&&this.humans.length+this.vehicles.reduce((n,v)=>n+(v.troops||0),0)<this.activeHumanCapacity()){const h=s.sleepingHumans[s.sleepingHumans.length-1],cost=this.humanWeight(h.role);if(cost>budget)break;this.humans.push(s.sleepingHumans.pop());budget-=cost}
@@ -406,7 +406,7 @@ class Game{
  sleepDistantForces(){
  // Preserve each garrison rather than letting old, inactive guards consume the
  // entire population budget as the player explores new regions.
- const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(!s||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
+ const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
  this.humans=this.humans.filter(a=>sleep(a,'sleepingHumans'));
  this.vehicles=this.vehicles.filter(a=>sleep(a,'sleepingVehicles'));
  }
@@ -924,7 +924,7 @@ class Game{
  tickColonies(){let ticks=0;for(const s of this.settlements){if(s._economyAt===undefined)s._economyAt=this.time+1+(ATSUtil.hash(s.id)%997)/997;if(this.time<s._economyAt||ticks>=2)continue;s._economyAt+=1;if(s._economyAt<this.time-1)s._economyAt=this.time+1;this.colonies.tick(s);ticks++}}
  tickSecond(simulating=false){
  for(const o of this.world.getObjects(this.king.x,this.king.y,350))if(o.type==='cage'&&o.rescueOpened&&o.count>0&&this.population<MAX_APE_POPULATION){this.releaseCaptives(o);this.checkSite(this.world.sites.get(o.siteId))}
- this.world.reveal(this.king.x,this.king.y,this.viewRadius*.72);this.refreshSettlements();this.viewRadius=700+Math.min(200,this.followers.length*2);if(this.king.moving&&dist(this.king,this.trail[this.trail.length-1])>35){this.trail.push({x:this.king.x,y:this.king.y});if(this.trail.length>45)this.trail.shift()}
+ this.world.reveal(this.king.x,this.king.y,this.viewRadius*.72);this.refreshSettlements();window.ATSRegionalForces?.tick(this,1);this.viewRadius=700+Math.min(200,this.followers.length*2);if(this.king.moving&&dist(this.king,this.trail[this.trail.length-1])>35){this.trail.push({x:this.king.x,y:this.king.y});if(this.trail.length>45)this.trail.shift()}
  if(!simulating)for(const s of this.settlements)this.colonies.tick(s);
  // Berries are gathered automatically. Travelling food feeds horde and can stock a new camp.
  for(const o of this.world.getObjects(this.king.x,this.king.y,85)){if(o.type==='berry'&&!o.dead&&(o.food??12)>0){const take=Math.min(o.food??12,4);o.food=(o.food??12)-take;this.food+=take;this.sound('food',.3);this.effect('text',o.x,o.y,{text:'+'+take+' food',color:'#a6d29a',life:1});if(o.food<=0){o.dead=true;o.solid=false}}}
