@@ -245,6 +245,13 @@
 .gov-row button{padding:6px 9px;font-size:13px}
 .gov-order select,.gov-candidates input{display:block;margin:4px 0 10px;min-height:44px}
 .gov-order progress{width:100%;accent-color:#efbd64}
+.gov-leadership .gov-order{min-width:0;background:linear-gradient(155deg,#203e36,#102623 65%)}
+.gov-leadership .gov-order>*+*{margin-top:10px}
+.gov-leadership select,.gov-leadership button{max-width:100%;width:100%;box-sizing:border-box}
+.gov-leadership .gov-error{color:#ffbc98}
+.gov-leadership .gov-error:empty{display:none}
+.gov-member{padding:9px 0;border-top:1px solid var(--edge)}
+.gov-leadership summary{cursor:pointer;color:var(--gold);padding:10px 0}
 .gov button.gov-person{text-align:left;padding:12px}
 .gov-person b{display:inline-block;border-radius:5px;padding:4px 10px;margin-top:6px}
 .gov-work,.gov-log{margin-top:14px}
@@ -1217,13 +1224,13 @@
     }
 
     syncSettlementBuildings(settlement, game) {
-      const buildings = (settlement.huts || []).concat((settlement.structures || []).concat(settlement.facilities || []).filter(o => ['storage', 'workShelter', 'spearTower', 'spearBattery', 'spearBallista', 'training', 'nursery', 'rallyGrove', 'orchard'].includes(o.kind)));
+      const buildings = (settlement.huts || []).concat((settlement.structures || []).concat(settlement.facilities || []).filter(o => ['storage', 'workShelter', 'spearTower', 'spearBattery', 'spearBallista', 'training', 'nursery', 'rallyGrove', 'orchard', 'governmentHall'].includes(o.kind)));
       const list = [...new Map(buildings.map(o => [o.id, o])).values()];
       const activated = [];
       for (const building of list) {
         const id = building.id + ':collision', completed = building.stage === undefined || building.stage >= 4;
-        const width = building.kind === 'training' ? 64 : building.kind === 'spearTower' ? 42 : building.kind === 'spearBattery' ? 54 : building.kind === 'spearBallista' ? 60 : building.kind === 'longhouse' ? 56 : building.kind === 'canopyHut' ? 68 : 40,
-          height = building.kind === 'canopyHut' || building.kind === 'training' ? 46 : building.kind === 'longhouse' ? 40 : 34;
+        const width = building.kind === 'governmentHall' ? 66 : building.kind === 'training' ? 64 : building.kind === 'spearTower' ? 42 : building.kind === 'spearBattery' ? 54 : building.kind === 'spearBallista' ? 60 : building.kind === 'longhouse' ? 56 : building.kind === 'canopyHut' ? 68 : 40,
+          height = building.kind === 'governmentHall' || building.kind === 'canopyHut' || building.kind === 'training' ? 46 : building.kind === 'longhouse' ? 40 : 34;
         let object = this.objects.get(id);
         if (!object && completed && building.hp > 0) {
           object = { id, x: building.x, y: building.y, type: 'apeBuilding', settlementId: settlement.id,
@@ -3185,15 +3192,16 @@ window.ATSNavigation=Navigation;
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hash=value=>{let n=0;for(const c of String(value))n=(Math.imul(n,31)+c.charCodeAt(0))>>>0;return n};
-const LABELS={hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',upgradeBarrier:'Upgrade palisade',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
+const LABELS={governmentHall:'Government Hall',hut:'Shelters',garden:'Gardens',cooking:'Cooking fire',storage:'Food stores',workShelter:'Work shelter',lodge:'Great lodge',barrier:'Palisade',lookout:'Lookout platform',spearTower:'Spear tower',training:'Training ground',repairHut:'Repair huts',rebuildHut:'Rebuild hut',upgradeBarrier:'Upgrade palisade',repairBarrier:'Repair defenses',repairFacility:'Repair facilities',lumber:'Clear woodland'};
 const WORK={hut:18,garden:22,cooking:24,storage:35,workShelter:28,lodge:35,barrier:35,lookout:40,repairHut:16,rebuildHut:24,repairBarrier:18,repairFacility:20,lumber:6};
 const TIMBER={hut:6,garden:6,cooking:6,storage:6,workShelter:8,lodge:10,barrier:8,lookout:12,repairHut:4,rebuildHut:6,repairBarrier:4,repairFacility:4,lumber:0};
 const WALL_UPGRADES={2:{timber:10,work:40,hp:180},3:{timber:18,work:65,hp:260}};
 const wallTier=b=>clamp(Math.floor(Number(b?.wallTier)||1),1,3);
 const HOUSING={hut:{capacity:10,hp:100},longhouse:{capacity:24,hp:220},canopyHut:{capacity:40,hp:340}};
 const DEFENSES={spearTower:{range:900,damage:18,speed:360,reload:2.4,hp:220,height:90},spearBattery:{range:1000,damage:22,speed:410,reload:1.2,hp:360,height:70},spearBallista:{range:1150,damage:62,speed:480,reload:3.4,hp:520,height:45}};
-const FACILITIES=new Set([...Object.keys(DEFENSES),'training','nursery','rallyGrove','orchard']);
+const FACILITIES=new Set([...Object.keys(DEFENSES),'training','nursery','rallyGrove','orchard','governmentHall']);
 const COMMISSIONS={
+ governmentHall:{kind:'governmentHall',label:'Government Hall',description:'At 100 residents, build a regional seat. Promote a governor and link another village of at least 100 in Governor.',wood:180,food:160,work:150,population:100},
  spearTower:{kind:'spearTower',label:'Spear tower',description:'A staffed watchtower launches visible spears up to 900 units, beyond enemy gun range.',wood:26,food:12,work:54,population:24},
  training:{kind:'training',label:'Training ground',description:'Adults practice in small groups, earning up to three permanent strength levels.',wood:24,food:20,work:48,population:30},
  defense:{kind:'barrier',label:'Palisade section',description:'Build a physical defensive section while leaving village entrances open.',wood:12,food:0,work:35,population:6},
@@ -3249,11 +3257,12 @@ class Settlements {
  }
  lodgeAt(king=this.game.king){if(!king||king.hp<=0)return null;return this.game.settlements.filter(s=>s.population>0&&s.lodge?.hp!==0&&distance(king,s)<=90).sort((a,b)=>distance(king,a)-distance(king,b))[0]||null}
  commissioningSlots(s){return{active:(s.projects||[]).filter(p=>p.commissioned&&!p.done).length,limit:Infinity}}
- facilityLimit(s,kind){return /Expansion$/.test(kind)?1:Infinity}
+ facilityLimit(s,kind){return kind==='governmentHall'||/Expansion$/.test(kind)?1:Infinity}
  catalog(s){if(typeof s==='string')s=this.game.settlement(s);if(!s)return[];this.init(s);const near=this.lodgeAt()===s;
   const catalog=Object.entries(COMMISSIONS).map(([kind,c])=>{const collection=HOUSING[c.kind]?s.huts:c.kind==='barrier'?s.barriers:FACILITIES.has(c.kind)?s.facilities:s.structures,built=c.expansion?(this.expansion(s)>=c.expansion?1:0):collection.filter(o=>(c.kind==='barrier'||(o.kind||'hut')===c.kind)&&o.hp>0&&(o.stage??4)===4).length,queued=s.projects.filter(p=>p.kind===c.kind&&!p.done).length,limit=this.facilityLimit(s,c.kind);
-   const reason=!near?'Visit the great lodge to commission construction.':c.expansion&&built?'This lodge upgrade is complete.':c.expansion&&queued?'This lodge upgrade is already queued.':s.wood<c.wood?'Not enough village timber.':s.food<c.food?'Not enough village food.':'';
-   return{kind,label:c.label,description:c.description,cost:{wood:c.wood,food:c.food},totalWork:c.work,limit,built,queued,unlocked:true,available:!reason,reason};
+   const unlocked=kind!=='governmentHall'||s.population>=c.population;
+   const reason=!unlocked?'Requires 100 residents.':kind==='governmentHall'&&built?'Government Hall complete.':kind==='governmentHall'&&queued?'Government Hall already commissioned.':!near?'Visit the great lodge to commission construction.':c.expansion&&built?'This lodge upgrade is complete.':c.expansion&&queued?'This lodge upgrade is already queued.':s.wood<c.wood?'Not enough village timber.':s.food<c.food?'Not enough village food.':'';
+   return{kind,label:c.label,description:c.description,cost:{wood:c.wood,food:c.food},totalWork:c.work,limit,built,queued,unlocked,available:!reason,reason};
   });
   const p=s.perimeter,coverage=this.perimeterCoverage(s),pending=p&&coverage.complete<coverage.total&&p.stage!=='blocked';
   const estimate=pending?p:this.perimeterPlan(s);
@@ -3774,7 +3783,7 @@ class Settlements {
   for(const garden of buildings.gardens){const worker=gardenHands.get(garden.id),tended=worker&&distance(worker,garden)<85&&!s.attack;food+=(.7+fertility*.25+water+(tended?.2:0))*(modifiers.food||1)}
   for(const orchard of buildings.orchards)food+=(3.8+fertility*.6+water*3)*(modifiers.food||1);
   for(let i=0;i<buildings.workshops.length;i++){const workshop=buildings.workshops[i],worker=workHands.get(workshop.id),staffed=worker&&distance(worker,workshop)<85&&!s.attack;workshop.staffedBy=worker?.id||null;if(staffed){wood+=.2/(1+i*.08)*(s.specialization==='workshop'?1.2:1);worker.activity='sawing'}}
-  wood*=g.tribe?.id==='emberwood'?1.15:1;return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
+  wood*=(g.tribe?.id==='emberwood'?1.15:1)*(modifiers.workshop||1);return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
  }
  assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s))),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
   const want=(job,count)=>{const take=Math.min(left,Math.max(0,Math.ceil(count)));wanted[job]=take;left-=take};
@@ -3876,7 +3885,7 @@ class Settlements {
    const angle=Math.atan2(p.y-s.y,p.x-s.x),weak=s.barriers.length%5===3,width=p.barrierWidth||clamp(62+Math.floor((s.population||0)/100)*7,62,132),hp=(weak?180:320)+this.expansion(s)*70,o=g.world.addFortification?.({id:p.id+'-barrier',type:'apeBarricade',owner:'ape',team:'ape',settlementId:s.id,x:p.x,y:p.y,width,height:16,dir:p.barrierDir??angle+Math.PI/2,hp,maxHp:hp,weak,ringId:p.ringId||1,ringRadius:p.ringRadius,ringSlot:p.ringSlot,ringLayout:p.ringLayout,settlementWall:true,wallTier:1,gate:!!p.gate,kind:p.gate?'gate':'basic'});
    if(o){o.worldId=o.id;s.barriers.push(o);this.clearWallOccupants(s,o);s.maxDefense+=35;s.defense=Math.min(s.maxDefense,s.defense+35)}
   }else if(p.kind==='lookout'){const o={id:p.id+'-lookout',kind:'lookout',x:p.x,y:p.y,stage:4,hp:150,maxHp:150,warningRadius:500};s.lookouts.push(o);s.structures.push(o);this.connect(s,o)}
-  else if(FACILITIES.has(p.kind)){const spec=DEFENSES[p.kind],hp=spec?.hp||180,o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,progress:1,hp,maxHp:hp,variant:s.facilities.length%3};if(spec){o.range=spec.range;o.shotAt=g.time+1;o.station={x:o.x-42,y:o.y+24}}else if(p.kind==='training'){o.trainingResidents=[];o.trained=0}s.facilities.push(o);this.connect(s,o);s._staffAt=0;this._defenseRosterAt=0}
+  else if(FACILITIES.has(p.kind)){const spec=DEFENSES[p.kind],hp=spec?.hp||(p.kind==='governmentHall'?500:180),o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,progress:1,hp,maxHp:hp,variant:s.facilities.length%3};if(spec){o.range=spec.range;o.shotAt=g.time+1;o.station={x:o.x-42,y:o.y+24}}else if(p.kind==='training'){o.trainingResidents=[];o.trained=0}s.facilities.push(o);this.connect(s,o);s._staffAt=0;this._defenseRosterAt=0}
   else if(p.kind!=='lumber'){const o={id:p.id+'-built',kind:p.kind,x:p.x,y:p.y,stage:4,hp:100,maxHp:100,variant:s.structures.length%3};s.structures.push(o);if(p.kind==='garden')s.gardens++;else if(p.kind==='cooking')s.cooking++;else if(p.kind==='storage'){s.stores++;s.food+=16}this.connect(s,o);this.layout(s)}
   if(p.commissioned){const entry=s.commissions.find(c=>c.projectId===p.id);if(entry){entry.status='complete';entry.completedAt=g.time;entry.structureId=HOUSING[p.kind]?p.structureId:/Expansion$/.test(p.kind)?s.lodge.id:p.id+(p.kind==='barrier'?'-barrier':'-built')}this.trimCommissions(s)}
   p.done=true;p.completedAt=g.time;this.invalidate(s);g.world.syncSettlementBuildings?.(s,g);
@@ -5515,7 +5524,7 @@ class Game{
  }
  spawnSites(){
  if(this.time>=(this.nextStreamAt||0)){this.nextStreamAt=this.time+2;this.sleepDistantForces()}
- const sites=this.world.getSites(this.king.x,this.king.y,1050);
+ const sites=this.world.getSites(this.king.x,this.king.y,1050);for(const site of this._regionalSites||[])if(!sites.includes(site))sites.push(site);
  for(const s of sites){
  let budget=this.responseBudget-this.forceWeight();
  while(s.sleepingHumans?.length&&this.humans.length+this.vehicles.reduce((n,v)=>n+(v.troops||0),0)<this.activeHumanCapacity()){const h=s.sleepingHumans[s.sleepingHumans.length-1],cost=this.humanWeight(h.role);if(cost>budget)break;this.humans.push(s.sleepingHumans.pop());budget-=cost}
@@ -5529,7 +5538,7 @@ class Game{
  sleepDistantForces(){
  // Preserve each garrison rather than letting old, inactive guards consume the
  // entire population budget as the player explores new regions.
- const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(!s||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
+ const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
  this.humans=this.humans.filter(a=>sleep(a,'sleepingHumans'));
  this.vehicles=this.vehicles.filter(a=>sleep(a,'sleepingVehicles'));
  }
@@ -6047,7 +6056,7 @@ class Game{
  tickColonies(){let ticks=0;for(const s of this.settlements){if(s._economyAt===undefined)s._economyAt=this.time+1+(ATSUtil.hash(s.id)%997)/997;if(this.time<s._economyAt||ticks>=2)continue;s._economyAt+=1;if(s._economyAt<this.time-1)s._economyAt=this.time+1;this.colonies.tick(s);ticks++}}
  tickSecond(simulating=false){
  for(const o of this.world.getObjects(this.king.x,this.king.y,350))if(o.type==='cage'&&o.rescueOpened&&o.count>0&&this.population<MAX_APE_POPULATION){this.releaseCaptives(o);this.checkSite(this.world.sites.get(o.siteId))}
- this.world.reveal(this.king.x,this.king.y,this.viewRadius*.72);this.refreshSettlements();this.viewRadius=700+Math.min(200,this.followers.length*2);if(this.king.moving&&dist(this.king,this.trail[this.trail.length-1])>35){this.trail.push({x:this.king.x,y:this.king.y});if(this.trail.length>45)this.trail.shift()}
+ this.world.reveal(this.king.x,this.king.y,this.viewRadius*.72);this.refreshSettlements();window.ATSRegionalForces?.tick(this,1);this.viewRadius=700+Math.min(200,this.followers.length*2);if(this.king.moving&&dist(this.king,this.trail[this.trail.length-1])>35){this.trail.push({x:this.king.x,y:this.king.y});if(this.trail.length>45)this.trail.shift()}
  if(!simulating)for(const s of this.settlements)this.colonies.tick(s);
  // Berries are gathered automatically. Travelling food feeds horde and can stock a new camp.
  for(const o of this.world.getObjects(this.king.x,this.king.y,85)){if(o.type==='berry'&&!o.dead&&(o.food??12)>0){const take=Math.min(o.food??12,4);o.food=(o.food??12)-take;this.food+=take;this.sound('food',.3);this.effect('text',o.x,o.y,{text:'+'+take+' food',color:'#a6d29a',life:1});if(o.food<=0){o.dead=true;o.solid=false}}}
@@ -6382,7 +6391,7 @@ class Kingdom{
  expeditionWorkers(s){
   // Keep actual defenders, skilled production crews and deliveries at home.
   const all=this.game.settlementMembers.get(s.id)||[],eligible=[],guards=[];let adults=0,away=0;
-  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
+  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.id===s.governorId||a.id===s.leadershipCourse?.id)continue;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
   eligible.push(...guards.slice(Math.max(3,Math.ceil(adults*.2))));
   return eligible.slice(0,Math.max(0,Math.min(Math.floor(adults*.3)-away,adults-away-Math.max(6,Math.ceil(adults*.35)))));
  }
@@ -6596,7 +6605,7 @@ class Kingdom{
   s.siegeMaterials--;this.event(s,'shields',nearby.length+' heavy apes receive reinforced log shields.','green',0);return{ok:true};
  }
  tick(s){
-  const g=this.game;this.ensure(s);this.counters={missionMembers:0,warningCandidates:0,trainingCandidates:0};this.tickMissions(s);if(!s.population)return;this.planExpeditions(s);
+  const g=this.game;this.ensure(s);this.counters={missionMembers:0,warningCandidates:0,trainingCandidates:0};this.tickMissions(s);window.ATSRegions?.tick(g,s);if(!s.population)return;this.planExpeditions(s);
   if(s.food<s.population*.4)this.event(s,'food-shortage','Food stocks are low. Send supplies or switch work priority.','red',60);
   if(s.specialization==='warcamp'&&!s.attack&&s.food>s.population){
    const adults=s._adults||[],start=(s.militiaCursor||0)%Math.max(1,adults.length);let trained=0;
@@ -6604,7 +6613,7 @@ class Kingdom{
    s.militiaCursor=start+12;
   }
   if(s.specialization==='workshop'&&!s.attack&&s.population>=8&&s.wood>=Math.max(40,(s.essentialWoodReserve||0)+12)&&s.food>=Math.max(8,s.population*2)&&(s.gearKits<6||s.siegeMaterials<6)){
-   s.craftProgress++;if(s.craftProgress>=45){s.craftProgress=0;s.wood-=12;s.food-=6;s.gearKits=Math.min(6,s.gearKits+1);s.siegeMaterials=Math.min(6,s.siegeMaterials+1);this.event(s,'craft','A gear kit and siege materials are ready.','green',30)}
+   s.craftProgress+=window.ATSRegions?.bonus(g,s)||1;if(s.craftProgress>=45){s.craftProgress-=45;s.wood-=12;s.food-=6;s.gearKits=Math.min(6,s.gearKits+1);s.siegeMaterials=Math.min(6,s.siegeMaterials+1);this.event(s,'craft','A gear kit and siege materials are ready.','green',30)}
   }
   if(s.population>=18&&s.wood>=30&&!s.attack&&!s.projects.some(p=>p.commissioned)&&g.time>=(s.nextOpportunityAt||0)){s.nextOpportunityAt=g.time+150;this.event(s,'construction','Timber is available for a lodge construction commission.','green',150)}
   if(g.time>=(s.nextKingdomScoutAt||0)){
@@ -7103,7 +7112,7 @@ class Equipment{
  lights(){const out=[];for(const id of this.torchIds){const a=this.g.apesById.get(id);if(a?.hp>0&&distance(a,this.g.king)<1050){out.push({id:'torch:'+id,x:a.x,y:a.y,dir:0,range:115,angle:Math.PI,kind:'flare',equipmentTorch:true,active:true});if(out.length===24)break}}this.stats.torchLights=out.length;return out}
  serialize(){return{version:1,serial:this.serial,queue:this.queue.map(j=>({...j,cost:{...j.cost}}))}}
  restore(data){this.queue=[];this.torchIds.clear();for(const a of this.g.apes){const saved=a.equipment;if(!saved)continue;a.equipment={};for(const [kind,spec]of Object.entries(GEAR))if(saved[kind]&&spec.species.includes(a.species))a.equipment[kind]=true;if(a.equipment.spear&&a.equipment.torch)delete a.equipment.torch;if(a.equipment.torch&&a.hp>0){if(this.torchIds.size<24)this.torchIds.add(a.id)}}
-  const king=this.g.king,level=this.armorLevel;if(level){king.equipment={armorLevel:level};king.maxHp=ARMOR[level-1].maxHp;king.hp=clamp(king.hp,1,king.maxHp)}this.serial=Math.max(0,Math.floor(Number(data?.serial)||0));if(data?.version!==1)return;const assigned=new Set();for(const saved of(Array.isArray(data.queue)?data.queue:[]).slice(0,8)){const armorLevel=Number(saved?.armorLevel),spec=saved?.kind==='armor'?ARMOR[armorLevel-1]:GEAR[saved?.kind];if(!spec||assigned.has(saved.actorId)||!this.g.settlement(saved.settlementId))continue;const a=saved.actorId==='king'?king:this.g.apesById.get(saved.actorId);if(!a||a.hp<=0||saved.kind==='armor'&&(a.id!=='king'||armorLevel!==level+1)||saved.kind!=='armor'&&(!spec.species.includes(a.species)||a.equipment?.[saved.kind]))continue;assigned.add(saved.actorId);this.queue.push({id:'equipment-'+ ++this.serial,kind:saved.kind,actorId:a.id,settlementId:saved.settlementId,workshopId:String(saved.workshopId||''),armorLevel:saved.kind==='armor'?armorLevel:0,duration:spec.seconds,progress:clamp(Number(saved.progress)||0,0,spec.seconds),cost:{wood:spec.wood,food:spec.food},createdAt:Number(saved.createdAt)||this.g.time})}this.status='';
+  const king=this.g.king,level=this.armorLevel;if(level){king.equipment={armorLevel:level};king.maxHp=ARMOR[level-1].maxHp;king.hp=clamp(king.hp,1,king.maxHp)}this.serial=Math.max(0,Math.floor(Number(data?.serial)||0));if(data?.version!==1)return;const assigned=new Set();for(const saved of(Array.isArray(data.queue)?data.queue:[]).slice(0,8)){const armorLevel=Number(saved?.armorLevel),spec=saved?.kind==='armor'?ARMOR[armorLevel-1]:GEAR[saved?.kind];if(!spec||assigned.has(saved.actorId)||!this.g.settlement(saved.settlementId))continue;const a=saved.actorId==='king'?king:this.g.apesById.get(saved.actorId);const managed=saved.kind!=='armor'&&this.g.settlement(saved.settlementId)?.governorId!=null;if(!managed&&(!a||a.hp<=0||saved.kind==='armor'&&(a.id!=='king'||armorLevel!==level+1)||saved.kind!=='armor'&&(!spec.species.includes(a.species)||a.equipment?.[saved.kind])))continue;assigned.add(saved.actorId);this.queue.push({id:'equipment-'+ ++this.serial,kind:saved.kind,actorId:saved.actorId,settlementId:saved.settlementId,workshopId:String(saved.workshopId||''),armorLevel:saved.kind==='armor'?armorLevel:0,duration:spec.seconds,progress:clamp(Number(saved.progress)||0,0,spec.seconds),cost:{wood:spec.wood,food:spec.food},createdAt:Number(saved.createdAt)||this.g.time})}this.status='';
  }
 }
 const P=ATSGame.prototype;
@@ -7962,21 +7971,109 @@ E.fitItem=function(a,id){
  delete a._outfitModifiers;outfit.version=2;a.outfitFittedAt=this.g.time;this.g._lightsAt=-1;return true;
 };
 E.batchState=function(b){const station=this.station(b.settlementId,b.stationId),a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(!station)return'Paused — station destroyed';if(station.s.attack)return'Paused — village under attack';if(!a||a.hp<=0)return'Paused — recipient lost; cancel for supplies';if(a.kingdomMission||a.recoveryRemaining||a.siegeTransition||a.wallClimb||a.onWallId||this.g.blastActive(a)||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient unavailable';if(b.orders?.[a.id]!==undefined?b.orders[a.id]!==orderStamp(a):b.orderGroup!==undefined&&b.orderGroup!==(a.armyOrder?.group||null))return'Paused — new army orders';return dist(a,station.w)>85?'Traveling to fitting station':'Fitting'};
+// A governor can deliver an existing paid order without diverting workers
+// from their posts. Keep royal orders and ungoverned villages player-directed.
+function managed(e,s){return s?.governorId!=null&&e.g.apesById.get(s.governorId)?.hp>0}
+function reachable(e,s,a){
+ return a?.hp>0&&!a.kingdomMission&&!a.expeditionCargo&&!a.recoveryRemaining&&!a.siegeTransition&&!a.wallClimb&&
+  e.g.time-(a.lastHit??-100)>=3&&!e.g.blastActive?.(a)&&
+  (a.settlementId===s.id&&a.state==='settled'||dist(a,s)<=Math.max(160,(s.radius||0)+45));
+}
+function substitute(e,s,it,busy){
+ return (e.g.settlementMembers?.get(s.id)||e.g.apes).find(a=>a.settlementId===s.id&&!busy.has(a.id)&&
+  reachable(e,s,a)&&e.outfitEligible(a,it)&&
+  (it.slot==='body'||it.slot==='shield'&&!(a.shield?.hp>0)||!a.outfit?.[it.slot]&&it.slot!=='shield')&&
+  !(it.slot==='weapon'&&(a.equipment?.torch||a.equipment?.spear||a.equipment?.cuffs)));
+}
+E.reviewOrders=function(){
+ const g=this.g,busy=new Set(this.queue.map(j=>j.actorId));
+ for(const b of this.batches||[])for(let i=b.index;i<b.ids.length;i++)busy.add(b.ids[i]);
+ for(const j of [...this.queue]){
+  const s=g.settlement(j.settlementId);
+  if(j.kind==='armor'||!managed(this,s)||s.attack)continue;
+  const station=this.workshop(s.id,j.workshopId)||this.workshops().find(p=>p.s===s);
+  if(!station)continue;
+  j.workshopId=station.w.id;
+  const current=this.actor(j),it=ITEMS[j.kind];
+  if(reachable(this,s,current)&&this.outfitEligible(current,it))continue;
+  const next=substitute(this,s,it,busy);
+  if(next){j.actorId=next.id;busy.add(next.id)}
+  else if(!current||current.hp<=0)this.cancel(j.id);
+ }
+ for(const b of [...(this.batches||[])]){
+  const s=g.settlement(b.settlementId),it=ITEMS[b.item];
+  if(it.king||!managed(this,s)||s.attack)continue;
+  if(!this.station(s.id,b.stationId)){
+   const replacement=this.workshops().find(p=>p.s===s);
+   if(replacement)b.stationId=replacement.w.id;
+   else if(!it.workshop)b.stationId=s.id+':camp';
+  }
+  const valid=id=>{const a=g.apesById.get(id);return reachable(this,s,a)&&this.outfitEligible(a,it)};
+  const id=b.ids[b.index];
+  if(valid(id))continue;
+  const j=b.ids.findIndex((other,i)=>i>b.index&&valid(other));
+  if(j>=0){[b.ids[b.index],b.ids[j]]=[b.ids[j],id];continue}
+  const next=substitute(this,s,it,busy);
+  if(next){b.ids[b.index]=next.id;busy.add(next.id);(b.orders??={})[next.id]=orderStamp(next);continue}
+  // Return unspent materials if no surviving order can use this fitting.
+  if(b.ids.slice(b.index).every(key=>!(g.apesById.get(key)?.hp>0)))this.cancelBatch(b.id);
+ }
+};
+const manualState=E.batchState;
+E.batchState=function(b){
+ const s=this.g.settlement(b.settlementId),it=ITEMS[b.item];
+ if(it.king||!managed(this,s))return manualState.call(this,b);
+ if(!this.station(s.id,b.stationId))return 'Waiting for replacement station';
+ if(s.attack)return 'Paused - village under attack';
+ const a=this.g.apesById.get(b.ids[b.index]);
+ return reachable(this,s,a)&&this.outfitEligible(a,it)?'Fitting':'Governor seeking a recipient';
+};
+const manualJob=E.state;
+E.state=function(j=this.queue[0]){
+ const s=j&&this.g.settlement(j.settlementId);
+ if(j&&j.kind!=='armor'&&managed(this,s)&&!s.attack&&this.workshop(s.id,j.workshopId))return reachable(this,s,this.actor(j))&&this.outfitEligible(this.actor(j),ITEMS[j.kind])?'Equipping':'Governor seeking a recipient';
+ return manualJob.call(this,j);
+};
 E.tickOutfitting=function(dt){
  this.initOutfitting();this.fitting.clear();let active=0;const stations=new Set();
- for(const b of this.batches){if(active>=4)break;if(stations.has(b.stationId))continue;stations.add(b.stationId);active++;const a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;this.fitting.set(b.ids[b.index],b);const state=this.batchState(b);if(state!=='Fitting')continue;b.progress+=Math.min(dt,1);const it=ITEMS[b.item];if(b.progress>=it.seconds){this.fitItem(a,b.item);b.index++;b.completed++;b.progress=0;delete b.orderGroup;this.outfitStats.equipped++;if(b.index>=b.ids.length)b.done=true}}
+ for(const b of this.batches){
+  if(active>=4)break;
+  if(stations.has(b.stationId))continue;
+  const it=ITEMS[b.item],delivery=!it.king&&managed(this,this.g.settlement(b.settlementId));
+  const id=b.ids[b.index],a=id==='king'?this.g.king:this.g.apesById.get(id);
+  if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;
+  const state=this.batchState(b);
+  // A waiting delivery must not occupy a shared crafting slot.
+  if(delivery&&state!=='Fitting')continue;
+  stations.add(b.stationId);active++;
+  if(!delivery)this.fitting.set(id,b);
+  if(state!=='Fitting')continue;
+  b.progress=Math.min(it.seconds,b.progress+Math.min(dt,1));
+  if(b.progress>=it.seconds&&this.fitItem(a,b.item)){
+   b.index++;b.completed++;b.progress=0;delete b.orderGroup;
+   this.outfitStats.equipped++;
+   if(b.index>=b.ids.length)b.done=true;
+  }
+ }
  this.batches=this.batches.filter(b=>!b.done);this.outfitStats.active=active;
  if(this.medics.size&&this.g.time>=(this.nextMedical||0)){this.nextMedical=this.g.time+4;const roster=Array.from(this.medics),count=Math.min(8,roster.length);for(let k=0;k<count;k++){const id=roster[((this.medicalCursor||0)+k)%roster.length];const a=this.g.apesById.get(id);if(!a||a.hp<=0){this.medics.delete(id);continue}if(this.g.humanGrid.nearest(a.x,a.y,230,1,h=>h.hp>0).length||this.g.vehicleGrid.nearest(a.x,a.y,230,1,v=>v.hp>0).length)continue;const s=this.g.settlement(a.settlementId),supplies=s||this.g;if(supplies.food<1)continue;const target=this.g.apeGrid.nearest(a.x,a.y,70,1,p=>p.hp>0&&p.hp<p.maxHp&&this.g.time-(p.lastHit??-100)>6)[0];if(target){supplies.food--;target.hp=Math.min(target.maxHp,target.hp+4)}}this.medicalCursor=((this.medicalCursor||0)+count)%Math.max(1,roster.length)}
 };
-const tick=E.tick;E.tick=function(dt){tick.call(this,dt);if(!this.g.ended&&dt>0&&(this.batches?.length||this.medics?.size))this.tickOutfitting(dt)};
-const update=E.updateApe;E.updateApe=function(a,dt){const b=this.fitting?.get(a.id);if(!b)return update.call(this,a,dt);const state=this.batchState(b);if(!['Traveling to fitting station','Fitting'].includes(state))return false;const p=this.station(b.settlementId,b.stationId);if(state==='Traveling to fitting station')this.g.move(a,p.w.x+40-a.x,p.w.y+15-a.y,(a.speed||90)*.9,dt);else{a.moving=false;a.activity='fitting equipment';a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true};
+const tick=E.tick;E.tick=function(dt){
+ if(!this.g.ended&&dt>0&&(this.queue.length||this.batches?.length)&&this.g.time>=(this.nextReview||0)){
+  this.nextReview=this.g.time+1;this.reviewOrders();
+  const i=this.queue.findIndex(j=>this.state(j)==='Equipping');
+  if(i>0&&managed(this,this.g.settlement(this.queue[0].settlementId)))this.queue.unshift(...this.queue.splice(i,1));
+ }
+ tick.call(this,dt);if(!this.g.ended&&dt>0&&(this.batches?.length||this.medics?.size))this.tickOutfitting(dt)
+};
+const update=E.updateApe;E.updateApe=function(a,dt){const b=this.fitting?.get(a.id);if(!b){const job=this.queue[0];if(job?.actorId===a.id&&job.kind!=="armor"&&managed(this,this.g.settlement(job.settlementId)))return false;return update.call(this,a,dt)}const state=this.batchState(b);if(!['Traveling to fitting station','Fitting'].includes(state))return false;const p=this.station(b.settlementId,b.stationId);if(state==='Traveling to fitting station')this.g.move(a,p.w.x+40-a.x,p.w.y+15-a.y,(a.speed||90)*.9,dt);else{a.moving=false;a.activity='fitting equipment';a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true};
 const oldArmor=Object.getOwnPropertyDescriptor(E,'armor').get;Object.defineProperty(E,'armor',{configurable:true,get(){return oldArmor.call(this)||ITEMS[this.g.king.outfit?.royal]||null}});
 const finish=E.finish;E.finish=function(job){finish.call(this,job);if(job.kind==='armor'&&this.g.king.equipment?.armorLevel){if(this.g.king.outfit)delete this.g.king.outfit.royal}};
 const save=E.serialize;E.serialize=function(){const d=save.call(this);this.initOutfitting();d.outfitting={version:2,serial:this.outfitSerial,rareMaterials:this.rareMaterials,loadouts:this.loadouts,batches:this.batches.map(b=>({...b,ids:[...b.ids]}))};return d};
 const restore=E.restore;E.restore=function(data){restore.call(this,data);this.initOutfitting();this.batches=[];this.fitting.clear();this.medics.clear();const saved=data?.outfitting;this.loadouts={};this.outfitSerial=Math.max(0,Math.floor(saved?.serial||0));this.rareMaterials=clamp(Math.floor(saved?.rareMaterials||0),0,10000);
  for(const a of [...this.g.apes,this.g.king]){const o=a.outfit;if(!o)continue;const clean={version:2};for(const slot of SLOTS){const it=ITEMS[o[slot]];if(it?.slot===slot&&a.id!=='king'&&it.species.includes(a.species))clean[slot]=it.id}const royal=ITEMS[o.royal];if(a.id==='king'&&royal?.king&&!this.armorLevel){clean.royal=royal.id;a.maxHp=royal.maxHp;a.hp=clamp(a.hp,1,a.maxHp)}a.outfit=clean;if(clean.utility==='medical')this.medics.add(a.id);delete a._outfitModifiers;}
  if(saved?.version!==2)return;for(const p of Object.values(saved.loadouts||{}).slice(0,12))this.saveLoadout(p.name,p.items);
- const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(!a||assigned.has(key)||!this.outfitEligible(a,it))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:0,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
+ const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(assigned.has(key)||(!a||!this.outfitEligible(a,it))&&(it.king||this.g.settlement(b.settlementId)?.governorId==null))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:0,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
 };
 const move=G.move;G.move=function(a,dx,dy,speed,dt,...args){return move.call(this,a,dx,dy,speed*(this.outfitModifiers(a)?.speed||1),dt,...args)};
 const damage=G.apeDamage;G.apeDamage=function(a,n){const m=this.outfitModifiers(a);return damage.call(this,a,n)*(n<=8?m?.ranged||1:m?.damage||1)};
@@ -10767,7 +10864,7 @@ window.ATSOutfitArt={version:3,ready,atlasFor,marchFor,marchBase,warm,pose,armor
   function shadow(c, width) { c.beginPath(); c.ellipse(0, 3, width * .39, width * .14, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,9,8,.25)'; c.fill(); }
   function appearance(kind) {
     const map = {
-      hut: ['hut', 76, 79], lodge: ['lodge', 148, 144], longhouse: ['lodge', 102, 91], canopyHut: ['warLodge', 119, 115],
+      governmentHall: ['warLodge', 137, 133], hut: ['hut', 76, 79], lodge: ['lodge', 148, 144], longhouse: ['lodge', 102, 91], canopyHut: ['warLodge', 119, 115],
       spearTower: ['lookout', 83, 144], lookout: ['lookout', 75, 127],
       spearBattery: ['spearBattery', 102, 149], spearBallista: ['spearBallista', 94, 88],
       training: ['training', 116, 108], nursery: ['nursery', 90, 98],
@@ -10867,6 +10964,7 @@ window.ATSOutfitArt={version:3,ready,atlasFor,marchFor,marchBase,warm,pose,armor
     const painted = village(c, name, width, height, 4, kind);
     if (!painted && !window.ATSLivingArt?.structure(this, c, kind, width, height, 4))
       art(c, name, width, height, 0, 4);
+    if (kind === 'governmentHall') standard(this, c, width);
     damage(this, c, o, width, height);
     if (o.hp > 0 && o.hp < o.maxHp) this.health(c, o.hp / o.maxHp, -height * .84, 38, '#b7c895');
     if (this.time - (o.lastShot ?? -10) < .2) this.glow(c, 6, -height * .65, 18, '229,205,119', .2);
@@ -12377,7 +12475,8 @@ const wonders={
  hall:['Council hall','construction',1.2,'20% faster construction'],
  idol:['Silverback statue','training',1.25,'25% faster training']
 };
-const eligible=(g,s)=>(g.settlementMembers.get(s.id)||[]).filter(a=>a.hp>0&&a.state!=='young'&&!a.kingdomMission&&!a.divisionId&&
+const eligible=(g,s)=>(g.settlementMembers.get(s.id)||[]).filter(a=>a.hp>0&&a.state!=='young'&&(!a.kingdomMission||
+ (a.id===s.governorId&&a.id===s.archGovernorId&&a.kingdomMission.kind==='regional'))&&!a.divisionId&&
  (a.champion||a.general||a.veteran||a.trainingLevel>=2));
 const active=(g,key)=>g.settlements.some(s=>s.population>0&&s.monument===key);
 function build(g,s,key){
@@ -12437,7 +12536,8 @@ function governorStatus(g,s){
  }
  return plan;
 }
-function release(s){
+function release(g,s){
+ if(s.archGovernorId!=null)window.ATSRegions?.dissolve(g,s);
  s.governorId=null;
  s.policy=s.preGovernorPolicy||'balanced';
  s.expeditionSettings.priority=s.preGovernorPriority||'balanced';
@@ -12446,7 +12546,7 @@ function release(s){
 function govern(g,s){
  if(s.governorId==null)return;
  if(!eligible(g,s).some(a=>a.id===s.governorId)){
-  release(s);
+  release(g,s);
   g.kingdom.event(s,'vacancy','The governor’s seat is vacant.');return;
  }
  const plan=governorStatus(g,s);
@@ -12456,7 +12556,7 @@ function govern(g,s){
 }
 function appoint(g,s,id){
  if(id==null||id===''){
-  if(s.governorId!=null)release(s);
+  if(s.governorId!=null)release(g,s);
   return {ok:true,reason:'Manual rule restored.'};
  }
  const leader=eligible(g,s).find(a=>String(a.id)===String(id));
@@ -12465,6 +12565,7 @@ function appoint(g,s,id){
   s.preGovernorPolicy=s.policy;
   s.preGovernorPriority=s.expeditionSettings.priority;
  }
+ if(s.archGovernorId!=null&&s.archGovernorId!==leader.id)window.ATSRegions?.dissolve(g,s);
  s.governorId=leader.id;
  s._jobsAt=0;
  govern(g,s);
@@ -14371,6 +14472,14 @@ const plans = {
   sovereign: {name:'Sovereign Mantle', rank:2, cost:{iron:4,resin:3,crystal:3}, seconds:25, guard:.38, attack:.35, pace:1.16,
     color:'#ffd57c', role:'Elite companies'}
 };
+// Standard orders use the same prices, unlocks and fitting effects as the
+// equipment screen. Never consume rare materials or replace custom weapons.
+const production={};
+for(const id of ['basicArmor','reinforcedArmor','heavyArmor','club','sling','warSpear','gauntlets','buckler','log','ironShield','medical','builder']){
+  const item=window.ATSOutfitItems?.[id];
+  if(item)production[id]={item,name:item.label,seconds:item.seconds,cost:{}};
+}
+Object.assign(production,plans);
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const percent = v => Math.round(v*100)+'%';
 const describe = cost => Object.entries(cost).map(([key,n])=>n+' '+key).join(' · ');
@@ -14454,7 +14563,14 @@ function imports(g,s,plan){
     if(best)send(g,best,s,material,quantity);
   }
 }
-function recipient(g,s,plan){
+function needsItem(g,a,item){
+  if(!g.equipment.outfitEligible(a,item))return false;
+  if(item.slot==='body')return true;
+  if(item.slot==='shield')return !(a.shield?.hp>0)||a.shield.maxHp<item.shieldHp;
+  if(item.slot==='weapon'&&(a.equipment?.cuffs||a.equipment?.torch||a.equipment?.spear))return false;
+  return !a.outfit?.[item.slot];
+}
+function recipient(g,s,plan,governor){
   const f=forge(s),busy=new Set((g.equipment.queue||[]).map(j=>j.actorId));
   for(const batch of g.equipment.batches||[]){
     for(let i=batch.index;i<batch.ids.length;i++)busy.add(batch.ids[i]);
@@ -14463,10 +14579,12 @@ function recipient(g,s,plan){
   for(const a of g.apes){
     if(a.id==='king'||a.hp<=0||['free','idle','young'].includes(a.state)||a.kingdomMission||a.expeditionCargo||
       a.recoveryRemaining||a.wallClimb||a.siegeTransition||busy.has(a.id)||g.time-(a.lastHit??-100)<3)continue;
-    if((plans[a.regalia]?.rank||0)>=plan.rank)continue;
+    if(plan.item?!needsItem(g,a,plan.item):(plans[a.regalia]?.rank||0)>=plan.rank)continue;
     const local=a.settlementId===s.id,field=!local&&a.state!=='settled'&&a.state!=='scout';
     if(!local&&!field||f.scope==='field'&&!field||f.scope==='residents'&&!local)continue;
-    if(distance(a,s)>Math.max(160,(s.radius||0)+45))continue;
+    // Deliver to working residents across their territory. Leave distant
+    // field units and deployed parties on their existing orders.
+    if(distance(a,s)>Math.max(160,(s.radius||0)+45)&&!(governor&&local&&a.state==='settled'))continue;
     const priority=(field?100:0)+(a.champion||a.general?30:0)+(a.job==='guardian'?15:0)+(a.trainingLevel||0);
     if(priority>score){choice=a;score=priority}
   }
@@ -14481,7 +14599,15 @@ function tick(g,s){
   const dt=Math.max(0,Math.min(5,now-(f.last??now)));
   f.last=now;
   if(!s.population||s.attack){f.status='Work pauses while the village is empty or under attack.';return}
-  if(!crew(g,s)){f.status='Build a workshop and allow a resident to staff it.';return}
+  const governor=s.governorId!=null&&g.apesById.get(s.governorId)?.hp>0;
+  if(!crew(g,s)){
+    if(governor&&f.policy&&s.wood>=8&&s.food>=s.population*1.5&&
+       !s.structures.some(w=>w.kind==='workShelter'&&!w.dead&&w.hp>0)&&
+       !s.projects?.some(p=>p.kind==='workShelter'&&!p.done)&&now>=(f.nextBuild||0)){
+      g.colonies?.queue(s,'workShelter');f.nextBuild=now+10;
+    }
+    f.status=s.projects?.some(p=>p.kind==='workShelter'&&!p.done)?'Workshop under construction.':'A completed workshop needs a resident woodworker.';return;
+  }
   const deposit=survey(g.world,s.x,s.y);
   f.harvest+=dt;
   if(f.harvest>=15){
@@ -14489,29 +14615,38 @@ function tick(g,s){
     const key=deposit.material;
     f.stock[key]+=Math.min(deposit.yield,Math.max(0,120-f.stock[key]));
   }
-  const governor=s.governorId!=null&&g.apesById.get(s.governorId)?.hp>0;
-  const id=f.order?.id||(governor&&f.policy),plan=plans[id];
+  const id=f.order?.id||(governor&&f.policy),plan=production[id];
+  if(!id&&f.policy){f.status='Appoint a governor to resume automatic orders.';return}
   if(f.active!==id){f.progress=0;f.active=id}
   if(!plan){f.status=f.policy?'Appoint a governor in Council to resume automatic orders.':'Gathering local materials.';return}
-  if(g.population<200&&!(g.progression?.tier>=2)){f.status='Reach Warlord at 200 living apes to fit regional armor.';return}
-  const ape=recipient(g,s,plan);
-  if(!ape){f.status='Waiting for an eligible adult in the village.';return}
-  if(governor&&f.policy&&now>=(f.nextImport||0)){
+  if(plan.item?g.population<plan.item.population:g.population<200&&!(g.progression?.tier>=2)){
+    f.status='Reach '+(plan.item?.population??200)+' living apes to make '+plan.name+'.';return
+  }
+  const ape=recipient(g,s,plan,governor);
+  if(!ape&&!governor){f.status='Waiting for an eligible adult in the village.';return}
+  if(governor&&f.policy&&!plan.item&&now>=(f.nextImport||0)){
     imports(g,s,plan);f.nextImport=now+20;
   }
   const missing=Object.entries(plan.cost).filter(([key,n])=>f.stock[key]<n)
     .map(([key,n])=>(n-f.stock[key])+' '+key);
-  const cost=price(ape),automatic=!f.order;
+  const cost=plan.item||price(ape||{}),automatic=!f.order;
   const woodReserve=automatic?Math.max(20,s.essentialWoodReserve||0):0;
   const foodReserve=automatic?s.population*(s.realmReserve||1.5):0;
   if(s.wood<cost.wood+woodReserve)missing.push('timber');
   if(s.food<cost.food+foodReserve)missing.push('food');
   if(missing.length){f.status='Waiting for '+missing.join(', ')+'.';return}
-  f.progress+=dt;
+  // Hold one ready fitting when nobody qualifies. No inventory is debited
+  // until a live recipient accepts it, even after a save or reassignment.
+  f.progress=Math.min(plan.seconds,f.progress+dt*(window.ATSRegions?.bonus(g,s)||1));
   f.status=plan.name+' · '+Math.max(0,Math.ceil(plan.seconds-f.progress))+'s remaining';
   if(f.progress<plan.seconds)return;
-  if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
-  ape.regalia=id;
+  if(!ape){f.status=plan.name+' ready. Waiting for an eligible adult in the selected group. Supplies are charged on delivery.';return}
+  if(plan.item){
+    if(!g.equipment.fitItem(ape,id))return;
+  }else{
+    if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
+    ape.regalia=id;
+  }
   window.ATSOutfitArt?.warm(ape);
   s.wood-=cost.wood;s.food-=cost.food;
   for(const [key,n] of Object.entries(plan.cost))f.stock[key]-=n;
@@ -14583,13 +14718,15 @@ function panel(g,s,refresh){
   const incoming=inbound(g,s);
   if(Object.values(incoming).some(Boolean))root.append(element('p','On the road · '+describe(incoming)));
   root.append(element('p',f.status||'Resume play to update workshop status.','vc-note'));
-  root.append(choice('Fit armor to adults inside this village',[
+  root.append(choice('Recipients',[
     ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only']
   ],f.scope,value=>{f.scope=value;refresh()}));
-  root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(plans).map(([id,p])=>[id,p.name])],
+  root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(production).map(([id,p])=>[id,p.name])],
     f.policy,value=>{setPolicy(s,value);refresh()}));
   root.append(element('p',(s.governorId==null?'Appoint a leader under Governor for automatic production. ':'')+
-    'Governors import missing materials by carrier, finish manual orders first and keep food and building reserves. Manual orders use the full stores.'));
+    'Governors arrange a workshop, import regional materials, equip nearby troops or deliver to working residents. They finish manual forge orders first, protect reserves and hold one fitting ready when nobody qualifies. Manual orders use the full stores.'));
+  const item=production[f.policy]?.item;
+  if(item)root.append(element('p',item.label+' costs '+item.wood+' timber and '+item.food+' food per fitting. Governors upgrade armor and shields and fill empty weapon and utility slots.'));
   if(f.order){
     root.append(element('strong',plans[f.order.id].name+' · '+f.order.left+' remaining'),
       button('Cancel order',()=>{f.order=null;f.progress=0;refresh()}));
@@ -14632,7 +14769,7 @@ function panel(g,s,refresh){
   if(f.notice)root.append(element('p',f.notice));
   return root;
 }
-window.ATSRegalia={survey,panel,send,deliver,plans,setPolicy};
+window.ATSRegalia={survey,panel,send,deliver,plans,production,setPolicy};
 })();
 
 </script>
@@ -15064,6 +15201,315 @@ window.ATSRealm={install,escort,caravans,explored};
 
 </script>
 <script>
+/* Store only IDs and course progress on settlements. Re-evaluate eligibility
+   from live settlements so losses suspend bonuses without erasing the charter. */
+(()=>{
+'use strict';
+const minimum=100,kind='governmentHall';
+const fail=reason=>({ok:false,reason}),ok=reason=>({ok:true,reason});
+const match=(a,b)=>a!=null&&b!=null&&String(a)===String(b);
+const report=(g,s,reason)=>{
+ g.kingdom.event(s,'leadership',reason);
+ return ok(reason);
+};
+const hall=(g,s)=>g.colonies.catalog(s).find(item=>item.kind===kind);
+const build=(g,s)=>g.colonies.commission(s.id,kind);
+const standing=s=>s.facilities?.some(f=>f.kind===kind&&f.hp>0&&!f.dead&&(f.stage??4)===4);
+const large=s=>s?.population>=minimum;
+const leader=(g,s)=>g.apesById.get(s.governorId);
+function candidates(g,s){
+ return (g.settlementMembers.get(s.id)||[]).filter(a=>
+  a.hp>0&&a.state==='settled'&&!a.kingdomMission&&!a.divisionId&&!a.champion&&!a.general&&!a.veteran&&
+  (a.trainingLevel||0)<2&&a.id!==s.governorId);
+}
+function train(g,s,id){
+ if(s.leadershipCourse)return fail('Finish the current course first.');
+ const a=candidates(g,s).find(a=>match(a.id,id));
+ if(!a)return fail('Select an unqualified adult resident.');
+ if(!(s.wood>=150&&s.food>=200))return fail('Leadership training requires 150 timber and 200 food.');
+ s.wood-=150;s.food-=200;
+ s.leadershipCourse={id:a.id,remaining:90,last:g.time};
+ return report(g,s,'Leadership training started. Lessons pause during attacks and while the student is away.');
+}
+function tick(g,s){
+ if(s.archGovernorId!=null&&(s.archGovernorId!==s.governorId||!(leader(g,s)?.hp>0)))dissolve(g,s);
+ if(s.regionSeatId!=null&&!capital(g,s))delete s.regionSeatId;
+ const course=s.leadershipCourse;
+ if(!course)return;
+ const a=g.apesById.get(course.id),elapsed=Math.max(0,g.time-course.last);
+ course.last=g.time;
+ if(!a||a.hp<=0||a.settlementId!==s.id){
+  delete s.leadershipCourse;
+  const share=course.remaining/90;
+  s.wood=Math.min(g.colonies.woodCapacity(s),s.wood+Math.floor(150*share));
+  s.food=Math.min(g.colonies.foodCapacity(s),s.food+Math.floor(200*share));
+  report(g,s,'Student lost. Unused tuition returned where storage allowed.');
+  return;
+ }
+ if(s.attack||a.state!=='settled'||a.kingdomMission||a.divisionId)return;
+ course.remaining=Math.max(0,course.remaining-elapsed);
+ if(course.remaining>0)return;
+ delete s.leadershipCourse;
+ g.applyTraining(a,Math.max(2,a.trainingLevel||0));
+ report(g,s,(window.ATSLineage?.name?.(a)||a.name||'Graduate')+' completed leadership training. You may appoint this resident as governor.');
+}
+function capital(g,s){
+ if(s?.archGovernorId!=null)return s;
+ if(s?.regionSeatId==null)return null;
+ const seat=g.settlement(s.regionSeatId);
+ return seat?.archGovernorId!=null?seat:null;
+}
+function assigned(g,s){
+ if(s?.archGovernorId==null)return [];
+ return [s,...g.settlements.filter(t=>t!==s&&t.regionSeatId===s.id)];
+}
+function ready(g,s){
+ return large(s)&&s.archGovernorId!=null&&s.archGovernorId===s.governorId&&leader(g,s)?.hp>0&&standing(s);
+}
+function members(g,s){
+ if(!ready(g,s))return [];
+ const active=assigned(g,s).filter(large);
+ return active.length>=2?active:[];
+}
+function bonus(g,s){
+ const seat=capital(g,s);
+ if(!seat||!large(s)||!ready(g,seat))return 1;
+ // A linked town already proves the two-town minimum.
+ return seat!==s||g.settlements.some(t=>t.regionSeatId===seat.id&&large(t))?1.2:1;
+}
+function choices(g,s){
+ return g.settlements.filter(t=>t!==s&&large(t)&&!capital(g,t));
+}
+function promote(g,s,id){
+ if(capital(g,s))return fail('This village already belongs to a region.');
+ if(!large(s)||!standing(s))return fail('Complete a Government Hall in a village with at least 100 residents.');
+ const a=leader(g,s);
+ if(!a||a.hp<=0||a.settlementId!==s.id||a.kingdomMission||a.divisionId)return fail('Appoint a resident governor who is available at home.');
+ const other=choices(g,s).find(t=>match(t.id,id));
+ if(!other)return fail('Choose another independent village with at least 100 residents.');
+ if(a.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(a,'heavyArmor'))return fail('The governor could not receive heavy armor.');
+ s.archGovernorId=a.id;
+ other.regionSeatId=s.id;
+ return report(g,s,'Arch Governor promoted. '+other.name+' joined the region.');
+}
+function attach(g,s,id){
+ if(!ready(g,s))return fail('Restore the regional seat first.');
+ const other=choices(g,s).find(t=>match(t.id,id));
+ if(!other)return fail('Choose an independent village with at least 100 residents.');
+ other.regionSeatId=s.id;
+ return report(g,s,other.name+' joined the region.');
+}
+function detach(g,s,id){
+ const other=assigned(g,s).find(t=>t!==s&&match(t.id,id));
+ if(!other)return fail('Choose a linked village.');
+ delete other.regionSeatId;
+ return report(g,s,other.name+' left the region.');
+}
+function dissolve(g,s){
+ if(s.archGovernorId==null)return fail('No region is seated here.');
+ for(const t of assigned(g,s))delete t.regionSeatId;
+ delete s.archGovernorId;
+ return report(g,s,'Regional command ended. Villages retain their local orders.');
+}
+const base=ATSKingdom.prototype.modifiers;
+ATSKingdom.prototype.modifiers=function(s){
+ const m=base.call(this,s),factor=bonus(this.game,s);
+ return factor===1?m:{...m,food:m.food*factor,construction:m.construction*factor,workshop:factor};
+};
+window.ATSRegions={hall,build,candidates,train,tick,capital,assigned,members,bonus,choices,promote,attach,detach,dissolve};
+})();
+
+</script>
+<script>
+/* Regional orders keep each resident's home. The mission lives on the actor,
+ * so saves, manual recalls and deaths cannot leave a phantom troop on a roster. */
+(()=>{
+'use strict';
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const duty=a=>a?.kingdomMission?.kind==='regional'?a.kingdomMission:null;
+const residents=(g,s)=>g.settlementMembers.get(s.id)||[];
+const active=a=>a?.hp>0&&!a.dead;
+const free=a=>active(a)&&a.state==='settled'&&!a.kingdomMission&&!a.divisionId&&!a.armyOrder&&
+ !a.towerId&&!a.trainingFacilityId&&!a.recoveryRemaining&&!a.expeditionCargo&&!a.carrying&&!a.infiltration;
+const members=(g,s)=>window.ATSRegions?.members(g,s)||[];
+const destination=(g,id)=>id==='king'?g.king:g.world.sites.get(id);
+function targets(g,s){
+ const sites=Array.from(g.world.sites.values()).filter(t=>t.known&&!t.cleared).sort((a,b)=>distance(s,a)-distance(s,b));
+ return [{id:'king',label:'Escort the King'},...sites.map(t=>({id:String(t.id),label:(t.name||'Outpost')+' · '+Math.round(distance(s,t))+' away'}))];
+}
+function threats(g,s){
+ const r=(s.radius||100)+210;
+ // Sightings, idle patrols and the broad map warning alone do not call allies.
+ const humans=g.humanGrid.nearest(s.x,s.y,r,32,h=>active(h)&&(h.raidTarget===s.id||h.state==='combat'||h.structureTarget&&h._structureHandledUntil>g.time));
+ const vehicles=g.vehicleGrid.nearest(s.x,s.y,r,8,v=>active(v)&&(v.settlementTarget===s.id||v.target?.id===s.id||v.state==='combat'));
+ return {front:humans[0]||vehicles[0],weight:humans.length+4*vehicles.length};
+}
+function candidates(g,s,local){
+ const score=a=>(a.job==='guardian'?20:0)+(a.veteran?6:0)+(a.trainingLevel||0)+(a.equipment?2:0);
+ const pool=residents(g,s).filter(a=>a.id!==s.governorId&&a.id!==s.leadershipCourse?.id&&free(a)&&!a.champion&&
+  !['cook','caretaker','workshop','gardener'].includes(a.job)).sort((a,b)=>score(b)-score(a));
+ if(local)return pool.slice(0,Math.ceil(pool.length*.55));
+ // Leave at least half of the available standing guard in town.
+ let guards=Math.floor(pool.filter(a=>a.job==='guardian').length/2);
+ return pool.filter(a=>a.job!=='guardian'||guards-->0).slice(0,Math.min(10,Math.floor(pool.length/4)));
+}
+function reset(g,a){
+ delete a._activityAt;delete a._activityTarget;delete a.garrisonPost;delete a._regionalTarget;
+ delete a.workTargetId;delete a.navCohort;g.navigation.resetActor?.(a);
+ const home=g.settlement(a.settlementId);if(home)home._jobsAt=home._staffAt=home._garrisonAt=0;
+}
+function deploy(g,s,a,seat,role,targetId){
+ reset(g,a);
+ a.kingdomMission={kind:'regional',id:['regional',s.id,seat.id,role,targetId].join('/'),sourceId:s.id,
+  capitalId:seat.id,role,targetId,returning:false,oldJob:a.job};
+ a.job='regional';a.activity=role==='expedition'?'regional expedition':'answering the alarm';
+}
+function homeward(g,a){
+ const m=duty(a);if(!m||m.returning)return;
+ m.returning=true;reset(g,a);a.activity='returning home';
+}
+function release(g,a){
+ const m=duty(a);if(a.job==='regional')a.job=m.oldJob;
+ delete a.kingdomMission;delete a.activity;reset(g,a);
+}
+function send(g,s,id){
+ const region=members(g,s),arch=g.apesById.get(s.archGovernorId);
+ if(!region.includes(s)||!free(arch)||arch.id!==s.governorId)return {ok:false,reason:'An active region and an available Arch Governor are required.'};
+ if(s.regionalExpedition)return {ok:false,reason:'Recall the current expedition first.'};
+ const target=id==='king'?g.king:Array.from(g.world.sites.values()).find(t=>String(t.id)===String(id)&&t.known&&!t.cleared);
+ if(!target)return {ok:false,reason:'Choose the King or a known uncleared outpost.'};
+ if(region.some(t=>threats(g,t).weight))return {ok:false,reason:'Resolve the regional attack before departing.'};
+ const parties=region.map(t=>[t,candidates(g,t,false)]);
+ const count=parties.reduce((n,[,list])=>n+list.length,0);
+ if(!count)return {ok:false,reason:'No spare escorts. Free more residents first.'};
+ const targetId=target===g.king?'king':target.id;
+ s.regionalExpedition={targetId,leaderId:arch.id,label:target===g.king?'King escort':target.name||'Outpost',until:g.time+Math.max(240,distance(s,target)/25+180)};
+ deploy(g,s,arch,s,'expedition',targetId);
+ for(const [home,list] of parties)for(const a of list)deploy(g,home,a,s,'expedition',targetId);
+ return {ok:true,reason:'Arch Governor departing with '+count+' escorts.'};
+}
+function recall(g,s,reason='Expedition recalled.'){
+ delete s.regionalExpedition;
+ for(const home of g.settlements)for(const a of residents(g,home)){
+  const m=duty(a);if(m?.capitalId===s.id&&m.role==='expedition')homeward(g,a);
+ }
+ return {ok:true,reason};
+}
+function status(g,s){
+ let defending=0,away=0,back=0;
+ for(const home of g.settlements)for(const a of residents(g,home)){
+  const m=duty(a);if(!m||!active(a))continue;
+  if(m.returning){if(home===s||m.capitalId===s.id)back++}
+  else if(m.role==='expedition'){if(m.capitalId===s.id)away++}
+  else if(m.targetId===s.id||m.capitalId===s.id||home===s)defending++;
+ }
+ return [s.regionalExpedition&&s.regionalExpedition.label+' · '+away+' deployed',defending&&defending+' answering an attack',back&&back+' returning'].filter(Boolean).join(' · ')||'No active deployments';
+}
+function tick(g){
+ if(g.time<(g._regionalAt||0))return;
+ g._regionalAt=g.time+1;g._regionalSites=new Set();
+ const alarms=new Map(),regions=new Map(),support=new Map(),allies=new Set(),routes=new Set();
+ for(const s of g.settlements)if(s.archGovernorId!=null){
+  const region=members(g,s);regions.set(s,region);
+  for(const t of region)allies.add(t);
+ }
+ for(const s of g.settlements){
+  if(s.governorId!=null||allies.has(s)||s.attack||s.regionalAlarm){
+   const t=threats(g,s);
+   if(t.front)s.regionalAlarm={x:t.front.x,y:t.front.y,weight:t.weight,until:g.time+6};
+   if(s.regionalAlarm?.until>g.time)alarms.set(s,s.regionalAlarm);
+   else delete s.regionalAlarm;
+  }
+ }
+ for(const [seat,region] of regions){
+  const siege=region.filter(s=>alarms.get(s)?.weight>=6).sort((a,b)=>alarms.get(b).weight-alarms.get(a).weight)[0];
+  if(!siege)continue;
+  for(const s of region)if(!alarms.has(s))support.set(s,{seat,siege});
+ }
+ for(const s of g.settlements){
+  const e=s.regionalExpedition;if(!e)continue;
+  const region=regions.get(s)||[],arch=g.apesById.get(e.leaderId),target=destination(g,e.targetId);
+  if(!active(arch)||duty(arch)?.role!=='expedition'||s.archGovernorId!==e.leaderId||!region.includes(s)||
+    !target||target.cleared||region.some(t=>alarms.has(t))||(e.targetId!=='king'&&g.time>=e.until)){
+   recall(g,s);g.kingdom.event(s,'regional-return','The expedition has ended. Survivors are returning home.');continue;
+  }
+  if(target!==g.king&&distance(arch,target)<1000){
+   g._regionalSites.add(target);
+   g.rescueFocus.push({x:target.x,y:target.y,hp:1,until:g.time+1.5});
+  }
+ }
+ for(const s of g.settlements){
+  const aid=support.get(s),local=alarms.has(s)&&(allies.has(s)||active(g.apesById.get(s.governorId)));
+  const defend=local?s:aid?.siege,seat=local?s:aid?.seat;
+  let posted=0;
+  for(const a of residents(g,s)){
+   const m=duty(a);if(!m)continue;
+   if(!active(a)||a.state!=='settled'||m.sourceId!==s.id||a.armyOrder||a.divisionId){release(g,a);continue}
+   if(m.role==='expedition'){
+    const capital=g.settlement(m.capitalId);
+    if(!capital?.regionalExpedition||!regions.get(capital)?.includes(s))homeward(g,a);
+   }else if(!defend||m.targetId!==defend.id||m.capitalId!==seat.id)homeward(g,a);
+   else if(!m.returning)posted++;
+   if(m.returning&&distance(a,s)<Math.max(80,s.radius*.7)){release(g,a);continue}
+   const route=m.id+(m.returning?'/home':''),t=goal(g,m);
+   if(t&&!routes.has(route)){
+    routes.add(route);
+    const leg=g.navigation.strategicTarget(a,t,10,'ape');
+    g.world.requestCorridor?.(a,leg,{id:route});
+    g.navigation.setCohortRoute(route,a,leg,10,5);
+   }
+  }
+  if(!defend||s._regionalLevyAt>g.time)continue;
+  s._regionalLevyAt=g.time+4;
+  const limit=local?Math.min(24,2+2*alarms.get(s).weight):Math.min(10,Math.ceil(alarms.get(defend).weight/2));
+  const list=candidates(g,s,local).slice(0,Math.max(0,limit-posted));
+  for(const a of list)deploy(g,s,a,seat,local?'local':'support',defend.id);
+  if(!posted&&list.length)g.kingdom.event(s,'regional-defense',list.length+' residents mobilized to defend '+defend.name+'.');
+ }
+}
+function goal(g,m){
+ if(m.returning)return g.settlement(m.sourceId);
+ if(m.role==='expedition')return destination(g,m.targetId);
+ const town=g.settlement(m.targetId);return town?.regionalAlarm||town;
+}
+// Use the same navigation in ordinary and distant simulation. No teleporting
+// returning parties or permanently transferring residents to the defended town.
+const K=ATSKingdom.prototype,travel=K.travelTarget;
+K.travelTarget=function(a){
+ const m=duty(a);if(!m)return travel.call(this,a);
+ const g=this.game,t=goal(g,m)||g.settlement(m.sourceId);if(!t)return null;
+ a.navCohort=m.id+(m.returning?'/home':'');
+ const angle=(a.phase||0),spread=m.role==='expedition'?48:24;
+ return {x:t.x+Math.cos(angle)*spread,y:t.y+Math.sin(angle)*spread,speed:a.speed,activity:a.activity};
+};
+const T=ATSApeTactics.prototype,combat=T.combat;
+T.combat=function(a,dt,s){
+ const m=duty(a);if(!m)return combat.call(this,a,dt,s);
+ if(m.returning)return false;
+ const g=this.g;
+ if(g.time>=(a._regionalThink||0)&&g.performance.think('ape')){
+  a._regionalThink=g.time+.35;
+  const h=g.humanGrid.nearest(a.x,a.y,190,1,active)[0],v=g.vehicleGrid.nearest(a.x,a.y,180,1,active)[0];
+  let target=h||v,kind=h?'human':'vehicle';
+  if(!target&&m.role==='expedition'&&m.targetId!=='king'){
+   const objects=g.world.getObjects(a.x,a.y,210).filter(o=>active(o)&&!o.civilian&&o.combatTarget!==false&&
+    o.siteId===m.targetId&&['cage','barracks','command','commandHouse','gate','wall','radio','alarm'].includes(o.type));
+   target=objects.sort((x,y)=>g.objectDistance(a,x)-g.objectDistance(a,y))[0];kind='object';
+  }
+  a._regionalTarget=target?{id:target.id,kind}:null;
+ }
+ const t=this.resolve(a._regionalTarget);
+ if(!active(t)||distance(a,t)>330)return false;
+ if(!g.siege.attack(a,t,a._regionalTarget.kind,dt)){
+  const p=g.navigation.approachTarget(a,t,28);g.move(a,p.x-a.x,p.y-a.y,a.speed,dt);
+ }
+ return true;
+};
+window.ATSRegionalForces={tick,targets,send,recall,status};
+})();
+
+</script>
+<script>
 /* Both village screens use the same decisions and saved settlement orders. */
 (()=>{
 'use strict';
@@ -15117,7 +15563,7 @@ function summary(g,s,open){
  const a=leader(g,s),status=ATSCities.governorStatus(g,s);
  const b=button('',open,'gov-summary');
  const copy=el('span');
- copy.append(el('strong','',a?'Governor '+name(a):'Appoint a governor'),
+ copy.append(el('strong','',a?(s.archGovernorId===a.id?'Arch Governor ':'Governor ')+name(a):'Appoint a governor'),
   el('span','',a?status.title:'Delegate village work, defenses and armor production.'));
  b.append(portrait(a),copy,el('b','','Manage ›'));
  return b;
@@ -15196,7 +15642,7 @@ function orders(g,s,a,change,open){
   select('Minimum guard share',[[0,'Village default'],[.25,'25% of adults'],[.4,'40% of adults']],s.realmGuard||0,value=>{
    s.realmGuard=Number(value);s._jobsAt=s._garrisonAt=0;change();
   }),el('small','',g.colonies.wallStatus(s)+' Guard minimums apply from eight adults.'));
- const forge=card('industry','Armor forge','Forge'),plans=ATSRegalia.plans;
+ const forge=card('industry','Armor forge','Forge'),plans=ATSRegalia.production;
  forge.append(select('Governor production',[['','Manual orders only'],...Object.entries(plans).map(([id,p])=>[id,p.name])],s.forge?.policy||'',id=>{
   ATSRegalia.setPolicy(s,id);change();
  }));
@@ -15214,6 +15660,85 @@ function orders(g,s,a,change,open){
  }),select('Food kept per resident for trade',[1.5,3,5].map(n=>[n,n+' food']),s.realmReserve||1.5,value=>{
   s.realmReserve=Number(value);change();
  }),el('small','',s.routeStatus||'Regular deliveries send surplus supplies every 90 seconds when safe.'));
+ return grid;
+}
+function leadership(g,s,change){
+ const R=ATSRegions,F=ATSRegionalForces,seat=R.capital(g,s);
+ const grid=el('div','gov-orders gov-leadership');
+ function section(title,art){
+  const box=el('section','gov-order'),head=el('div','gov-row');
+  head.append(picture(art),el('strong','',title));
+  box.append(head);grid.append(box);return box;
+ }
+ function action(box,label,fn){
+  const message=el('small','gov-error');
+  message.setAttribute('role','status');
+  box.append(button(label,()=>{
+   const result=fn();
+   if(result?.ok===false){message.textContent=result.reason;return}
+   change(result);
+  }),message);
+ }
+ function choose(box,label,items,verb,fn){
+  if(!items.length)return;
+  const field=select(label,items,items[0][0],()=>{});
+  box.append(field);
+  action(box,verb,()=>fn(items[field.querySelector('select').selectedIndex][0]));
+ }
+ const school=section('Governor training','growth');
+ if(s.leadershipCourse){
+  const trainee=g.apesById.get(s.leadershipCourse.id);
+  school.append(el('strong','',trainee?name(trainee):'Resident in training'),
+   el('small','',Math.ceil(s.leadershipCourse.remaining)+' seconds left. Appoint the graduate from the resident list.'));
+ }else{
+  const people=R.candidates(g,s);
+  school.append(el('small','','Train one adult to level 2 for 150 timber and 200 food. After 90 seconds they qualify for appointment.'));
+  if(!people.length)school.append(el('small','','No unqualified adults are available at home.'));
+  choose(school,'Resident',people.map(p=>[p.id,name(p)+' · '+rank(p)]),'Start training',id=>R.train(g,s,id));
+ }
+ const council=section('Regional government','auto');
+ const label=t=>t.name+' ('+t.population+')';
+ if(!seat){
+  const hall=R.hall(g,s);
+  council.append(el('small','','At 100 residents, build a Government Hall and appoint a governor. Link a second village with at least 100 residents to promote your governor.'));
+  if(!hall.built){
+   council.append(el('strong','',hall.queued?'Government Hall under construction':Math.min(100,s.population)+' / 100 residents'),
+    el('small','',hall.reason||''));
+   if(!hall.queued)action(council,'Build Government Hall · 180 timber and 160 food',()=>R.build(g,s));
+  }else{
+   council.append(el('strong','','Government Hall complete'));
+   const options=R.choices(g,s);
+   if(!options.length)council.append(el('small','','No independent village qualifies yet.'));
+   else if(leader(g,s))choose(council,'First member village',options.map(t=>[t.id,label(t)]),'Promote to Arch Governor',id=>R.promote(g,s,id));
+  }
+ }else{
+  const active=R.members(g,seat),linked=R.assigned(g,seat);
+  council.append(el('strong','',seat.name+' · '+active.length+' active of '+linked.length),
+   el('small','','Active villages gain 20% faster production and construction. A region needs its leader, hall and two villages of at least 100 residents each.'));
+  for(const town of linked){
+   const row=el('div','gov-member');
+   row.append(el('span','',label(town)+(town===seat?' · Seat':'')+(active.includes(town)?'':' · Paused')));
+   if(s===seat&&town!==seat)action(row,'Release '+town.name,()=>R.detach(g,s,town.id));
+   council.append(row);
+  }
+  if(s===seat){
+   const hall=R.hall(g,s);
+   if(!hall.built){
+    council.append(el('small','',hall.reason||'Restore the Government Hall to resume regional rule.'));
+    if(!hall.queued)action(council,'Rebuild Government Hall',()=>R.build(g,s));
+   }
+   choose(council,'Independent village',R.choices(g,s).map(t=>[t.id,label(t)]),'Add village',id=>R.attach(g,s,id));
+   const end=el('details');end.append(el('summary','','End regional rule'));
+   action(end,'Confirm dissolution',()=>R.dissolve(g,s));council.append(end);
+  }else council.append(el('small','','Manage villages and expeditions at '+seat.name+'.'));
+ }
+ const command=section('Defense and expeditions','defense');
+ command.append(el('small','','Governors rally defenders when attacked. Large attacks can draw reinforcements from active member villages.'),
+  el('strong','',F.status(g,s)));
+ if(seat===s){
+  if(s.regionalExpedition)action(command,'Recall expedition',()=>F.recall(g,s));
+  else choose(command,'Expedition destination',F.targets(g,s).map(t=>[t.id,t.label]),'Send Arch Governor',id=>F.send(g,s,id));
+ }
  return grid;
 }
 function panel(g,s,refresh,open){
@@ -15234,9 +15759,10 @@ function panel(g,s,refresh,open){
  const hero=el('div','gov-hero'),copy=el('div','gov-copy'),actions=el('div','gov-actions');
  const picker=candidates(g,s,a,id=>change(ATSCities.appoint(g,s,id)));
  picker.hidden=!!a;
- copy.append(el('small','gov-kicker',s.name+'  /  Governor'),el('strong','',a?name(a):'Choose a governor'),
+ copy.append(el('small','gov-kicker',s.name+(a&&s.archGovernorId===a.id?'  /  Arch Governor':'  /  Governor')),el('strong','',a?name(a):'Choose a governor'),
   el('span','',a?rank(a)+' · Construction runs 10% faster':'A governor stays home, plans work and speeds construction by 10%.'));
  if(a){
+  if(s.archGovernorId===a.id)copy.append(el('small','','Replacing or dismissing the Arch Governor ends regional rule.'));
   const swap=button('Change governor',()=>{picker.hidden=!picker.hidden;swap.setAttribute('aria-expanded',String(!picker.hidden))});
   swap.setAttribute('aria-expanded','false');
   actions.append(swap,button('Return to manual rule',()=>change(ATSCities.appoint(g,s,null))));
@@ -15250,6 +15776,7 @@ function panel(g,s,refresh,open){
   stocks.append(item);
  }
  root.append(hero,stocks,notice,picker);
+ root.append(el('h3','','Leadership'),leadership(g,s,change));
  const choices=el('div','gov-choices');
  for(const [id,title,detail] of priorities){
   const b=button('',()=>change(ATSCities.setFocus(g,s,id)),'gov-choice');
