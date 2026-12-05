@@ -51,7 +51,13 @@ const {chromium} = require('playwright');
       const trace = proto => {
         const draw = proto.drawImage;
         proto.drawImage = function(image, ...args) {
-          const ids = names.has(image) ? [names.get(image)] : provenance.get(image);
+          let ids = names.has(image) ? [names.get(image)] : provenance.get(image);
+          if (ids?.[0] === 'characters-march-compact') {
+            const {cell, across, ids: sheets} = assets.manifest.march.compact;
+            const col = Math.floor(args[0] / (34 * cell));
+            const row = Math.floor(args[1] / (5 * cell));
+            ids = [sheets[row * across + col]];
+          }
           if (ids) {
             const dest = this.canvas === canvas ? sources : provenance.get(this.canvas) || new Set();
             for (const id of ids) dest.add(id);
@@ -77,6 +83,9 @@ const {chromium} = require('playwright');
         looks.push([species, {species}]);
         ['basicArmor','reinforcedArmor','heavyArmor'].forEach((body,i) =>
           looks.push(['armor-'+species+'-tier'+(i+1), {species, outfit:{body}}]));
+        for (const regalia of ['ironwood','glacier','sovereign']) {
+          looks.push(['armor-'+species+'-'+regalia, {species, regalia, outfit:{body:'heavyArmor'}}]);
+        }
       }
       for (const tribeId of ['ironback','shadowhand','emberwood']) {
         const king = {id:'king', species:'gorilla', tribeId};
@@ -107,12 +116,19 @@ const {chromium} = require('playwright');
       const get = assets.get, cold = 'characters-march-armor-chimpanzee-tier2';
       const pending = {...actor, species:'chimpanzee', outfit:{body:'reinforcedArmor'}, hitTimer:.1};
       assets.get = id => id === cold ? null : get.call(assets,id);
-      try { check('chimpanzee', pending, 'upgrade pending'); }
+      try { check('armor-chimpanzee-tier2', pending, 'upgrade pending'); }
       finally { assets.get = get; }
       await assets.preload([cold]); remember();
       check('armor-chimpanzee-tier2', pending, 'upgrade ready');
 
       for (const [look, appearance] of looks) {
+        if (look.startsWith('armor-')) {
+          assets.get = id => id === 'characters-march-'+look ? null : get.call(assets,id);
+          try {
+            check(look,{...actor,...appearance,hitTimer:.1},'cold impact');
+            check(look,{...actor,...appearance,moving:true,equipment:{torch:true}},'cold equipped march');
+          } finally { assets.get = get; }
+        }
         await assets.preload(['characters-march-'+look]);
         remember();
         const human = appearance.type === 'human';
@@ -143,7 +159,7 @@ const {chromium} = require('playwright');
       }
       return {looks:looks.length, draws, failures:assets.failures};
     });
-    assert.equal(report.looks,46);
+    assert.equal(report.looks,64);
     assert.deepEqual(report.failures,[]);
     assert.deepEqual(errors,[]);
     console.log(report);

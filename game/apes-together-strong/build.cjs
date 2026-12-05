@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','regalia-art','realm','grand-battles','app'];
+const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','realm','grand-battles','app'];
 const shell=fs.readFileSync(path.join(__dirname,'shell.html'),'utf8');
 const assetRoot=path.join(__dirname,'assets','visual'),manifest={},sources={};
 for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites','march']){
@@ -19,6 +19,10 @@ for(const family of ['characters','environment','equipment','held-items','settle
   sources[atlas.id]='data:image/'+ext+';base64,'+fs.readFileSync(file).toString('base64');
  }
 }
+const compact=manifest.march.compact;
+const packed=fs.readFileSync(path.join(assetRoot,compact.file));
+if(require('node:crypto').createHash('sha256').update(packed).digest('hex')!==compact.sha256)throw Error('Rebuild armor artwork with tools/compact-armor.py');
+sources['characters-march-compact']='data:image/webp;base64,'+packed.toString('base64');
 manifest.ascendant=JSON.parse(fs.readFileSync(path.join(assetRoot,'ascendant.json'),'utf8'));
 sources.ascendant='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'ascendant.webp')).toString('base64');
 sources.paving='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'paving.webp')).toString('base64');

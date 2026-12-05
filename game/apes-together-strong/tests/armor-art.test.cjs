@@ -17,6 +17,27 @@ test('armor decoding deduplicates pending loads and bounds resident variants wit
  for(let i=1;i<40;i++)await a.preload(['characters-armor-test-'+i]);assert.equal(a.cacheStats().lazy,24);assert.equal(a.cacheStats().decoded,25);assert.ok(a.get('characters-armor-gorilla-base'));assert.equal(a.get('characters-armor-test-0'),null);await a.preload(['characters-armor-test-0']);assert.equal(a.cacheStats().lazy,24);assert.ok(a.get('characters-armor-test-0'));
 });
 
+test('a mixed army keeps visible sheets decoded and releases unused ones after leaving view',async()=>{
+ class Image{set src(v){queueMicrotask(()=>{this.naturalWidth=96;this.naturalHeight=96;this.onload()})}}
+ const ids=Array.from({length:30},(_,i)=>'characters-march-armor-test-'+i);
+ const sources=Object.fromEntries(ids.map(id=>[id,id]));
+ const c=vm.createContext({Image,setTimeout,clearTimeout,console});
+ c.window=c;c.ATS_VISUAL_BUNDLE={manifest:{},sources};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../visual-assets.js'),'utf8'),c);
+ const assets=c.ATSVisualAssets;
+ await assets.ready;
+ assets.beginFrame();
+ for(const id of ids)assets.get(id);
+ await assets.preload(ids);
+ assets.beginFrame();
+ for(const id of ids)assert.ok(assets.get(id),id);
+ assets.beginFrame();
+ assets.get(ids[0]);
+ assets.beginFrame();
+ assert.equal(assets.cacheStats().lazy,assets.lazyLimit);
+ assert.ok(assets.get(ids[0]));
+});
+
 test('reduced motion freezes strides while preserving moving actors attack, climbing, hurt and death poses',()=>{
  const c=vm.createContext({ATSRenderer:class{draw(){}},ATSVisualAssets:{manifest:{'armor-sprites':m},get:()=>({})}});c.window=c;
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../outfit-art.js'),'utf8'),c);
@@ -28,3 +49,4 @@ test('reduced motion freezes strides while preserving moving actors attack, clim
   assert.equal(reduced.row,normal.row,state);assert.equal(reduced.column,normal.column,state);assert.ok(reduced.row!==idle.row||reduced.column!==idle.column,state+' must remain visible');
  }
 });
+

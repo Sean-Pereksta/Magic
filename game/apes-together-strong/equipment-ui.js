@@ -26,7 +26,7 @@ class EquipmentUI{
    return true;
   };
   if(!draw(atlas)){
-   draw(base);
+   draw(asset?.compactFor?.(atlas)||base);
    asset?.preload?.(['characters-'+atlas]).then(()=>{if(canvas.isConnected)draw(atlas)});
   }
  }

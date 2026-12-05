@@ -3,12 +3,14 @@ from pathlib import Path
 import json, math, hashlib
 import numpy as np
 from PIL import Image
-from march_armor import equip
 
 root = Path(__file__).resolve().parents[1] / 'assets'
 out = root / 'visual/march'
 out.mkdir(exist_ok=True)
-manifest = dict(version=1, atlases=[])
+manifest = json.loads((out/'manifest.json').read_text(encoding='utf8'))
+# The painted armor sheets already include every action and their own grip data.
+armor = [s for s in manifest['atlases'] if s['file'].startswith('march/armor-')]
+manifest['atlases'] = []
 N = 12
 Y,X = np.indices((112,112),dtype=float)
 species = 'gorilla chimpanzee orangutan gibbon mandrill capuchin'.split()
@@ -57,8 +59,8 @@ def stride(tile,d,k,human):
             hands[n+1]=round(hands[n+1]+dip*(1-w)+dy*w)
     return result,hands
 
-def bake(name,tiles,human=False,upgrade=False):
-    size=96 if upgrade else 112
+def bake(name,tiles,human=False):
+    size=112
     sheet=Image.new('RGBA',((N+1)*size,5*size))
     anchors=[]
     for d,tile in enumerate(tiles):
@@ -66,7 +68,6 @@ def bake(name,tiles,human=False,upgrade=False):
             frame,hands=stride(tile,d,k,human)
             box=frame.getbbox()
             assert box and min(box[0],box[1],112-box[2],112-box[3])>=1,(name,d,k,box)
-            if size!=112:frame=frame.resize((size,size),Image.Resampling.LANCZOS)
             sheet.alpha_composite(frame,(k*size,d*size))
             anchors.append([round(x*size/112,2) for x in hands])
     # A short alpha ramp keeps pixel edges legible and suppresses the tiny
@@ -76,19 +77,14 @@ def bake(name,tiles,human=False,upgrade=False):
     sheet.save(target,quality=79,method=5)
     manifest['atlases'].append(dict(id='characters-march-'+name,file='march/'+target.name,
         width=sheet.width,height=sheet.height,columns=N+1,rows=5,frameCount=5*(N+1),
-        sha256=hashlib.sha256(target.read_bytes()).hexdigest(),hands=anchors,upgrade=upgrade))
+        sha256=hashlib.sha256(target.read_bytes()).hexdigest(),hands=anchors,upgrade=False))
 
-gear=Image.open(root/'march/gear.webp').convert('RGBA')
 for file,names in [('apes',species),('kings',kings),('soldiers',['human'+str(n) for n in range(4)])]:
     src=Image.open(root/'march'/(file+'.webp')).convert('RGBA')
     for i,name in enumerate(names):
         tiles=[src.crop((112*d,112*i,112*d+112,112*i+112)) for d in range(5)]
         bake(name,tiles,file=='soldiers')
-        if file=='soldiers':continue
-        variants=enumerate(('tier1','tier2','tier3')) if file=='apes' else enumerate(('age1','age2','command','power','shadow'),3)
-        for style,variant in variants:
-            equipped=[equip(tile,name,d,style,gear) for d,tile in enumerate(tiles)]
-            bake('armor-'+name+'-'+variant,equipped,upgrade=True)
+manifest['atlases'].extend(armor)
 (out/'manifest.json').write_text(json.dumps(manifest,separators=(',',':'))+'\n',encoding='utf8')
 print(len(manifest['atlases']),'sheets',sum(p.stat().st_size for p in out.glob('*.webp')),'bytes')
 

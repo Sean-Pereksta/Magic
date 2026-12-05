@@ -1,16 +1,20 @@
 # Directional characters and action animation
 
-The playable game embeds only the 46 current character sheets. Historical character images remain in the source tree for archival tests. No runtime action or equipment preview needs them.
+The game ships 64 character sheets. Each of the six troop species has six complete armored bodies. Each of the three Kings has five royal outfits. The remaining sheets cover nine unarmored apes and four human classes.
 
-The three painted turnarounds in assets/march cover six species, three Kings and four soldier classes. Each row runs south, southeast, east, northeast and north. The renderer mirrors three views after projecting movement into screen space. The gear sheet supplies 32 pieces fitted to the new bodies for three follower tiers and five royal sets per tribe.
+The 51 armored WebP files in `assets/visual/march` are finished source assets. Each contains the whole character in 170 frames. Rows face south, southeast, east, northeast and north. Mirroring supplies the other three directions. Columns contain rest (0), stride (1–12), actions (13–23), impact (24–26) and collapse (27–33). Held equipment uses the grip positions in `manifest.json`.
 
-## Rebuild
+When replacing a sheet, update its hash, dimensions, hand positions and action origins in the manifest. Run `python tools/compact-armor.py` after changing armored artwork to refresh the startup atlas. Keep the sheet, manifest and rebuilt game in the same change. The two optional base animation tools rebuild only unarmored and human sheets. Run `python tools/bake-march.py` followed by `python tools/bake-actions.py` with Pillow and NumPy installed.
 
-Run these commands from the game source directory with Python, Pillow, NumPy and Node installed.
+## In-game artwork
+
+[March animation](docs/armor/armored-march.gif) · [Village armor](docs/armor/village-armor.png) · [Regional armor](docs/armor/regional-armor.png) · [Royal armor](docs/armor/royal-armor.png)
+
+## Build and verify
+
+Run these commands from the game source directory.
 
 ```sh
-python tools/bake-march.py
-python tools/bake-actions.py
 node build.cjs
 node build.cjs --check
 node --test tests/painted-actions.test.cjs tests/painted-previews.test.cjs
@@ -18,6 +22,4 @@ node tests/march-browser.cjs
 node tests/action-continuity-browser.cjs
 ```
 
-Run both Python steps in order. The first creates the resting pose and 12 distance-driven stride frames. The second appends 21 action frames to each direction. It registers crop origins, scale and hand positions so extended arms and falling bodies keep their world position. Commit the resulting sheets, manifest and rebuilt game together.
-
-The browser tests require Playwright and Chromium. CHROMIUM_PATH can point to an installed Chrome executable. They trace the actual image sources, including cached equipment composites, delayed armor loading, reduced motion and fallen actors.
+The browser tests require Playwright and Chromium. Set CHROMIUM_PATH to use an installed Chrome executable.

@@ -47,8 +47,13 @@ E.fitItem=function(a,id){
  id=canonical(id);const it=items[id];if(!it||!a||a.hp<=0)return false;
  if(it.royalSet&&this.warlordPath&&it.path!==this.warlordPath)return false;
  const bonus=a.outfit?.armorHealthBonus||0,deficit=Math.max(0,a.maxHp-a.hp);
- if(it.royalSet&&a.id==='king'){if(a.equipment)delete a.equipment.armorLevel;const result=fit.call(this,a,id);if(!result)return false;a.maxHp=it.maxHp;a.hp=Math.max(1,it.maxHp-deficit);if(it.path)this.warlordPath=it.path;return true}
- const result=fit.call(this,a,id);if(result&&it.standardArmor)health(a,bonus);return result;
+ if(it.royalSet&&a.id==='king'){if(a.equipment)delete a.equipment.armorLevel;const result=fit.call(this,a,id);if(!result)return false;a.maxHp=it.maxHp;a.hp=Math.max(1,it.maxHp-deficit);if(it.path)this.warlordPath=it.path;window.ATSOutfitArt?.warm(a,this.g.tribe?.id);return true}
+ const result=fit.call(this,a,id);
+ if(result&&it.standardArmor){
+  health(a,bonus);
+  window.ATSOutfitArt?.warm(a);
+ }
+ return result;
 };
 const finish=E.finish;
 E.finish=function(job){if(job.kind==='armor'){this.fitItem(this.g.king,job.armorLevel>=2?'powerRoyal':'age2Royal');return}return finish.call(this,job)};
@@ -103,6 +108,15 @@ ATSGame.fromJSON=function(d,...args){
  // Keep each in-flight recipe's price and duration for exact cancellation.
  // fitItem maps it to the new tier when its original paid work completes.
  for(const p of Object.values(e.loadouts||{}))p.items=p.items.map(canonical);
+ // Request nearby suits before the first restored frame without decoding
+ // every distant settlement's wardrobe at startup.
+ const art=window.ATSOutfitArt;
+ if(art){
+  art.warm(king,g.tribe?.id);
+  for(const group of [g.apes,g.corpses||[]])for(const a of group){
+   if((a.x-king.x)**2+(a.y-king.y)**2<1800**2)art.warm(a);
+  }
+ }
  return g;
 };
 window.ATSArmorProgression=Object.freeze({body:BODY,royal:ROYAL,canonical,health});

@@ -81,7 +81,7 @@
       return true;
     };
     if (!paint(look)) {
-      paint(base);
+      paint(library.compactFor?.(look)||base);
       library.preload?.(['characters-' + look]).then(() => {
         if (portraits.get(canvas) === look) paint(look);
       });

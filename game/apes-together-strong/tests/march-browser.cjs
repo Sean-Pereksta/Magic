@@ -52,7 +52,7 @@ const {chromium}=require('playwright');
    }
    return {sheets:sheets.length,steps:steps.size,failures:assets.failures};
   });
-  assert.deepEqual(report,{sheets:46,steps:12,failures:[]});assert.deepEqual(errors,[]);console.log(report);
+  assert.deepEqual(report,{sheets:64,steps:12,failures:[]});assert.deepEqual(errors,[]);console.log(report);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
 

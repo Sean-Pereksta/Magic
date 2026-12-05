@@ -6,7 +6,7 @@ test('every dressed turnaround contains movement, impact and collapse frames wit
  const expected=new Set(['human0','human1','human2','human3']);
  for(const species of ['gorilla','chimpanzee','orangutan','gibbon','mandrill','capuchin']){
   expected.add(species);
-  for(const tier of [1,2,3])expected.add('armor-'+species+'-tier'+tier);
+  for(const style of ['tier1','tier2','tier3','ironwood','glacier','sovereign'])expected.add('armor-'+species+'-'+style);
  }
  for(const tribe of ['ironback','shadowhand','emberwood']){
   expected.add(tribe);
@@ -23,6 +23,7 @@ test('every dressed turnaround contains movement, impact and collapse frames wit
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),s.sha256);
  }
  assert.equal(expected.size,0);
+ assert.equal(new Set(sheets.map(s=>s.sha256)).size,sheets.length,'Each appearance needs its own painted sheet');
 });
 test('the playable bundle only embeds current character sheets',()=>{
  const html=fs.readFileSync(path.join(root,'../apes-together-strong.html'),'utf8');
@@ -30,6 +31,12 @@ test('the playable bundle only embeds current character sheets',()=>{
  assert.ok(start>=0);
  const end=html.indexOf(';</script>',start);
  const ids=Array.from(html.slice(start,end).matchAll(/"(characters-[^"]+)":"data:image\//g),m=>m[1]);
- assert.deepEqual(ids.sort(),sheets.map(s=>s.id).sort());
+ assert.deepEqual(ids.sort(),[...sheets.map(s=>s.id),'characters-march-compact'].sort());
+});
+test('compact atlas indexes every suit exactly once for cold draws',()=>{
+ const {compact}=require('../assets/visual/march/manifest.json');
+ assert.deepEqual([...compact.ids].sort(),sheets.filter(s=>s.upgrade).map(s=>s.id).sort());
+ const bytes=fs.readFileSync(path.join(visual,compact.file));
+ assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),compact.sha256);
 });
 

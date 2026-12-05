@@ -146,6 +146,7 @@ function tick(g,s){
   if(f.progress<plan.seconds)return;
   if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
   ape.regalia=id;
+  window.ATSOutfitArt?.warm(ape);
   s.wood-=cost.wood;s.food-=cost.food;
   for(const [key,n] of Object.entries(plan.cost))f.stock[key]-=n;
   f.progress=0;
@@ -192,6 +193,22 @@ function choice(label,values,current,change){
   wrap.append(menu);
   return wrap;
 }
+function portrait(id){
+  const assets=window.ATSVisualAssets;
+  const atlas=window.ATSOutfitArt?.marchFor({species:'gorilla',regalia:id});
+  const frame=assets?.manifest.characters.frames[atlas]?.['0:0'];
+  if(!frame)return null;
+  const canvas=element('canvas');
+  canvas.width=canvas.height=144;
+  canvas.setAttribute('aria-label',plans[id].name+' on a gorilla');
+  assets.preload(['characters-'+atlas]).then(([image])=>{
+    if(!image){canvas.hidden=true;return}
+    const c=canvas.getContext('2d');
+    c.imageSmoothingEnabled=false;
+    c.drawImage(image,frame.x,frame.y,frame.w,frame.h,0,0,canvas.width,canvas.height);
+  });
+  return canvas;
+}
 function panel(g,s,refresh){
   const root=element('section',null,'vc-box'),f=forge(s),here=survey(g.world,s.x,s.y);
   root.append(element('h3','Regional forge'),element('strong',here.label),
@@ -217,7 +234,7 @@ function panel(g,s,refresh){
     const card=element('article',null,'vc-box');
     card.style.margin='0';
     card.style.borderTop='3px solid '+p.color;
-    const picture=window.ATSRegaliaArt?.portrait(id);
+    const picture=portrait(id);
     if(picture){picture.style.cssText='display:block;width:100%;height:132px;object-fit:contain';card.append(picture)}
     const name=element('h3',p.name);
     name.style.color=p.color;
