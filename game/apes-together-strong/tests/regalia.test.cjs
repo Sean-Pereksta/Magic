@@ -76,3 +76,17 @@ test('a recalled material convoy cannot credit its destination',()=>{
   for(const id of b.kingdomMissions[0].members)g.apesById.get(id).state='follow';
   tick(1);assert.equal(a.forge.stock.iron,0);assert.equal(b.kingdomMissions[0].status,'cancelled');
 });
+test('governors stock three paid suits and reroute a lost delivery after a save',()=>{
+  const {a,g,tick}=scenario();
+  a.governorId='forest0';a.forge.policy='ironwood';a.forge.scope='field';
+  Object.assign(a.forge.stock,{iron:12,resin:18});
+  tick(60);
+  assert.equal(a.forge.ready.ironwood,3);assert.equal(a.wood,162);
+  const [first,second]=g.apes.slice(4);
+  for(const v of [first,second])Object.assign(v,{state:'follow',settlementId:null,x:800});
+  tick(1);assert.equal(a.forge.delivery.actor,first.id);
+  first.hp=0;a.forge=JSON.parse(JSON.stringify(a.forge));tick(1);
+  assert.equal(a.forge.delivery.actor,second.id);assert.equal(second.regalia,undefined);
+  tick(8);assert.equal(second.regalia,'ironwood');assert.equal(second.x,800);
+  assert.equal(a.forge.ready.ironwood,2);assert.equal(a.wood,162);
+});

@@ -102,8 +102,33 @@ async function capture(page, name) {
     await page.click('#continueRun', {timeout:60000});
     await page.waitForFunction(() => ATS.screen === 'play');
     assert.deepEqual(await readOrders(), [id, 'growth', 'maintain', 'glacier', .25, 3]);
+    // Exercise the narrow regional controls with two full villages. Construction
+    // and the cost of the hall are covered separately by village-commissions.
+    await page.keyboard.press('b');
+    await page.evaluate(() => {
+      const g=ATS.game,home=g.settlements[0];
+      const other={id:'second',name:'Juniper',x:home.x+900,y:home.y,level:4,age:0,birthTimer:0,food:500,wood:300};
+      g.settlements.push(other);
+      for(const s of [home,other]){
+        const n=g.apes.filter(a=>a.settlementId===s.id).length;
+        for(let i=n;i<100;i++)g.makeApe(s.x+i%10,s.y,'settled',s.id);
+      }
+      g.syncIndexes();g.refreshSettlements();g.colonies.init(other);g.kingdom.ensure(other);
+      Object.assign(home,{food:500,wood:350});
+      home.facilities.push({id:'regional-hall',kind:'governmentHall',x:home.x+100,y:home.y,stage:4,hp:650,maxHp:650});
+      const chief=g.apesById.get(home.governorId);
+      Object.assign(chief,{x:home.x,y:home.y,carrying:false,towerId:null,trainingFacilityId:null});
+      g.humans=[];g.vehicles=[];g.humanGrid.rebuild([]);g.vehicleGrid.rebuild([]);
+    });
+    await governorTab(lodge).tap();
+    await lodge.getByRole('button',{name:/Promote to Arch Governor/}).tap();
+    await lodge.getByText(/Regional bonus active/).waitFor();
+    assert(await lodge.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    await lodge.getByRole('button',{name:'Lead expedition'}).tap();
+    await lodge.getByRole('button',{name:'Recall all regional parties'}).tap();
+    await lodge.getByText(/Returning home ·/).first().waitFor();
     assert.deepEqual(errors, []);
-    console.log('PASS governor appointment, remote orders, narrow lodge controls and save recovery');
+    console.log('PASS governor appointment, remote orders, narrow lodge controls, save recovery, promotion and recall');
   } finally {
     await browser.close();
   }

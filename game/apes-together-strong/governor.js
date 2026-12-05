@@ -51,7 +51,7 @@ function summary(g,s,open){
  const a=leader(g,s),status=ATSCities.governorStatus(g,s);
  const b=button('',open,'gov-summary');
  const copy=el('span');
- copy.append(el('strong','',a?'Governor '+name(a):'Appoint a governor'),
+ copy.append(el('strong','',a?(s.archGovernorId===a.id?'Arch Governor ':'Governor ')+name(a):'Appoint a governor'),
   el('span','',a?status.title:'Delegate village work, defenses and armor production.'));
  b.append(portrait(a),copy,el('b','','Manage ›'));
  return b;
@@ -141,6 +141,9 @@ function orders(g,s,a,change,open){
   forge.append(el('small','',plan.name+(f.order?' · '+f.order.left+' ordered':'')),progress);
  }
  forge.append(el('small','',!a&&f?.policy?'Appoint a governor to automate fittings.':f?.status||'Staff a workshop to gather regional materials. Fitting unlocks at Warlord.'));
+ const stock=ATSRegalia.stockLabel?.(s);
+ if(stock&&stock!==f?.status)forge.append(el('small','',stock));
+ forge.append(el('small','','Governors store up to three spare suits per design and deliver to distant adults. They also reassign lost workshop orders.'));
  const trade=card('supply','Trade and reserves','Trade');
  trade.append(select('Regular deliveries',[['','Off'],...g.settlements.filter(t=>t!==s&&t.population).map(t=>[t.id,t.name])],s.routeTo??'',id=>{
   s.routeTo=g.settlements.find(t=>String(t.id)===id)?.id??null;
@@ -155,7 +158,7 @@ function panel(g,s,refresh,open){
  root.setAttribute('aria-label','Governor of '+s.name);
  const notice=el('div','gov-message');notice.setAttribute('role','status');
  function change(result){
-  if(result?.ok===false){notice.textContent=result.reason;return}
+  if(result?.ok===false){notice.textContent=result.reason;notice.scrollIntoView({block:"nearest"});return}
   const screen=root.closest('#overview,#build');
   const active=document.activeElement;
   const index=[...root.querySelectorAll('select')].indexOf(active);
@@ -168,8 +171,8 @@ function panel(g,s,refresh,open){
  const hero=el('div','gov-hero'),copy=el('div','gov-copy'),actions=el('div','gov-actions');
  const picker=candidates(g,s,a,id=>change(ATSCities.appoint(g,s,id)));
  picker.hidden=!!a;
- copy.append(el('small','gov-kicker',s.name+'  /  Governor'),el('strong','',a?name(a):'Choose a governor'),
-  el('span','',a?rank(a)+' · Construction runs 10% faster':'A governor stays home, plans work and speeds construction by 10%.'));
+ copy.append(el('small','gov-kicker',s.name+(a&&s.archGovernorId===a.id?'  /  Arch Governor':'  /  Governor')),el('strong','',a?name(a):'Choose a governor'),
+  el('span','',a?(s.archGovernorId===a.id?'Regional command · Sovereign Mantle':rank(a)+' · Construction runs 10% faster'):'A governor stays home, plans work and speeds construction by 10%.'));
  if(a){
   const swap=button('Change governor',()=>{picker.hidden=!picker.hidden;swap.setAttribute('aria-expanded',String(!picker.hidden))});
   swap.setAttribute('aria-expanded','false');
@@ -184,6 +187,7 @@ function panel(g,s,refresh,open){
   stocks.append(item);
  }
  root.append(hero,stocks,notice,picker);
+ if(window.ATSGovernorTraining)root.append(ATSGovernorTraining.panel(g,s,change,el,button));
  const choices=el('div','gov-choices');
  for(const [id,title,detail] of priorities){
   const b=button('',()=>change(ATSCities.setFocus(g,s,id)),'gov-choice');
@@ -197,6 +201,7 @@ function panel(g,s,refresh,open){
  const focusName=priorities.find(([id])=>id===status.focus)[1];
  reason.append(el('strong','',a?focusName+' · '+status.title:focusName+' selected for the next governor'),el('span','',a?status.reason:'Appoint a resident above to put this priority into effect.'));
  root.append(reason,el('h3','','Village priority'),choices,el('h3','','Standing orders'),el('small','','Changes save immediately. Resume play for villagers to act.'),orders(g,s,a,change,open),workforce(g,s));
+ if(window.ATSRegions)root.append(ATSRegions.panel(g,s,change,{el,button,select,priorities}));
  const events=(s.kingdomEvents||[]).slice(-3).reverse();
  if(events.length){
   const log=el('section','gov-log');log.append(el('h3','','Recent village reports'));

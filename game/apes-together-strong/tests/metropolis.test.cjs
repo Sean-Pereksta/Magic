@@ -36,3 +36,15 @@ test('city ownership selects the correct painted buildings, stockpiles, monument
  h.stage=2;r.drawHut({},h);assert.equal(calls.at(-1),'hut');
 });
 
+
+test('the Government Hall has a distinct painted chamber, upgraded spires and a ruined state',()=>{
+ const {c,g,s,calls}=setup(),r=new c.ATSRenderer();
+ const hall={kind:'governmentHall',stage:4,hp:650,maxHp:650};
+ s.facilities=[hall];s.population=100;r.drawSettlementGround(g,1e6);
+ r.drawSettlementProp({},hall);
+ assert.deepEqual(calls,[9,9,21,23,23]);
+ calls.length=0;s.population=300;r.drawSettlementProp({},hall);
+ assert.deepEqual(calls,[14,14,21,23,23]);
+ calls.length=0;hall.hp=0;r.drawSettlementProp({},hall);
+ assert.deepEqual(calls,['rubble']);
+});

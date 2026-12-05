@@ -3,6 +3,7 @@
 (()=>{
 'use strict';
 const districts={
+ civic:{name:'Government square',angle:4.7,stone:2,kinds:['governmentHall']},
  homes:{name:'Canopy quarter',angle:3.9,stone:1,kinds:['hut','longhouse','canopyHut','nursery']},
  terraces:{name:'Fruit terraces',angle:1.1,stone:3,kinds:['garden','orchard']},
  market:{name:'Market square',angle:.34,stone:2,kinds:['storage','cooking']},

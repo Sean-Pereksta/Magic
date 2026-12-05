@@ -1,5 +1,5 @@
 /* Regional foundries use the existing workshop crews, supply journeys and
-   fitting rules. Saved orders carry time only. Charge and fit together. */
+   fitting rules. Finished stock is paid for once and travels with a saved timer. */
 (() => {
 'use strict';
 const materials = ['iron', 'resin', 'crystal'];
@@ -94,7 +94,7 @@ function imports(g,s,plan){
     if(best)send(g,best,s,material,quantity);
   }
 }
-function recipient(g,s,plan){
+function recipient(g,s,plan,remote=false){
   const f=forge(s),busy=new Set((g.equipment.queue||[]).map(j=>j.actorId));
   for(const batch of g.equipment.batches||[]){
     for(let i=batch.index;i<batch.ids.length;i++)busy.add(batch.ids[i]);
@@ -102,18 +102,55 @@ function recipient(g,s,plan){
   let choice,score=-Infinity;
   for(const a of g.apes){
     if(a.id==='king'||a.hp<=0||['free','idle','young'].includes(a.state)||a.kingdomMission||a.expeditionCargo||
-      a.recoveryRemaining||a.wallClimb||a.siegeTransition||busy.has(a.id)||g.time-(a.lastHit??-100)<3)continue;
+      a.recoveryRemaining||a.wallClimb||a.onWallId||a.siegeTransition||g.blastActive?.(a)||busy.has(a.id)||g.time-(a.lastHit??-100)<3)continue;
     if((plans[a.regalia]?.rank||0)>=plan.rank)continue;
     const local=a.settlementId===s.id,field=!local&&a.state!=='settled'&&a.state!=='scout';
     if(!local&&!field||f.scope==='field'&&!field||f.scope==='residents'&&!local)continue;
-    if(distance(a,s)>Math.max(160,(s.radius||0)+45))continue;
-    const priority=(field?100:0)+(a.champion||a.general?30:0)+(a.job==='guardian'?15:0)+(a.trainingLevel||0);
+    const away=distance(a,s)>Math.max(160,(s.radius||0)+45);
+    if(away&&!remote)continue;
+    const priority=(away?-1000:0)+(field?100:0)+(a.champion||a.general?30:0)+(a.job==='guardian'?15:0)+(a.trainingLevel||0);
     if(priority>score){choice=a;score=priority}
   }
   return choice;
 }
 function price(a){
-  return a.outfit?.body==='heavyArmor'?{wood:8,food:5}:{wood:46,food:30};
+  return a?.outfit?.body==='heavyArmor'?{wood:8,food:5}:{wood:46,food:30};
+}
+// Dispatch is simulated like a travel timer. No troop is pulled off its orders.
+// Recheck the recipient at arrival. A lost delivery stays in the paid stores.
+function fit(g,s,id,a){
+  if(a.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(a,'heavyArmor'))return false;
+  a.regalia=id;
+  window.ATSOutfitArt?.warm(a);
+  const message=plans[id].name+' fitted to '+(window.ATSLineage?.name?.(a)||a.species)+'.';
+  forge(s).lastFit=message;
+  g.kingdom.event(s,'forge-fit',message,'green',5);
+  return true;
+}
+function distribute(g,s,governor){
+  const f=forge(s);
+  f.ready??={};
+  for(const [id,plan] of Object.entries(plans).reverse()){
+    if(!(f.ready[id]>0))continue;
+    const a=recipient(g,s,plan,governor);
+    if(!a)continue;
+    const d=distance(a,s);
+    if(d>Math.max(160,(s.radius||0)+45)){
+      if(f.delivery?.id!==id||f.delivery.actor!==a.id)
+        f.delivery={id,actor:a.id,at:g.time+Math.ceil(d/100)};
+      if(g.time<f.delivery.at)return;
+    }
+    if(fit(g,s,id,a))f.ready[id]--;
+    delete f.delivery;
+    return;
+  }
+  delete f.delivery;
+}
+function stockLabel(s){
+  const f=s.forge;
+  const ready=Object.entries(plans).filter(([id])=>f?.ready?.[id]>0)
+    .map(([id,p])=>f.ready[id]+' '+p.name);
+  return (ready.length?'Ready · '+ready.join(', ')+(f.delivery?' · Delivering to a distant ape. ':' · Awaiting eligible adults. '):'')+(f?.lastFit||'');
 }
 function tick(g,s){
   const f=forge(s),now=g.time;
@@ -123,19 +160,22 @@ function tick(g,s){
   if(!s.population||s.attack){f.status='Work pauses while the village is empty or under attack.';return}
   if(!crew(g,s)){f.status='Build a workshop and allow a resident to staff it.';return}
   const deposit=survey(g.world,s.x,s.y);
-  f.harvest+=dt;
+  const rate=window.ATSRegions?.factor(g,s)??1;
+  f.harvest+=dt*rate;
   if(f.harvest>=15){
     f.harvest-=15;
     const key=deposit.material;
     f.stock[key]+=Math.min(deposit.yield,Math.max(0,120-f.stock[key]));
   }
   const governor=s.governorId!=null&&g.apesById.get(s.governorId)?.hp>0;
+  distribute(g,s,governor);
   const id=f.order?.id||(governor&&f.policy),plan=plans[id];
   if(f.active!==id){f.progress=0;f.active=id}
   if(!plan){f.status=f.policy?'Appoint a governor in Council to resume automatic orders.':'Gathering local materials.';return}
   if(g.population<200&&!(g.progression?.tier>=2)){f.status='Reach Warlord at 200 living apes to fit regional armor.';return}
   const ape=recipient(g,s,plan);
-  if(!ape){f.status='Waiting for an eligible adult in the village.';return}
+  if(!ape&&!governor){f.status='Waiting for an eligible adult in the village.';return}
+  if((f.ready[id]||0)>=3){f.status='Three spare suits ready. Production resumes as they are issued.';return}
   if(governor&&f.policy&&now>=(f.nextImport||0)){
     imports(g,s,plan);f.nextImport=now+20;
   }
@@ -147,18 +187,16 @@ function tick(g,s){
   if(s.wood<cost.wood+woodReserve)missing.push('timber');
   if(s.food<cost.food+foodReserve)missing.push('food');
   if(missing.length){f.status='Waiting for '+missing.join(', ')+'.';return}
-  f.progress+=dt;
+  f.progress+=dt*rate;
   f.status=plan.name+' · '+Math.max(0,Math.ceil(plan.seconds-f.progress))+'s remaining';
   if(f.progress<plan.seconds)return;
-  if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
-  ape.regalia=id;
-  window.ATSOutfitArt?.warm(ape);
+  if(ape&&!fit(g,s,id,ape))return;
+  if(!ape)f.ready[id]=(f.ready[id]||0)+1;
   s.wood-=cost.wood;s.food-=cost.food;
   for(const [key,n] of Object.entries(plan.cost))f.stock[key]-=n;
   f.progress=0;
   if(f.order&&--f.order.left===0)f.order=null;
-  f.status=plan.name+' fitted to '+(window.ATSLineage?.name?.(ape)||ape.species)+'.';
-  g.kingdom.event(s,'forge-fit',f.status,'green',5);
+  f.status=ape?f.lastFit:plan.name+' stored for delivery.';
 }
 const kingdomTick=ATSKingdom.prototype.tick;
 ATSKingdom.prototype.tick=function(s){
@@ -223,7 +261,8 @@ function panel(g,s,refresh){
   const incoming=inbound(g,s);
   if(Object.values(incoming).some(Boolean))root.append(element('p','On the road · '+describe(incoming)));
   root.append(element('p',f.status||'Resume play to update workshop status.','vc-note'));
-  root.append(choice('Fit armor to adults inside this village',[
+  if(stockLabel(s))root.append(element('p',stockLabel(s)));
+  root.append(choice('Armor recipients',[
     ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only']
   ],f.scope,value=>{f.scope=value;refresh()}));
   root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(plans).map(([id,p])=>[id,p.name])],
@@ -258,7 +297,7 @@ function panel(g,s,refresh){
     }
     card.append(actions);grid.append(card);
   }
-  root.append(grid,element('p','Ironwood and Glacier are alternatives. Sovereign can replace either. Send field troops into the village before resuming play.'));
+  root.append(grid,element('p','Ironwood and Glacier are alternatives. Sovereign can replace either. Governors keep up to three paid spare suits per design when nobody is nearby. They deliver to eligible distant adults at 100 paces per second without changing troop orders. Without a governor, bring recipients here.'));
   root.append(element('h3','Material caravans'));
   root.append(choice('Share local surplus with other governors',[['yes','Allow requests'],['no','Keep local production']],f.share===false?'no':'yes',
     value=>{f.share=value==='yes';refresh()}));
@@ -272,5 +311,5 @@ function panel(g,s,refresh){
   if(f.notice)root.append(element('p',f.notice));
   return root;
 }
-window.ATSRegalia={survey,panel,send,deliver,plans,setPolicy};
+window.ATSRegalia={survey,panel,send,deliver,plans,setPolicy,stockLabel};
 })();

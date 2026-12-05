@@ -117,10 +117,76 @@ E.fitItem=function(a,id){
  }
  delete a._outfitModifiers;outfit.version=2;a.outfitFittedAt=this.g.time;this.g._lightsAt=-1;return true;
 };
-E.batchState=function(b){const station=this.station(b.settlementId,b.stationId),a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(!station)return'Paused — station destroyed';if(station.s.attack)return'Paused — village under attack';if(!a||a.hp<=0)return'Paused — recipient lost; cancel for supplies';if(a.kingdomMission||a.recoveryRemaining||a.siegeTransition||a.wallClimb||a.onWallId||this.g.blastActive(a)||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient unavailable';if(b.orders?.[a.id]!==undefined?b.orders[a.id]!==orderStamp(a):b.orderGroup!==undefined&&b.orderGroup!==(a.armyOrder?.group||null))return'Paused — new army orders';return dist(a,station.w)>85?'Traveling to fitting station':'Fitting'};
+E.batchState=function(b){const station=this.station(b.settlementId,b.stationId),a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(!station)return'Paused — station destroyed';if(station.s.attack)return'Paused — village under attack';if(!ITEMS[b.item].king&&this.governed(station.s))return b.progress<ITEMS[b.item].seconds?'Governor crafting':b.dispatch?'Governor delivering':'Ready · governor finding an eligible adult';if(!a||a.hp<=0)return'Paused — recipient lost; cancel for supplies';if(a.kingdomMission||a.recoveryRemaining||a.siegeTransition||a.wallClimb||a.onWallId||this.g.blastActive(a)||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient unavailable';if(b.orders?.[a.id]!==undefined?b.orders[a.id]!==orderStamp(a):b.orderGroup!==undefined&&b.orderGroup!==(a.armyOrder?.group||null))return'Paused — new army orders';return dist(a,station.w)>85?'Traveling to fitting station':'Fitting'};
+// A paid fitting belongs to the batch. Try its original recipients first,
+// then replace a lost recipient with a suitable resident. Never redirect
+// troop movement or take a recipient reserved by another order.
+E.issueBatch=function(b,it,station){
+ const g=this.g,slot=b.index;
+ if(g.time<(b.retryAt||0))return;
+ b.retryAt=g.time+1;
+ const valid=a=>this.safeDelivery(a)&&this.outfitEligible(a,it);
+ let i=slot;
+ while(i<b.ids.length&&!valid(g.apesById.get(b.ids[i])))i++;
+ if(i<b.ids.length){
+  // Prefer someone already at the station before dispatching a distant order.
+  if(!b.dispatch&&dist(g.apesById.get(b.ids[i]),station.w)>85){
+   for(let n=i+1;n<b.ids.length;n++){
+    const v=g.apesById.get(b.ids[n]);
+    if(valid(v)&&dist(v,station.w)<=85){i=n;break}
+   }
+  }
+  [b.ids[slot],b.ids[i]]=[b.ids[i],b.ids[slot]];
+ }else{
+  const reserved=new Set(this.queue.map(j=>j.actorId));
+  for(const other of this.batches)if(ITEMS[other.item].slot===it.slot)
+   for(let n=other.index;n<other.ids.length;n++)reserved.add(other.ids[n]);
+  const replacement=g.apes.find(a=>a.settlementId===station.s.id&&!reserved.has(a.id)&&valid(a)&&
+   (!a.outfit?.[it.slot]||it.standardArmor));
+  if(!replacement){delete b.dispatch;return}
+  b.ids[slot]=replacement.id;
+ }
+ const a=g.apesById.get(b.ids[slot]);
+ if(!this.arrived(b,a,station.w)||!this.fitItem(a,it.id))return;
+ b.index++;b.completed++;b.progress=0;this.outfitStats.equipped++;
+ delete b.dispatch;delete b.orderGroup;delete b.retryAt;
+ if(b.index>=b.ids.length)b.done=true;
+};
 E.tickOutfitting=function(dt){
  this.initOutfitting();this.fitting.clear();let active=0;const stations=new Set();
- for(const b of this.batches){if(active>=4)break;if(stations.has(b.stationId))continue;stations.add(b.stationId);active++;const a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;this.fitting.set(b.ids[b.index],b);const state=this.batchState(b);if(state!=='Fitting')continue;b.progress+=Math.min(dt,1);const it=ITEMS[b.item];if(b.progress>=it.seconds){this.fitItem(a,b.item);b.index++;b.completed++;b.progress=0;delete b.orderGroup;this.outfitStats.equipped++;if(b.index>=b.ids.length)b.done=true}}
+ for(const b of this.batches){
+  const it=ITEMS[b.item],s=this.g.settlement(b.settlementId);
+  if(!it.king&&this.governed(s)){
+   if(s.attack)continue;
+   const station=this.station(s.id,b.stationId)||this.stations().find(v=>v.s===s&&(!it.workshop||!v.camp));
+   if(!station)continue;
+   b.stationId=station.w.id;
+   if(b.progress<it.seconds){
+    if(active>=4||stations.has(b.stationId))continue;
+    stations.add(b.stationId);active++;
+    b.progress=Math.min(it.seconds,b.progress+Math.min(dt,1)*(window.ATSRegions?.factor(this.g,s)??1));
+   }
+   // Finished batches wait off the workbench so later orders can proceed.
+   if(b.progress>=it.seconds)this.issueBatch(b,it,station);
+   continue;
+  }
+  if(active>=4||stations.has(b.stationId))continue;
+  const a=b.ids[b.index]==='king'?this.g.king:this.g.apesById.get(b.ids[b.index]);
+  if(s&&it.standardArmor&&a?.outfit?.body&&ITEMS[a.outfit.body]?.grade>=it.grade){
+   s.wood+=it.wood;s.food+=it.food;b.progress=0;b.index++;delete b.orderGroup;
+   if(b.index>=b.ids.length)b.done=true;
+   continue;
+  }
+  stations.add(b.stationId);active++;
+  if(b.orderGroup===undefined)b.orderGroup=a?.armyOrder?.group||null;
+  this.fitting.set(b.ids[b.index],b);
+  if(this.batchState(b)!=='Fitting')continue;
+  b.progress+=Math.min(dt,1);
+  if(b.progress>=it.seconds&&this.fitItem(a,b.item)){
+   b.index++;b.completed++;b.progress=0;delete b.orderGroup;this.outfitStats.equipped++;
+   if(b.index>=b.ids.length)b.done=true;
+  }
+ }
  this.batches=this.batches.filter(b=>!b.done);this.outfitStats.active=active;
  if(this.medics.size&&this.g.time>=(this.nextMedical||0)){this.nextMedical=this.g.time+4;const roster=Array.from(this.medics),count=Math.min(8,roster.length);for(let k=0;k<count;k++){const id=roster[((this.medicalCursor||0)+k)%roster.length];const a=this.g.apesById.get(id);if(!a||a.hp<=0){this.medics.delete(id);continue}if(this.g.humanGrid.nearest(a.x,a.y,230,1,h=>h.hp>0).length||this.g.vehicleGrid.nearest(a.x,a.y,230,1,v=>v.hp>0).length)continue;const s=this.g.settlement(a.settlementId),supplies=s||this.g;if(supplies.food<1)continue;const target=this.g.apeGrid.nearest(a.x,a.y,70,1,p=>p.hp>0&&p.hp<p.maxHp&&this.g.time-(p.lastHit??-100)>6)[0];if(target){supplies.food--;target.hp=Math.min(target.maxHp,target.hp+4)}}this.medicalCursor=((this.medicalCursor||0)+count)%Math.max(1,roster.length)}
 };
@@ -132,7 +198,7 @@ const save=E.serialize;E.serialize=function(){const d=save.call(this);this.initO
 const restore=E.restore;E.restore=function(data){restore.call(this,data);this.initOutfitting();this.batches=[];this.fitting.clear();this.medics.clear();const saved=data?.outfitting;this.loadouts={};this.outfitSerial=Math.max(0,Math.floor(saved?.serial||0));this.rareMaterials=clamp(Math.floor(saved?.rareMaterials||0),0,10000);
  for(const a of [...this.g.apes,this.g.king]){const o=a.outfit;if(!o)continue;const clean={version:2};for(const slot of SLOTS){const it=ITEMS[o[slot]];if(it?.slot===slot&&a.id!=='king'&&it.species.includes(a.species))clean[slot]=it.id}const royal=ITEMS[o.royal];if(a.id==='king'&&royal?.king&&!this.armorLevel){clean.royal=royal.id;a.maxHp=royal.maxHp;a.hp=clamp(a.hp,1,a.maxHp)}a.outfit=clean;if(clean.utility==='medical')this.medics.add(a.id);delete a._outfitModifiers;}
  if(saved?.version!==2)return;for(const p of Object.values(saved.loadouts||{}).slice(0,12))this.saveLoadout(p.name,p.items);
- const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(!a||assigned.has(key)||!this.outfitEligible(a,it))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:0,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
+ const assigned=new Set();for(const b of(saved.batches||[]).slice(0,16)){const it=ITEMS[b.item];if(!it||!this.g.settlement(b.settlementId))continue;const ids=[...new Set((b.ids||[]).slice(Math.max(0,Number(b.index)||0)))].filter(id=>{const a=id==='king'?this.g.king:this.g.apesById.get(id),key=id+':'+it.slot;if(assigned.has(key))return false;if(!it.king&&id!=='king'&&this.governed(this.g.settlement(b.settlementId))){assigned.add(key);return true}if(!a||!this.outfitEligible(a,it))return false;assigned.add(key);return true}).slice(0,1000);if(ids.length)this.batches.push({id:'outfit-'+ ++this.outfitSerial,item:it.id,settlementId:b.settlementId,stationId:b.stationId,ids,index:0,progress:clamp(Number(b.progress)||0,0,it.seconds),completed:Math.max(0,Number(b.completed)||0),dispatch:b.dispatch,orders:b.orders&&Object.fromEntries(ids.map(id=>[id,String(b.orders[id]??orderStamp(id==='king'?this.g.king:this.g.apesById.get(id)))])),orderGroup:b.orderGroup,createdAt:Number(b.createdAt)||this.g.time})}
 };
 const move=G.move;G.move=function(a,dx,dy,speed,dt,...args){return move.call(this,a,dx,dy,speed*(this.outfitModifiers(a)?.speed||1),dt,...args)};
 const damage=G.apeDamage;G.apeDamage=function(a,n){const m=this.outfitModifiers(a);return damage.call(this,a,n)*(n<=8?m?.ranged||1:m?.damage||1)};

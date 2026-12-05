@@ -1,0 +1,22 @@
+name: Package verified regional government build
+on:
+  push:
+    branches: [game/regional-government]
+    paths: [.github/workflows/package-regional-government.yml]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reproduce the tested standalone game on this branch
+        run: |
+          node game/apes-together-strong/build.cjs
+          git add game/apes-together-strong.html
+          test "$(git rev-parse :game/apes-together-strong.html)" = eb455d5d6bdea5b4da0a2d033e2b2ee7f39d8af9
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Package verified regional government game"
+          git push origin HEAD:refs/heads/game/regional-government

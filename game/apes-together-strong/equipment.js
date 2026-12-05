@@ -33,14 +33,64 @@ class Equipment{
  purchase(settlementId,workshopId,kind){const entry=this.catalog(settlementId,workshopId).find(e=>e.kind===kind);if(!entry?.available){this.status=entry?.reason||'That upgrade is unavailable.';return{ok:false,reason:this.status}}const {s}=this.workshop(settlementId,workshopId);s.wood-=entry.wood;s.food-=entry.food;const job={id:'equipment-'+ ++this.serial,settlementId,workshopId,kind,actorId:kind==='armor'?'king':entry.actorId,armorLevel:kind==='armor'?entry.level:0,progress:0,duration:entry.seconds,cost:{wood:entry.wood,food:entry.food},createdAt:this.g.time};this.queue.push(job);this.status=entry.label+' ordered. One individual is equipped at a time.';return{ok:true,jobId:job.id,reason:this.status}}
  cancel(id){const index=this.queue.findIndex(j=>j.id===id);if(index<0)return false;const job=this.queue[index],s=this.g.settlement(job.settlementId),remaining=1-clamp(job.progress/job.duration,0,1);if(s){s.wood+=Math.floor(job.cost.wood*remaining);s.food+=Math.floor(job.cost.food*remaining)}this.queue.splice(index,1);this.status='Order cancelled; unused timber and food returned to the village.';return true}
  actor(job){return job?.actorId==='king'?this.g.king:this.g.apesById.get(job?.actorId)}
- state(job=this.queue[0]){if(!job)return'Idle';const p=this.workshop(job.settlementId,job.workshopId),a=this.actor(job);if(!a||a.hp<=0)return'Paused — recipient lost; cancel to recover unused supplies';if(!p)return'Paused — workshop destroyed; cancel to recover unused supplies';if(p.s.attack)return'Paused — village under attack';if(distance(a,p.w)>90)return a.id==='king'?'Waiting for the King at the workshop':'Recipient traveling to workshop';if(a.siegeTransition||a.wallClimb||a.onWallId||a.recoveryRemaining||a.kingdomMission||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient cannot work yet';return'Equipping'}
- updateApe(a,dt){const job=this.queue[0];if(!job||job.actorId!==a.id||a.hp<=0)return false;const p=this.workshop(job.settlementId,job.workshopId);if(!p||p.s.attack||a.siegeTransition||a.wallClimb||a.onWallId||this.g.time-(a.lastHit??-100)<3)return false;if(distance(a,p.w)>75){const x=p.w.x+58,y=p.w.y+16;this.g.move(a,x-a.x,y-a.y,(a.speed||90)*.85,dt)}else{a.moving=false;a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true}
+ governed(s){return s?.governorId!=null&&this.g.apesById.get(s.governorId)?.hp>0}
+ safeDelivery(a){
+  return a?.hp>0&&!['young','free','idle'].includes(a.state)&&!a.kingdomMission&&!a.expeditionCargo&&!a.recoveryRemaining&&
+   !a.siegeTransition&&!a.wallClimb&&!a.onWallId&&!this.g.blastActive?.(a)&&this.g.time-(a.lastHit??-100)>=3;
+ }
+ arrived(job,a,w){
+  if(distance(a,w)<=85)return true;
+  if(job.dispatch?.id!==a.id)job.dispatch={id:a.id,at:this.g.time+Math.ceil(distance(a,w)/100)};
+  return this.g.time>=job.dispatch.at;
+ }
+ // Old saves and the original artisan menu use a separate paid queue.
+ overseeLegacy(dt){
+  for(const j of this.queue){
+   const s=this.g.settlement(j.settlementId);
+   if(j.kind==='armor'||!this.governed(s)){
+    // Keep the first manual job reachable by the normal movement handler.
+    if(this.queue[0]!==j){this.queue.splice(this.queue.indexOf(j),1);this.queue.unshift(j)}
+    return;
+   }
+   if(s.attack)continue;
+   const p=this.workshop(s.id,j.workshopId)||this.workshops().find(v=>v.s===s);
+   if(!p)continue;
+   j.workshopId=p.w.id;
+   if(j.progress<j.duration){
+    this.stats.activeWorkers=1;
+    j.progress=Math.min(j.duration,j.progress+Math.min(dt,1)*(window.ATSRegions?.factor(this.g,s)??1));
+    if(j.progress<j.duration)return true;
+   }
+   if(this.g.time<(j.retryAt||0))continue;
+   j.retryAt=this.g.time+1;
+   const valid=a=>this.safeDelivery(a)&&GEAR[j.kind].species.includes(a.species)&&!a.equipment?.[j.kind]&&
+    !(j.kind==='spear'&&a.equipment?.torch||j.kind==='torch'&&a.equipment?.spear);
+   let a=this.actor(j);
+   if(!valid(a)){
+    a=this.g.apes.find(v=>v.settlementId===s.id&&valid(v)&&!this.queue.some(q=>q.actorId===v.id)&&
+     !this.batches?.some(b=>b.ids.includes(v.id,b.index)));
+    if(!a){delete j.dispatch;continue}
+    j.actorId=a.id;
+   }
+   if(!this.arrived(j,a,p.w))continue;
+   this.finish(j);this.queue.splice(this.queue.indexOf(j),1);return true;
+  }
+  return true;
+ }
+ state(job=this.queue[0]){if(!job)return'Idle';const p=this.workshop(job.settlementId,job.workshopId),a=this.actor(job);if(p&&!p.s.attack&&job.kind!=='armor'&&this.governed(p.s))return job.progress<job.duration?'Governor crafting':job.dispatch?'Governor delivering':'Ready for reassignment';if(!a||a.hp<=0)return'Paused — recipient lost; cancel to recover unused supplies';if(!p)return'Paused — workshop destroyed; cancel to recover unused supplies';if(p.s.attack)return'Paused — village under attack';if(distance(a,p.w)>90)return a.id==='king'?'Waiting for the King at the workshop':'Recipient traveling to workshop';if(a.siegeTransition||a.wallClimb||a.onWallId||a.recoveryRemaining||a.kingdomMission||this.g.time-(a.lastHit??-100)<3)return'Paused — recipient cannot work yet';return'Equipping'}
+ updateApe(a,dt){const job=this.queue[0];if(!job||job.actorId!==a.id||a.hp<=0)return false;const p=this.workshop(job.settlementId,job.workshopId);if(!p||p.s.attack||this.governed(p.s)||a.siegeTransition||a.wallClimb||a.onWallId||this.g.time-(a.lastHit??-100)<3)return false;if(distance(a,p.w)>75){const x=p.w.x+58,y=p.w.y+16;this.g.move(a,x-a.x,y-a.y,(a.speed||90)*.85,dt)}else{a.moving=false;a.dir=Math.atan2(p.w.y-a.y,p.w.x-a.x)}return true}
  finish(job){const a=this.actor(job);if(!a||a.hp<=0)return;const gear=a.equipment||(a.equipment={});if(job.kind==='armor'){if(job.armorLevel!==this.armorLevel+1)return;const spec=ARMOR[job.armorLevel-1],deficit=Math.max(0,a.maxHp-a.hp);gear.armorLevel=spec.level;a.maxHp=spec.maxHp;a.hp=Math.max(1,spec.maxHp-deficit);this.status=spec.label+' fitted — '+spec.maxHp+' maximum health.'}else{gear[job.kind]=true;if(job.kind==='torch')this.torchIds.add(a.id);this.status=GEAR[job.kind].label+' ready for '+a.species+'.'}this.g._lightsAt=-1;this.g.notify(this.status,'gold');this.g.effect?.('wave',a.x,a.y,{color:'#e8bb70',range:55,life:.6});}
- tick(dt){if(this.g.ended||!(dt>0))return;this.stats.activeWorkers=0;const job=this.queue[0];if(job&&this.state(job)==='Equipping'){this.stats.activeWorkers=1;job.progress=Math.min(job.duration,job.progress+Math.min(dt,1));if(job.progress>=job.duration){this.finish(job);this.queue.shift()}}if(this.g.time>=this.nextMaintenance){this.nextMaintenance=this.g.time+1;for(const id of this.torchIds){const a=this.g.apesById.get(id);if(!a||a.hp<=0||!a.equipment?.torch)this.torchIds.delete(id)}}}
+ tick(dt){if(this.g.ended||!(dt>0))return;this.stats.activeWorkers=0;const job=this.queue[0];if(job)this.overseeLegacy(dt);if(job&&job===this.queue[0]&&this.state(job)==='Equipping'){this.stats.activeWorkers=1;job.progress=Math.min(job.duration,job.progress+Math.min(dt,1));if(job.progress>=job.duration){this.finish(job);this.queue.shift()}}if(this.g.time>=this.nextMaintenance){this.nextMaintenance=this.g.time+1;for(const id of this.torchIds){const a=this.g.apesById.get(id);if(!a||a.hp<=0||!a.equipment?.torch)this.torchIds.delete(id)}}}
  lights(){const out=[];for(const id of this.torchIds){const a=this.g.apesById.get(id);if(a?.hp>0&&distance(a,this.g.king)<1050){out.push({id:'torch:'+id,x:a.x,y:a.y,dir:0,range:115,angle:Math.PI,kind:'flare',equipmentTorch:true,active:true});if(out.length===24)break}}this.stats.torchLights=out.length;return out}
  serialize(){return{version:1,serial:this.serial,queue:this.queue.map(j=>({...j,cost:{...j.cost}}))}}
  restore(data){this.queue=[];this.torchIds.clear();for(const a of this.g.apes){const saved=a.equipment;if(!saved)continue;a.equipment={};for(const [kind,spec]of Object.entries(GEAR))if(saved[kind]&&spec.species.includes(a.species))a.equipment[kind]=true;if(a.equipment.spear&&a.equipment.torch)delete a.equipment.torch;if(a.equipment.torch&&a.hp>0){if(this.torchIds.size<24)this.torchIds.add(a.id)}}
-  const king=this.g.king,level=this.armorLevel;if(level){king.equipment={armorLevel:level};king.maxHp=ARMOR[level-1].maxHp;king.hp=clamp(king.hp,1,king.maxHp)}this.serial=Math.max(0,Math.floor(Number(data?.serial)||0));if(data?.version!==1)return;const assigned=new Set();for(const saved of(Array.isArray(data.queue)?data.queue:[]).slice(0,8)){const armorLevel=Number(saved?.armorLevel),spec=saved?.kind==='armor'?ARMOR[armorLevel-1]:GEAR[saved?.kind];if(!spec||assigned.has(saved.actorId)||!this.g.settlement(saved.settlementId))continue;const a=saved.actorId==='king'?king:this.g.apesById.get(saved.actorId);if(!a||a.hp<=0||saved.kind==='armor'&&(a.id!=='king'||armorLevel!==level+1)||saved.kind!=='armor'&&(!spec.species.includes(a.species)||a.equipment?.[saved.kind]))continue;assigned.add(saved.actorId);this.queue.push({id:'equipment-'+ ++this.serial,kind:saved.kind,actorId:a.id,settlementId:saved.settlementId,workshopId:String(saved.workshopId||''),armorLevel:saved.kind==='armor'?armorLevel:0,duration:spec.seconds,progress:clamp(Number(saved.progress)||0,0,spec.seconds),cost:{wood:spec.wood,food:spec.food},createdAt:Number(saved.createdAt)||this.g.time})}this.status='';
+  const king=this.g.king,level=this.armorLevel;if(level){king.equipment={armorLevel:level};king.maxHp=ARMOR[level-1].maxHp;king.hp=clamp(king.hp,1,king.maxHp)}this.serial=Math.max(0,Math.floor(Number(data?.serial)||0));if(data?.version!==1)return;const assigned=new Set();for(const saved of(Array.isArray(data.queue)?data.queue:[]).slice(0,8)){const armorLevel=Number(saved?.armorLevel),spec=saved?.kind==='armor'?ARMOR[armorLevel-1]:GEAR[saved?.kind];if(!spec||assigned.has(saved.actorId)||!this.g.settlement(saved.settlementId))continue;const a=saved.actorId==='king'?king:this.g.apesById.get(saved.actorId);
+   const delegated=saved.kind!=='armor'&&saved.actorId!=='king'&&this.governed(this.g.settlement(saved.settlementId));
+   if(!delegated){
+    if(!a||a.hp<=0)continue;
+    if(saved.kind==='armor'?(a.id!=='king'||armorLevel!==level+1):(!spec.species.includes(a.species)||a.equipment?.[saved.kind]))continue;
+   }
+   assigned.add(saved.actorId);this.queue.push({id:'equipment-'+ ++this.serial,kind:saved.kind,actorId:saved.actorId,dispatch:saved.dispatch,settlementId:saved.settlementId,workshopId:String(saved.workshopId||''),armorLevel:saved.kind==='armor'?armorLevel:0,duration:spec.seconds,progress:clamp(Number(saved.progress)||0,0,spec.seconds),cost:{wood:spec.wood,food:spec.food},createdAt:Number(saved.createdAt)||this.g.time})}this.status='';
  }
 }
 const P=ATSGame.prototype;

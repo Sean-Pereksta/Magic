@@ -69,3 +69,13 @@
  .gov-row img{width:36px;height:36px}
  .gov-order{padding:12px}
 }
+.gov details.gov-work>summary{cursor:pointer;color:var(--gold);font-weight:650;padding:8px 0}
+.gov details.gov-work select{width:100%;max-width:100%}
+.gov details.gov-work button:disabled{opacity:.65;cursor:default}
+.gov-region{margin:18px 0;padding:16px;border:1px solid #947a48;border-radius:14px;background:linear-gradient(125deg,#25382a,#102426)}
+.gov-region p{color:var(--muted);margin:8px 0}
+.gov-region select,.gov-region button{max-width:100%;min-height:44px;margin:6px 5px 6px 0}
+.gov-region select{display:block;width:100%}
+.gov-region button:disabled{opacity:.62;cursor:default}
+.gov-member{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 0;border-bottom:1px solid var(--edge)}
+.gov-member strong{flex:1 1 155px;color:var(--gold)}

@@ -15,7 +15,7 @@ function shoot(g,s,tower,target){crew(g,s,tower);tower.shotAt=0;tower.acquireAt=
 function fly(g,s,seconds){for(let i=0;i<Math.ceil(seconds*60);i++){g.time+=1/60;g.colonies.updateDefenses(1/60)}}
 
 test('catalog, local lodge access and scarce supplies reject orders without mutations',()=>{
- const {g,s}=colony(18),catalog=g.colonies.catalog(s);assert.equal(catalog.length,17);assert.ok(catalog.every(c=>c.description&&c.cost&&(c.totalWork>0||c.blueprint)&&c.limit>0));assert.equal(catalog.find(c=>c.kind==='spearTower').unlocked,true);assert.equal(catalog.find(c=>c.kind==='spearTower').available,true);assert.equal(s.projects.length,0);
+ const {g,s}=colony(18),catalog=g.colonies.catalog(s);assert.equal(catalog.length,18);assert.ok(catalog.every(c=>c.description&&c.cost&&(c.totalWork>0||c.blueprint)&&c.limit>0));assert.equal(catalog.find(c=>c.kind==='spearTower').unlocked,true);assert.equal(catalog.find(c=>c.kind==='spearTower').available,true);assert.equal(s.projects.length,0);
  g.king.x=91;assert.equal(g.colonies.lodgeAt(g.king),null);assert.match(g.colonies.commission(s.id,'hut').reason,/Visit/);g.king.x=90;assert.equal(g.colonies.lodgeAt(g.king),s);g.king.x=0;s.wood=0;s.food=0;const before=JSON.stringify(s.commissions);assert.match(g.colonies.commission(s.id,'hut').reason,/timber/);assert.equal(JSON.stringify(s.commissions),before);assert.equal(g.colonies.commission(s.id,'unknown').ok,false);
  s.wood=100;g.world.settlementPlot=()=>({valid:false,water:true,trees:[],blocked:[]});const wood=s.wood;assert.equal(g.colonies.commission(s.id,'hut').ok,true);assert.equal(s.wood,wood-8);assert.equal(s.projects.length,1);assert.equal(s.projects[0].awaitingPlot,true);assert.equal(s.huts.length,0,'searching for land does not create a phantom hut');
 });
@@ -71,4 +71,62 @@ test('a full shared spear workload advances every saved projectile without dropp
 
 test('older paid work reconstructs missing commission metadata without charging again',()=>{
  const {g,s}=colony(),result=g.colonies.commission(s.id,'training'),wood=s.wood,food=s.food;s.commissions=[];const old={id:'old-tower',kind:'spearTower',x:220,y:0,stage:4,hp:97,maxHp:220};s.structures.push(old);g.colonies.init(s);g.colonies.init(s);assert.equal(s.commissions.filter(c=>c.projectId===result.projectId).length,1);assert.equal(s.commissions[0].status,'queued');assert.equal(s.facilities.filter(f=>f.id==='old-tower').length,1);assert.equal(s.facilities[0].hp,97);assert.equal(s.wood,wood);assert.equal(s.food,food);assert.ok(!s.structures.includes(old));
+});
+
+test('Government Hall unlocks locally, charges once and survives saves during and after construction',()=>{
+ const {c,g,s}=colony(100),colonies=g.colonies,kind='governmentHall';
+ const entry=()=>colonies.catalog(s).find(o=>o.kind===kind);
+ const floor=colonies.governmentHallPopulation();
+ s.population=floor-1;
+ assert.equal(entry().unlocked,false);
+ assert.match(colonies.commission(s.id,kind).reason,/residents/);
+ assert.equal(s.wood,300);
+ s.population=floor;
+ assert.equal(entry().unlocked,true);
+ assert.equal(entry().limit,1);
+ const food=s.food,job=colonies.commission(s.id,kind);
+ assert.ok(job.ok,job.reason);
+ assert.equal(s.wood,0);
+ assert.equal(s.food,food-220);
+ assert.equal(colonies.governmentHall(s),null);
+ assert.match(colonies.commission(s.id,kind).reason,/queued/);
+ const loaded=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize()))),home=loaded.settlements[0];
+ openWorld(loaded);
+ loaded.colonies.plan=()=>{};
+ assert.equal(loaded.colonies.governmentHall(home),null);
+ for(let i=0;i<300&&!loaded.colonies.governmentHall(home);i++)advance(loaded,home);
+ const hall=loaded.colonies.governmentHall(home);
+ assert.ok(hall);
+ assert.equal(hall.id,job.projectId+'-built');
+ assert.equal(hall.hp,650);
+ assert.match(loaded.colonies.commission(home.id,kind).reason,/complete/);
+ const restored=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(loaded.serialize()))),town=restored.settlements[0];
+ assert.equal(restored.colonies.governmentHall(town).id,hall.id);
+ assert.equal(restored.world.objects.get(hall.id+':collision').solid,true);
+});
+
+test('destroyed Government Hall loses authority and builders restore the original site',()=>{
+ const {g,s}=colony(100),c=g.colonies;
+ const result=c.commission(s.id,'governmentHall');
+ const p=s.projects.find(p=>p.id===result.projectId);
+ c.complete(s,p);
+ s.projects=[];
+ const hall=c.governmentHall(s);
+ c.damageFacility(s,hall,hall.hp);
+ assert.equal(c.governmentHall(s),null);
+ assert.match(c.commission(s.id,'governmentHall').reason,/repair/);
+ s.wood=200;
+ delete c.plan;
+ c.plan(s);
+ const repair=s.projects.find(o=>o.kind==='repairFacility'&&o.structureId===hall.id);
+ assert.ok(repair);
+ assert.equal(repair.timber,100);
+ const point=c.hallWorkPoint(repair,g.apes[0]);
+ assert.ok(Math.abs(point.y-hall.y)>28+11,'repair position clears the solid hall and worker radius');
+ assert.ok(Math.hypot(point.x-hall.x,point.y-hall.y)<48,'repair position remains in reach');
+ c.plan=()=>{};
+ for(let i=0;i<200&&!c.governmentHall(s);i++)advance(g,s);
+ assert.equal(c.governmentHall(s),hall);
+ assert.equal(hall.hp,hall.maxHp);
+ assert.equal(s.facilities.filter(o=>o.kind==='governmentHall').length,1);
 });

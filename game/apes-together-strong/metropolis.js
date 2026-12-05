@@ -88,6 +88,18 @@ R.drawSettlementProp=function(c,o){
  const s=this.cityOwners?.get(o),t=level(s),kind=o.kind||o.type;
  if(o.stage<4)return this.drawConstruction(c,o);
  if(o.hp<=0)return this.drawRubble(c,o);
+ if(kind==='governmentHall'){
+  // Twin watch spires flank the council chamber. Reuse the city's painted
+  // atlas so a new capital adds no image downloads or per-frame canvases.
+  const spire=t>=3?14:9;
+  paint(c,spire,-47,-2,49,99);
+  paint(c,spire,47,-2,49,99);
+  if(!paint(c,21,0,21,119,123))return prop.call(this,c,o);
+  paint(c,23,-39,18,18,24);
+  paint(c,23,39,18,18,24);
+  condition(this,c,o,146,110);
+  return;
+ }
  if(kind==='wood'||kind==='lumber'){
   const stock=s?.wood??30;
   if(stock>0)paint(c,15,0,12,Math.min(80,32+Math.sqrt(stock)*2),60);

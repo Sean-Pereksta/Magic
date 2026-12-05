@@ -43,3 +43,31 @@ test('recall issued before a batch begins wins over pending fitting assignments'
 test('legacy torches and deterministic royal appearance survive migration',()=>{const o=arena();for(let i=0;i<30;i++)ape(o.g,'gibbon').equipment={torch:true};const g=o.c.ATSGame.fromJSON(JSON.parse(JSON.stringify(o.g.serialize())));assert.equal(g.apes.filter(a=>a.equipment?.torch).length,30);assert.ok(g.equipment.lights().length<=24);assert.equal(g.king.tribeId,'ironback');assert.equal(g.king.appearanceVersion,2);assert.equal(g.tribe.id,'legacy')});
 
 test('broken shields stop adding weight and may be replaced through paid fitting',()=>{const o=arena(),a=ape(o.g);o.e.fitItem(a,'log');assert.ok(o.g.outfitModifiers(a).speed<1);a.shield.hp=0;assert.equal(o.g.outfitModifiers(a).speed,1);assert.equal(o.e.outfitEligible(a,o.c.ATSOutfitItems.log),true);o.e.fitItem(a,'log');assert.equal(a.shield.hp,240);assert.equal(o.e.outfitEligible(a,o.c.ATSOutfitItems.log),false)});
+
+test('governor reassigns paid gear after a death and preserves the remaining batch on reload',()=>{
+ const o=arena(),{g,s,c}=o,a=ape(g),b=ape(g);
+ s.governorId=g.apes[0].id;
+ assert.equal(batch(o,'basicArmor',[a.id,b.id]).assigned,2);
+ const wood=s.wood;
+ a.hp=0;work(g,6);assert.equal(b.outfit.body,'basicArmor');
+ const loaded=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize())));
+ assert.equal(loaded.equipment.batches.length,1);
+ work(loaded,8);
+ assert.equal(loaded.equipment.batches.length,0);
+ assert.equal(loaded.apes.filter(v=>v.outfit?.body==='basicArmor').length,2);
+ assert.equal(loaded.settlement(s.id).wood,wood);
+});
+test('governed remote fittings leave troop orders intact and release the station while delivering',()=>{
+ const o=arena(),{g,s,e}=o,a=ape(g),b=ape(g);
+ s.governorId=g.apes[0].id;a.x=2000;
+ batch(o,'basicArmor',[a.id]);batch(o,'club',[b.id]);
+ a.armyOrder={group:'march'};work(g,12);
+ assert.equal(b.outfit.weapon,'club');assert.equal(a.outfit,undefined);
+ assert.equal(e.updateApe(a,.1),false);assert.equal(a.x,2000);
+ work(g,17);assert.equal(a.outfit.body,'basicArmor');assert.equal(a.armyOrder.group,'march');
+});
+test('a pending fitting cannot downgrade a newly promoted armored leader',()=>{
+ const o=arena(),a=ape(o.g),wood=o.s.wood;
+ batch(o,'basicArmor',[a.id]);o.e.fitItem(a,'heavyArmor');work(o.g,7);
+ assert.equal(a.outfit.body,'heavyArmor');assert.equal(o.s.wood,wood);assert.equal(o.e.batches.length,0);
+});

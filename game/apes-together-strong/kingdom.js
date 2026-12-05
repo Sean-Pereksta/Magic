@@ -31,7 +31,7 @@ class Kingdom{
  expeditionWorkers(s){
   // Keep actual defenders, skilled production crews and deliveries at home.
   const all=this.game.settlementMembers.get(s.id)||[],eligible=[],guards=[];let adults=0,away=0;
-  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
+  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.kingdomMission){away++;continue}if(a.id===s.governorId||a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
   eligible.push(...guards.slice(Math.max(3,Math.ceil(adults*.2))));
   return eligible.slice(0,Math.max(0,Math.min(Math.floor(adults*.3)-away,adults-away-Math.max(6,Math.ceil(adults*.35)))));
  }
@@ -193,6 +193,7 @@ class Kingdom{
  }
  tickMissions(s){
   for(const m of s.kingdomMissions.slice(0,4)){
+   if(m.kind==='regional'){if(m.status==='traveling')window.ATSRegionalForces?.advance(this.game,s,m);continue}
    if(m.kind==='expedition'){if(m.status==='traveling')this.tickExpedition(s,m);continue}
    if(m.status!=='traveling')continue;const group=m.members.slice(0,12).map(id=>this.game.apesById.get(id));
    // A direct player order takes precedence over the journey. Do not leave a

@@ -55,7 +55,7 @@
   function shadow(c, width) { c.beginPath(); c.ellipse(0, 3, width * .39, width * .14, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,9,8,.25)'; c.fill(); }
   function appearance(kind) {
     const map = {
-      hut: ['hut', 76, 79], lodge: ['lodge', 148, 144], longhouse: ['lodge', 102, 91], canopyHut: ['warLodge', 119, 115],
+      governmentHall: ['warLodge', 148, 138], hut: ['hut', 76, 79], lodge: ['lodge', 148, 144], longhouse: ['lodge', 102, 91], canopyHut: ['warLodge', 119, 115],
       spearTower: ['lookout', 83, 144], lookout: ['lookout', 75, 127],
       spearBattery: ['spearBattery', 102, 149], spearBallista: ['spearBallista', 94, 88],
       training: ['training', 116, 108], nursery: ['nursery', 90, 98],

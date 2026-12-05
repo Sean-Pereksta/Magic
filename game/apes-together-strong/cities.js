@@ -12,7 +12,7 @@ const wonders={
  hall:['Council hall','construction',1.2,'20% faster construction'],
  idol:['Silverback statue','training',1.25,'25% faster training']
 };
-const eligible=(g,s)=>(g.settlementMembers.get(s.id)||[]).filter(a=>a.hp>0&&a.state!=='young'&&!a.kingdomMission&&!a.divisionId&&
+const eligible=(g,s)=>(g.settlementMembers.get(s.id)||[]).filter(a=>a.hp>0&&a.state!=='young'&&(!a.kingdomMission||(a.id===s.governorId&&a.kingdomMission.kind==='regional'))&&!a.divisionId&&
  (a.champion||a.general||a.veteran||a.trainingLevel>=2));
 const active=(g,key)=>g.settlements.some(s=>s.population>0&&s.monument===key);
 function build(g,s,key){
@@ -26,6 +26,8 @@ K.modifiers=function(s){
  const m={...mods.call(this,s)};
  for(const [key,[,field,factor]] of Object.entries(wonders))if(active(this.game,key))m[field]*=factor;
  if(s.governorId!=null)m.construction*=1.1;
+ const regional=window.ATSRegions?.factor(this.game,s)??1;
+ m.food*=regional;m.construction*=regional;m.training*=regional;
  return m;
 };
 K.available=function(s){return available.call(this,s).filter(a=>a.id!==s.governorId)};
@@ -72,7 +74,8 @@ function governorStatus(g,s){
  }
  return plan;
 }
-function release(s){
+function release(g,s){
+ if(s.archGovernorId!=null)window.ATSRegions?.disband(g,s);
  s.governorId=null;
  s.policy=s.preGovernorPolicy||'balanced';
  s.expeditionSettings.priority=s.preGovernorPriority||'balanced';
@@ -81,7 +84,7 @@ function release(s){
 function govern(g,s){
  if(s.governorId==null)return;
  if(!eligible(g,s).some(a=>a.id===s.governorId)){
-  release(s);
+  release(g,s);
   g.kingdom.event(s,'vacancy','The governor’s seat is vacant.');return;
  }
  const plan=governorStatus(g,s);
@@ -91,7 +94,7 @@ function govern(g,s){
 }
 function appoint(g,s,id){
  if(id==null||id===''){
-  if(s.governorId!=null)release(s);
+  if(s.governorId!=null)release(g,s);
   return {ok:true,reason:'Manual rule restored.'};
  }
  const leader=eligible(g,s).find(a=>String(a.id)===String(id));
@@ -100,6 +103,7 @@ function appoint(g,s,id){
   s.preGovernorPolicy=s.policy;
   s.preGovernorPriority=s.expeditionSettings.priority;
  }
+ if(s.archGovernorId!=null&&s.archGovernorId!==leader.id)window.ATSRegions?.disband(g,s);
  s.governorId=leader.id;
  s._jobsAt=0;
  govern(g,s);

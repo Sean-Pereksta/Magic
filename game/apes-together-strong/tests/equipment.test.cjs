@@ -26,3 +26,15 @@ test('gear caps, queue size and light roster stay bounded with large armies',()=
 test('repeated light collection does not accumulate torch entries',()=>{const {g}=arena(),{s,w}=village(g);ape(g,'gibbon');buy(g,s,w,'torch');work(g,16);for(let i=0;i<40;i++){const lights=g.getLights();assert.equal(lights.filter(l=>l.equipmentTorch).length,1);assert.equal(new Set(lights.map(l=>l.id)).size,lights.length)} });
 
 test('self-lit torch perception respects fog range even outside the flashlight cone',()=>{const {g}=arena(),{s,w}=village(g),a=ape(g,'gibbon');buy(g,s,w,'torch');work(g,16);a.x=0;a.y=0;const h=g.makeHuman(150,0,null);h.dir=0;g.syncIndexes();g.apeGrid.rebuild([a]);g._weather={kind:'fog',until:g.time+100};g.getLights();g.performance.beginStep(g);assert.equal(g.perceive(h,{range:200,angle:.3}).seen,null,'150 paces exceeds 124 pace fog visibility');h.x=100;delete h._sense;g.performance.beginStep(g);assert.equal(g.perceive(h,{range:200,angle:.3}).seen,a,'torch remains conspicuous inside fog visibility');});
+
+test('governed legacy work survives a lost recipient and save without a second charge',()=>{
+ const {g,c}=arena(),{s,w}=village(g),a=ape(g),b=ape(g);
+ s.governorId=g.apes[0].id;b.settlementId=s.id;b.state='settled';
+ assert.equal(buy(g,s,w,'spear').ok,true);
+ a.hp=0;work(g,7);
+ const restored=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize())));
+ work(restored,12);
+ assert.equal(restored.apesById.get(b.id).equipment.spear,true);
+ assert.equal(restored.settlement(s.id).wood,1972);
+ assert.equal(restored.equipment.queue.length,0);
+});
