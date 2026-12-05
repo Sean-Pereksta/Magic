@@ -1,0 +1,72 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const {loadEngine,setupScenario}=require('./performance-harness.cjs');
+function setup(){
+ const env=loadEngine();
+ vm.runInContext(fs.readFileSync(require.resolve('../regional-forces.js'),'utf8'),env);
+ const g=setupScenario(env,{apes:200,humans:0,economy:true,villages:2});
+ const [s,t]=g.settlements;
+ vm.runInContext(fs.readFileSync(require.resolve('../regions.js'),'utf8'),env); t.regionSeatId=s.id; s.facilities.push({id:'hall',kind:'governmentHall',hp:200,x:s.x+60,y:s.y});
+ const home=g.settlementMembers.get(s.id),others=g.settlementMembers.get(t.id);
+ for(const a of home.concat(others))Object.assign(a,{job:'guardian',carrying:false,towerId:null,trainingFacilityId:null});
+ s.governorId=s.archGovernorId=home[0].id;
+ t.governorId=others[0].id;
+ return {g,s,t,home,others,api:env.ATSRegionalForces};
+}
+test('warnings alone keep residents working, a small attack rallies locally, a major assault draws allies and then releases them',()=>{
+ const {g,s,home,others,api}=setup();
+ home[1].armyOrder={};home[2].towerId='keep';s.leadershipCourse={id:home[3].id};
+ const host=Array.from({length:7},(_,i)=>({id:'h'+i,x:s.x+40,y:s.y,hp:20,state:'patrol'}));
+ g.humanGrid.rebuild(host);s.attack=true;api.tick(g);
+ assert.ok(!home.some(a=>a.kingdomMission));
+ host[0].state='combat';g.time+=2;api.tick(g);
+ assert.ok(home.some(a=>a.kingdomMission?.role==='local'));
+ assert.ok(!home.slice(0,4).some(a=>a.kingdomMission));
+ assert.ok(!others.some(a=>a.kingdomMission));
+ host.forEach(h=>h.raidTarget=s.id);g.time+=5;api.tick(g);
+ const party=others.filter(a=>a.kingdomMission?.role==='support');
+ assert.ok(party.length>0&&party.length<others.length/2);
+ assert.ok(g.kingdom.travelTarget(party[0]).x<s.x+100);
+ g.humanGrid.rebuild([]);g.time+=8;api.tick(g);
+ assert.ok(!others.some(a=>a.kingdomMission));
+});
+test('the Arch marches with both villages, recalls preserve home and travel back before resuming jobs',()=>{
+ const {g,s,home,others,api}=setup(),leader=home[0];
+ assert.equal(api.send(g,s,'unknown').ok,false);
+ assert.equal(api.send(g,s,'king').ok,true);
+ assert.equal(leader.kingdomMission.role,'expedition');
+ assert.ok(others.some(a=>a.kingdomMission));
+ assert.equal(api.send(g,s,'king').ok,false);
+ leader.x+=750;api.recall(g,s);api.tick(g);
+ assert.ok(leader.kingdomMission.returning);
+ assert.ok(Math.abs(g.kingdom.travelTarget(leader).x-s.x)<60);
+ leader.x=s.x;leader.y=s.y;g.time+=2;api.tick(g);
+ assert.equal(leader.kingdomMission,undefined);
+ assert.equal(leader.settlementId,s.id);
+ assert.equal(leader.job,'guardian');
+});
+test('known outposts are selectable, clearing one ends the expedition and a lost commander releases escorts',()=>{
+ const {g,s,home,api}=setup();
+ const post={id:'post',name:'Outpost',known:false,x:s.x+500,y:s.y};
+ g.world.sites.set(post.id,post);
+ assert.equal(api.send(g,s,post.id).ok,false);
+ post.known=true;assert.ok(api.targets(g,s).some(t=>t.id===post.id));
+ assert.equal(api.send(g,s,post.id).ok,true);
+ api.tick(g);assert.ok(g._regionalSites.has(post));
+ home[0].x=s.x;home[0].y=s.y;post.cleared=true;g.time+=2;api.tick(g);
+ assert.equal(s.regionalExpedition,undefined);
+ assert.equal(api.send(g,s,'king').ok,true);
+ home[0].hp=0;g.time+=2;api.tick(g);
+ assert.equal(s.regionalExpedition,undefined);
+ assert.ok(!home.some(a=>a.kingdomMission&&!a.kingdomMission.returning));
+});
+test('live simulation keeps the command active and moves distant escorts toward the King',()=>{
+ const {g,s,others,api}=setup();
+ assert.equal(api.send(g,s,'king').ok,true);
+ const party=others.filter(a=>a.kingdomMission);
+ const gap=()=>party.reduce((n,a)=>n+Math.hypot(a.x-g.king.x,a.y-g.king.y),0);
+ const before=gap();
+ for(let i=0;i<130;i++)g.update(1/60,{});
+ assert.ok(s.regionalExpedition);
+ assert.ok(gap()<before);
+});

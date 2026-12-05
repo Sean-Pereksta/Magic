@@ -31,7 +31,7 @@ class Kingdom{
  expeditionWorkers(s){
   // Keep actual defenders, skilled production crews and deliveries at home.
   const all=this.game.settlementMembers.get(s.id)||[],eligible=[],guards=[];let adults=0,away=0;
-  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
+  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.id===s.governorId||a.id===s.leadershipCourse?.id)continue;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
   eligible.push(...guards.slice(Math.max(3,Math.ceil(adults*.2))));
   return eligible.slice(0,Math.max(0,Math.min(Math.floor(adults*.3)-away,adults-away-Math.max(6,Math.ceil(adults*.35)))));
  }
@@ -245,7 +245,7 @@ class Kingdom{
   s.siegeMaterials--;this.event(s,'shields',nearby.length+' heavy apes receive reinforced log shields.','green',0);return{ok:true};
  }
  tick(s){
-  const g=this.game;this.ensure(s);this.counters={missionMembers:0,warningCandidates:0,trainingCandidates:0};this.tickMissions(s);if(!s.population)return;this.planExpeditions(s);
+  const g=this.game;this.ensure(s);this.counters={missionMembers:0,warningCandidates:0,trainingCandidates:0};this.tickMissions(s);window.ATSRegions?.tick(g,s);if(!s.population)return;this.planExpeditions(s);
   if(s.food<s.population*.4)this.event(s,'food-shortage','Food stocks are low. Send supplies or switch work priority.','red',60);
   if(s.specialization==='warcamp'&&!s.attack&&s.food>s.population){
    const adults=s._adults||[],start=(s.militiaCursor||0)%Math.max(1,adults.length);let trained=0;
@@ -253,7 +253,7 @@ class Kingdom{
    s.militiaCursor=start+12;
   }
   if(s.specialization==='workshop'&&!s.attack&&s.population>=8&&s.wood>=Math.max(40,(s.essentialWoodReserve||0)+12)&&s.food>=Math.max(8,s.population*2)&&(s.gearKits<6||s.siegeMaterials<6)){
-   s.craftProgress++;if(s.craftProgress>=45){s.craftProgress=0;s.wood-=12;s.food-=6;s.gearKits=Math.min(6,s.gearKits+1);s.siegeMaterials=Math.min(6,s.siegeMaterials+1);this.event(s,'craft','A gear kit and siege materials are ready.','green',30)}
+   s.craftProgress+=window.ATSRegions?.bonus(g,s)||1;if(s.craftProgress>=45){s.craftProgress-=45;s.wood-=12;s.food-=6;s.gearKits=Math.min(6,s.gearKits+1);s.siegeMaterials=Math.min(6,s.siegeMaterials+1);this.event(s,'craft','A gear kit and siege materials are ready.','green',30)}
   }
   if(s.population>=18&&s.wood>=30&&!s.attack&&!s.projects.some(p=>p.commissioned)&&g.time>=(s.nextOpportunityAt||0)){s.nextOpportunityAt=g.time+150;this.event(s,'construction','Timber is available for a lodge construction commission.','green',150)}
   if(g.time>=(s.nextKingdomScoutAt||0)){

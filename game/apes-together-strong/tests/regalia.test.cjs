@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 
-function scenario(){
+function scenario(realEquipment=false){
   class Game{
     move(a,x,y,speed){return speed}
     hurt(a,n){return n}
@@ -19,6 +19,10 @@ function scenario(){
   // Exercise real supply movement and delivery without unrelated expeditions.
   env.ATSKingdom.prototype.tick=function(s){this.ensure(s);this.tickMissions(s)};
   env.ATSKingdom.prototype.event=()=>{};
+  if(realEquipment){
+    Object.assign(env,{ATSSiege:class{},ATSApeTactics:class{},ATSPrisonOperations:class{}});
+    for(const name of ['equipment','outfitting','armor-progression'])load(name);
+  }
   load('regalia');
   const g=new Game();
   const village=(id,x)=>({id,name:id,x,y:0,population:40,wood:300,food:300,
@@ -30,7 +34,11 @@ function scenario(){
     settlementId:s.id,job:i?'guardian':'workshop',species:'gorilla'})));
   g.apesById=new Map(g.apes.map(v=>[v.id,v]));
   g.settlementMembers=new Map(g.settlements.map(s=>[s.id,g.apes.filter(v=>v.settlementId===s.id)]));
-  g.equipment={fitItem(ape,body){ape.outfit={body};return true}};
+  if(realEquipment){
+    g.king={id:'king',x:0,y:0,hp:100};g.blastActive=()=>false;g.notify=()=>{};
+    for(const v of g.apes)v.maxHp=20;
+    a.structures[0].id='shop';
+  }else g.equipment={fitItem(ape,body){ape.outfit={body};return true}};
   const tick=n=>{for(let i=0;i<n;i++){for(const s of g.settlements)g.kingdom.tick(s);g.time++}};
   tick(1);
   return {a,b,g,tick,api:env.ATSRegalia};
@@ -75,4 +83,39 @@ test('a recalled material convoy cannot credit its destination',()=>{
   b.forge.stock.iron=8;api.send(g,b,a,'iron',8);
   for(const id of b.kingdomMissions[0].members)g.apesById.get(id).state='follow';
   tick(1);assert.equal(a.forge.stock.iron,0);assert.equal(b.kingdomMissions[0].status,'cancelled');
+});
+test('a governor banks one fitting, respects scope and delivers to an outlying worker',()=>{
+  const {a,g,tick,api}=scenario(true);
+  a.governorId='forest0';a.forge.scope='field';g.population=40;
+  api.setPolicy(a,'basicArmor');tick(15);
+  assert.equal(a.forge.progress,6);assert.equal(a.wood,300);
+  g.apes[1].hp=0;g.apes[2].x=850;a.forge.scope='residents';
+  a.forge=JSON.parse(JSON.stringify(a.forge));tick(1);
+  assert.equal(g.apes[2].outfit.body,'basicArmor');assert.equal(g.apes[2].maxHp,23);
+  assert.equal(a.wood,288);assert.equal(a.food,292);
+  api.setPolicy(a,'club');g.apes[0].outfit={weapon:'maul'};tick(12);
+  assert.equal(g.apes[2].outfit.weapon,'club');assert.equal(g.apes[0].outfit.weapon,'maul');
+  assert.equal(a.wood,283);
+});
+test('paid fittings survive loss, reload and attack without charging twice',()=>{
+  const {a,g}=scenario(true),e=g.equipment;
+  a.governorId='forest0';
+  assert.ok(e.orderBatch(a.id,'shop','basicArmor',['forest1']).ok);
+  g.time++;e.tick(1);g.apes[1].hp=0;g.apesById.delete('forest1');
+  e.restore(JSON.parse(JSON.stringify(e.serialize())));
+  assert.equal(e.batches.length,1);
+  a.attack=true;g.time++;e.tick(1);assert.equal(e.batches[0].progress,1);
+  a.attack=false;
+  for(let i=0;i<5;i++){g.time++;e.tick(1)}
+  assert.equal(e.batches.length,0);assert.equal(a.wood,288);
+  assert.equal(g.apes.filter(v=>v.outfit?.body==='basicArmor').length,1);
+});
+test('a paid workshop job is reassigned after the recipient dies',()=>{
+  const {a,g}=scenario(true),e=g.equipment;
+  a.governorId='forest2';assert.ok(e.purchase(a.id,'shop','cuffs').ok);
+  g.apesById.get(e.queue[0].actorId).hp=0;
+  e.restore(JSON.parse(JSON.stringify(e.serialize())));
+  for(let i=0;i<22;i++){g.time++;e.tick(1)}
+  assert.equal(e.queue.length,0);assert.equal(a.wood,264);
+  assert.equal(g.apes.filter(v=>v.hp>0&&v.equipment?.cuffs).length,1);
 });

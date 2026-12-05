@@ -11,6 +11,14 @@ const plans = {
   sovereign: {name:'Sovereign Mantle', rank:2, cost:{iron:4,resin:3,crystal:3}, seconds:25, guard:.38, attack:.35, pace:1.16,
     color:'#ffd57c', role:'Elite companies'}
 };
+// Standard orders use the same prices, unlocks and fitting effects as the
+// equipment screen. Never consume rare materials or replace custom weapons.
+const production={};
+for(const id of ['basicArmor','reinforcedArmor','heavyArmor','club','sling','warSpear','gauntlets','buckler','log','ironShield','medical','builder']){
+  const item=window.ATSOutfitItems?.[id];
+  if(item)production[id]={item,name:item.label,seconds:item.seconds,cost:{}};
+}
+Object.assign(production,plans);
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const percent = v => Math.round(v*100)+'%';
 const describe = cost => Object.entries(cost).map(([key,n])=>n+' '+key).join(' · ');
@@ -94,7 +102,14 @@ function imports(g,s,plan){
     if(best)send(g,best,s,material,quantity);
   }
 }
-function recipient(g,s,plan){
+function needsItem(g,a,item){
+  if(!g.equipment.outfitEligible(a,item))return false;
+  if(item.slot==='body')return true;
+  if(item.slot==='shield')return !(a.shield?.hp>0)||a.shield.maxHp<item.shieldHp;
+  if(item.slot==='weapon'&&(a.equipment?.cuffs||a.equipment?.torch||a.equipment?.spear))return false;
+  return !a.outfit?.[item.slot];
+}
+function recipient(g,s,plan,governor){
   const f=forge(s),busy=new Set((g.equipment.queue||[]).map(j=>j.actorId));
   for(const batch of g.equipment.batches||[]){
     for(let i=batch.index;i<batch.ids.length;i++)busy.add(batch.ids[i]);
@@ -103,10 +118,12 @@ function recipient(g,s,plan){
   for(const a of g.apes){
     if(a.id==='king'||a.hp<=0||['free','idle','young'].includes(a.state)||a.kingdomMission||a.expeditionCargo||
       a.recoveryRemaining||a.wallClimb||a.siegeTransition||busy.has(a.id)||g.time-(a.lastHit??-100)<3)continue;
-    if((plans[a.regalia]?.rank||0)>=plan.rank)continue;
+    if(plan.item?!needsItem(g,a,plan.item):(plans[a.regalia]?.rank||0)>=plan.rank)continue;
     const local=a.settlementId===s.id,field=!local&&a.state!=='settled'&&a.state!=='scout';
     if(!local&&!field||f.scope==='field'&&!field||f.scope==='residents'&&!local)continue;
-    if(distance(a,s)>Math.max(160,(s.radius||0)+45))continue;
+    // Deliver to working residents across their territory. Leave distant
+    // field units and deployed parties on their existing orders.
+    if(distance(a,s)>Math.max(160,(s.radius||0)+45)&&!(governor&&local&&a.state==='settled'))continue;
     const priority=(field?100:0)+(a.champion||a.general?30:0)+(a.job==='guardian'?15:0)+(a.trainingLevel||0);
     if(priority>score){choice=a;score=priority}
   }
@@ -121,7 +138,15 @@ function tick(g,s){
   const dt=Math.max(0,Math.min(5,now-(f.last??now)));
   f.last=now;
   if(!s.population||s.attack){f.status='Work pauses while the village is empty or under attack.';return}
-  if(!crew(g,s)){f.status='Build a workshop and allow a resident to staff it.';return}
+  const governor=s.governorId!=null&&g.apesById.get(s.governorId)?.hp>0;
+  if(!crew(g,s)){
+    if(governor&&f.policy&&s.wood>=8&&s.food>=s.population*1.5&&
+       !s.structures.some(w=>w.kind==='workShelter'&&!w.dead&&w.hp>0)&&
+       !s.projects?.some(p=>p.kind==='workShelter'&&!p.done)&&now>=(f.nextBuild||0)){
+      g.colonies?.queue(s,'workShelter');f.nextBuild=now+10;
+    }
+    f.status=s.projects?.some(p=>p.kind==='workShelter'&&!p.done)?'Workshop under construction.':'A completed workshop needs a resident woodworker.';return;
+  }
   const deposit=survey(g.world,s.x,s.y);
   f.harvest+=dt;
   if(f.harvest>=15){
@@ -129,29 +154,38 @@ function tick(g,s){
     const key=deposit.material;
     f.stock[key]+=Math.min(deposit.yield,Math.max(0,120-f.stock[key]));
   }
-  const governor=s.governorId!=null&&g.apesById.get(s.governorId)?.hp>0;
-  const id=f.order?.id||(governor&&f.policy),plan=plans[id];
+  const id=f.order?.id||(governor&&f.policy),plan=production[id];
+  if(!id&&f.policy){f.status='Appoint a governor to resume automatic orders.';return}
   if(f.active!==id){f.progress=0;f.active=id}
   if(!plan){f.status=f.policy?'Appoint a governor in Council to resume automatic orders.':'Gathering local materials.';return}
-  if(g.population<200&&!(g.progression?.tier>=2)){f.status='Reach Warlord at 200 living apes to fit regional armor.';return}
-  const ape=recipient(g,s,plan);
-  if(!ape){f.status='Waiting for an eligible adult in the village.';return}
-  if(governor&&f.policy&&now>=(f.nextImport||0)){
+  if(plan.item?g.population<plan.item.population:g.population<200&&!(g.progression?.tier>=2)){
+    f.status='Reach '+(plan.item?.population??200)+' living apes to make '+plan.name+'.';return
+  }
+  const ape=recipient(g,s,plan,governor);
+  if(!ape&&!governor){f.status='Waiting for an eligible adult in the village.';return}
+  if(governor&&f.policy&&!plan.item&&now>=(f.nextImport||0)){
     imports(g,s,plan);f.nextImport=now+20;
   }
   const missing=Object.entries(plan.cost).filter(([key,n])=>f.stock[key]<n)
     .map(([key,n])=>(n-f.stock[key])+' '+key);
-  const cost=price(ape),automatic=!f.order;
+  const cost=plan.item||price(ape||{}),automatic=!f.order;
   const woodReserve=automatic?Math.max(20,s.essentialWoodReserve||0):0;
   const foodReserve=automatic?s.population*(s.realmReserve||1.5):0;
   if(s.wood<cost.wood+woodReserve)missing.push('timber');
   if(s.food<cost.food+foodReserve)missing.push('food');
   if(missing.length){f.status='Waiting for '+missing.join(', ')+'.';return}
-  f.progress+=dt;
+  // Hold one ready fitting when nobody qualifies. No inventory is debited
+  // until a live recipient accepts it, even after a save or reassignment.
+  f.progress=Math.min(plan.seconds,f.progress+dt*(window.ATSRegions?.bonus(g,s)||1));
   f.status=plan.name+' · '+Math.max(0,Math.ceil(plan.seconds-f.progress))+'s remaining';
   if(f.progress<plan.seconds)return;
-  if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
-  ape.regalia=id;
+  if(!ape){f.status=plan.name+' ready. Waiting for an eligible adult in the selected group. Supplies are charged on delivery.';return}
+  if(plan.item){
+    if(!g.equipment.fitItem(ape,id))return;
+  }else{
+    if(ape.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(ape,'heavyArmor'))return;
+    ape.regalia=id;
+  }
   window.ATSOutfitArt?.warm(ape);
   s.wood-=cost.wood;s.food-=cost.food;
   for(const [key,n] of Object.entries(plan.cost))f.stock[key]-=n;
@@ -223,13 +257,15 @@ function panel(g,s,refresh){
   const incoming=inbound(g,s);
   if(Object.values(incoming).some(Boolean))root.append(element('p','On the road · '+describe(incoming)));
   root.append(element('p',f.status||'Resume play to update workshop status.','vc-note'));
-  root.append(choice('Fit armor to adults inside this village',[
+  root.append(choice('Recipients',[
     ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only']
   ],f.scope,value=>{f.scope=value;refresh()}));
-  root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(plans).map(([id,p])=>[id,p.name])],
+  root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(production).map(([id,p])=>[id,p.name])],
     f.policy,value=>{setPolicy(s,value);refresh()}));
   root.append(element('p',(s.governorId==null?'Appoint a leader under Governor for automatic production. ':'')+
-    'Governors import missing materials by carrier, finish manual orders first and keep food and building reserves. Manual orders use the full stores.'));
+    'Governors arrange a workshop, import regional materials, equip nearby troops or deliver to working residents. They finish manual forge orders first, protect reserves and hold one fitting ready when nobody qualifies. Manual orders use the full stores.'));
+  const item=production[f.policy]?.item;
+  if(item)root.append(element('p',item.label+' costs '+item.wood+' timber and '+item.food+' food per fitting. Governors upgrade armor and shields and fill empty weapon and utility slots.'));
   if(f.order){
     root.append(element('strong',plans[f.order.id].name+' · '+f.order.left+' remaining'),
       button('Cancel order',()=>{f.order=null;f.progress=0;refresh()}));
@@ -272,5 +308,5 @@ function panel(g,s,refresh){
   if(f.notice)root.append(element('p',f.notice));
   return root;
 }
-window.ATSRegalia={survey,panel,send,deliver,plans,setPolicy};
+window.ATSRegalia={survey,panel,send,deliver,plans,production,setPolicy};
 })();
