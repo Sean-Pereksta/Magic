@@ -50,7 +50,9 @@ function style(){
  .vc-stock{grid-template-columns:repeat(4,1fr);gap:1px;background:#40594a;border:1px solid #40594a;border-radius:0 0 12px 12px;overflow:hidden}
  .vc-stock>div{display:flex;gap:8px;align-items:center;background:#112a27;padding:10px}
  .vc-stock b{display:block;font-size:19px;color:#ffdf9e}
- .vc-nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+ .vc-nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0;scroll-margin-top:74px}
+ .vc .vc-quick-appointment summary{cursor:pointer;padding:12px 0;color:#ffe1a0}
+ .vc .vc-quick-appointment{margin:10px 0}
  .vc-nav .button{flex:1;background:#142f2e;color:#dbe9d9;border:1px solid #476455}
  .vc .button[aria-pressed=true],.vc .vc-go{background:#ebc779;color:#14231f;border-color:#f5d895}
  .vc-box,.vc .kingdom-controls,#build .build-card{padding:16px;border:1px solid #415e51;background:#112824;border-radius:12px}
@@ -89,6 +91,20 @@ function navigation(names,current,fn){
  for(const name of names){const b=button(name,()=>fn(name));b.setAttribute('aria-pressed',String(name===current));nav.append(b)}
  return nav
 }
+// Both menus rebuild their contents after saving. Keep the governor's current
+// position on edits, and bring the destination into view on section changes.
+function governorRefresh(root,refresh){
+ return ()=>{
+  const dialog=root.closest('.dialog'),top=dialog.scrollTop;
+  refresh();
+  dialog.scrollTop=top;
+ };
+}
+function revealSection(root){
+ const nav=root.querySelector('.vc-nav');
+ nav?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ nav?.scrollIntoView({block:window.innerWidth<=650?'start':'nearest'});
+}
 function trade(g,s,refresh){
  const root=el('section',null,'vc-box'),targets=[{id:'king',name:'Traveling army'},...g.settlements.filter(t=>t!==s&&t.population)];
  if(!targets.some(t=>t.id===destination))destination=targets[1]?.id||'king';
@@ -119,11 +135,24 @@ function overview(g,refresh,open){
  const pick=el('select');pick.setAttribute('aria-label','Manage village');
  for(const x of g.settlements){const o=el('option',x.name+' · '+num(x.population)+' residents'+(x.attack?' · Under attack':''));o.value=x.id;o.selected=x===s;pick.append(o)}
  pick.onchange=()=>{selected=g.settlements.find(x=>String(x.id)===pick.value).id;destination='';notice='';refresh()};
- const nav=navigation(['Village','Orders','Forge','Trade','Council','Defense'],overviewTab,n=>{overviewTab=n;notice='';refresh()});
- const top=el('section');if(g.settlements.length>1)top.append(pick);top.append(header(g,s),nav);list.prepend(top);
- const panels=Object.fromEntries(['Village','Orders','Forge','Trade','Council','Defense'].map(k=>[k,el('section',null,'vc-box')]));
+ const choose=name=>{
+  overviewTab=({Walls:'Defense',Build:'Orders'})[name]||name;
+  notice='';refresh();revealSection(list);
+ };
+ choose.tabs=['Village','Governor','Orders','Forge','Trade','Council','Defense'];
+ const nav=navigation(choose.tabs,overviewTab,choose);
+ const top=el('section');if(g.settlements.length>1)top.append(pick);
+ top.append(overviewTab==='Governor'?el('h3',s.name):header(g,s),nav);list.prepend(top);
+ const panels=Object.fromEntries(choose.tabs.map(k=>[k,el('section',null,k==='Governor'?'':'vc-box')]));
  for(const [k,p] of Object.entries(panels)){p.hidden=k!==overviewTab;row.append(p)}
  head.hidden=true;
+ const openGovernor=()=>choose('Governor');
+ if(overviewTab==='Village')panels.Village.append(ATSGovernor.summary(g,s,openGovernor));
+ if(overviewTab==='Governor')panels.Governor.append(ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
+ if(s.governorId!=null){
+  priority.querySelector('select').disabled=true;
+  priority.append(el('small','The governor sets work priorities. Choose a focus under Governor.'));
+ }
  panels.Village.append(el('h3','Village health'),detail,project,priority,actions);
  panels.Orders.append(el('h3','Place an order'));
  const local=g.colonies.lodgeAt(g.king)?.id===s.id||g.equipment.workshopAt?.()?.settlement?.id===s.id;
@@ -138,6 +167,13 @@ function overview(g,refresh,open){
  const regular=[...council.querySelectorAll('label')].find(l=>l.textContent.startsWith('Regular deliveries'));
  if(regular)panels.Trade.append(regular,regular.nextElementSibling);
  const spec=kingdom.querySelector('label'),desc=kingdom.querySelector('.kingdom-detail');
+ const appointment=council.querySelector('label');
+ if(appointment){
+  const details=el('details',null,'vc-quick-appointment'),note=appointment.nextElementSibling;
+  appointment.before(button('Manage governor',openGovernor),details);
+  details.append(el('summary','Quick appointment'),appointment);
+  if(note?.matches('.kingdom-detail'))details.append(note);
+ }
  panels.Council.append(el('h3','Village role'),spec,desc,council);
  kingdom.querySelector('select[aria-label$="supply destination"]')?.closest('.kingdom-actions')?.remove();
  const events=kingdom.querySelector('.kingdom-events');if(events)panels.Village.append(el('h3','Recent events'),events);
@@ -160,7 +196,7 @@ function defenseOrders(g,s,refresh,local){
  };
  const form=el('div',null,'vc-grid'),status=el('div',notice,'vc-note');status.setAttribute('role','status');
  if(notice)status.style.cssText='position:sticky;top:0;z-index:2;padding:10px;background:#19392e;border-radius:8px';
- root.append(status,el('h3','Governor orders'),el('p',s.governorId==null?'No governor is seated. Appoint one in the village council to carry out automatic wall orders. You can save instructions now.':'These orders apply to '+s.name+' only.'),form);
+ root.append(status,el('h3','Governor orders'),el('p',s.governorId==null?'Appoint a leader under Governor to carry out automatic wall orders. You can save instructions now.':'These orders apply to '+s.name+' only.'),form);
  const mode=field(form,'Wall construction',[['manual','Standard village planning'],['maintain','Maintain existing walls'],['ring','Complete one perimeter'],['expand','Expand when the village outgrows its walls']],policy.mode);
  const tier=field(form,'Automatic upgrade target',[[1,'Keep current tiers'],[2,names[2]],[3,names[3]]],policy.tier);
  const repairs=field(form,'Automatic repairs',[[1,'Repair damaged sections'],[0,'Do not order repairs']],policy.repairs?1:0);
@@ -304,9 +340,18 @@ function build(g,s,refresh){
  $('buildTitle').textContent='Village orders';
  const intro=dialog.querySelector('.build-heading')?.nextElementSibling;if(intro)intro.textContent='Orders use local supplies. Resume play to start work.';
  const tier=Math.max(0,(window.ATSMetropolis?.info(s)?.tier||1)-1)*5;
- resources.classList.add('vc');resources.replaceChildren(header(g,s));
- const choose=name=>{buildTab=name;notice='';build(g,s,refresh)};
- resources.append(navigation(['Build','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'],buildTab,choose));
+ resources.classList.add('vc');resources.replaceChildren(buildTab==='Governor'?el('h3',s.name):header(g,s));
+ const choose=name=>{
+  buildTab=({Defense:'Walls',Orders:'Build'})[name]||name;
+  notice='';build(g,s,refresh);revealSection(resources);
+ };
+ choose.tabs=['Build','Governor','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
+ resources.append(navigation(choose.tabs,buildTab,choose));
+ if(buildTab==='Build')resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
+ if(buildTab==='Governor')resources.append(ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
+ const gathering=$('expeditionPriority');
+ gathering.disabled=s.governorId!=null;
+ gathering.title=gathering.disabled?'The governor sets gathering priorities. Choose a focus under Governor.':'';
  const orders=$('equipmentCouncil'),progress=dialog.querySelector('.build-progress');
  for(const [tab,items] of Object.entries({Build:[$('buildCatalog'),$('buildFeedback')],Equipment:[orders],Gather:[$('resourceExpeditions')],Queue:[progress],Tribe:[$('tribalBuild'),$('buildTraining')]}))for(const e of items)hide(e,tab!==buildTab);
  if(buildTab==='Forge'&&window.ATSRegalia)resources.append(window.ATSRegalia.panel(g,s,refresh));
@@ -319,6 +364,7 @@ function build(g,s,refresh){
   label.append(menu);box.append(el('h3','Automatic trade'),label,el('p',(s.routeStatus?s.routeStatus+'. ':'')+'Send surplus food and timber every 90 seconds when safe. Set a return route at the other village for two-way trade.'));resources.append(box)
  }
  if(buildTab==='Gather'&&$('resourceExpeditions').hidden)resources.append(el('p','Visit the main hut to change collection ranges and dispatch gathering parties.'));
+ if(buildTab==='Gather'&&!$('resourceExpeditions').hidden&&gathering.disabled)resources.append(el('p',gathering.title));
  if(buildTab==='Queue'){
   const jobs=(g.equipment.batches||[]).filter(b=>b.settlementId===s.id);
   resources.append(el('h3','Equipment orders'));

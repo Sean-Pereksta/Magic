@@ -27,6 +27,12 @@ function survey(world,x,y){
 function forge(s){
   return s.forge ??= {stock:{iron:0,resin:0,crystal:0},harvest:0,progress:0,order:null,policy:'',scope:'all',status:''};
 }
+function setPolicy(s,id){
+  const f=forge(s);
+  f.policy=id;
+  f.nextImport=0;
+  if(!f.order)f.status=id?'Resume play to check workshop staffing and supplies.':'Manual orders only.';
+}
 function crew(g,s){
   return s.structures.find(w=>{
     if(w.kind!=='workShelter'||w.dead||w.hp<=0||(w.stage??4)!==4)return false;
@@ -221,8 +227,8 @@ function panel(g,s,refresh){
     ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only']
   ],f.scope,value=>{f.scope=value;refresh()}));
   root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(plans).map(([id,p])=>[id,p.name])],
-    f.policy,value=>{f.policy=value;f.nextImport=0;refresh()}));
-  root.append(element('p',(s.governorId==null?'Appoint a governor under Council for automatic production. ':'')+
+    f.policy,value=>{setPolicy(s,value);refresh()}));
+  root.append(element('p',(s.governorId==null?'Appoint a leader under Governor for automatic production. ':'')+
     'Governors import missing materials by carrier, finish manual orders first and keep food and building reserves. Manual orders use the full stores.'));
   if(f.order){
     root.append(element('strong',plans[f.order.id].name+' · '+f.order.left+' remaining'),
@@ -266,5 +272,5 @@ function panel(g,s,refresh){
   if(f.notice)root.append(element('p',f.notice));
   return root;
 }
-window.ATSRegalia={survey,panel,send,deliver,plans};
+window.ATSRegalia={survey,panel,send,deliver,plans,setPolicy};
 })();

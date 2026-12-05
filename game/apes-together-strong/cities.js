@@ -29,19 +29,87 @@ K.modifiers=function(s){
  return m;
 };
 K.available=function(s){return available.call(this,s).filter(a=>a.id!==s.governorId)};
+const focuses=new Set(['auto','growth','supply','defense','industry']);
+function governorStatus(g,s){
+ const focus=focuses.has(s.governorFocus)?s.governorFocus:'auto';
+ if(s.governorId==null)return {focus,title:'Manual rule',reason:'Appoint a governor to carry out the selected priority.'};
+ if(s.attack)return {focus,title:'Defending the village',reason:'Normal orders resume when the attack ends.',policy:'fortify',priority:s.wood<30?'wood':'balanced'};
+ const reserve=2*s.population;
+ if(s.food<reserve)return {focus,title:'Restocking food',reason:'Gather '+Math.ceil(reserve-s.food)+' more food to resume normal orders.',policy:'forage',priority:'food'};
+
+ const beds=s.housing-s.population;
+ const needsHome=focus==='growth'?beds<10:beds<=4;
+ const housingQueued=s.projects?.some(p=>!p.done&&['hut','longhouse','canopyHut'].includes(p.kind));
+ const plan={focus,policy:'balanced',priority:s.wood<30?'wood':'balanced',title:'Balancing village jobs',reason:'Workers cover construction, gathering and other local needs.'};
+ if(focus==='supply'){
+  Object.assign(plan,{policy:'forage',priority:'food',title:'Building food stores',reason:'Foragers and resource expeditions favor food.'});
+ }else if(focus==='industry'){
+  Object.assign(plan,{priority:'wood',title:'Gathering timber',reason:'Resource expeditions favor timber for construction and crafting.'});
+  if(!s.structures?.some(o=>o.kind==='workShelter'&&o.hp>0&&!o.dead)){
+   if(s.projects?.some(p=>p.kind==='workShelter'&&!p.done))plan.reason='The first workshop is in the construction queue.';
+   else if(s.wood<8)plan.reason='Gather '+Math.ceil(8-s.wood)+' more timber for the first workshop.';
+   else{
+    plan.project='workShelter';
+    plan.reason=s.constructionBlocked?'Builders need a clear workshop site.':'Builders will start the first workshop.';
+   }
+  }
+ }else if(focus==='defense'||(focus==='auto'&&beds>2&&s.population>=18)){
+  plan.policy='fortify';
+  if(focus==='defense')plan.priority='wood';
+  plan.title='Fortifying the village';
+  plan.reason='Guards take priority. Use Walls and guards to set a perimeter plan.';
+ }else if(focus==='growth'){
+  plan.priority=needsHome&&s.wood<30?'wood':'food';
+  plan.title='Making room for families';
+  plan.reason=needsHome?'Builders aim for ten spare beds.':'Housing has room. Expeditions favor food for growing families.';
+ }
+ if(needsHome&&!plan.project){
+  if(housingQueued)plan.reason+=' New housing is in the construction queue.';
+  else if(s.wood>=30&&s.food>reserve){
+   plan.project='hut';
+   plan.reason+=s.constructionBlocked?' Builders need a clear housing site.':' Builders will queue a family hut.';
+  }else if(focus==='growth')plan.reason='A spare home needs 30 timber in store and more than '+reserve+' food.';
+ }
+ return plan;
+}
+function release(s){
+ s.governorId=null;
+ s.policy=s.preGovernorPolicy||'balanced';
+ s.expeditionSettings.priority=s.preGovernorPriority||'balanced';
+ s._jobsAt=0;
+}
 function govern(g,s){
  if(s.governorId==null)return;
  if(!eligible(g,s).some(a=>a.id===s.governorId)){
-  s.governorId=null;s.policy=s.preGovernorPolicy||'balanced';s.expeditionSettings.priority=s.preGovernorPriority||'balanced';s._jobsAt=0;
+  release(s);
   g.kingdom.event(s,'vacancy','The governor’s seat is vacant.');return;
  }
- const policy=s.attack?'fortify':s.food<2*s.population?'forage':s.housing<=s.population+2?'balanced':s.population>=18?'fortify':'balanced';
- if(s.policy!==policy){s.policy=policy;s._jobsAt=0}
- const priority=policy==='forage'?'food':s.wood<30?'wood':'balanced';
- if(s.expeditionSettings.priority!==priority)s.expeditionSettings.priority=priority;
- // Keep one spare family home in the ordinary construction queue.
- if(!s.attack&&s.projects&&s.housing<=s.population+4&&s.wood>=30&&s.food>2*s.population&&
-    !s.projects.some(p=>!p.done&&['hut','longhouse','canopyHut'].includes(p.kind)))g.colonies.queue(s,'hut');
+ const plan=governorStatus(g,s);
+ if(s.policy!==plan.policy){s.policy=plan.policy;s._jobsAt=0}
+ s.expeditionSettings.priority=plan.priority;
+ if(plan.project&&s.projects)g.colonies.queue(s,plan.project);
+}
+function appoint(g,s,id){
+ if(id==null||id===''){
+  if(s.governorId!=null)release(s);
+  return {ok:true,reason:'Manual rule restored.'};
+ }
+ const leader=eligible(g,s).find(a=>String(a.id)===String(id));
+ if(!leader)return {ok:false,reason:'Choose an eligible resident.'};
+ if(s.governorId==null){
+  s.preGovernorPolicy=s.policy;
+  s.preGovernorPriority=s.expeditionSettings.priority;
+ }
+ s.governorId=leader.id;
+ s._jobsAt=0;
+ govern(g,s);
+ return {ok:true,reason:'Governor appointed.'};
+}
+function setFocus(g,s,id){
+ if(!focuses.has(id))return {ok:false,reason:'Choose a village priority.'};
+ s.governorFocus=id;
+ govern(g,s);
+ return {ok:true,reason:s.governorId==null?'Priority saved for the next governor.':'Governor priority updated.'};
 }
 function trade(g,s){
  if(!s.routeTo)return;
@@ -78,11 +146,8 @@ ATSKingdomUI.mountRow=function(g,s,row,opts={}){
  }
  const people=eligible(g,s);
  select('Governor',[['','Manual rule'],...people.map(a=>[a.id,window.ATSLineage?.name?.(a)||a.name||a.species+' '+a.id])],s.governorId,id=>{
-  const leader=people.find(a=>String(a.id)===id);
-  if(s.governorId==null){s.preGovernorPolicy=s.policy;s.preGovernorPriority=s.expeditionSettings.priority}
-  s.governorId=leader?.id??null;
-  if(!leader){s.policy=s.preGovernorPolicy||'balanced';s.expeditionSettings.priority=s.preGovernorPriority||'balanced'}
-  govern(g,s);s._jobsAt=0;
+  const result=appoint(g,s,id);
+  if(!result.ok)opts.feedback?.(result.reason);
  });
  note('Choose a resident veteran, general, champion or level 2 trainee. Governors plan spare housing, adjust work and gathering priorities, stay home on supply runs and speed construction by 10%.');
  select('Regular deliveries',[['','Off'],...g.settlements.filter(t=>t!==s&&t.population).map(t=>[t.id,t.name])],s.routeTo,id=>{
@@ -145,6 +210,6 @@ R.drawApe=function(c,a,...args){
  }
  return result;
 };
-window.ATSCities={build,eligible,trade,govern,leisure};
+window.ATSCities={build,eligible,trade,govern,leisure,appoint,setFocus,governorStatus};
 })();
 
