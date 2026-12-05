@@ -48,15 +48,18 @@ function pose(a,p,options,time){
  return {...p,atlas,row:override?.[0]??row,column:override?.[1]??column,state,worker,tribe:options.tribeId||a.tribeId,sourceDirectionCount:8,illustratedArmor:true};
 }
 function armor(a,p){const atlas=atlasFor(a,p),item=window.ATSOutfitItems?.[window.ATSArmorProgression?.canonical(a.outfit?.[p.king?'royal':'body'])];return a.champion?.prisonChampion&&!p.king?{atlas,grade:3,fullBody:true}:item?{atlas,grade:item.grade,fullBody:true}:null}
-function frame(){return false}
+function frame(r,c,a,p,slot,g,image){
+ return !!a.regalia && !!window.ATSRegaliaArt?.draw(c,a,p,g,image);
+}
 // Complete repeated loadouts are one draw in the crowd, including front/rear
 // items and hand occlusion. Sources are composed only on appearance changes.
 function actor(r,c,a,p,slot,g,image,items){
+ if(a.regalia&&!window.ATSRegaliaArt?.ready)return false;
  if(!g||!image||!items?.length)return false;
  const registry=art(),low=r.quality==='low',density=p.king?2:Math.min(2,Math.max(1,Math.ceil((r.camera?.zoom||1)*(a.champion?1.5:r.useApeAtlas||low?1:1.25)*4)/4));let cache=r.loadoutComposites;
  if(!cache||cache.registry!==registry||cache.low!==low)cache=r.loadoutComposites={registry,low,entries:new Map(),standins:new Map(),pixels:0,hits:0,misses:0,deferred:0};
  const itemKey=items?.visualKey||items?.map(i=>i.id+':'+i.socket+':'+i.layer+':'+(i.damage===undefined?'':i.damage<.3?2:i.damage<.65?1:0)).join(',')||'';
- const baseKey=[p.atlas,p.row,p.state,slot,density,p.rear,low?0:a.coatVariant||0,itemKey].join('|'),key=p.column+'|'+baseKey;let entry=cache.entries.get(key);if(entry&&entry.source!==image){cache.pixels-=entry.pixels;entry.canvas.close?.();cache.entries.delete(key);entry=null}
+ const baseKey=[p.atlas,a.regalia||"",p.row,p.state,slot,density,p.rear,low?0:a.coatVariant||0,itemKey].join('|'),key=p.column+'|'+baseKey;let entry=cache.entries.get(key);if(entry&&entry.source!==image){cache.pixels-=entry.pixels;entry.canvas.close?.();cache.entries.delete(key);entry=null}
  if(!entry){
   const prior=cache.standins.get(baseKey);if(!p.king&&!a.champion&&['run','sprint','idle'].includes(p.state)&&prior?.source===image&&(r._outfitNewFrames||0)>=8){c.drawImage(prior.canvas,prior.x,prior.y,prior.width,prior.height);cache.deferred++;return true}
   r._outfitNewFrames=(r._outfitNewFrames||0)+1;
@@ -65,7 +68,8 @@ function actor(r,c,a,p,slot,g,image,items){
   const width=Math.ceil(right-left),height=Math.ceil(bottom-top),pixels=Math.ceil(width*density)*Math.ceil(height*density),limit=low?10000000:16000000;
   while(cache.entries.size>=(low?512:1024)||cache.pixels+pixels>limit){const first=cache.entries.keys().next().value;if(first===undefined)break;cache.pixels-=cache.entries.get(first).pixels;const old=cache.entries.get(first);if(cache.standins.get(old.baseKey)===old)cache.standins.delete(old.baseKey);old.canvas.close?.();cache.entries.delete(first)}
   const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(Math.ceil(width*density),Math.ceil(height*density)):document.createElement('canvas');canvas.width=Math.ceil(width*density);canvas.height=Math.ceil(height*density);const cc=canvas.getContext('2d'),originX=-left,originY=-top;cc.scale(density,density);cc.translate(originX,originY);const f=g.f;
-  if(items)held.draw(r,cc,a,pose,slot,'rear',items);cc.drawImage(image,f.x,f.y,f.w,f.h,g.x,g.y,g.width,g.height);
+  if(items)held.draw(r,cc,a,pose,slot,'rear',items);
+  if(!frame(r,cc,a,pose,slot,g,image))cc.drawImage(image,f.x,f.y,f.w,f.h,g.x,g.y,g.width,g.height);
   if(items){held.draw(r,cc,a,pose,slot,'front',items);held.restoreHands(r,cc,a,pose,slot,items,image)}
   entry={baseKey,source:image,canvas:canvas.transferToImageBitmap?.()||canvas,pixels,x:-originX,y:-originY,width,height};cache.entries.set(key,entry);cache.pixels+=pixels;cache.misses++;
  }else cache.hits++;
@@ -74,4 +78,5 @@ function actor(r,c,a,p,slot,g,image,items){
 const render=ATSRenderer.prototype.draw;ATSRenderer.prototype.draw=function(...args){this._outfitNewFrames=0;return render.apply(this,args)};
 window.ATSOutfitArt={version:3,ready,atlasFor,marchFor,marchBase,pose,armor,frame,actor};
 })();
+
 

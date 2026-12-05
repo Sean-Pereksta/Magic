@@ -178,7 +178,7 @@ class Kingdom{
  sendSupplies(id,targetId='king'){
   const g=this.game,source=g.settlement(id),target=targetId==='king'?null:g.settlement(targetId);
   if(!source||targetId!=='king'&&!target||target===source)return{ok:false,reason:'Choose another settlement or the traveling army.'};
-  const cargo=Math.min(source.specialization==='supply'?60:40,Math.floor(source.food-source.population*1.5)),actors=this.available(source).slice(0,3);
+  const cargo=Math.min(source.specialization==='supply'?60:40,Math.floor(source.food-source.population*(source.realmReserve||1.5))),actors=this.available(source).slice(0,3);
   if(cargo<10||actors.length<2)return{ok:false,reason:'Keep a food reserve and at least two available carriers before sending supplies.'};
   const result=this.startMission(source,target,actors,'supply',{food:cargo,wood:target?Math.min(12,Math.max(0,Math.floor(source.wood-20))):0});
   if(result.ok){source.food-=cargo;source.wood-=result.mission.cargo.wood;this.event(source,'supply-departure','Carriers depart with '+cargo+' food for '+(target?.name||'the King')+'.','green',0)}return result;
@@ -212,7 +212,8 @@ class Kingdom{
    if(m.kind==='supply'){
     const ratio=actors.length/m.members.length,food=Math.floor((m.cargo.food||0)*ratio),wood=Math.floor((m.cargo.wood||0)*ratio);
     if(m.targetId==='king')this.game.food+=food;else{target.food+=food;target.wood+=wood}
-    this.event(s,'supply-arrival',food+' food delivered to '+(target.name||'the King')+'.','green',0);m.cargo={};m.returning=true;delete m.leg;for(const a of actors){a.kingdomMission.returning=true;delete a._activityTarget}continue;
+    const cargo=m.regaliaCargo&&window.ATSRegalia?window.ATSRegalia.deliver(target,m,ratio):food+' food';
+    this.event(s,'supply-arrival',cargo+' delivered to '+(target.name||'the King')+'.','green',0);m.cargo={};m.returning=true;delete m.leg;for(const a of actors){a.kingdomMission.returning=true;delete a._activityTarget}continue;
    }
    this.receiveSurvivors(target.id,actors,{facilityName:m.facilityName,celebration:m.kind==='survivors',kind:m.kind});m.status='complete';s._jobsAt=0;
   }

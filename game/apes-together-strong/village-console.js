@@ -4,7 +4,7 @@
 'use strict';
 const $=id=>document.getElementById(id),num=x=>Math.floor(x||0).toLocaleString();
 function limits(g,s,t){
- return {food:Math.max(0,Math.min(s.specialization==='supply'?60:40,Math.floor(s.food-s.population*1.5))),wood:t?Math.max(0,Math.min(12,Math.floor(s.wood-20))):0,actors:g.kingdom.available(s).slice(0,3)};
+ return {food:Math.max(0,Math.min(s.specialization==='supply'?60:40,Math.floor(s.food-s.population*(s.realmReserve||1.5)))),wood:t?Math.max(0,Math.min(12,Math.floor(s.wood-20))):0,actors:g.kingdom.available(s).slice(0,3)};
 }
 function send(g,s,id,food,wood){
  const t=id==='king'?null:g.settlement(id);
@@ -119,9 +119,9 @@ function overview(g,refresh,open){
  const pick=el('select');pick.setAttribute('aria-label','Manage village');
  for(const x of g.settlements){const o=el('option',x.name+' · '+num(x.population)+' residents'+(x.attack?' · Under attack':''));o.value=x.id;o.selected=x===s;pick.append(o)}
  pick.onchange=()=>{selected=g.settlements.find(x=>String(x.id)===pick.value).id;destination='';notice='';refresh()};
- const nav=navigation(['Village','Orders','Trade','Council','Defense'],overviewTab,n=>{overviewTab=n;notice='';refresh()});
+ const nav=navigation(['Village','Orders','Forge','Trade','Council','Defense'],overviewTab,n=>{overviewTab=n;notice='';refresh()});
  const top=el('section');if(g.settlements.length>1)top.append(pick);top.append(header(g,s),nav);list.prepend(top);
- const panels=Object.fromEntries(['Village','Orders','Trade','Council','Defense'].map(k=>[k,el('section',null,'vc-box')]));
+ const panels=Object.fromEntries(['Village','Orders','Forge','Trade','Council','Defense'].map(k=>[k,el('section',null,'vc-box')]));
  for(const [k,p] of Object.entries(panels)){p.hidden=k!==overviewTab;row.append(p)}
  head.hidden=true;
  panels.Village.append(el('h3','Village health'),detail,project,priority,actions);
@@ -133,6 +133,7 @@ function overview(g,refresh,open){
   const b=button(label,()=>{lastBuild=s;buildTab=tab;open(s,tab)});b.disabled=!local;links.append(b)
  }
  panels.Orders.append(links,el('p',s.projects?.length+' construction projects · '+(g.equipment.batches||[]).filter(b=>b.settlementId===s.id).length+' equipment batches'));
+ if(overviewTab==='Forge'&&window.ATSRegalia)panels.Forge.append(window.ATSRegalia.panel(g,s,refresh));
  panels.Trade.append(trade(g,s,refresh),el('h3','Automatic trade'));
  const regular=[...council.querySelectorAll('label')].find(l=>l.textContent.startsWith('Regular deliveries'));
  if(regular)panels.Trade.append(regular,regular.nextElementSibling);
@@ -305,9 +306,10 @@ function build(g,s,refresh){
  const tier=Math.max(0,(window.ATSMetropolis?.info(s)?.tier||1)-1)*5;
  resources.classList.add('vc');resources.replaceChildren(header(g,s));
  const choose=name=>{buildTab=name;notice='';build(g,s,refresh)};
- resources.append(navigation(['Build','Walls','Equipment','Trade','Gather','Queue','Tribe'],buildTab,choose));
+ resources.append(navigation(['Build','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'],buildTab,choose));
  const orders=$('equipmentCouncil'),progress=dialog.querySelector('.build-progress');
  for(const [tab,items] of Object.entries({Build:[$('buildCatalog'),$('buildFeedback')],Equipment:[orders],Gather:[$('resourceExpeditions')],Queue:[progress],Tribe:[$('tribalBuild'),$('buildTraining')]}))for(const e of items)hide(e,tab!==buildTab);
+ if(buildTab==='Forge'&&window.ATSRegalia)resources.append(window.ATSRegalia.panel(g,s,refresh));
  if(buildTab==='Walls')resources.append(wallPanel(g,s,refresh,true));
  if(buildTab==='Trade'){
   resources.append(trade(g,s,refresh));
