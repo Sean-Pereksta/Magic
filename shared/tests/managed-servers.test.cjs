@@ -110,6 +110,25 @@ test('Orbit Bloom Live Join admits a four-seat shift in progress and rejects uns
   assert.ok(!app.requests.some(url => /\/\/(too-large|queue)\./.test(url)));
 });
 
+test('Lantern Relay verifies a phone-hosted room and rejects incompatible or untrusted listings', async () => {
+  const game = 'lanternrelay';
+  const invalidSlots = listing(game, '0201', 'invalid-slots');
+  const invalidOrigin = listing(game, '0202', 'invalid-origin');
+  const wrongHost = listing(game, '0203', 'wrong-host');
+  const active = listing(game, '0204', 'mobile-room', 2, 'public', 'playing');
+  for (const doc of [invalidOrigin, wrongHost, active]) {
+    doc.fields.capacity.integerValue = '8';
+    doc.fields.joinable.booleanValue = true;
+  }
+  invalidOrigin.fields.origin.stringValue = 'http://192.168.1.10:8194';
+  invalidOrigin.fields.joinUrl.stringValue = invalidOrigin.fields.origin.stringValue + '/__catnmice/join';
+  const app = setup(game, [invalidSlots, invalidOrigin, wrongHost, active], {'wrong-host': {hostId: 'other'}});
+  app.open({live: true});
+  await settle();
+  assert.deepEqual(app.navigations, ['https://mobile-room.trycloudflare.com/__catnmice/join']);
+  assert.ok(!app.requests.some(url => /invalid-slots|192\.168\./.test(url)));
+});
+
 test('selection and private code preserve the chosen host and player name', async () => {
   const game = 'lastsignal', app = setup(game, [
     listing(game, '0002', 'alpha'), listing(game, '0003', 'beta'), listing(game, '0021', 'friends', 0, 'code'),

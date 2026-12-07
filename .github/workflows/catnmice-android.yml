@@ -1,0 +1,125 @@
+name: CatnMice Android
+on:
+  push:
+    branches: [main, codex/catnmice-android-v1-package]
+    paths:
+      - 'mobile-android/**'
+      - '!mobile-android/distribution/CatnMice-Launcher.apk'
+      - '!mobile-android/distribution/launcher.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile-android
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Verify published APK signature and checksum
+        if: hashFiles('mobile-android/distribution/CatnMice-Launcher.apk') != ''
+        working-directory: mobile-android/distribution
+        run: |
+          set -eu
+          echo "$(jq -r .sha256 launcher.json)  CatnMice-Launcher.apk" | sha256sum -c
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs CatnMice-Launcher.apk | tee "$RUNNER_TEMP/release-signer.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: $(jq -r .certificateSha256 launcher.json)" "$RUNNER_TEMP/release-signer.txt"
+      - name: Exercise the phone server with independent game clients
+        working-directory: mobile-android
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-test"
+          javac -d "$RUNNER_TEMP/host-test" app/src/main/java/com/catnmice/launcher/GameServer.java tests/HostTest.java
+          java -cp "$RUNNER_TEMP/host-test" HostTest host-game
+      - name: Compile release and upgrade fixtures
+        working-directory: mobile-android
+        run: |
+          set -eu
+          gradle :app:assembleRelease :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/mobile"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/mobile/launcher-unsigned.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mobile/base.apk"
+          base_code=$(jq -er '.elements[0].versionCode' app/build/outputs/apk/debug/output-metadata.json)
+          gradle :app:assembleDebug -PlauncherVersionCode=$((base_code + 1)) -PlauncherVersionName=acceptance-upgrade
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mobile/upgrade.apk"
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" "$RUNNER_TEMP/mobile/apksigner.jar"
+          cd "$RUNNER_TEMP/mobile" && sha256sum launcher-unsigned.apk apksigner.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-local-signing
+          path: |
+            ${{ runner.temp }}/mobile/launcher-unsigned.apk
+            ${{ runner.temp }}/mobile/apksigner.jar
+            ${{ runner.temp }}/mobile/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-acceptance-fixtures
+          path: |
+            ${{ runner.temp }}/mobile/base.apk
+            ${{ runner.temp }}/mobile/upgrade.apk
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        guest: [android, chromium, signed]
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile-android
+      - uses: actions/download-artifact@v4
+        with: {name: android-acceptance-fixtures, path: fixtures}
+      - name: Give Android Emulator KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: python -m pip install websocket-client==1.8.0 Pillow
+      - name: Fetch the preceding signed Android release for the in-place upgrade test
+        if: matrix.guest == 'signed'
+        run: |
+          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/catnmice-1.0.0.apk" https://raw.githubusercontent.com/Sean-Pereksta/Magic/534d6e9943c5c738fcb1ce95f1886ce9fee08db2/mobile-android/distribution/CatnMice-Launcher.apk
+          echo "e1639be910b0eef4c0cacc56bf539f70004c12b3e9ba7e63b644754167ada3d4  $RUNNER_TEMP/catnmice-1.0.0.apk" | sha256sum -c
+      - name: Install Cloudflare Tunnel for public invitation check
+        if: matrix.guest == 'android'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflared
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CATNMICE_PREVIOUS_RELEASE_APK: ${{ runner.temp }}/catnmice-1.0.0.apk
+          CATNMICE_SEPARATE_RELEASE_CHECK: '1'
+          CATNMICE_TEST_CLOUDFLARE: ${{ matrix.guest == 'android' && '1' || '0' }}
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: >-
+            if [ '${{ matrix.guest }}' = android ]; then
+            bash mobile-android/tests/run_emulated_pair.sh --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            elif [ '${{ matrix.guest }}' = signed ]; then
+            adb shell settings put secure immersive_mode_confirmations confirmed &&
+            CATNMICE_EPHEMERAL_GUEST=emulator-5554 python mobile-android/tests/android_acceptance.py --signed-release-only
+            --guest-serial emulator-5554 --ephemeral-release-apk mobile-android/distribution/CatnMice-Launcher.apk
+            --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            else
+            adb shell settings put secure immersive_mode_confirmations confirmed &&
+            python mobile-android/tests/android_acceptance.py --base-apk fixtures/base.apk --update-apk fixtures/upgrade.apk --report mobile-acceptance.json;
+            fi
+      - name: Verify the public invitation result
+        if: matrix.guest == 'android' && success()
+        run: python mobile-android/tests/cloudflare_probe.py --check-report mobile-acceptance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'android-acceptance-report-${{ matrix.guest }}', path: 'mobile-acceptance*'}

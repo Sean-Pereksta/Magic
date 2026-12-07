@@ -136,6 +136,7 @@
               <div class="live-lobbies-filters" role="group" aria-label="Filter live lobbies by game">
                 <button type="button" data-live-filter="all" aria-pressed="true">All Games</button>
                 ${managedGames.map(({key,name})=>`<button type="button" data-live-filter="${key}" aria-pressed="false">${escapeHtml(name)}</button>`).join("")}
+                <button type="button" data-live-filter="lanternrelay" aria-pressed="false">Lantern Relay</button>
               </div>
             </div>
             <p data-live-status role="status">Checking the directory…</p>

@@ -2110,7 +2110,7 @@ service cloud.firestore {
 
     match /managedGameDirectories/{game}/lobbies/{code} {
       function supportedGame() {
-        return game in ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush'];
+        return game in ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'lanternrelay'];
       }
       function validListing() {
         let d = request.resource.data;
@@ -2128,6 +2128,7 @@ service cloud.firestore {
           && d.queued is int && d.queued >= 0 && d.queued <= 1000
           && (game != 'mobamania' || (d.capacity == 6 && d.queued == 0))
           && (game != 'orbitbloom' || (d.capacity == 4 && d.queued == 0))
+          && (game != 'lanternrelay' || (d.capacity == 8 && d.queued == 0))
           && (game != 'historyrush' || (d.capacity >= 2 && d.capacity <= 4 && d.queued <= 12))
           && d.joinable is bool && (game == 'historyrush' || !d.joinable || d.players < d.capacity && d.phase != 'finished')
           && d.updatedAt == request.time && d.expiresAt is timestamp
