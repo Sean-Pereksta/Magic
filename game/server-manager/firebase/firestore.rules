@@ -9,7 +9,44 @@ service cloud.firestore {
     function tfUid() { return request.auth.uid; }
     function tfCode(id) { return id is string && id.matches('^[A-HJ-NP-Z2-9]{7}$'); }
     function tfText(s, maxLen) { return s is string && s.size() > 0 && s.size() <= maxLen; }
-    function tfDeck(s) { return s in ['vanguard','airwing','armored','raiders','siege','signals']; }
+    // Published deck documents carry owner, callsign, title, 16 card IDs, searchable
+    // title prefixes, revision and server timestamp. Room seats retain a snapshot.
+    function tfLibraryId(id) { return id is string && id.matches('^[A-Za-z0-9]{20}$'); }
+    function tfKnownCards(cards) {
+      return cards is list && cards.size() == 16 && cards.hasOnly([
+          'infantry','mortar','special','medic','scout','engineer','officer','rifle','drill','planner',
+          'commander','machine','anti','artillery','gas','mad','coms','sniper','rescue','reinforce',
+          'para','saboteur','dummy','veteran','flamethrower','footman','mine','turret','commando','recon',
+          'skirmisher','scanner','junker','bugger','dive','supplyplane','fighter','gladiator','carpet','grumman',
+          'escort','support','firefly','hawker','huntsman','pacifier','warblimp','interceptor','deployer','foxtrot',
+          'bombadier','tank','light','truck','armescort','dingo','jeep','flak','rocket','siege',
+          'goliath','repellant','scrapper','abrahm','outpost','transport','fracker','incindiary','rover','bulldozer',
+          'harley','hellcat','panzer','sherman','cruiser','sweeper','bunker','shockmortar'
+      ]);
+    }
+    function tfValidLibraryDeck(d) {
+      return d.keys().hasOnly(['ownerUid','name','author','cards','prefixes','version','updatedAt'])
+        && d.ownerUid == tfUid() && tfText(d.name,40) && tfText(d.author,28) && tfKnownCards(d.cards)
+        && d.prefixes is list && d.prefixes.size() > 0 && d.prefixes.size() <= 96
+        && d.prefixes.join('').size() <= 3500 && d.name.lower() in d.prefixes
+        && d.version is int && d.updatedAt == request.time;
+    }
+    match /threeFrontsDecks/{id} {
+      allow get: if tfSigned();
+      allow list: if tfSigned() && request.query.limit <= 21;
+      allow create: if tfSigned() && tfLibraryId(id) && tfValidLibraryDeck(request.resource.data)
+        && request.resource.data.version == 1;
+      allow update: if tfSigned() && resource.data.ownerUid == tfUid() && tfValidLibraryDeck(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1;
+    }
+    function tfMatchesPublished(deck) {
+      let published = get(/databases/$(database)/documents/threeFrontsDecks/$(deck.id)).data;
+      return deck.name == published.name && deck.cards == published.cards;
+    }
+    function tfDeck(s) {
+      return (s is string && s in ['vanguard','airwing','armored','raiders','siege','signals'])
+        || (s is map && s.keys().hasOnly(['id','name','cards']) && tfLibraryId(s.id) && tfMatchesPublished(s));
+    }
     function tfRating(n) { return n is int && n >= 0 && n <= 10000; }
     function tfRoom(id) { return /databases/$(database)/documents/threeFrontsRooms/$(id); }
     function tfPlayer(uid) { return /databases/$(database)/documents/threeFrontsPlayers/$(uid); }
