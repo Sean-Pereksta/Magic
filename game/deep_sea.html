@@ -114,15 +114,22 @@
   button:focus-visible,.upgradeCard:focus-visible,select:focus-visible{outline:3px solid #a7ffe5;outline-offset:3px;}
   @media(max-width:700px){#menu .card{padding:24px 18px}.seaRules{gap:9px;margin-top:16px}.seaRules div{font-size:11px}.seaRules strong{font-size:12px}#sizeBadge{left:8px;transform:none}#playTools{top:8px;right:8px;gap:4px}#playTools button,#playTools select{font-size:10px;padding:7px}#comboBadge{top:48px;font-size:18px}#huntHint{bottom:24px;max-width:55vw;font-size:11px}.controlsText{font-size:10px}#lockHint{display:none}}
 </style>
+<link rel="stylesheet" href="./deep-sea/interface.css">
+<style>
+  #glScene,#game{position:fixed;inset:0}
+  #glScene{pointer-events:none}
+  #game{z-index:1}
+</style>
 </head>
 <body>
+<canvas id="glScene" aria-hidden="true"></canvas>
 <canvas id="game"></canvas>
 <div id="mobileControls" aria-hidden="true"><div class="mobileStick" id="moveStick"><div class="knob" id="moveKnob"></div></div><div id="mobileAbilityButton" class="locked" data-label="SPECIAL"></div><div class="mobileStick" id="lookStick"><div class="knob" id="lookKnob"></div></div></div>
 <div id="sizeBadge">Size <span id="sizeBadgeTxt">1.00</span></div>
 <div id="comboBadge" aria-live="polite"></div>
 <div id="huntHint"></div>
 <div id="playTools"><select id="qualitySelect" aria-label="Visual quality"><option value="auto">Quality: Auto</option><option value="vivid">Quality: Vivid</option><option value="fast">Quality: Fast</option></select><button id="pauseBtn" aria-label="Pause game">Ⅱ Pause</button></div>
-<div id="pausePanel"><div class="card"><div class="eyebrow">TAKE A BREATH</div><h1>Dive paused</h1><p>The ocean will wait.</p><button id="resumeBtn">Keep swimming</button></div></div>
+<div id="pausePanel"><div class="card"><h1>Dive paused</h1><button id="resumeBtn">Keep swimming</button><button class="secondary" id="soundBtn" aria-pressed="true">Sound on</button></div></div>
 <div id="centerDot"></div>
 <div id="hud">
   <div class="row"><div class="title">DEEP SEA</div><div class="pill" id="zoneTxt">Surface</div></div>
@@ -158,12 +165,22 @@
   <p id="deadText">The abyss keeps what it catches.</p>
   <button id="restartBtn">Restart</button><button class="secondary" id="menuBtn">Menu</button>
 </div></div>
+<script src="./deep-sea/habitats.js"></script>
+<script src="./deep-sea/creatures.js"></script>
+<script src="./deep-sea/renderer.js"></script>
+<script src="./deep-sea/survival.js"></script>
+<script src="./deep-sea/giants.js"></script>
+<script src="./deep-sea/audio.js"></script>
+<script src="./deep-sea/interface.js"></script>
 <script>
 (() => {
   'use strict';
 
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d', { alpha:false });
+  const ctx = canvas.getContext('2d');
+  const oceanCanvas = document.getElementById('glScene');
+  const oceanRenderer = globalThis.DeepSeaRenderer?.create(oceanCanvas);
+  const sound = globalThis.DeepSeaAudio?.create();
   const ui = {
     hud: document.getElementById('hud'),
     menu: document.getElementById('menu'),
@@ -323,14 +340,14 @@
 
   const TAU = Math.PI * 2;
   const SURFACE_Y = -3.0;
-  const BOTTOM_Y = -1580;
-  const WORLD_RADIUS = 2350;
+  const INNER_TRENCH_DEPTH = 1580;
+  const INNER_OCEAN_RADIUS = 2350;
   const NEAR = .8;
   const MAX_FISH = 150;
   const MAX_PLANTS = 48;
   const MAX_BUBBLES = 125;
   const MAX_PARTICLES = 190;
-  const MAX_OBSTACLES = 168;
+  const MAX_OBSTACLES = 76;
   const PLAYER_PACE = 1.65;
   const FISH_PACE = 1.24;
   const PREDATOR_PACE = 1.32;
@@ -353,33 +370,20 @@
     const cp = Math.cos(pitch);
     return norm({ x:Math.sin(yaw)*cp, y:Math.sin(pitch), z:Math.cos(yaw)*cp });
   }
-  function depth01(y){ return clamp((Math.abs(y) - Math.abs(SURFACE_Y)) / (Math.abs(BOTTOM_Y) - Math.abs(SURFACE_Y)), 0, 1); }
-  function zoneForDepth(d){
-    if(d < .08) return 'Coral Nursery';
-    if(d < .18) return 'Sunlit Shelf';
-    if(d < .30) return 'Kelp Maze';
-    if(d < .44) return 'Reef Drop';
-    if(d < .58) return 'Twilight Slope';
-    if(d < .72) return 'Midnight Canyons';
-    if(d < .86) return 'Abyss';
-    return 'Hadal Trench';
-  }
+  function depth01(y){ return clamp((Math.abs(y) - Math.abs(SURFACE_Y)) / (INNER_TRENCH_DEPTH - Math.abs(SURFACE_Y)), 0, 1); }
   function waveHeight(x,z,t){ return Math.sin(x*.018 + t*1.3)*1.2 + Math.cos(z*.015 - t*1.05)*1.0 + Math.sin((x+z)*.010 + t*.65)*.55; }
   function radialDepth01(x,z){
     const r = Math.hypot(x,z);
-    return clamp(Math.pow(r / WORLD_RADIUS, 1.18), 0, 1);
+    return clamp(Math.pow(r / INNER_OCEAN_RADIUS, 1.18), 0, 1);
   }
   function floorHeight(x,z){
-    const r = Math.hypot(x,z);
-    const radial = radialDepth01(x,z);
-    const terraced = Math.floor(radial * 8) / 8;
-    const drop = radial < .18
-      ? radial * 190
-      : 34 + Math.pow(radial - .18, 1.22) * 1640;
-    const steps = terraced * 120 + Math.max(0, Math.sin(radial * Math.PI * 15)) * 13;
-    const canyon = Math.sin(Math.atan2(z,x)*5 + radial*9) * radial * 24;
-    const ripple = Math.sin(x*.014)*8 + Math.cos(z*.013)*7 + Math.sin((x+z)*.008)*11;
-    return clamp(SURFACE_Y - 44 - drop - steps + canyon + ripple, BOTTOM_Y + 18, SURFACE_Y - 18);
+    return DeepSeaHabitats.floorHeight(x,z,state.worldSeed);
+  }
+  function biomeAt(x,z){
+    return DeepSeaHabitats.biomeAt(x,z,state.worldSeed);
+  }
+  function frontier(x,z){
+    return DeepSeaHabitats.frontier(x,z,state.worldSeed);
   }
   function waterColumnY(x,z, preferredY, floorPad=12){
     return clamp(preferredY, floorHeight(x,z) + floorPad, SURFACE_Y - 4);
@@ -400,6 +404,9 @@
   const fishTypes = [
     // Gentle, tiny starter prey near the surface. These are intentionally slower and easier to catch.
     {name:'Sand Fleck Fry', color:'#fef3c7', color2:'#fff7ed', min:0, max:.12, size:.26, sizeMin:.18, sizeMax:.34, speed:3.8, cruiseSpeed:6.4, aggro:.00, danger:.01, detect:18, turn:2.1, turnSpeed:2.1, strategy:'drift', easyPrey:true, starter:true},
+    {name:'Copper Moonfish',color:'#dc9860',color2:'#fff5c7',min:.08,max:.65,size:1.55,speed:11,aggro:0,danger:.02,detect:48,turn:2.2,strategy:'school',grazer:true},
+    {name:'Sponge Sail Ray',color:'#508fa5',color2:'#c9f5e8',min:.22,max:.9,size:2.65,speed:13,aggro:0,danger:.03,detect:58,turn:1.4,strategy:'arc',grazer:true},
+    {name:'Ribbon Oarfish',color:'#9ebfce',color2:'#ff826d',min:.46,max:1,size:3.8,speed:15,aggro:0,danger:.04,detect:65,turn:1.1,strategy:'arc',eel:true,grazer:true},
     {name:'Bubble Guppy', color:'#b7f5ff', color2:'#ffffff', min:0, max:.15, size:.31, sizeMin:.22, sizeMax:.42, speed:4.4, cruiseSpeed:7.2, aggro:.00, danger:.01, detect:20, turn:2.4, turnSpeed:2.4, strategy:'bubbleDrift', easyPrey:true, starter:true},
     {name:'Pea Darter', color:'#bbf7d0', color2:'#ecfeff', min:0, max:.18, size:.36, sizeMin:.26, sizeMax:.48, speed:6.3, cruiseSpeed:8.4, aggro:.01, danger:.01, detect:24, turn:2.8, turnSpeed:2.8, strategy:'shortHop', easyPrey:true, starter:true},
     {name:'Lazy Kelp Shiner', color:'#86efac', color2:'#fef9c3', min:0, max:.24, size:.46, sizeMin:.34, sizeMax:.58, speed:5.8, cruiseSpeed:7.8, aggro:.01, danger:.02, detect:25, turn:1.9, turnSpeed:1.9, strategy:'grazer', easyPrey:true, starter:true},
@@ -532,7 +539,7 @@
   const state = {
     mode:'menu', t:0, last:0, quality:1, fish:[], plants:[], bubbles:[], particles:[], bites:[], obstacles:[], flash:0,
     panic:{level:0,target:0,shake:0,pulse:0,nearest:null,nearestDist:9999,threats:0},
-    death:null,
+    death:null, worldSeed:0, survival:null, giants:[], giantEncounter:null, giantController:null,
     camera:{pos:{x:0,y:-8,z:0}, right:{x:1,y:0,z:0}, up:{x:0,y:1,z:0}, forward:{x:0,y:0,z:1}},
     player:{
       pos:{x:0,y:-16,z:0}, vel:{x:0,y:0,z:0}, yaw:0, pitch:-.02, size:1.0, mass:1, eaten:0, fishEaten:0,
@@ -557,7 +564,18 @@ const keys = Object.create(null);
   canvas.addEventListener('mousedown', e => { if(e.button === 0 && state.mode === 'play') biteLunge(); });
   addEventListener('pointerlockchange', () => { if(ui.lockHint) ui.lockHint.style.opacity = document.pointerLockElement === canvas ? .18 : .92; });
 
+  const seedParam = new URLSearchParams(location.search).get('seed');
+  const fixedSeed = seedParam !== null && /^\d{1,10}$/.test(seedParam) && Number(seedParam) <= 0xffffffff
+    ? Number(seedParam) : null;
   function reset(){
+    state.worldSeed = fixedSeed ?? Math.floor(Math.random()*4294967296);
+    state.giants=[];state.giantEncounter=null;state.giantController=DeepSeaGiants.create(state.worldSeed);
+    state.survival = DeepSeaSurvival.create({
+      seed:state.worldSeed, floorHeight, biomeAt, frontier, die, maxFish:MAX_FISH,
+      offshoreSite:(tier,bearing)=>DeepSeaHabitats.offshoreSite(tier,state.worldSeed,bearing),
+      landmark:id=>DeepSeaHabitats.landmark(id,state.worldSeed),
+      spawnShoal:school=>spawnFish(false,school)
+    });
     const p = state.player;
     p.pos = {x:0,y:waterColumnY(0,0,floorHeight(0,0)+22,10),z:0}; p.vel = {x:0,y:0,z:0}; p.yaw = 0; p.pitch = -.03; p.size = 1; p.mass = 1; p.eaten = 0; p.fishEaten = 0;
     p.upgradeCount = 0; p.upgradeCost = 4; p.nextUpgradeAt = 4; p.upgrades = Object.create(null); p.mods = baseMods(); p.visual = baseVisual();
@@ -567,16 +585,23 @@ const keys = Object.create(null);
     state.fish.length = 0; state.plants.length = 0; state.bubbles.length = 0; state.particles.length = 0; state.bites.length = 0; state.obstacles.length = 0; state.flash = 0;
     state.panic = {level:0,target:0,shake:0,pulse:0,nearest:null,nearestDist:9999,threats:0}; state.death = null; focal = baseFocal;
     ui.upgradePanel.style.display = 'none'; ui.abilityBar.style.display = 'flex'; if(ui.depthGauge) ui.depthGauge.style.display = 'block'; resetMobileStick('move'); resetMobileStick('look'); syncMobileUI();
-    for(let i=0;i<MAX_OBSTACLES;i++) spawnObstacle(true);
+    // Permanent hulls and chimneys also reserve space in the local obstacle field.
+    for(const id of ['wreck','vents']){
+      const collider = DeepSeaHabitats.landmarkCollider?.(id,state.worldSeed);
+      if(collider) state.obstacles.push(collider);
+    }
+    for(let i=state.obstacles.length;i<MAX_OBSTACLES;i++) spawnObstacle(true);
     for(let i=0;i<MAX_PLANTS;i++) spawnPlant(true);
     for(let i=0;i<MAX_FISH;i++) spawnFish(true);
     for(let i=0;i<MAX_BUBBLES;i++) spawnBubble(true);
     for(let i=0;i<MAX_PARTICLES;i++) spawnWaterParticle(true);
     rebuildSpatialIndexes();
-    updateCamera(0.016);
+    state.camera.pos = {x:p.pos.x,y:p.pos.y+9,z:p.pos.z-45};
+    updateCamera(1);
   }
 
   function start(){
+    sound?.unlock();
     reset();
     ui.menu.style.display='none';
     ui.dead.style.display='none';
@@ -597,7 +622,16 @@ const keys = Object.create(null);
     if(paused) document.exitPointerLock?.();
     else if(!IS_TOUCH) canvas.requestPointerLock?.()?.catch?.(()=>{});
     syncMobileUI();
+    updateDiveInterface();
+    sound?.setPlaying(!paused);
   }
+  const soundButton = document.getElementById('soundBtn');
+  function syncSoundButton(){
+    soundButton.textContent = sound?.enabled ? 'Sound on' : 'Sound off';
+    soundButton.setAttribute('aria-pressed', String(!!sound?.enabled));
+  }
+  soundButton.onclick = () => { sound?.toggle(); syncSoundButton(); };
+  syncSoundButton();
   document.getElementById('pauseBtn').onclick = togglePause;
   document.getElementById('resumeBtn').onclick = togglePause;
   document.getElementById('qualitySelect').onchange = e => {
@@ -633,7 +667,17 @@ const keys = Object.create(null);
     {name:'Golden Lanternfish', color:'#ffc954', color2:'#fff8bc', size:.76}
   ].map(ft => ({...ft, min:0, max:1, sizeMin:ft.size*.7, sizeMax:ft.size*1.2, speed:13, cruiseSpeed:13, aggro:0, danger:.03, detect:36, turn:3.8, turnSpeed:3.8, strategy:'school', easyPrey:true, glow:true}));
 
-  function chooseFishType(atDepth){
+  const homeSpecies = {
+    reef:new Set(['Coral Finchfish','Garden Eel','Blue Tanglet','Reef Needleling']),
+    kelp:new Set(['Lazy Kelp Shiner','Kelp Nibbler','Kelp Snapper Pup','Copper Moonfish','Ribbon Eel']),
+    wreck:new Set(['Baby Barracuda','Reef Barracuda Pack','Moray Eel','Bone Barracuda','Copper Moonfish']),
+    cathedral:new Set(['Sponge Sail Ray','Stonejaw Ambusher','Glass Reaper','Blue Glider','Sailfish']),
+    vents:new Set(['Hooklight Phantom','Fangtooth Packlord','Canyon Pike','Lantern Stalker','Ribbon Oarfish']),
+    trench:new Set(['Ribbon Oarfish','Doom Ray','Hadal Crown Eel','Abyss Leviathan','Crowned Leviathan'])
+  };
+  function chooseFishType(atDepth,habitat){
+    const endemic = DeepSeaSurvival.preyFor(habitat);
+    if(endemic && Math.random()<.20) return endemic;
     // Every depth has a food chain: descending must not empty the ocean of edible prey.
     if(atDepth > .24 && Math.random() < .58) return lanternPrey[Math.floor(Math.random()*lanternPrey.length)];
     const valid = fishTypes.filter(f => {
@@ -642,12 +686,13 @@ const keys = Object.create(null);
       if(atDepth < .42 && f.pack) return false;
       return true;
     });
-    if(!valid.length) return fishTypes[0];
+    if(!valid.length) return nurseryFry;
     const dangerBoost = atDepth*atDepth;
     const shallowBoost = Math.max(0, 1 - atDepth*2.6);
     let total = 0;
     const weights = valid.map(f => {
       let w = 1 + f.size*.18;
+      if(homeSpecies[habitat]?.has(f.name)) w *= 4.5;
       if(f.easyPrey) w *= 2.4 + shallowBoost*3.1;
       if(f.starter && atDepth < .22) w *= 2.10;
       if((f.predator || f.danger > .5) && atDepth < .36) w *= f.earlyPredator ? (.32 + atDepth*.86) : (.08 + atDepth*.38);
@@ -689,6 +734,7 @@ const keys = Object.create(null);
     }
   }
   initFishTypeStats();
+  const nurseryFry = fishTypes.find(type=>type.name==='Sand Fleck Fry');
 
   // Broadphase queries conservatively include X/Z neighbors; callers apply 3D rules.
   const fishGrid = new Map(), obstacleGrid = new Map();
@@ -712,6 +758,11 @@ const keys = Object.create(null);
   function* queryGrid(grid,pos,radius){
     const x0=Math.floor((pos.x-radius)/GRID_CELL), x1=Math.floor((pos.x+radius)/GRID_CELL);
     const z0=Math.floor((pos.z-radius)/GRID_CELL), z1=Math.floor((pos.z+radius)/GRID_CELL);
+    // Ancient swimmers can sense farther than the entire streamed fish population.
+    if((x1-x0+1)*(z1-z0+1)>Math.max(128,grid.size*4)){
+      for(const bucket of grid.values())for(const item of bucket)if(!item.removed)yield item;
+      return;
+    }
     for(let x=x0;x<=x1;x++) for(let z=z0;z<=z1;z++){
       const bucket=grid.get(gridKey(x,z));
       if(bucket) for(const item of bucket) if(!item.removed) yield item;
@@ -761,53 +812,43 @@ const keys = Object.create(null);
     return {x, y, z};
   }
 
+  const localStructures = {
+    reef:['coralSpire','coralSpire','outcrop','arch'],
+    kelp:['kelpTower','kelpTower','algaeMass','outcrop'],
+    wreck:['outcrop','arch','wreck','outcrop','coralSpire'],
+    cathedral:['coralSpire','coralSpire','arch','outcrop'],
+    vents:['coralSpire','outcrop','outcrop','arch'],
+    trench:['outcrop','coralSpire','arch','outcrop'],
+    brine:['outcrop','coralSpire','outcrop'],ossuary:['arch','outcrop','arch'],rift:['coralSpire','outcrop','arch']
+  };
   function spawnObstacle(initial=false){
     const p = state.player.pos;
     for(let tries=0; tries<60; tries++){
       const s = initial ? {x:rnd(1160,-1160), y:rnd(-25,-470), z:rnd(1160,-1160)} : spawnAroundPlayer(82, 520);
       const spot = {x:s.x, y:waterColumnY(s.x, s.z, s.y, 14), z:s.z};
-      const rr = Math.hypot(spot.x, spot.z);
-      if(rr > WORLD_RADIUS - 70) continue;
       const baseY = floorHeight(spot.x, spot.z);
       const localD = Math.max(depth01(spot.y), radialDepth01(spot.x, spot.z));
-      let roll = Math.random();
-      let kind = 'coralSpire';
-      if(localD < .28){
-        if(roll < .22) kind = 'coralSpire';
-        else if(roll < .58) kind = 'kelpTower';
-        else if(roll < .78) kind = 'algaeMass';
-        else if(roll < .89) kind = 'arch';
-        else kind = 'arch';
-      } else {
-        if(localD > .22 && roll < .30) kind = 'wreck';
-        else if(roll < .43) kind = 'algaeMass';
-        else if(localD > .18 && roll < .54) kind = 'floatingRock';
-        else if(localD > .18 && roll < .74) kind = 'arch';
-        else if(roll < .90) kind = 'coralSpire';
-        else if(roll < .97) kind = 'arch';
-        else kind = 'coralSpire';
-      }
+      const structures = localStructures[biomeAt(spot.x,spot.z).id];
+      const kind = structures[Math.floor(Math.random()*structures.length)];
 
       let radius = 12, height = 60, posY = baseY, color = '#7c8ca6', slowTurn = 0, wreck = false, solid = true;
       if(kind === 'algaeMass'){
-        radius = rnd(58,30);
-        height = rnd(70,40);
-        const centerY = clamp(spot.y + rnd(36,-36), baseY + 34, SURFACE_Y - 18);
-        posY = centerY - height*.5;
+        radius = rnd(13,6);
+        height = rnd(22,9);
+        posY = baseY;
         color = '#3f8f5d'; slowTurn = .46;
-      } else if(kind === 'floatingRock'){
-        radius = rnd(44,22);
-        height = rnd(54,28);
-        const centerY = clamp(spot.y + rnd(50,-44), baseY + 44, SURFACE_Y - 24);
-        posY = centerY - height*.5;
+      } else if(kind === 'outcrop'){
+        radius = rnd(24,8);
+        height = rnd(23,9);
+        posY = baseY-1;
         color = '#64748b'; slowTurn = .76;
       } else if(kind === 'wreck'){
-        radius = rnd(112,62);
-        height = rnd(64,34);
+        radius = rnd(42,20);
+        height = rnd(27,13);
         posY = baseY + 4;
         color = '#475569'; slowTurn = .62; wreck = true;
       } else if(kind === 'arch'){
-        radius = rnd(30,14); height = rnd(92,38); posY = baseY; color = '#6b7280'; slowTurn = .78;
+        radius = rnd(21,8); height = rnd(51,20); posY = baseY; color = '#6b7280'; slowTurn = .78;
       } else if(kind === 'coralSpire'){
         radius = rnd(localD < .28 ? 18 : 14, 6);
         height = Math.min(rnd(localD < .28 ? 102 : 62, localD < .28 ? 34 : 24), Math.max(24, SURFACE_Y - 9 - baseY));
@@ -822,7 +863,7 @@ const keys = Object.create(null);
         // instead of stopping the player at the edge of the painted silhouette.
         collisionRadius = radius * .50;
         hullRadius = collisionRadius;
-      } else if(kind === 'floatingRock'){
+      } else if(kind === 'outcrop'){
         collisionRadius = radius * .66;
         hullRadius = collisionRadius;
       } else if(kind === 'wreck'){
@@ -832,7 +873,7 @@ const keys = Object.create(null);
         collisionRadius = Math.max(3.4, radius * .24);
         hullRadius = collisionRadius;
       }
-      if(posY + height > SURFACE_Y - 5){ height = Math.max(16, SURFACE_Y - 5 - posY); }
+      if(posY + height > SURFACE_Y - 5){ height = SURFACE_Y - 5 - posY; }
       if(height <= 12) continue;
       if(Math.hypot(spot.x-p.x, spot.z-p.z) < radius + 52 && yRangesOverlap(posY, posY+height, p.y-30, p.y+30)) continue;
       let overlap = false;
@@ -851,7 +892,7 @@ const keys = Object.create(null);
     }
   }
 
-  function spawnFish(initial=false){
+  function spawnFish(initial=false,school=null){
     if(state.fish.length >= MAX_FISH) return;
     const p = state.player;
     const openingShoal = initial && !state.fish.length;
@@ -860,7 +901,9 @@ const keys = Object.create(null);
       p.spawnGraceUntil = Math.max(p.spawnGraceUntil || 0,state.t + 7);
     }
     let pos;
-    if(initial){
+    if(school){
+      pos = {...school.pos};
+    } else if(initial){
       // Seed a nearby reef, including a visible opening shoal directly along the swim lane.
       const a = state.fish.length < 8 ? rnd(.10,-.10) : Math.random()*TAU;
       const r = state.fish.length < 8 ? rnd(34,22) : rnd(225,46);
@@ -868,12 +911,12 @@ const keys = Object.create(null);
       pos = {x, y:waterColumnY(x,z,p.pos.y+(state.fish.length < 8 ? rnd(2,-2) : rnd(26,-26)),10), z};
     } else {
       const forward = forwardFromAngles(p.yaw,p.pitch);
-      const a = p.yaw + rnd(1.65,-1.65), r = rnd(205,95);
+      const a = p.yaw + rnd(1.65,-1.65), r = rnd(205,95)+Math.max(0,p.size-14)*3.2;
       const x = p.pos.x + Math.sin(a)*r, z = p.pos.z + Math.cos(a)*r;
       pos = {x, y:waterColumnY(x,z,p.pos.y+forward.y*r*.4+rnd(32,-32),12), z};
     }
     let forcedType = null;
-    if(!initial && state.obstacles.length && Math.random() < .045){
+    if(!school && !initial && state.obstacles.length && Math.random() < .045){
       const wrecks = state.obstacles.filter(o => o.wreck && dist3(obstacleCenter(o), state.player.pos) < 330);
       if(wrecks.length){
         const w = wrecks[Math.floor(Math.random()*wrecks.length)];
@@ -885,20 +928,27 @@ const keys = Object.create(null);
     }
     const d = depth01(pos.y);
     const pDepth = depth01(state.player.pos.y);
-    let type = forcedType || chooseFishType(d);
-    if(initial && state.fish.length < 8) type = fishTypes[0];
+    let type = school?.type || forcedType || chooseFishType(d,biomeAt(pos.x,pos.z).id);
+    // Give each large hunter a territory. Long-bodied leviathans span much of the view.
+    if(!school && !forcedType && type.predator && type.size* (1+d*d*1.48) > 5){
+      const territory = type.apex ? 340 : 150;
+      if(state.fish.some(f=>!f.removed && f.type.predator && f.size>5 && dist3(f.pos,pos)<territory)){
+        type = DeepSeaSurvival.preyFor(biomeAt(pos.x,pos.z).id);
+      }
+    }
+    if(initial && state.fish.length < 8) type = nurseryFry;
     if(initial && state.fish.length >= 52 && !state.fish.some(f => f.type.predator)){
       type = fishTypes.find(ft => ft.name === 'Shallow Fanglet');
       pos = {x:42,y:waterColumnY(42,155,p.pos.y,12),z:155};
     }
     // Keep the first minutes full of bite-sized targets instead of mostly fast sprinters.
-    if(!forcedType && !type.predator && d < .24 && pDepth < .30 && state.player.size < 1.75 && Math.random() < .42){
+    if(!openingShoal && !school && !forcedType && !type.predator && d < .24 && pDepth < .30 && state.player.size < 1.75 && Math.random() < .42){
       const starters = fishTypes.filter(ft => ft.easyPrey && d >= ft.min && d <= ft.max);
       if(starters.length) type = starters[Math.floor(Math.random()*starters.length)];
     }
     const deepScale = type.easyPrey ? (1 + d*.18) : (1 + d*d*1.48);
     const hunter = !!(type.predator || type.monster || type.shark);
-    // Predators arrive outside bite range and stay tangible when the player grows.
+    // Give newly arrived hunters time to telegraph their approach.
     if(hunter && dist3(pos,p.pos) < 105){
       const away = norm(sub(pos,p.pos));
       pos = add(p.pos,mul(away,125));
@@ -913,32 +963,34 @@ const keys = Object.create(null);
     const schoolId = schooling ? Math.random().toString(36).slice(2) : null;
     const addFish = (fishPos, slot=0) => {
       if(state.fish.length >= MAX_FISH) return;
+      const leader = openingShoal && slot===0;
+      if(leader) fishPos = {x:p.pos.x,y:p.pos.y,z:p.pos.z+14};
       const memberYaw = yaw + rnd(.34,-.34);
       const memberPitch = clamp(pitch + rnd(.10,-.10), -.42, .42);
       const memberFwd = forwardFromAngles(memberYaw, memberPitch);
       const memberBaseSize = rnd(type.sizeMax ?? type.size*1.22, type.sizeMin ?? type.size*.78);
-      const memberSize = schooling
-        ? clamp(memberBaseSize * deepScale * Math.max(1,p.size*.65), .18, p.size*.86)
-        : Math.max(memberBaseSize * deepScale, p.size*(1.20 + d*.58));
+      const nativeSize = Math.max(.18, memberBaseSize*deepScale);
+      const memberSize = school ? Math.min(nativeSize,p.size*.82) : nativeSize;
       state.fish.push({
         id:Math.random().toString(36).slice(2), type, pos:fishPos, vel:mul(memberFwd, rnd(4.2, .7)), dir:memberFwd, yaw:memberYaw, pitch:memberPitch,
         size:memberSize, minSize:type.sizeMin, maxSize:type.sizeMax, cruiseSpeed:type.cruiseSpeed, turnSpeed:type.turnSpeed,
         phase:Math.random()*TAU, turnT:rnd(2,.2), biteCd:0, fleeT:0, surgeT:0, stunT:0, inkBlindT:0,
         mouthOpen:0, chompT:0, alpha:1, bubbleT:rnd(.9,.25), homeWreckId:home?.id || null,
-        packSlot:slot, packId, schoolId, chaseT:0, chaseCd:rnd(5.5,1.2), burstCd:rnd(2.2,.35), lastMode:'wander',
-        attackState:'stalk', attackT:rnd(2.4,1), attackDir:null, removed:false
+        packSlot:slot, packId, schoolId, habitatSchool:school?.tag, chaseT:0, chaseCd:rnd(5.5,1.2), burstCd:rnd(2.2,.35), lastMode:'wander',
+        attackState:'stalk', attackT:rnd(2.4,1), attackDir:null, nurseryLead:leader, removed:false
       });
     };
-    addFish(pos, type.pack ? 0 : Math.floor(Math.random()*5));
+    addFish(pos, type.pack || openingShoal ? 0 : Math.floor(Math.random()*5));
     if(schooling){
       const schoolCount = Math.min(initial && state.fish.length <= 8 ? 8 : Math.floor(rnd(9,4)), MAX_FISH-state.fish.length+1);
       for(let slot=1; slot<schoolCount; slot++){
-        const x = pos.x + (openingShoal ? rnd(2.4,-2.4) : rnd(10,-10));
-        const z = pos.z + (openingShoal ? rnd(6,-6) : rnd(12,-12));
+        const spread = school ? clamp(type.size,1,7) : 1;
+        const x = pos.x + (openingShoal ? (slot%2 ? -1 : 1)*(2+slot*1.7) : rnd(10,-10)*spread);
+        const z = pos.z + (openingShoal ? slot*2.4 : rnd(12,-12)*spread);
         addFish({x,y:waterColumnY(x,z,pos.y+(openingShoal ? rnd(1.4,-1.4) : rnd(5,-5)),10),z},slot);
       }
     }
-    const packChance = type.pack ? (d < .55 ? .18 : d < .70 ? .42 : .58) * (initial ? .55 : 1) : 0;
+    const packChance = type.pack && type.size*deepScale<5 ? (d < .55 ? .18 : d < .70 ? .42 : .58) * (initial ? .55 : 1) : 0;
     if(type.pack && state.fish.length < MAX_FISH - 1 && Math.random() < packChance){
       const packCount = Math.min(Math.random() < .62 ? 4 : 5, MAX_FISH - state.fish.length);
       for(let slot=1; slot<packCount; slot++){
@@ -958,7 +1010,7 @@ const keys = Object.create(null);
     const baseY = floorHeight(base.x, base.z);
     const shallow = d < .30;
     const height = rnd(shallow ? 92 : d>.6 ? 56 : 46, shallow ? 28 : d>.6 ? 18 : 12);
-    const tipY = clamp(baseY + height, BOTTOM_Y + 10, SURFACE_Y - 6);
+    const tipY = Math.min(baseY + height, SURFACE_Y - 6);
     state.plants.push({
       base:{x:base.x,y:baseY,z:base.z}, pos:{x:base.x + rnd(4,-4), y:tipY, z:base.z + rnd(4,-4)},
       size:rnd(1.45,.72) * (1 + d*.5), phase:Math.random()*TAU,
@@ -1060,6 +1112,17 @@ const keys = Object.create(null);
 
   function updateCamera(dt){
     const p = state.player;
+    if(state.mode==='menu'){
+      const angle = 1.05 + Math.sin(state.t*.09)*.32;
+      const camera = state.camera, distance = 22 + p.size*5;
+      camera.pos = {x:p.pos.x+Math.sin(angle)*distance, y:Math.min(SURFACE_Y-2,p.pos.y+5+Math.sin(state.t*.21)), z:p.pos.z+Math.cos(angle)*distance};
+      const aim = sub(p.pos,camera.pos);
+      const right = norm(cross({x:0,y:1,z:0},norm(aim)));
+      camera.forward = norm(add(aim,mul(right,W>680 ? -distance*.22 : 0)));
+      camera.right = norm(cross({x:0,y:1,z:0},camera.forward));
+      camera.up = norm(cross(camera.forward,camera.right));
+      return;
+    }
     const f = forwardFromAngles(p.yaw,p.pitch);
     const nearFloor = floorProximity01(p.pos, 92);
     const panic = state.panic?.level || 0;
@@ -1154,7 +1217,7 @@ const keys = Object.create(null);
 
   function collideWithObstacles(ent, rad){
     for(const o of nearbyObstacles(ent.pos,rad)){
-      if(o.solid === false) continue;
+      if(o.solid === false || (rad>o.height && rad>o.radius*2)) continue;
       const topY = obstacleTop(o);
       const verticalPad = Math.max(3, rad*.72);
       if(ent.pos.y < o.pos.y - verticalPad || ent.pos.y > topY + verticalPad) continue;
@@ -1196,7 +1259,7 @@ const keys = Object.create(null);
           if(o.kind === 'algaeMass'){
             const damp = clamp(.70 + glide, .70, .92);
             ent.vel.x *= damp; ent.vel.y *= .92; ent.vel.z *= damp;
-          } else if(o.wreck || o.kind === 'floatingRock'){
+          } else if(o.wreck || o.kind === 'outcrop'){
             const damp = clamp(.80 + glide, .80, .96);
             ent.vel.x *= damp; ent.vel.z *= damp;
           }
@@ -1266,13 +1329,17 @@ const keys = Object.create(null);
     return available.slice(0,3);
   }
   function showUpgrade(){
+    const options = currentUpgradeOptions();
+    if(!options.length){
+      state.player.nextUpgradeAt = Infinity;
+      return;
+    }
     state.mode = 'upgrade';
     resetMobileStick('move'); resetMobileStick('look'); syncMobileUI();
     document.exitPointerLock?.();
     const title = ui.upgradePanel.querySelector('h1');
     if(title) title.textContent = 'Choose an Evolution';
     const p = state.player;
-    const options = currentUpgradeOptions();
     ui.upgradeText.textContent = `Fish eaten: ${p.fishEaten}. Re-picking an evolution raises its level and applies a stronger total effect.`;
     ui.upgradeCards.innerHTML = '';
     for(const up of options){
@@ -1397,7 +1464,8 @@ const keys = Object.create(null);
     const f = forwardFromAngles(p.yaw,p.pitch);
     const right = {x:Math.cos(p.yaw), y:0, z:-Math.sin(p.yaw)};
     const deep = depth01(p.pos.y);
-    const accel = (22.6 + p.size*.75 + p.mods.accel*1.08 + deep*p.mods.deepSpeed) * PLAYER_PACE;
+    const swimmingSize = p.size<=40 ? p.size : 40+10*Math.log1p((p.size-40)/10);
+    const accel = (22.6 + swimmingSize*.75 + p.mods.accel*1.08 + deep*p.mods.deepSpeed) * PLAYER_PACE;
     const maxSprint = sprintMax(p);
     if(p.sprintEnergy == null) p.sprintEnergy = maxSprint;
     p.sprintEnergy = clamp(p.sprintEnergy, 0, maxSprint);
@@ -1457,7 +1525,7 @@ const keys = Object.create(null);
     p.chompT = Math.max(0, p.chompT - dt);
     p.killBoostT = Math.max(0, p.killBoostT - dt);
 
-    const drag = Math.exp(-(1.68 + p.size*.040 - p.mods.drag) * dt);
+    const drag = Math.exp(-Math.max(.45,1.68 + swimmingSize*.040 - p.mods.drag) * dt);
     p.vel.x *= drag; p.vel.y *= drag; p.vel.z *= drag;
     const killBoost = p.killBoostT > 0 ? p.mods.killBoost*4 : 0;
     const max = (25.4 + Math.sqrt(p.size)*3.05 + p.mods.speed + deep*p.mods.deepSpeed + killBoost) * PLAYER_PACE + (p.sprinting ? 24.5 + p.mods.sprint*1.55 : 0);
@@ -1471,17 +1539,10 @@ const keys = Object.create(null);
     p.pitch = clampPlayerPitch(p, p.pitch);
     collideWithObstacles({pos:p.pos, vel:p.vel}, 3.8 + p.size*1.15);
 
-    const rr = Math.hypot(p.pos.x,p.pos.z);
-    if(rr > WORLD_RADIUS){
-      const k = WORLD_RADIUS / rr;
-      p.pos.x *= k; p.pos.z *= k;
-      p.vel.x -= (p.pos.x/rr) * Math.abs(dot(p.vel,{x:p.pos.x/rr,y:0,z:p.pos.z/rr}));
-      p.vel.z -= (p.pos.z/rr) * Math.abs(dot(p.vel,{x:p.pos.x/rr,y:0,z:p.pos.z/rr}));
-    }
   }
 
   function fishPredatorIntent(f){
-    return !!(f?.type && (f.type.predator || f.type.aggro > .24 || f.type.danger > .22 || f.type.monster || f.type.shark || f.size > 1.75));
+    return !!(f?.type && !f.type.grazer && (f.type.predator || f.type.aggro > .24 || f.type.danger > .22 || f.type.monster || f.type.shark));
   }
 
   function fishCanEatFish(hunter, prey){
@@ -1589,7 +1650,7 @@ const keys = Object.create(null);
       const f = state.fish[i];
       if(f.removed){ state.fish.splice(i,1); continue; }
       let dToPlayer = dist3(f.pos, p.pos);
-      if(dToPlayer > 350){ f.removed = true; state.fish.splice(i,1); continue; }
+      if(dToPlayer > 350+Math.max(0,p.size-14)*4){ f.removed = true; state.fish.splice(i,1); continue; }
       f.biteCd = Math.max(0, f.biteCd - dt);
       f.turnT -= dt;
       f.bubbleT -= dt;
@@ -1635,9 +1696,9 @@ const keys = Object.create(null);
       const intimidation = p.mods.intimidate;
       const playerCanEat = f.size <= p.size*(.94 + p.mods.bitePower);
       const activeGuard = (p.aegisT || 0) > 0 ? (p.mods.damageReduce || 0) + .24 : 0;
-      const fishCanEatPlayer = f.size >= p.size*(1.08 + p.mods.armor + p.mods.predatorResist + activeGuard + intimidation*.12);
+      const fishCanEatPlayer = predatorIntent && f.size >= p.size*(1.08 + p.mods.armor + p.mods.predatorResist + activeGuard + intimidation*.12);
       const baseAggroRange = f.type.aggroRange || f.type.detect || 60;
-      const detectRange = baseAggroRange * (0.82 + f.type.aggro*.28) * stealthMul;
+      const detectRange = baseAggroRange * (0.82 + f.type.aggro*.28) * stealthMul * state.survival.detectionScale();
       const playerPriorityRange = detectRange * (f.type.predator || f.type.shark || f.type.monster ? 1.05 : .78);
       const chaseRange = detectRange * (1.38 + (f.type.aggro||0)*.62 + (f.type.apex ? .22 : 0));
       const chaseCommitted = fishCanEatPlayer && f.chaseT > 0 && dToPlayer < chaseRange;
@@ -1662,7 +1723,7 @@ const keys = Object.create(null);
           if(mode === 'surge') f.surgeT = Math.max(f.surgeT,.44);
         } else if(f.type.strategy === 'shelfAmbush'){
           const baseY = floorHeight(preyTarget.pos.x, preyTarget.pos.z) + 12 + f.size*1.8;
-          const hidePoint = {x:preyTarget.pos.x, y:clamp(baseY, BOTTOM_Y+28, SURFACE_Y-14), z:preyTarget.pos.z};
+          const hidePoint = {x:preyTarget.pos.x, y:Math.min(baseY, SURFACE_Y-14), z:preyTarget.pos.z};
           desired = preyDist > 36 + f.size*8 ? norm(sub(hidePoint, f.pos)) : norm(add(toPrey,{x:0,y:.18,z:0}));
           mode = preyDist > 36 + f.size*8 ? 'stalk' : 'surge';
           if(mode === 'surge') f.surgeT = Math.max(f.surgeT,.42);
@@ -1671,7 +1732,7 @@ const keys = Object.create(null);
           desired = norm(add(toPrey, mul(side, Math.sin(state.t*3.6+f.phase)*.54)));
           mode = preyDist < 30 + f.size*7 ? 'surge' : 'hunt';
         } else if(f.type.strategy === 'lowSurge'){
-          const belowPrey = {x:preyTarget.pos.x, y:clamp(preyTarget.pos.y - 26 - f.size*2.4, BOTTOM_Y+26, SURFACE_Y-18), z:preyTarget.pos.z};
+          const belowPrey = {x:preyTarget.pos.x, y:waterColumnY(preyTarget.pos.x,preyTarget.pos.z,preyTarget.pos.y-26-f.size*2.4,12), z:preyTarget.pos.z};
           const horiz = Math.hypot(f.pos.x-preyTarget.pos.x, f.pos.z-preyTarget.pos.z);
           if(f.pos.y > preyTarget.pos.y - 18 && horiz > 14){ desired = norm(sub(belowPrey, f.pos)); mode = 'stalk'; }
           else { desired = norm(add(toPrey,{x:0,y:.36,z:0})); mode = 'surge'; f.surgeT = Math.max(f.surgeT,.38); }
@@ -1688,7 +1749,7 @@ const keys = Object.create(null);
           desired = norm(add(add(toPrey, mul(side, Math.sin(state.t*1.7+f.phase)*1.05)), {x:0,y:Math.cos(state.t*1.7+f.phase)*.48,z:0}));
           mode = preyDist < 42 + f.size*9 ? 'surge' : 'hunt';
         } else if(f.type.strategy === 'verticalAmbush'){
-          const belowPrey = {x:preyTarget.pos.x, y:clamp(preyTarget.pos.y - 58 - f.size*4.5, BOTTOM_Y+32, SURFACE_Y-26), z:preyTarget.pos.z};
+          const belowPrey = {x:preyTarget.pos.x, y:waterColumnY(preyTarget.pos.x,preyTarget.pos.z,preyTarget.pos.y-58-f.size*4.5,12), z:preyTarget.pos.z};
           if(preyDist > 44 + f.size*9 && f.pos.y > preyTarget.pos.y - 38){ desired = norm(sub(belowPrey, f.pos)); mode = 'stalk'; }
           else { desired = norm(add(toPrey,{x:0,y:.78,z:0})); mode = 'surge'; f.surgeT = Math.max(f.surgeT,.56); }
         } else if(f.type.strategy === 'abyssPulse'){
@@ -1719,7 +1780,7 @@ const keys = Object.create(null);
           if(mode === 'surge') f.surgeT = Math.max(f.surgeT,.50);
         } else if(f.type.strategy === 'shelfAmbush'){
           const baseY = floorHeight(p.pos.x, p.pos.z) + 13 + f.size*2.0;
-          const hidePoint = {x:p.pos.x, y:clamp(baseY, BOTTOM_Y+30, SURFACE_Y-16), z:p.pos.z};
+          const hidePoint = {x:p.pos.x, y:Math.min(baseY, SURFACE_Y-16), z:p.pos.z};
           desired = dToPlayer > 38 + f.size*8 ? norm(sub(hidePoint, f.pos)) : norm(add(toPlayer,{x:0,y:.24,z:0}));
           mode = dToPlayer > 38 + f.size*8 ? 'stalk' : 'surge';
           if(mode === 'surge') f.surgeT = Math.max(f.surgeT,.48);
@@ -1735,7 +1796,7 @@ const keys = Object.create(null);
             mode = 'stalk';
           } else { desired = norm(add(toPlayer, {x:0,y:.15,z:0})); mode = 'surge'; f.surgeT = Math.max(f.surgeT,.40); }
         } else if(f.type.strategy === 'lowSurge'){
-          const belowPlayer = {x:p.pos.x, y:clamp(p.pos.y - 45 - f.size*3, BOTTOM_Y+28, SURFACE_Y-20), z:p.pos.z};
+          const belowPlayer = {x:p.pos.x, y:waterColumnY(p.pos.x,p.pos.z,p.pos.y-45-f.size*3,12), z:p.pos.z};
           const horiz = Math.hypot(f.pos.x-p.pos.x, f.pos.z-p.pos.z);
           if(f.pos.y > p.pos.y - 28 && horiz > 18){ desired = norm(sub(belowPlayer, f.pos)); mode = 'stalk'; }
           else { desired = norm(add(toPlayer,{x:0,y:.55,z:0})); mode = 'surge'; f.surgeT = Math.max(f.surgeT,.45); }
@@ -1757,7 +1818,7 @@ const keys = Object.create(null);
           mode = dToPlayer < 42 + f.size*9 ? 'surge' : 'hunt';
           if(mode === 'surge') f.surgeT = Math.max(f.surgeT,.46);
         } else if(f.type.strategy === 'verticalAmbush'){
-          const belowPlayer = {x:p.pos.x, y:clamp(p.pos.y - 68 - f.size*4.5, BOTTOM_Y+36, SURFACE_Y-30), z:p.pos.z};
+          const belowPlayer = {x:p.pos.x, y:waterColumnY(p.pos.x,p.pos.z,p.pos.y-68-f.size*4.5,12), z:p.pos.z};
           const horiz = Math.hypot(f.pos.x-p.pos.x, f.pos.z-p.pos.z);
           if(f.pos.y > p.pos.y - 42 && horiz > 16){ desired = norm(sub(belowPlayer, f.pos)); mode = 'stalk'; }
           else { desired = norm(add(toPlayer,{x:0,y:.82,z:0})); mode = 'surge'; f.surgeT = Math.max(f.surgeT,.60); }
@@ -1816,6 +1877,10 @@ const keys = Object.create(null);
       if(f.pos.y > SURFACE_Y - 10) desired.y -= 1.20;
       const floorNear = localFloor + 16;
       if(f.pos.y < floorNear) desired.y += 1.25;
+      if(f.nurseryLead && state.t < p.spawnGraceUntil-4){
+        desired=forwardFromAngles(0,0);
+        mode='wander';
+      }
 
       const envTurnSlow = obstacleTurnSlow(f.pos, f.size*1.2);
       const turnRate = (f.type.turnSpeed || f.type.turn || 2.4) * envTurnSlow * (mode==='surge' ? .88 : mode==='flee' ? 1.34 : 1.08);
@@ -1846,8 +1911,6 @@ const keys = Object.create(null);
       f.pos.x += f.vel.x*dt; f.pos.y += f.vel.y*dt; f.pos.z += f.vel.z*dt;
       f.pos.y = clamp(f.pos.y, floorHeight(f.pos.x,f.pos.z)+7, SURFACE_Y-4);
       collideWithObstacles(f, 3.3 + f.size*1.05);
-      const rr = Math.hypot(f.pos.x,f.pos.z);
-      if(rr > WORLD_RADIUS + 90){ f.pos.x *= (WORLD_RADIUS+90)/rr; f.pos.z *= (WORLD_RADIUS+90)/rr; f.dir.x *= -1; f.dir.z *= -1; }
       f.phase += dt * (4 + Math.hypot(f.vel.x,f.vel.y,f.vel.z)*.55);
 
       const toPlayerNow = norm(sub(p.pos,f.pos));
@@ -1866,11 +1929,11 @@ const keys = Object.create(null);
 
       dToPlayer = dist3(f.pos, p.pos);
       const eatR = 3.0 + p.size*2.0 + f.size*1.0 + p.mods.biteReach;
-      if(dToPlayer < eatR){
+      if(state.mode === 'play' && dToPlayer < eatR){
         if(f.size <= p.size*(.94 + p.mods.bitePower)){
           eatFish(i, f);
           continue;
-        } else if(!protectedStart && f.attackState !== 'windup' && f.attackState !== 'recover' && f.size >= p.size*(1.08 + p.mods.armor + p.mods.predatorResist + (((p.aegisT||0)>0) ? (p.mods.damageReduce||0)+.24 : 0))){
+        } else if(!protectedStart && fishCanEatPlayer && f.attackState === 'lunge'){
           const glanceChance = clamp((p.mods.glancing || 0) + ((p.aegisT||0)>0 ? .18 : 0), 0, .55);
           if(glanceChance > 0 && Math.random() < glanceChance){
             const away = norm(sub(p.pos, f.pos));
@@ -1904,12 +1967,18 @@ const keys = Object.create(null);
     }
   }
   function eatFish(index, fish){
-    const p = state.player;
     if(fish.removed) return;
     fish.removed = true;
+    state.fish.splice(index,1);
+    feedPlayer(fish);
+  }
+  function updateGiants(dt){
+    state.giantController.update(state,dt,{floorHeight,frontier,onMeal:feedPlayer,die});
+  }
+  function feedPlayer(fish){
+    const p = state.player;
     if(state.bites.length < 160) state.bites.push({pos:{...fish.pos}, t:0, life:.36, r:5+fish.size*1.5, eat:true});
     emitBloodMist(fish.pos, fish.size);
-    state.fish.splice(index,1);
     p.eaten++;
     p.fishEaten++;
     p.combo = state.t < (p.comboUntil || 0) ? (p.combo || 0)+1 : 1;
@@ -1919,8 +1988,12 @@ const keys = Object.create(null);
     p.chompT = .22; p.mouthOpen = 1;
     p.killBoostT = Math.max(p.killBoostT, 1.3);
     p.sprintEnergy = Math.min(sprintMax(p),(p.sprintEnergy || 0)+7);
-    p.mass += (.12 + fish.size*.14) * (1+Math.min(12,p.combo-1)*.04);
-    p.size = Math.min(28, Math.sqrt(p.mass));
+    const assimilation = Math.max(1,p.size/14);
+    const nutrition = .12 + fish.size*.14 + fish.size*fish.size*.22/assimilation;
+    p.mass += nutrition * (1+Math.min(12,p.combo-1)*.04);
+    state.survival.eat(state,fish);
+    sound?.feed(p.combo);
+    p.size = Math.sqrt(p.mass);
     maybeTriggerUpgrade();
   }
 
@@ -1972,10 +2045,11 @@ const keys = Object.create(null);
       plant.pos.x = plant.base.x + Math.sin(state.t*.9 + plant.phase)*Math.min(5, plant.size*1.6);
       plant.pos.z = plant.base.z + Math.cos(state.t*1.1 + plant.phase)*Math.min(5, plant.size*1.6);
       plant.pos.y = clamp(plant.base.y + plant.height + Math.sin(state.t*.9 + plant.phase)*1.4, plant.base.y+8, SURFACE_Y-6);
-      if(dist3(plant.pos, p.pos) > 320){ state.plants.splice(i,1); continue; }
+      if(Math.hypot(plant.base.x-p.pos.x,plant.base.z-p.pos.z) > 320){ state.plants.splice(i,1); continue; }
       if(dist3(plant.pos, mouth) < 5 + p.size*1.8 + plant.size*2.4){
         p.mass += .016 * plant.size;
-        p.size = Math.min(28, Math.sqrt(p.mass));
+        state.survival.graze(state);
+        p.size = Math.sqrt(p.mass);
         p.eaten++;
         state.bites.push({pos:plant.pos, t:0, life:.30, r:4+plant.size*3, plant:true});
         state.plants.splice(i,1);
@@ -1987,8 +2061,8 @@ const keys = Object.create(null);
   function updateObstacles(dt){
     for(let i=state.obstacles.length-1;i>=0;i--){
       const o = state.obstacles[i];
-      if(o.kind !== 'algaeMass' && o.kind !== 'floatingRock' && !o.wreck) o.phase += dt;
-      if(Math.hypot(o.pos.x-state.player.pos.x, o.pos.z-state.player.pos.z) > 760) state.obstacles.splice(i,1);
+      if(!o.landmark && o.kind !== 'algaeMass' && o.kind !== 'outcrop' && !o.wreck) o.phase += dt;
+      if(!o.landmark && Math.hypot(o.pos.x-state.player.pos.x, o.pos.z-state.player.pos.z) > 760) state.obstacles.splice(i,1);
     }
     // Placement can legitimately fail in crowded terrain. Never retry indefinitely.
     for(let attempts=0;state.obstacles.length<MAX_OBSTACLES && attempts<4;attempts++) spawnObstacle(false);
@@ -2050,7 +2124,7 @@ const keys = Object.create(null);
   function updateUI(){
     const p = state.player;
     const d = depth01(p.pos.y);
-    ui.zoneTxt.textContent = zoneForDepth(d);
+    ui.zoneTxt.textContent = biomeAt(p.pos.x,p.pos.z).name;
     ui.zoneTxt.classList.toggle('danger', d>.58);
     ui.sizeTxt.textContent = p.size.toFixed(2);
     if(ui.sizeBadgeTxt) ui.sizeBadgeTxt.textContent = p.size.toFixed(2);
@@ -2064,8 +2138,9 @@ const keys = Object.create(null);
     if(ui.sprintFill){ ui.sprintFill.style.width = spct + '%'; ui.sprintFill.style.opacity = (p.sprinting && spct < 16 && Math.sin(state.t*38)<0) ? '.28' : '1'; }
     if(ui.depthMarker){ ui.depthMarker.style.top = (d*100).toFixed(1) + '%'; ui.depthGaugeLabel.textContent = meters + ' m'; }
     ui.eatenTxt.textContent = `${p.eaten} (${p.fishEaten} fish)`;
-    if(ui.nextUpgradeTxt) ui.nextUpgradeTxt.textContent = `${Math.max(0,p.nextUpgradeAt-p.fishEaten)} fish`;
+    if(ui.nextUpgradeTxt) ui.nextUpgradeTxt.textContent = Number.isFinite(p.nextUpgradeAt) ? `${Math.max(0,p.nextUpgradeAt-p.fishEaten)} fish` : 'Fully evolved';
     updateSprintButtonCharge(p);
+    updateDiveInterface();
     updateAbilityBar();
     const combo = document.getElementById('comboBadge');
     const active = state.mode==='play' && p.combo>1 && p.comboUntil>state.t;
@@ -2080,6 +2155,11 @@ const keys = Object.create(null);
     hint.textContent = state.mode!=='play' ? '' : danger
       ? `${threat.type.name} · ${threat.attackState==='windup' ? 'LUNGE INCOMING — turn & sprint!' : threat.attackState==='lunge' ? 'DODGE!' : 'Stay sharp. Bigger jaws nearby.'}`
       : p.fishEaten<4 ? 'Follow the mint markers · swim into smaller fish to eat' : 'Chain meals to grow · dive deeper for bigger prey';
+  }
+
+  function updateDiveInterface(){
+    const p = state.player.pos, run = state.survival;
+    globalThis.DeepSeaInterface?.update(state,biomeAt(p.x,p.z),run.hud(state),run.waypoint(state));
   }
 
   function fogDistance(){
@@ -2579,7 +2659,7 @@ const keys = Object.create(null);
     const centerPos=obstacleCenter(o),dist=dist3(centerPos,state.player.pos),a=fogAlphaForDistance(dist);
     if(a<=.02) return;
     if(o.kind==='wreck'){ctx.save();ctx.globalAlpha=a;drawBoatWreck(centerPos,o,a);ctx.restore();return;}
-    if(o.kind==='algaeMass' || o.kind==='floatingRock' || o.kind==='arch') {drawRockOutcrop(o,a);return;}
+    if(o.kind==='algaeMass' || o.kind==='outcrop' || o.kind==='arch') {drawRockOutcrop(o,a);return;}
     const span=projectVerticalSpan(o.pos,{x:o.pos.x,y:obstacleTop(o),z:o.pos.z},o.radius);
     if(!span) return;
     const base=span.base,tip=span.tip;
@@ -3267,6 +3347,23 @@ const keys = Object.create(null);
     ctx.beginPath();ctx.moveTo(pr.x-4,y-4);ctx.lineTo(pr.x+4,y-4);ctx.lineTo(pr.x,y+1);ctx.closePath();ctx.fill();ctx.restore();
   }
   function render(){
+    const pos = state.player.pos;
+    const drewOcean = oceanRenderer?.draw({
+      state, quality:qualityLevel, floorHeight, biome:biomeAt(pos.x,pos.z), seed:state.worldSeed,
+      focal, W, H, width:canvas.width, height:canvas.height
+    });
+    const rendererName = drewOcean ? 'webgl' : 'canvas';
+    if(canvas.dataset.renderer !== rendererName){
+      canvas.dataset.renderer = rendererName;
+      oceanCanvas.style.visibility = drewOcean ? 'visible' : 'hidden';
+    }
+    if(drewOcean){
+      renderQueue.length=0;
+      ctx.clearRect(0,0,W,H);
+      drawAdrenalineFX();
+      drawPreyMarkers();
+      return;
+    }
     drawBackground();
     drawSunLighting(false);
     drawSurface();
@@ -3280,6 +3377,7 @@ const keys = Object.create(null);
     for(const o of state.obstacles) enqueueRenderable(o,2,o.height+o.radius*2,fd*1.65,p);
     for(const plant of state.plants) enqueueRenderable(plant,3,plant.height+10,fd,p);
     for(const f of state.fish) enqueueRenderable(f,4,f.size*(f.type.eel?25:15),fd*1.05,p);
+    for(const g of state.giants) enqueueRenderable(g,7,g.size*18,Math.max(1400,g.size*30),p);
     for(const fx of state.bites) enqueueRenderable(fx,5,fx.r,fd,p);
     const player=state.player;
     playerRender.pos=player.pos;playerRender.size=player.size;playerRender.dir=forwardFromAngles(player.yaw,player.pitch);playerRender.phase=player.tailPhase;
@@ -3294,6 +3392,7 @@ const keys = Object.create(null);
         case 4:drawFish(r.item,false);break;
         case 5:drawBiteFX(r.item);break;
         case 6:drawFish(r.item,true);break;
+        case 7:drawGiantMesh(r.item);break;
       }
     }
     drawFarMist();
@@ -3302,6 +3401,34 @@ const keys = Object.create(null);
     drawPreyMarkers();
   }
 
+  function drawGiantMesh(g){
+    const mesh=DeepSeaCreatures.meshFor(g,false,0);
+    const {right,up}=basisFromDir(g.dir),points=[];
+    for(let i=0;i<mesh.positions.length;i+=3){
+      const z=mesh.positions[i+2],weight=mesh.weights[i/3];
+      const x=mesh.positions[i]+Math.sin(g.phase+z*.16)*Math.max(0,weight)*1.5;
+      const y=mesh.positions[i+1]+Math.sin(g.phase*.85)*Math.max(0,-weight);
+      points.push(project({
+        x:g.pos.x+(right.x*x+up.x*y+g.dir.x*z)*g.size,
+        y:g.pos.y+(right.y*x+up.y*y+g.dir.y*z)*g.size,
+        z:g.pos.z+(right.z*x+up.z*y+g.dir.z*z)*g.size
+      }));
+    }
+    const faces=[];
+    for(let i=0;i<mesh.indices.length;i+=3){
+      const a=points[mesh.indices[i]],b=points[mesh.indices[i+1]],c=points[mesh.indices[i+2]];
+      if(a&&b&&c)faces.push({a,b,c,i,z:a.z+b.z+c.z});
+    }
+    faces.sort((a,b)=>b.z-a.z);
+    const fog=clamp(dist3(g.pos,state.player.pos)/1600,0,.78);
+    for(const {a,b,c,i} of faces){
+      const j=mesh.indices[i]*3,lit=.7+.3*Math.abs(mesh.normals[j+1]),t=lit*(1-fog)*255;
+      ctx.fillStyle=`rgb(${Math.round(mesh.colors[j]*t+12*fog)},${Math.round(mesh.colors[j+1]*t+32*fog)},${Math.round(mesh.colors[j+2]*t+55*fog)})`;
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.fill();
+    }
+  }
+
+  let lastDisplayedMode = '';
   function tick(ms){
     const frameStart=performance.now();
     const now = ms*.001;
@@ -3315,6 +3442,8 @@ const keys = Object.create(null);
       updatePlayer(dt);
       rebuildFishGrid();
       updateFish(dt);
+      if(state.mode === 'play') state.survival.update(state,dt);
+      if(state.mode === 'play') updateGiants(dt);
       if(state.mode === 'play'){
         updatePredatorPanic(dt);
         updateCamera(dt);
@@ -3322,7 +3451,12 @@ const keys = Object.create(null);
         updateBubbles(dt);
         updateWaterParticles(dt);
         updateBites(dt);
-        if(state.t>=uiNext){updateUI();uiNext=state.t+.10;}
+        if(state.t>=uiNext){
+          updateUI();
+          const pos=state.player.pos;
+          sound?.update(biomeAt(pos.x,pos.z).id,depth01(pos.y),state.panic.level,state.player.sprinting,state.giantEncounter);
+          uiNext=state.t+.10;
+        }
       }
     } else if(state.mode === 'dying'){
       if(state.death) state.death.t += dt;
@@ -3335,11 +3469,21 @@ const keys = Object.create(null);
       updateBites(dt);
       if(state.death && state.death.t >= state.death.duration) finishDeath();
     } else if(state.mode!=='paused') {
+      if(state.mode==='menu'){
+        state.player.tailPhase += dt*3.6;
+        state.player.finPhase += dt*2.5;
+        for(const fish of state.fish) fish.phase += dt*3.1;
+      }
       updateCamera(dt);
       updateBites(dt);
     }
     if(state.bites.length>160) state.bites.splice(0,state.bites.length-160);
     syncMobileUI();
+    if(lastDisplayedMode!==state.mode){
+      updateDiveInterface();
+      sound?.setPlaying(state.mode==='play' && !document.hidden);
+      lastDisplayedMode=state.mode;
+    }
     if(!document.hidden && state.mode!=='paused') render();
     const workMs=performance.now()-frameStart;
     frameAverage=lerp(frameAverage,workMs,.04);
@@ -3352,7 +3496,8 @@ const keys = Object.create(null);
         qualitySample=0;
       }
     }
-    state.perf={workMs,averageMs:frameAverage,frameMs:intervalAverage,drawn:renderQueue.length,quality:qualityLevel};
+    state.perf={workMs,averageMs:frameAverage,frameMs:intervalAverage,
+      drawn:canvas.dataset.renderer==='webgl' ? oceanRenderer.stats.draws : renderQueue.length, quality:qualityLevel};
     requestAnimationFrame(tick);
   }
 
@@ -3365,6 +3510,7 @@ const keys = Object.create(null);
 </script>
 </body>
 </html>
+
 
 
 

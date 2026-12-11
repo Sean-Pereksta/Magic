@@ -1,50 +1,41 @@
-# Deep Sea: Feeding Frenzy
+# Deep Sea · Feeding Frenzy
 
-`game/deep_sea.html` is a self-contained Canvas 2D game with a projected 3D ocean. Open it directly or serve it through the existing game server. No additional assets, dependencies, or network calls are needed.
+Launch Deep Sea from the Magic lobby or open `game/deep_sea.html` with its sibling `game/deep-sea/` folder. The game builds its indexed creature meshes, textures, underwater lighting and audio locally. The desktop pack builder includes the same source and assets.
 
 ## Playing
 
-The fish swims forward automatically. Swim into smaller fish to eat them, grow, earn evolutions, and build a feeding chain. Meals within four seconds continue the chain, increase growth, and restore sprint energy. A jaw evolution increases the size of prey you can swallow.
+Your fish swims forward. Follow the mint prey marker and swim into smaller fish to eat. Larger meals add more mass, quick catches build a feeding chain, and new jaws increase the size you can swallow. Regional hunts replenish food reserves and earn adaptations. A grown fish can return to the reef and hunt species that used to threaten it.
 
-- Desktop: click the water for mouse steering, or use I/J/K/L; A/D strafe; Shift sprints; Space or left click chomps. Q uses an unlocked burst and E uses an equipped special.
-- Touch: the left stick steers, the right button sprints, and the special button uses an equipped ability.
-- P or Escape pauses. The pause button and resume button work on both layouts. Losing focus also pauses.
+- On desktop, click the water for mouse steering or steer with I/J/K/L. A/D strafe, Shift sprints, Space or left click chomps, Q uses an unlocked burst, and E activates an equipped special.
+- On touch screens, steer with the left stick, hold the right sprint control, and tap the special when ready.
+- Press P or Escape, or use the Pause button, to open the dive chart, change sound, or resume. Time stops during pause and evolution choices.
 
-The opening school sits directly in the swim lane at the player's depth. Eight seconds of initial protection begin when the starting evolution is chosen. Predator eyes and jaws flare during a 0.66-second windup, followed by a 0.58-second committed lunge and a 1.35-second recovery. Windup and recovery contact give the player an escape window. Larger fish also hunt and grow by eating other fish.
+## Ocean and survival
 
-Evolution choices and pause freeze the simulation clock, preserving feeding chains and opening protection while reading. Restart clears the current run.
+Each dive receives a world seed. Add `?seed=12345` to the game URL to revisit that geography. The pause chart uses the same terrain and landmark positions as the simulation.
 
-## Rendering and performance
+| Coastal habitat | What to look for |
+| --- | --- |
+| Coral Gardens | Starter shoals, branching fans, clams and table corals |
+| Giant Kelp Forest | Cover for a fish cruising low without sprinting |
+| Sable Wrecks | A sunken hull, resident morays and a crosscurrent |
+| Glass Sponge Cathedral | Plankton-rich water around the tall glass sponges |
+| Black Smoker Field | A chimney that signals before its plume rises |
+| Lantern Trench | A whale-fall skeleton, luminous prey and hunters that hear sprinting |
 
-Water lighting, seabed caustics, seeded coral gardens, leafy kelp, irregular rocky outcrops, marine particles, and predator silhouettes are procedural. Distant fish use inexpensive oriented sprites; close fish preserve the 3D mesh and visible evolutions. The render queue reuses records, culls objects outside the view, and sorts visible objects only.
+Swim past the coastal trench in any direction to enter open water. The seabed continues descending as you travel outward. Brine Hollows, Leviathan Ossuaries and Basalt Rifts bring their own terrain, forage and currents. Completing a feeding ground plots the next offshore tier. You can also leave the route, cross sectors, return to the coast or continue growing. Food and predator encounters can end a run.
 
-Fish and obstacle broadphase grids limit local steering and collision searches. Fish population is capped at 150 including school and pack additions; trail bubbles are capped at 197 and bite effects at 160.
+Below roughly 390 m in offshore waters, look for megafauna. A Cathedral Whale can push you with its wake. A Riftglass Siphonophore lights its bells before its filaments discharge. The Crown of the Deep flares before committing to a charge. Cross its path during the warning, or take advantage of its recovery. These creatures participate in feeding once your fish grows large enough.
 
-Auto quality adapts mesh detail and canvas resolution to measured frame cost and frame intervals. Vivid and Fast provide manual overrides. UI values update at 10 Hz, ability markup is cached, and hidden or paused views stop rendering. Actual frame rate depends on the device and browser.
+## Rendering and validation
 
-## Validation
+The WebGL renderer streams nearby seabed and scenery. Articulated meshes share their geometry across schools. Camera-relative rendering preserves distant precision, and Auto, Vivid and Fast adjust rendering detail. A Canvas renderer keeps the same simulation playable when WebGL is unavailable. Evolution, feeding, predator tells and giant encounters follow the simulation clock.
 
-Run the deterministic gameplay suite with:
+Run the gameplay and model checks from the repository root.
 
 ```sh
-node --test tests/deep-sea-living.test.cjs
-```
-
-It covers opening food density and three-second first meals, population caps, size rules and jaw evolutions, NPC predation, growth and sprint recovery, pause and feeding-chain timing, attack phases and contact fairness, spatial boundaries, and a sustained ecosystem/restart scenario.
-
-The browser check uses the repository's Playwright dependency:
-
-```sh
+node --test tests/deep-sea-living.test.cjs tests/deep-sea-overhaul.test.cjs
 node tests/deep-sea-browser.cjs
 ```
 
-It checks desktop and touch layouts, steering and sprinting, pause/resume, quality controls, and reef/deep rendering while recording frame and render timings. The harness injects its test interface into an intercepted local page; production does not expose test globals. Optional `DEEP_SEA_PLAYWRIGHT`, `DEEP_SEA_BROWSER`, `DEEP_SEA_SOURCE`, and `DEEP_SEA_OUTPUTS` environment variables select an installed Playwright package, browser binary, comparison source, or screenshot/report destination. `--baseline` supports comparison with the previous game.
-
-The completed local check passed all 16 gameplay tests and both browser layouts without runtime errors. Seeded headless scene comparisons measured:
-
-| Viewport | Previous median drawing time | Updated median drawing time | Updated p95 |
-| --- | ---: | ---: | ---: |
-| Desktop, 1280 × 720, scale 1 | 17.0 ms | 2.1 ms | 4.4 ms |
-| Touch, 390 × 844, scale 2 | 17.5 ms | 2.7 ms | 4.1 ms |
-
-Median frame intervals were 16.7 ms in both updated profiles, with p95 of 33.4 ms. These are local scene measurements; device and browser differences affect frame rate.
+The browser checks use Playwright and exercise desktop and emulated touch controls, actual GPU output, the dive chart, quality, sound, restart and graphics fallback. `DEEP_SEA_PLAYWRIGHT` and `DEEP_SEA_BROWSER` select an installed browser runtime. `DEEP_SEA_OUTPUTS` is optional.

@@ -10,6 +10,155 @@ function getPlaywright(){
 const percentile=(xs,p)=>xs.length?[...xs].sort((a,b)=>a-b)[Math.min(xs.length-1,Math.floor(xs.length*p))]:0;
 const summary=xs=>({count:xs.length,medianMs:+percentile(xs,.5).toFixed(2),p95Ms:+percentile(xs,.95).toFixed(2),maxMs:+Math.max(0,...xs).toFixed(2)});
 
+async function serveGame(page, target, html) {
+  const root = path.dirname(target);
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if(url.origin !== 'http://deep-sea.test') return route.abort();
+    if(url.pathname === '/game/deep_sea.html'){
+      return route.fulfill({contentType:'text/html',body:html});
+    }
+    // The optional hub heartbeat belongs to the launcher, outside this game.
+    if(url.pathname === '/hub/play-signal.mjs') return route.fulfill({contentType:'application/javascript',body:''});
+    if(/^\/game\/deep-sea\/[\w.-]+\.(js|css)$/.test(url.pathname)){
+      const contentType=url.pathname.endsWith('.css')?'text/css':'application/javascript';
+      return route.fulfill({contentType,path:path.join(root,url.pathname.slice('/game/'.length))});
+    }
+    return route.fulfill({status:404,body:''});
+  });
+  await page.goto('http://deep-sea.test/game/deep_sea.html',{waitUntil:'load'});
+}
+
+async function checkFrame(page, renderer) {
+  const frame = await page.evaluate(expected => {
+    const game = document.getElementById('game');
+    const canvas = expected === 'webgl' ? document.getElementById('glScene') : game;
+    const before = window.__meshDraws || 0;
+    __deep.render();
+    const width = canvas.width, height = canvas.height;
+    let pixels, gpuError;
+    if(expected === 'webgl'){
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if(!gl) throw Error('Expected a live GPU context');
+      pixels = new Uint8Array(4*width*height);
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      gpuError = gl.getError();
+    }else{
+      pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
+    }
+    const colors = new Set();
+    for(let y=4;y<height;y+=9){
+      for(let x=4;x<width;x+=9){
+        const i = (y*width+x)*4;
+        colors.add(((pixels[i]>>3)<<10)|((pixels[i+1]>>3)<<5)|(pixels[i+2]>>3));
+      }
+    }
+    return {renderer:game.dataset.renderer,width,height,colors:colors.size,draws:(window.__meshDraws || 0)-before,gpuError};
+  },renderer);
+  assert.equal(frame.renderer,renderer,'the playable canvas uses the expected renderer');
+  assert.ok(frame.colors>20,`scene should contain lit detail (${frame.colors} quantized colors)`);
+  if(renderer==='webgl'){
+    assert.equal(frame.gpuError,0,'no WebGL errors after actual rendering and readback');
+    assert.ok(frame.draws>1,'indexed creature and habitat geometry reached the GPU');
+  }
+  return frame;
+}
+
+async function checkFallback(browser,target,html){
+  const context=await browser.newContext();
+  try{
+    const page=await context.newPage();
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.addInitScript(()=>{
+      const native=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        return type.includes('webgl') ? null : native.call(this,type,...args);
+      };
+    });
+    await serveGame(page,target,html);
+    await page.locator('#startBtn').click();
+    await page.locator('.upgradeCard').first().click();
+    await page.waitForFunction(()=>document.getElementById('game').dataset.renderer==='canvas');
+    const frame=await checkFrame(page,'canvas');
+    assert.equal(await page.evaluate(()=>__deep.state.mode),'play');
+    assert.deepEqual(errors,[]);
+    return frame;
+  }finally{await context.close();}
+}
+
+async function checkContextRestore(page){
+  const supported=await page.evaluate(()=>{
+    const surface=document.getElementById('glScene');
+    const gl=surface.getContext('webgl2')||surface.getContext('webgl');
+    const extension=gl.getExtension('WEBGL_lose_context');
+    if(!extension) return false;
+    window.__restoreOcean=()=>extension.restoreContext();
+    extension.loseContext();
+    return true;
+  });
+  if(!supported) return false;
+  await page.waitForFunction(()=>document.getElementById('game').dataset.renderer==='canvas');
+  await page.evaluate(()=>window.__restoreOcean());
+  await page.waitForFunction(()=>document.getElementById('game').dataset.renderer==='webgl');
+  await checkFrame(page,'webgl');
+  return true;
+}
+
+async function checkOffshoreEncounter(page,out,device){
+  const sight=await page.evaluate(()=>{
+    const g=__deep,s=g.state,p=s.player;
+    const site=g.habitats.offshoreSite(4,s.worldSeed);
+    p.pos={x:site.x,y:g.waterColumnY(site.x,site.z,-850,180),z:site.z};
+    p.vel={x:0,y:0,z:0};s.mode='play';
+    for(let i=0;i<360 && !(s.giants && s.giants.length);i++){
+      s.t+=1/60;
+      g.updateGiants(1/60);
+    }
+    const giant=s.giants?.[0];
+    if(!giant) throw Error('No leviathan appeared in deep offshore water');
+    const a=giant.pos;
+    // Look at the flank from outside its body, through the ordinary chase camera.
+    const range=giant.size*27;
+    const x=a.x-giant.dir.z*range,z=a.z+giant.dir.x*range;
+    p.pos={x,y:g.waterColumnY(x,z,a.y+30,18),z};
+    p.yaw=Math.atan2(a.x-x,a.z-z);
+    p.pitch=Math.atan2(a.y-p.pos.y,Math.hypot(a.x-x,a.z-z));
+    s.fish=[];s.obstacles=[];s.plants=[];
+    s.survival.update(s,.25);g.updateGiants(1/60);
+    g.updateCamera(2);g.updateUI();g.render();
+    const region=g.habitats.frontier(x,z,s.worldSeed);
+    const canvas=document.getElementById('glScene');
+    const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');
+    const rendered=new Uint8Array(canvas.width*canvas.height*4),empty=new Uint8Array(rendered.length);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,rendered);
+    const group=s.giants;
+    s.giants=[];g.render();
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,empty);
+    s.giants=group;g.render();
+    let visible=0;
+    for(let i=0;i<rendered.length;i+=4){
+      if(Math.abs(rendered[i]-empty[i])+Math.abs(rendered[i+1]-empty[i+1])+Math.abs(rendered[i+2]-empty[i+2])>8)visible++;
+    }
+    return {tier:region.tier,name:giant.type.name,drawn:g.rendererStats().giants,visibleFraction:visible/(canvas.width*canvas.height)};
+  });
+  assert.ok(sight.tier>0,'offshore scene is outside coastal geography');
+  assert.ok(sight.drawn>0,'the leviathan mesh reaches the GPU in the outer ocean');
+  assert.ok(sight.visibleFraction>.001,'the giant makes a visible silhouette in the water');
+  const frame=await checkFrame(page,'webgl');
+  if(out) await page.screenshot({path:path.join(out,`deep-sea-offshore-${device}.png`)});
+  assert.ok(await page.locator('.frontierReadout').isVisible(),'offshore region and tier are visible while diving');
+  if(device==='desktop')await page.keyboard.press('p');
+  else await page.locator('#pauseBtn').click();
+  await page.locator('.diveChart summary').click();
+  await page.waitForFunction(()=>document.querySelector('.chartLocation').textContent.includes('Tier'));
+  assert.ok(await page.locator('.sitesKey').isVisible(),'offshore chart identifies regional sites');
+  await page.locator('.diveChart summary').click();
+  await page.locator('#resumeBtn').click();
+  await page.evaluate(()=>{__deep.state.mode='preview';});
+  return {...sight,...frame};
+}
+
 async function main(){
   const baseline=process.argv.includes('--baseline');
   const target=process.env.DEEP_SEA_SOURCE || sourcePath;
@@ -23,14 +172,24 @@ async function main(){
       const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor:mobile?2:1,isMobile:mobile,hasTouch:mobile});
       const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
       await page.addInitScript(()=>{let seed=42;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};});
-      // The game is self-contained: fulfill a synthetic URL without external network.
-      await page.route('**/deep-sea',route=>route.fulfill({status:200,contentType:'text/html',body:html}));
-      await page.goto('http://deep-sea.test/deep-sea',{waitUntil:'load'});
+      if(!baseline) await page.addInitScript(()=>{
+        window.__meshDraws=0;
+        for(const api of [window.WebGLRenderingContext,window.WebGL2RenderingContext]){
+          if(!api) continue;
+          const draw=api.prototype.drawElements;
+          api.prototype.drawElements=function(...args){window.__meshDraws++;return draw.apply(this,args);};
+        }
+      });
+      await serveGame(page,target,html);
       if(out && !baseline){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,`deep-sea-menu-${mobile?'mobile':'desktop'}.png`)});}
       await page.locator('#startBtn').click();
       await page.locator('.upgradeCard').first().click();
       assert.equal(await page.evaluate(()=>__deep.state.mode),'play','start and choose evolution');
+      let reef,abyss;
       if(!baseline){
+        reef=await checkFrame(page,'webgl');
+        assert.ok(await page.locator('#diveMission').isVisible(),'food and hunt HUD is visible during play');
+        assert.ok((await page.locator('.missionObjective').textContent()).trim().length>0);
         assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('mobile-play')),mobile,'correct desktop/touch controls');
         if(!mobile)assert.equal(await page.locator('#hud').isVisible(),true,'desktop HUD stays visible');
       }
@@ -71,6 +230,16 @@ async function main(){
         const paused=await page.evaluate(()=>({mode:__deep.state.mode,time:__deep.state.t}));
         assert.equal(paused.mode,'paused');await page.waitForTimeout(200);
         assert.equal(await page.evaluate(()=>__deep.state.t),paused.time,'pause freezes world clock');
+        await page.locator('.diveChart summary').click();
+        await page.waitForFunction(()=>document.querySelector('.diveMap').getAttribute('aria-label').includes('You are in'));
+        assert.ok(await page.locator('.diveMap').isVisible(),'paused chart displays the current geographic habitat');
+        await page.locator('.diveChart summary').click();
+        const soundButton=page.locator('#soundBtn');
+        const soundMode=await soundButton.getAttribute('aria-pressed');
+        await soundButton.click();
+        assert.notEqual(await soundButton.getAttribute('aria-pressed'),soundMode,'sound can be toggled from pause');
+        await soundButton.click();
+        assert.equal(await soundButton.getAttribute('aria-pressed'),soundMode);
         await page.locator('#resumeBtn').click();assert.equal(await page.evaluate(()=>__deep.state.mode),'play');
         await page.locator('#qualitySelect').selectOption('fast');
         const fast=await page.evaluate(()=>({quality:__deep.state.quality,width:document.querySelector('#game').width}));
@@ -90,13 +259,31 @@ async function main(){
         });
         await page.waitForTimeout(150);
         if(out)await page.screenshot({path:path.join(out,`deep-sea-abyss-${mobile?'mobile':'desktop'}.png`)});
+        abyss=await checkFrame(page,'webgl');
+        Object.assign(results.at(-1),{reef,abyss});
+        results.at(-1).offshore=await checkOffshoreEncounter(page,out,mobile?'mobile':'desktop');
+        if(!mobile) results.at(-1).contextRestored=await checkContextRestore(page);
+        await page.evaluate(()=>{
+          const s=__deep.state;
+          s.mode='play';
+          s.survival.update(s,500);
+        });
+        await page.locator('#restartBtn').waitFor({state:'visible'});
+        await page.locator('#restartBtn').click();
+        await page.locator('.upgradeCard').first().click();
+        assert.ok(await page.evaluate(()=>{
+          const s=__deep.state;
+          return s.mode==='play' && s.survival.hud(s).surveyed===0 && s.player.size===1;
+        }),'a new playable dive starts after starvation');
         assert.equal(errors.length,0,errors.join('\n'));
       }
       await context.close();
     }
-    const report={testedAt:new Date().toISOString(),source:target,results};
+    const fallback=baseline ? undefined : await checkFallback(browser,target,html);
+    const report={testedAt:new Date().toISOString(),source:target,results,fallback};
     if(out)fs.writeFileSync(path.join(out,`deep-sea-${label}-performance.json`),JSON.stringify(report,null,2)+'\n');
     console.log(JSON.stringify(report,null,2));
   }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
+

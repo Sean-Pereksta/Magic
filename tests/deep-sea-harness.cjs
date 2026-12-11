@@ -21,6 +21,11 @@ function instrument(html) {
     fishPredatorIntent, applyStarterUpgrade, applyUpgrade, biteLunge,
     togglePause: typeof togglePause === 'function' ? togglePause : null,
     floorHeight, waterColumnY, forwardFromAngles, dist3, sprintMax,
+    habitats: globalThis.DeepSeaHabitats,
+    creatures: globalThis.DeepSeaCreatures,
+    giants: globalThis.DeepSeaGiants,
+    rendererStats: () => typeof oceanRenderer==='undefined' ? null : oceanRenderer?.stats,
+    updateGiants: typeof updateGiants === 'function' ? updateGiants : null,
     renderSamples, updateSamples,
     rebuild: () => {
       if(typeof rebuildSpatialIndexes === 'function') rebuildSpatialIndexes();
@@ -42,14 +47,14 @@ function seededMath(seed) {
   math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   return math;
 }
-function loadGame(seed = 42, file = sourcePath) {
+function loadGame(seed = 42, file = sourcePath, search = '') {
   const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop(){} }), createRadialGradient: () => ({ addColorStop(){} }), measureText: s => ({width: s.length*8}) }, { get: (o,k) => k in o ? o[k] : () => {} });
   const makeElement = () => ({
     style: {setProperty(){}}, classList: {add(){}, remove(){}, toggle(){}},
     children: [], textContent: '', innerHTML: '', dataset: {},
     appendChild(c){this.children.push(c);}, setAttribute(){}, addEventListener(){},
     querySelector(){return makeElement();}, querySelectorAll(){return [];},
-    getContext(){return ctx;}, getBoundingClientRect(){return {left:0,top:0,width:1280,height:720};},
+    getContext(type){return type === '2d' ? ctx : null;}, getBoundingClientRect(){return {left:0,top:0,width:1280,height:720};},
     requestPointerLock(){}, setPointerCapture(){}, releasePointerCapture(){},
   });
   const elements = new Map();
@@ -61,12 +66,18 @@ function loadGame(seed = 42, file = sourcePath) {
     devicePixelRatio:1, navigator:{maxTouchPoints:0}, matchMedia:()=>({matches:false,addEventListener(){}}),
     addEventListener(){}, requestAnimationFrame(){}, cancelAnimationFrame(){},
     performance:{now:()=>performance.now()}, console, setTimeout, clearTimeout,
-    location:{search:''}, URLSearchParams,
+    location:{search}, URLSearchParams,
   };
   context.window = context;
   const html = instrument(fs.readFileSync(file,'utf8'));
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  vm.runInNewContext(script, context, {filename:'deep_sea.html',timeout:10000});
+  const sandbox = vm.createContext(context);
+  for(const [,attributes,inline] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){
+    if(/\btype=["']module["']/i.test(attributes)) continue;
+    const src = /\bsrc=["']([^"']+)["']/i.exec(attributes);
+    const filename = src ? path.resolve(path.dirname(file),src[1]) : file;
+    const script = src ? fs.readFileSync(filename,'utf8') : inline;
+    vm.runInContext(script,sandbox,{filename,timeout:10000});
+  }
   return context.__deep;
 }
 function play(game) {
@@ -76,3 +87,4 @@ function play(game) {
   game.rebuild();
 }
 module.exports = { loadGame, play, instrument, sourcePath };
+

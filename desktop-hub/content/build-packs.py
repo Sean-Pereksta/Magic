@@ -283,7 +283,8 @@ for key,slug in [('pirates','pirates'),('monstermallexpanded','monster-mall-expa
     build(key,truth,'index.html',edition=lambda p:copy_tree(truth/'games'/slug,p))
 for key in ['apestogetherstrong','balatlesolo','cardrealms','deepsea','microwars4','mountain','starcraft2','swarm']:
     entry = records[key]['route'].lstrip('/')
-    shared_folders = {'balatlesolo': ['game/balatle'], 'cardrealms': ['game/cardrealms']}
+    shared_folders = {'balatlesolo': ['game/balatle'], 'cardrealms': ['game/cardrealms'],
+                      'deepsea': ['game/deep-sea']}
     build(key,magic,entry,[entry],shared_folders.get(key, []))
 for key, folder, extras in [('bramblebound','bramblebound',[]),('flag','flag-capture',[]),
        ('matchwars','matchwars',[]),('circuitbound','circuitbound',[]),
@@ -345,3 +346,4 @@ build('historyrush', magic, 'game/historyrush.html', edition=history_rush,
 
 (out/'pack-index.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf8')
 print(f'{len(manifest)} offline packs, {sum(g["bytes"] for g in manifest.values()):,} bytes')
+
