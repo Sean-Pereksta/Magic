@@ -4,6 +4,47 @@
 'use strict';
 const W=ATSWorld.prototype,C=768,step=124,extent=366;
 const names=['Bellhaven','Alderwick','Port Mercer','Crownford','Dunwall Reach','Calder','New Larch','Harrowgate','Eastbridge','Redhaven','Westmere','Highvale'];
+const directions=[{name:'south',dx:0,dy:1},{name:'east',dx:1,dy:0},{name:'north',dx:0,dy:-1},{name:'west',dx:-1,dy:0}];
+const wardNames={
+ delta:["Shipwrights' Row",'Saltmarket','Canal Quarter'],caldera:['Kiln Quarter','Foundry Row','Glassmarket'],
+ karst:['Lantern Market','Quarry Row',"Bellmakers' Ward"],viaduct:['Station Quarter','Orchard Market','Freight Yards'],
+ common:["Tradesmen's Row",'Market Heights','Coachworks']
+};
+function expandCity(w,s,cx,cy){
+ const core=s.cityHalfBlocks||s.tier,blocks=core+2,turn=Math.floor(w._hashAt(cx,cy,6641)*4);
+ const wings=[turn,(turn+2)%4,(turn+1)%4].slice(0,s.tier-2);
+ s.cityFortressVersion=1;s.cityCoreBlocks=core;s.cityHalfBlocks=blocks;s.wardFacings=wings;
+ s.footprintX=blocks*step;s.footprintY=blocks*step;s.radius=Math.ceil(blocks*step*1.22);
+ const labels=wardNames[s.frontierKey]||wardNames.common;
+ for(const [index,side] of wings.entries()){
+  const d=directions[side],x=s.x+d.dx*(core+1)*step,y=s.y+d.dy*(core+1)*step;
+  let anchor=null;
+  for(const offset of [0,1,-1])for(const inset of [0,1,2]){
+   const ax=x+(d.dy*offset-d.dx*inset)*step,ay=y+(d.dx*offset-d.dy*inset)*step;
+   if(!anchor&&!w.waterBlocked(ax,ay,22))anchor={x:ax,y:ay};
+  }
+  if(anchor)s.districts.push({id:'ward-'+d.name,name:labels[index],outerWard:true,art:[6,10,5][index],...anchor});
+ }
+ s.entries=directions.map((d,i)=>{
+  const depth=(wings.includes(i)?blocks:core)*step;
+  for(let inset=0;inset<=depth;inset+=step)for(const shift of [0,step,-step]){
+   const x=s.x+d.dx*(depth-inset)+d.dy*shift,y=s.y+d.dy*(depth-inset)+d.dx*shift;
+   if(!w.waterBlocked(x,y,22))return {x,y};
+  }
+  return {x:s.x,y:s.y};
+ });
+ s.entrance=s.entries[0];s.approach=[s.entrance,{x:s.x,y:s.y}];
+}
+function inFootprint(s,dx,dy){
+ if(!s.cityFortressVersion)return Math.max(Math.abs(dx),Math.abs(dy))<=(s.cityHalfBlocks?s.cityHalfBlocks*step:C/2);
+ const core=s.cityCoreBlocks*step;
+ if(Math.abs(dx)<=core&&Math.abs(dy)<=core)return true;
+ const width=Math.max(2,s.cityCoreBlocks-2)*step;
+ return s.wardFacings.some(i=>{
+  const d=directions[i],forward=dx*d.dx+dy*d.dy;
+  return forward>core&&forward<=s.cityHalfBlocks*step&&Math.abs(dx*d.dy+dy*d.dx)<=width;
+ });
+}
 const eligible=(w,cx,cy)=>cx%6===0&&cy%3===0&&(cx===6&&cy===0||Math.hypot(cx+.5,cy+.5)>4.6&&w._hashAt(cx,cy,18803)<.63);
 const overlaps=(p,x,y,reach)=>p&&Math.abs(p.x-x)<(p.footprintX||p.radius)+reach+16&&Math.abs(p.y-y)<(p.footprintY||p.radius)+reach+16;
 function candidate(w,cx,cy){
@@ -14,7 +55,7 @@ function candidate(w,cx,cy){
  if(w.chunks.has(key)||w._coldChunks.has(key))return null;
  const x=(cx+.5)*C,y=(cy+.5)*C;
  const tier=Math.hypot(x,y)>12000?5:Math.hypot(x,y)>7400?4:3;
- const reach=window.ATSFrontierLand?.at(w,x,y)?(tier===5?5:tier===4?4:3)*step:extent;
+ const reach=(tier+2)*step;
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
   if(overlaps(w.sites.get('site:'+(cx+i)+','+(cy+j)),x,y,reach))return null;
  const old=w._sitePlanCache.get(key);if(old?.city)return old;
@@ -25,6 +66,7 @@ function candidate(w,cx,cy){
  const city={id,x,y,name,type:'town',city:true,role:'human city',tier,count:12*tier,guards:3+3*tier,radius:470,layout:0,
   region:district.name,district:district.id,entries,districts,entrance:entries[2],approach:[entries[2],{x,y}],
   ...window.ATSFrontierLand?.plan(w,x,y,tier)};
+ expandCity(w,city,cx,cy);
  w._sitePlanCache.set(key,city);return city;
 }
 const oldPlan=W._sitePlan;
@@ -57,15 +99,16 @@ W._buildSite=function(chunk,plan){
  const blocks=s.cityHalfBlocks||3;
  for(let i=-blocks;i<blocks;i++)for(let j=-blocks;j<blocks;j++){
   const dx=(i+.5)*step,dy=(j+.5)*step,x=s.x+dx,y=s.y+dy,r=this._roadInfo(x,y);
-  if(r.dx<59||r.dy<59||this.waterBlocked(x,y,60))continue;
+  if(!inFootprint(s,dx,dy)||r.dx<59||r.dy<59||this.waterBlocked(x,y,60))continue;
   plots.push({x,y,dx,dy});
  }
- const put=(type,index,dx,dy,extra={},districtId)=>{
+ const put=(type,index,dx,dy,extra={},districtId,plot)=>{
   if(!plots.length)return;
   const district=s.districts.find(d=>d.id&&d.id===districtId);
   if(district){dx=district.x-s.x;dy=district.y-s.y}
-  let nearest=0,best=Infinity;
-  for(let i=0;i<plots.length;i++){
+  let nearest=plot?plots.indexOf(plot):0,best=Infinity;
+  if(nearest<0)return;
+  for(let i=0;!plot&&i<plots.length;i++){
    const p=plots[i],distance=(p.dx-dx)**2+(p.dy-dy)**2;
    if(distance<best){nearest=i;best=distance;if(!distance)break}
   }
@@ -78,7 +121,40 @@ W._buildSite=function(chunk,plan){
   }
   this._object(chunk,{id,x,y,type,siteId:s.id,cityArt:index,faction:'human',w:68,h:64,r:34,collision:'rect',height:60,hp:260,...extra});
   s.objects.push(id);
+  return id;
  };
+ if(s.cityFortressVersion){
+  s.turretIds=[];s.gateFronts=[];
+  const order=[0,2,1,3];
+  for(const side of order){
+   if(s.gateFronts.length>=s.tier-2)break;
+   const d=directions[side],depth=(s.wardFacings.includes(side)?s.cityHalfBlocks:s.cityCoreBlocks)*step;
+   const pos=(along,across)=>({x:s.x+d.dx*along+d.dy*across,y:s.y+d.dy*along+d.dx*across});
+   let front=null;
+   for(const inset of [0,1,2])for(const shift of [0,1,-1,2,-2]){
+    if(front)continue;
+    const along=depth-(inset+.5)*step,across=shift*step;
+    const lane=pos(along,across),left=pos(along,across-step/2),right=pos(along,across+step/2);
+    const a=plots.find(p=>p.x===left.x&&p.y===left.y),b=plots.find(p=>p.x===right.x&&p.y===right.y);
+    if(a&&b&&!this.waterBlocked(lane.x,lane.y,24))front={along,across,lane,a,b};
+   }
+   if(!front)continue;
+   const {lane,a,b,along,across}=front;
+   const common={cityFortificationFacing:d.name,frontierBannerKey:s.frontierKey||null,combatTarget:true,destructible:true};
+   const gate=put('gate',11,a.dx,a.dy,{...common,cityFortifiedGate:true,w:66,h:54,r:32,height:70,hp:330,climbable:false},'gate',a);
+   const turret=put('cityTurret',null,b.dx,b.dy,{...common,cityDefense:true,w:51,h:51,r:26,height:59,hp:220+s.tier*15},'gate',b);
+   s.turretIds.push(turret);s.gateFronts.push({...lane,facing:d.name,gateId:gate,turretId:turret});
+   s.entries[side]=lane;
+   if(s.gateFronts.length===1){
+    s.entrance=lane;s.approach=[lane,{x:s.x,y:lane.y},{x:s.x,y:s.y}];
+    const gateDistrict=s.districts.find(p=>p.id==='gate');if(gateDistrict)Object.assign(gateDistrict,lane);
+   }
+   for(const [normal,tangent] of [[along,across+1.5*step],[along,across-1.5*step]]){
+    const want=pos(normal,tangent),p=plots.find(p=>p.x===want.x&&p.y===want.y);if(!p)continue;
+    put('wall',null,p.dx,p.dy,{...common,cityRampart:true,wallTier:3,climbable:false,height:49,hp:285,w:d.dx?30:82,h:d.dx?82:30,r:27},'gate',p);
+   }
+  }
+ }
  put('house',0,-62,-62,{height:105,hp:520,civilian:true,combatTarget:false},'plaza');
  put('barracks',4,-210,220,{hp:350},'gate');
  put('radio',9,-310,65,{height:104,radioRange:2100},'signal');
@@ -87,7 +163,7 @@ W._buildSite=function(chunk,plan){
  put('alarm',8,-310,310,{alarmRange:1500,lightRange:155,active:false,height:86});
  for(const [dx,dy] of [[-185,65],[65,185],[-185,-185]])put('cage',null,dx,dy,{w:64,h:51,r:29,height:45,hp:115,count:s.count/3,prisoners:s.count/3});
  if(s.frontierKey){
-  put('gate',11,-210,210,{w:72,h:43,r:30,height:64,hp:270,climbable:false},'gate');
+  if(!s.gateFronts?.length)put('gate',11,-210,210,{w:72,h:43,r:30,height:64,hp:270,climbable:false},'gate');
   if(s.frontierSize==='capital')put('house',0,-310,-310,{height:135,hp:680,civilian:true,combatTarget:false},'landmark');
  }
  put('house',6,-310,-185);
@@ -97,19 +173,24 @@ W._buildSite=function(chunk,plan){
  put('house',13,310,-310,{height:42,civilian:true,combatTarget:false});
  put('house',10,185,310);
  put('house',15,-62,310,{height:65});
+ const wards=s.districts.filter(d=>d.outerWard);
+ for(const ward of wards)
+  put('house',ward.art,ward.x-s.x,ward.y-s.y,{height:75,civilian:true,combatTarget:false},ward.id);
  let i=0;
  while(plots.length){
-  const p=plots[0],id=[1,2,3,1,10,2,3][(i++ + s.tier)%7];
-  put('house',id,p.dx,p.dy,{height:id===1?110:65,civilian:true,combatTarget:false});
+  const p=plots[0],outer=s.cityFortressVersion&&Math.max(Math.abs(p.dx),Math.abs(p.dy))>s.cityCoreBlocks*step;
+  const art=outer?[2,3,5,6,10,11,14]:[1,2,3,1,10,2,3];
+  const id=art[(i++ + s.tier)%art.length];
+  put('house',id,p.dx,p.dy,{height:id===1?110:65,civilian:true,combatTarget:false},null,p);
  }
 };
 const terrain=W.terrain;
 function parcel(w,x,y){
  const cx=Math.round((x/C-.5)/6)*6,cy=Math.round((y/C-.5)/3)*3;
  const dx=x-(cx+.5)*C,dy=y-(cy+.5)*C;
- if(Math.abs(dx)>5*step||Math.abs(dy)>5*step)return null;
- const city=candidate(w,cx,cy),reach=city?.footprintX||(C/2);
- return city&&Math.abs(dx)<=reach&&Math.abs(dy)<=reach?city:null;
+ if(Math.abs(dx)>7*step||Math.abs(dy)>7*step)return null;
+ const city=candidate(w,cx,cy);
+ return city&&inFootprint(city,dx,dy)?city:null;
 }
 W.terrain=function(x,y){
  const t=terrain.call(this,x,y);
@@ -119,7 +200,31 @@ W.terrain=function(x,y){
  const dx=x-city.x,dy=y-city.y,road=Math.abs(dx-Math.round(dx/step)*step)<21||Math.abs(dy-Math.round(dy/step)*step)<21;
  return {...t,biome:'ruins',compound:true,road:t.road||road};
 };
-window.ATSHumanCities={nearest,parcel};
+// Capital wards can extend past the usual half-chunk collision margin. Use
+// the full query area sharing this cached readiness result, so moving within
+// that area cannot reuse a ready result from just outside a ward.
+W._unloadedWards=function(x0,y0,x1,y1,pad){
+ const left=x0*C+pad,right=(x1+1)*C-pad,top=y0*C+pad,bottom=(y1+1)*C-pad;
+ const maxReach=7*step;
+ const firstX=Math.ceil(((left-maxReach)/C-.5)/6)*6,lastX=(right+maxReach)/C-.5;
+ const firstY=Math.ceil(((top-maxReach)/C-.5)/3)*3,lastY=(bottom+maxReach)/C-.5;
+ let pending=null;
+ for(let cx=firstX;cx<=lastX;cx+=6)for(let cy=firstY;cy<=lastY;cy+=3){
+  if((cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1)||this.chunks.has(cx+','+cy))continue;
+  const city=candidate(this,cx,cy);
+  if(!city?.cityFortressVersion||city.tier<5)continue;
+  (pending||=[]).push(city);
+ }
+ return pending;
+};
+W._clearOfWards=function(cities,minX,minY,maxX,maxY){
+ for(const city of cities){
+  const dx=Math.max(minX,Math.min(city.x,maxX))-city.x,dy=Math.max(minY,Math.min(city.y,maxY))-city.y;
+  if(inFootprint(city,dx,dy))return false;
+ }
+ return true;
+};
+window.ATSHumanCities={nearest,parcel,inFootprint};
 if(!window.ATSRenderer)return;
 const R=ATSRenderer.prototype,ground=R.drawGroundChunk,object=R.drawObject;
 R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
@@ -139,6 +244,7 @@ R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
   const loY=Math.max(-blocks,Math.floor((cy-span/2-city.y)/step)-1),hiY=Math.min(blocks,Math.ceil((cy+span/2-city.y)/step)+1);
   for(let u=loX;u<hiX;u++)for(let v=loY;v<hiY;v++){
    const x=u*step,y=v*step;
+   if(!inFootprint(city,x+step/2,y+step/2))continue;
    if(Math.abs(city.x+x+62-cx)>span/2+124||Math.abs(city.y+y+62-cy)>span/2+124)continue;
    // Each road leads through a landscaped median. Keep the original
    // regional highway clear even where its curve cuts across a city block.

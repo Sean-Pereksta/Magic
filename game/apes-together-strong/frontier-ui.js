@@ -268,6 +268,8 @@
    details.append(node('summary',site.name+' · '+districts.length+' districts'));
    const theme=window.ATSFrontierLand.themes[site.frontierKey];
    if(theme)details.append(node('p',[theme.name,title(site.frontierSize),site.frontierBanner].filter(Boolean).join(' · ')));
+   const defenses=window.ATSCityIntel?.defenseReport?.(g,site);
+   if(defenses)details.append(node('p',defenses));
    details.append(node('small',districts.map(d=>d.name).join(' · ')));cities.append(details);
   }
   root.append(cities);
