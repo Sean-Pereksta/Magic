@@ -406,7 +406,7 @@ class Game{
  sleepDistantForces(){
  // Preserve each garrison rather than letting old, inactive guards consume the
  // entire population budget as the player explores new regions.
- const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
+ const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(a.frontierBanner||!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
  this.humans=this.humans.filter(a=>sleep(a,'sleepingHumans'));
  this.vehicles=this.vehicles.filter(a=>sleep(a,'sleepingVehicles'));
  }
@@ -963,3 +963,4 @@ class Game{
 }
 window.ATSPerformance=PerformanceMonitor;window.ATSGame=Game;window.ATSTierNames=tierNames;window.ATSPrimateSpecies=PRIMATE_SPECIES;
 })();
+

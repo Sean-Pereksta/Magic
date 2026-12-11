@@ -20,6 +20,10 @@ function march(s,p,shape){
  // Keep neighbors together across species, with the closest rank leading.
  units.sort((a,b)=>(b.x-a.x)*x+(b.y-a.y)*y);
  if(!s.immediate('move',p))return false;
+ if(shape==='Bands'&&window.ATSFrontierLife){
+  window.ATSFrontierLife.arrangeMarch(units,x,y);
+  return true;
+ }
  for(let i=0;i<units.length;i+=cols){
   const row=units.slice(i,i+cols).sort((a,b)=>(a.y-b.y)*x-(a.x-b.x)*y);
   row.forEach((a,j)=>{
@@ -59,7 +63,7 @@ function install({army,renderer,getGame,playing,reset}){
  button(line,'All',()=>{active().selectUnits(active().members(ATSSiegeSpecies).map(a=>a.id));army.update(true)});
  button(line,'Clear',()=>army.cancelPlanning());
  const row=el('div',tray),shape=el('select',row);shape.setAttribute('aria-label','March formation');
- for(const v of ['Block','Line','Column','Loose'])el('option',shape,v);
+ for(const v of ['Bands','Block','Line','Column','Loose'])el('option',shape,v);
  const move=button(row,'Move here…',()=>arm('Move'));
  const guard=button(row,'Guard…',()=>arm('Guard'));
  const hold=button(row,'Stop',()=>{const s=active();for(const a of members()){s.g.champions?.removeMember(a.id);s.g.tactics?.clearOrder(a);s.clearActor(a);a.state='hold';a.target={x:a.x,y:a.y}}});
@@ -162,3 +166,4 @@ function install({army,renderer,getGame,playing,reset}){
 }
 window.ATSSquads={install,picked,march};
 })();
+

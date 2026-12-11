@@ -139,7 +139,7 @@ function overview(g,refresh,open){
   overviewTab=({Walls:'Defense',Build:'Orders'})[name]||name;
   notice='';refresh();revealSection(list);
  };
- choose.tabs=['Village','Governor','Orders','Forge','Trade','Council','Defense'];
+ choose.tabs=['Village','Governor','Frontier','Orders','Forge','Trade','Council','Defense'];
  const nav=navigation(choose.tabs,overviewTab,choose);
  const top=el('section');if(g.settlements.length>1)top.append(pick);
  top.append(overviewTab==='Governor'?el('h3',s.name):header(g,s),nav);list.prepend(top);
@@ -148,7 +148,8 @@ function overview(g,refresh,open){
  head.hidden=true;
  const openGovernor=()=>choose('Governor');
  if(overviewTab==='Village')panels.Village.append(ATSGovernor.summary(g,s,openGovernor));
- if(overviewTab==='Governor')panels.Governor.append(ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
+ if(overviewTab==='Governor')panels.Governor.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
+ if(overviewTab==='Frontier')panels.Frontier.append(ATSFrontierUI.panel(g,s,governorRefresh(list,refresh),choose));
  if(s.governorId!=null){
   priority.querySelector('select').disabled=true;
   priority.append(el('small','The governor sets work priorities. Choose a focus under Governor.'));
@@ -345,10 +346,11 @@ function build(g,s,refresh){
   buildTab=({Defense:'Walls',Orders:'Build'})[name]||name;
   notice='';build(g,s,refresh);revealSection(resources);
  };
- choose.tabs=['Build','Governor','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
+ choose.tabs=['Build','Governor','Frontier','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
  resources.append(navigation(choose.tabs,buildTab,choose));
  if(buildTab==='Build')resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
- if(buildTab==='Governor')resources.append(ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
+ if(buildTab==='Governor')resources.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
+ if(buildTab==='Frontier')resources.append(ATSFrontierUI.panel(g,s,governorRefresh(resources,refresh),choose));
  const gathering=$('expeditionPriority');
  gathering.disabled=s.governorId!=null;
  gathering.title=gathering.disabled?'The governor sets gathering priorities. Choose a focus under Governor.':'';
@@ -380,3 +382,4 @@ function build(g,s,refresh){
 }
 window.ATSVillageConsole={overview,build,send,limits};
 })();
+

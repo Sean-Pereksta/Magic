@@ -1,7 +1,8 @@
 const fs=require('node:fs'),path=require('node:path');
-const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','realm','grand-battles','regions','regional-forces','governor','app'];
+const parts=['visual-assets','world','navigation','audio','settlements','forces','ape-tactics','siege','sim','arsenal','champions','kingdom','prisons','weather','nearest-orders','progression','equipment','palisade-traversal','settlement-combat','horde-commands','tribes','infiltration','garrisons','elite-prisons','movement-facing','outfitting','armor-progression','attack-command-input','command-animation','render','render-details','siege-render','arsenal-render','champions-render','prisons-render','weather-render','settlement-render','progression-render','equipment-render','palisade-render','graphics','environment-art','character-art','equipment-art','held-item-art','outfit-art','structure-art','vehicle-art','interface-art','tribal-render','living-art','siege-ui','champions-ui','kingdom-ui','order-gallery','equipment-ui','mobile-commands','tribal-ui','command-visuals','command-ui','habitats','lineage','cities','squads','painted','metropolis','frontiers','frontier-actions','village-console','city-art','frontier-land','human-cities','city-response','city-intel','wall-art','village-towers','capital','regalia','realm','grand-battles','regions','regional-forces','governor','frontier-governance','frontier-war','frontier-life','frontier-ui','app'];
 const shell=fs.readFileSync(path.join(__dirname,'shell.html'),'utf8');
 const assetRoot=path.join(__dirname,'assets','visual'),manifest={},sources={};
+const sharedArt=JSON.parse(fs.readFileSync(path.join(assetRoot,'frontier/shared/index.json'),'utf8'));
 for(const family of ['characters','environment','equipment','held-items','settlements','vehicles','outfits','armor-sprites','march']){
  const data=JSON.parse(fs.readFileSync(path.join(assetRoot,family,'manifest.json'),'utf8'));
  if(family==='outfits'){data.atlases=data.atlases.filter(a=>['outfits-shields-tools','outfits-tribal-structures'].includes(a.id));data.characterFrames={};data.frames=Object.fromEntries(Object.entries(data.frames).filter(([id])=>['shields-tools','tribal-structures'].includes(id)))}
@@ -12,7 +13,9 @@ for(const family of ['characters','environment','equipment','held-items','settle
  manifest[family]=data;
  for(const atlas of data.atlases){
   if(sources[atlas.id])throw new Error('Duplicate atlas: '+atlas.id);
-  const file=path.resolve(assetRoot,atlas.file);
+  const packedArt=sharedArt[atlas.file];
+  const packedMatches=packedArt && require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(assetRoot,atlas.file))).digest('hex')===packedArt.originalSha256;
+  const file=path.resolve(assetRoot,packedMatches ? packedArt.file : atlas.file);
   if(!file.startsWith(assetRoot+path.sep))throw new Error('Invalid asset path: '+atlas.file);
   const ext=path.extname(file).slice(1).toLowerCase();
   if(!['png','webp'].includes(ext))throw new Error('Atlas must be PNG or WebP: '+atlas.file);
@@ -30,6 +33,7 @@ sources.urban='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'urb
 for(const id of ['banner','auto','growth','supply','defense','industry']){
  sources['governor-'+id]='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'governor',id+'.webp')).toString('base64');
 }
+require('./frontier-armor-build.cjs')(assetRoot,manifest,sources);
 const bundle='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest,sources}).replace(/</g,'\\u003c')+';</script>\n';
 const commandRoot=path.join(__dirname,'assets','command-sounds');
 const commandSounds=JSON.parse(fs.readFileSync(path.join(commandRoot,'manifest.json'),'utf8')).map(file=>{

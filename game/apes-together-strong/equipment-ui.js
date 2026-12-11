@@ -45,6 +45,16 @@ class EquipmentUI{
 
   if(!current)root.append(el('p','Found your first settlement to open camp crafting.'));
   const tabs=el('div',null,'equipment-tabs');for(const [id,name] of [['body','Armor'],['weapon','Weapons'],['shield','Shields'],['utility','Utility']]){const b=button(name,()=>{this.section=id;this.update()});b.setAttribute('aria-pressed',String(this.section===id));tabs.append(b)}window.ATSOrderGallery?.tabs(tabs);root.append(tabs);
+  if(window.ATSRegalia){
+   const forge=button('Regional armor',()=>{this.section='regalia';this.update()});
+   forge.setAttribute('aria-pressed',String(this.section==='regalia'));tabs.append(forge);
+   if(this.section==='regalia'){
+    for(const label of [...toolbar.children].slice(1))label.hidden=true;
+    if(current&&g.settlements.includes(current.s))root.append(window.ATSRegalia.panel(g,current.s,()=>this.changed()));
+    else root.append(el('p','Select a village crafting station to open its regional forge.'));
+    return;
+   }
+  }
   if(this.section==='body')root.append(el('p',this.scope==='king'?(e.armorPath()?'Warlord path: '+e.armorPath()+'. This choice is permanent for this run.':'Age 1 and Age 2 armor lead to one permanent Warlord path. Compare command, power and shadow before choosing.'):'Three armor tiers for every species. Each tier increases maximum health and protection; heavy armor trades speed for durability.'));
   const grid=el('div',null,'equipment-grid');for(const it of e.outfitCatalog(current?.s.id,current?.w.id).filter(i=>this.section==='body'?(this.scope==='king'?i.royalSet:i.standardArmor):i.slot===this.section)){
    const card=el('div',null,'equipment-card');card.dataset.armorId=it.id;card.append(el('strong',it.label));this.preview(card,g,it);const effects=[];if(it.health)effects.push('+'+Math.round(it.health*100)+'% maximum health');if(it.speed>1)effects.push('+'+Math.round((it.speed-1)*100)+'% King speed');if(it.auraSpeed)effects.push('Nearby troops +'+Math.round((it.auraSpeed-1)*100)+'% speed');if(it.commandSpeed)effects.push(Math.round((1-it.commandSpeed)*100)+'% shorter command recovery');if(it.suspicion)effects.push(Math.round((1-it.suspicion)*100)+'% less alarm buildup');if(it.maxHp)effects.push(it.maxHp+' King HP');if(it.reduction)effects.push(Math.round(it.reduction*100)+'% protection');if(it.damage>1)effects.push(Math.round((it.damage-1)*100)+'% melee damage');if(it.shieldHp)effects.push(it.shieldHp+' frontal shield durability');if(it.speed<1)effects.push(Math.round((1-it.speed)*100)+'% slower');if(it.stealth!==undefined&&it.stealth!==1)effects.push(Math.round(Math.abs(it.stealth-1)*100)+'% '+(it.stealth<1?'less':'more')+' detectable');for(const [key,label] of [['climb','climbing'],['sabotage','sabotage'],['breach','gate damage'],['build','construction'],['lumber','chopping'],['ranged','ranged damage']])if(it[key]&&it[key]!==1)effects.push(Math.round((it[key]-1)*100)+'% '+label);if(it.carry)effects.push('Carry '+it.carry+' gathered supplies');if(it.medical)effects.push('4 safe-area healing for 1 food every 4s');if(it.rally)effects.push('+2s rally');if(it.guard)effects.push(Math.round(it.guard*100)+'% additional protection (33% total cap)');if(it.legacy)effects.push({cuffs:'35% stronger punches',spear:'Stronger thrown spears',torch:'65% building damage; visible flame'}[it.id]);
@@ -71,3 +81,4 @@ class EquipmentUI{
 }
 window.ATSEquipmentUI=EquipmentUI;
 })();
+

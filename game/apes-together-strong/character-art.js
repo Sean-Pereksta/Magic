@@ -48,7 +48,10 @@
     // Lock the illustrated facing and hand sequence to the crossing itself.
     // A new order, idle input or a save reload must not restart the climb.
     const crossing=a.palisadeClimb,wallPose=crossing&&window.ATSPalisadePose?.(a);
-    const facing=wallPose?Math.atan2(crossing.exitY-crossing.fromY,crossing.exitX-crossing.fromX):a.dir;
+    const gesture=a.frontierGesture,gesturing=gesture&&time>=gesture.from&&time<gesture.until&&a.hp>0&&
+      !a.moving&&!a.hitTimer&&!a.attackTimer&&!a.palisadeClimb;
+    const facing=wallPose?Math.atan2(crossing.exitY-crossing.fromY,crossing.exitX-crossing.fromX):
+      gesturing&&Number.isFinite(gesture.angle)?gesture.angle:a.dir;
     const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(facing||0),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),seed=(a.phase??hash(a.id)%628/100),
       hz=options.animationHz||18,clock=options.reducedMotion?0:Math.floor(time*hz)/hz,
@@ -80,11 +83,13 @@
       state=['slam','overhead'].includes(anim.kind)?'heavyAttack':anim.kind==='tackle'?'chargeAttack':'attack';
       phase=progress;column=king?(progress<.28?4:progress<.62?5:0):progress<.68?5:0;event=progress<.28?'impact':'recover';
     }
+    else if(!human&&gesturing){state='command';column=5;phase=clamp((time-gesture.from)/Math.max(.01,gesture.until-gesture.from),0,1);event='frontierSignal'}
     else if(human&&!a.moving&&(a.aiming||a.firePlan||a.state==='combat')){state='aim';column=3}
     else if(human&&a.state==='radio'){state='radio';column=3}
     else if(commandResponse?.order==='charge'&&!options.reducedMotion){state='command';column=5;phase=clamp((time-commandResponse.at)/.22,0,1);event='warCry'}
     else if(a.moving){state=urgent?'sprint':'run';column=d.rear&&!king?rearStep[beat]:frontStep[beat];event=beat===0?'footLeft':beat===2?'footRight':null}
     else if(!human&&a.attackCD>0&&a.attackCD<.14&&['charge','attack'].includes(a.state)){state='prepare';column=king?3:5;event='anticipation'}
+    else if(!human&&a._frontierSeated&&!a.kingdomMission&&(a.state==='settled'||a.state==='young')){state='rest';column=0}
     else if(commandOrder==='hold'||commandOrder==='defend'){state='prepare';column=0;event=null}
     else if(a.hp>0&&a.hp<a.maxHp*.25){state='injured';column=king?5:0}
     else if(/rest|sleep|heal|groom/.test(a.activity||'')){state='rest';column=king?5:0}
@@ -96,7 +101,7 @@
     const common={state,direction:d.sector,directionName:d.name,mirror:d.mirror,rear:d.rear,phase,event,beat,king,human,
       commandOrder,commandGuard:(commandOrder==='hold'||commandOrder==='defend')&&!a.moving,commandCry:event==='warCry',
       clipId:active?String(anim.start)+':'+anim.kind:state};
-    if(art()?.manifest?.march)return paintedPose(a,common,options);
+    if(art()?.manifest?.march)return paintedPose(a,common,options,time);
     // Source-only compatibility for isolated renderer fixtures without the directional bundle.
     let atlas=human?'humans':king?'king':'apes',row=human?humanRow(a):king?d.row:index;
     if(!human&&!king){
@@ -125,11 +130,10 @@
 
   // The action columns are baked from the same dressed turnaround as the
   // stride. Resolve identity first, including while an upgrade is decoding.
-  function paintedPose(a,p,options){
+  function paintedPose(a,p,options,time){
     const outfit=window.ATSOutfitArt,opts={king:p.king,tribeId:options.tribeId||a.tribeId};
     const base=p.human?'march-human'+humanRow(a):outfit.marchBase(a,opts);
     const wanted=p.human?base:outfit.marchFor(a,opts);
-    const atlas=art().get('characters-'+wanted)?wanted:art().compactFor?.(wanted)||base;
     let state=p.state,worker=false;
     if(!p.human&&!a.moving&&a.hp>0&&['idle','carry'].includes(state)){
       const task=a.activity||'';
@@ -138,6 +142,24 @@
       worker=state!==p.state;
     }
     const t=clamp(p.phase||0,0,1),still=options.reducedMotion;
+    if(!p.human&&!p.king&&window.ATSRegalia?.plans?.[a.regalia]?.frontier){
+      const motion=state==='command'&&p.event==='frontierSignal'?'signal':state==='rest'?'rest':
+        state==='sprint'&&(p.commandOrder==='charge'||a.state==='charge')?'charge':state==='idle'?'breathe':null;
+      if(motion){
+        const action='action'+wanted.slice('march'.length);
+        const atlas=art().get('characters-'+action)?action:art().compactFor?.(action);
+        if(atlas){
+          const offset=Number.isFinite(a.phase)?a.phase:hash(a.id)%17;
+          const step=still?0:Math.floor(time*3+offset);
+          const column=motion==='signal'?(still?15:a.frontierGesture?.kind==='ack'?12+Math.min(2,Math.floor(t*3)):12+Math.min(5,Math.floor(t*6))):
+            motion==='charge'?4+Math.min(7,Math.floor(t*8)):motion==='rest'?18+step%6:step%4;
+          // All eight headings are drawn independently, including the pointing arm.
+          return {...p,state,worker,atlas,column,row:(2-p.direction+8)%8,mirror:false,frontierClip:motion,
+            illustratedArmor:true,sourceDirectionCount:8};
+        }
+      }
+    }
+    const atlas=art().get('characters-'+wanted)?wanted:art().compactFor?.(wanted)||base;
     const clip=frames=>frames[Math.min(frames.length-1,Math.floor(t*frames.length))];
     let column=0;
     switch(state){
@@ -182,6 +204,7 @@
       last.x=a.x;last.y=a.y;last.time=now;
       column=1+Math.floor(last.phase*12);
     }else strides.delete(actor);
+    if(p.frontierClip==='charge')column=4+Math.min(7,Math.floor(Math.max(0,column-1)*8/12));
     return {...p,column};
   }
 
@@ -381,4 +404,5 @@
     frameRect(atlas,row,column){return metadata()?.frames?.[atlas]?.[row+':'+column]||null},
     status(){return {ready:!!metadata()&&art()?.status==='ready',frames:metadata()?.atlases.reduce((n,a)=>n+a.frameCount,0)||0,directions:{king:8,crowd:8},cacheLimit:art()?.lazyLimit||4}}};
 })();
+
 

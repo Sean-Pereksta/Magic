@@ -248,7 +248,9 @@ class Siege {
    const b=p.formationBounds;if(b){goal.x=clamp(goal.x,b.x-b.ex,b.x+b.ex);goal.y=clamp(goal.y,b.y-b.ey,b.y+b.ey)}if(g.navigation.blocked(goal.x,goal.y,10,'ape')){const desired=goal;goal=point(p);if(offset)for(const f of [.8,.6,.4,.2]){const x=p.x+(desired.x-p.x)*f,y=p.y+(desired.y-p.y)*f;if(!g.navigation.blocked(x,y,10,'ape')){goal={x,y};break}}}}
   if(o.type==='shield'&&a.armyOrder.formation&&last){const f=a.armyOrder.formation;goal={x:p.x-Math.sin(f.heading)*f.side-Math.cos(f.heading)*f.back,y:p.y+Math.cos(f.heading)*f.side-Math.sin(f.heading)*f.back};if(g.navigation.blocked(goal.x,goal.y,10,'ape'))goal=point(p)}
   const d=dist(a,goal),arrived=last&&o.targetId?g.objectDistance(a,this.resolve(o)||o)<29:d<(last?26:6);if(arrived){route.index++;delete a._orderStall;return route.index>=route.steps.length}
-  const speed=o.type==='shield'?Math.min(a.speed,68)/(a.shield?.hp>0?.9:1):a.speed*(o.type==='charge'?1.35:1);a.target=goal;g.move(a,goal.x-a.x,goal.y-a.y,speed,dt);
+  const speed=o.type==='shield'?Math.min(a.speed,68)/(a.shield?.hp>0?.9:1):a.speed*(o.type==='charge'?1.35:1);
+  const march=o.type==='move'&&a.armyOrder.frontierBand&&window.ATSFrontierLife?.travel(g,a,goal,d);
+  a.target=goal;g.move(a,(march||goal).x-a.x,(march||goal).y-a.y,speed*(march?.pace||1),dt);
   if(!a._siegeProgress||dist(a,a._siegeProgress)>12){a._siegeProgress={...point(a),at:g.time};delete a._orderStall}else if(g.time-a._siegeProgress.at>10){this.groupFor(a).blocked='route';a._orderStall=true}
   return false;
  }
@@ -343,3 +345,4 @@ class Siege {
 }
 window.ATSSiege=Siege;window.ATSSiegeSpecies=SPECIES;window.ATSSpeciesHealth=HP;window.ATSSiegeAltitude=altitude;
 })();
+

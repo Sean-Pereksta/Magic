@@ -9,7 +9,13 @@ const plans = {
   glacier: {name:'Glacier Plate', rank:1, cost:{iron:3,crystal:2}, seconds:16, guard:.32, attack:.16, pace:1,
     color:'#9edcff', role:'Front-line defenders'},
   sovereign: {name:'Sovereign Mantle', rank:2, cost:{iron:4,resin:3,crystal:3}, seconds:25, guard:.38, attack:.35, pace:1.16,
-    color:'#ffd57c', role:'Elite companies'}
+    color:'#ffd57c', role:'Elite companies'},
+  reedrunner: {name:'Reedrunner',frontier:true,rank:1,cost:{resin:3,crystal:1},seconds:14,guard:.13,attack:.08,pace:1.27,
+    color:'#afc672',role:'Scouts and expedition couriers'},
+  'basalt-warden': {name:'Basalt Warden',frontier:true,rank:1,cost:{iron:3,resin:2},seconds:20,guard:.36,attack:.14,pace:1,
+    color:'#9fa9c0',role:'Village guards and shelter escorts'},
+  'suncrest-marshal': {name:'Suncrest Marshal',frontier:true,rank:2,cost:{iron:3,crystal:2,resin:1},seconds:25,guard:.30,attack:.25,pace:1.14,
+    color:'#e6b659',role:'Governors and field captains'}
 };
 // Standard orders use the same prices, unlocks and fitting effects as the
 // equipment screen. Never consume rare materials or replace custom weapons.
@@ -25,7 +31,8 @@ const describe = cost => Object.entries(cost).map(([key,n])=>n+' '+key).join(' �
 const regions = {
   Rainforest:['resin',3], 'Bamboo groves':['resin',4], 'Orchard meadows':['resin',2],
   'Mountain valley':['iron',4], 'Lost city':['iron',3],
-  'Flooded marsh':['crystal',2], 'Snow country':['crystal',4]
+  'Flooded marsh':['crystal',2], 'Snow country':['crystal',4],
+  'Tidemill Delta':['resin',4], 'Emberglass Caldera':['iron',4], 'Lantern Karst':['crystal',4], 'Orchard Viaduct':['iron',3]
 };
 function survey(world,x,y){
   const habitat=ATSHabitats.label(world,x,y);
@@ -118,9 +125,13 @@ function recipient(g,s,plan,governor){
   for(const a of g.apes){
     if(a.id==='king'||a.hp<=0||['free','idle','young'].includes(a.state)||a.kingdomMission||a.expeditionCargo||
       a.recoveryRemaining||a.wallClimb||a.siegeTransition||busy.has(a.id)||g.time-(a.lastHit??-100)<3)continue;
-    if(plan.item?!needsItem(g,a,plan.item):(plans[a.regalia]?.rank||0)>=plan.rank)continue;
+    const named=f.order?.recipientId!=null;
+    if(named&&a.id!==f.order.recipientId)continue;
+    if(plan.item){
+      if(!needsItem(g,a,plan.item))continue;
+    }else if(plans[a.regalia]===plan||(!named&&(plans[a.regalia]?.rank||0)>=plan.rank))continue;
     const local=a.settlementId===s.id,field=!local&&a.state!=='settled'&&a.state!=='scout';
-    if(!local&&!field||f.scope==='field'&&!field||f.scope==='residents'&&!local)continue;
+    if(!local&&!field||!named&&(f.scope==='field'&&!field||f.scope==='residents'&&!local||f.scope==='governor'&&s.governorId!==a.id))continue;
     // Deliver to working residents across their territory. Leave distant
     // field units and deployed parties on their existing orders.
     if(distance(a,s)>Math.max(160,(s.radius||0)+45)&&!(governor&&local&&a.state==='settled'))continue;
@@ -155,6 +166,12 @@ function tick(g,s){
     f.stock[key]+=Math.min(deposit.yield,Math.max(0,120-f.stock[key]));
   }
   const id=f.order?.id||(governor&&f.policy),plan=production[id];
+  if(f.order?.recipientId!=null){
+    const actor=g.apesById.get(f.order.recipientId);
+    if(!actor||actor.hp<=0||actor.regalia===id){
+      f.order=null;f.progress=0;f.status='Named fitting closed. Materials remain in storage.';return;
+    }
+  }
   if(!id&&f.policy){f.status='Appoint a governor to resume automatic orders.';return}
   if(f.active!==id){f.progress=0;f.active=id}
   if(!plan){f.status=f.policy?'Appoint a governor in Council to resume automatic orders.':'Gathering local materials.';return}
@@ -241,12 +258,17 @@ function portrait(id){
   const canvas=element('canvas');
   canvas.width=canvas.height=144;
   canvas.setAttribute('aria-label',plans[id].name+' on a gorilla');
-  assets.preload(['characters-'+atlas]).then(([image])=>{
-    if(!image){canvas.hidden=true;return}
+  function draw(image,frame){
+    if(!image||!frame)return false;
     const c=canvas.getContext('2d');
     c.imageSmoothingEnabled=false;
+    c.clearRect(0,0,canvas.width,canvas.height);
     c.drawImage(image,frame.x,frame.y,frame.w,frame.h,0,0,canvas.width,canvas.height);
-  });
+    return true;
+  }
+  const small=assets.compactFor?.(atlas);
+  if(small)draw(assets.get('characters-'+small),assets.manifest.characters.frames[small]?.['0:0']);
+  assets.preload(['characters-'+atlas]).then(([image])=>{draw(image,frame)});
   return canvas;
 }
 function panel(g,s,refresh){
@@ -258,7 +280,7 @@ function panel(g,s,refresh){
   if(Object.values(incoming).some(Boolean))root.append(element('p','On the road · '+describe(incoming)));
   root.append(element('p',f.status||'Resume play to update workshop status.','vc-note'));
   root.append(choice('Recipients',[
-    ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only']
+    ['all','Field troops first, then residents'],['field','Field troops only'],['residents','Residents only'],['governor','Village governor']
   ],f.scope,value=>{f.scope=value;refresh()}));
   root.append(choice('Governor production', [['','Manual orders only'],...Object.entries(production).map(([id,p])=>[id,p.name])],
     f.policy,value=>{setPolicy(s,value);refresh()}));
@@ -271,6 +293,10 @@ function panel(g,s,refresh){
       button('Cancel order',()=>{f.order=null;f.progress=0;refresh()}));
   }
   root.append(element('p','Fitting unlocks at Warlord. Each suit includes heavy armor for 46 timber and 30 food. Upgrading an existing heavy suit costs 8 timber and 5 food. Materials are spent on completion. Bonuses below apply on top of heavy armor.'));
+  const roster=(g.settlementMembers?.get(s.id)||[]).filter(a=>a.hp>0&&a.state==='settled');
+  let selected=null;
+  root.append(choice('Single fitting', [['','Next eligible ape'],...roster.map(a=>[a.id,(window.ATSLineage?.name?.(a)||a.species)+' · '+(a.id===s.governorId?'Governor':a.job||'Resident')])],
+    '',id=>{selected=roster.find(a=>String(a.id)===id)||null}));
   const grid=element('div',null,'vc-grid');
   for(const [id,p] of Object.entries(plans)){
     const card=element('article',null,'vc-box');
@@ -288,13 +314,18 @@ function panel(g,s,refresh){
     for(const n of [1,10]){
       const order=button('Order '+n,()=>{
         if(f.order&&f.order.id!==id)return;
+        if(selected&&n===1){
+          if(f.order||selected.regalia===id)return;
+          f.order={id,left:1,recipientId:selected.id};refresh();return;
+        }
+        if(f.order?.recipientId!=null)return;
         f.order??={id,left:0};f.order.left+=n;refresh();
       });
       order.disabled=!!f.order&&f.order.id!==id;actions.append(order);
     }
     card.append(actions);grid.append(card);
   }
-  root.append(grid,element('p','Ironwood and Glacier are alternatives. Sovereign can replace either. Send field troops into the village before resuming play.'));
+  root.append(grid,element('p','Automatic orders fit upgrades. Choose a resident under Single fitting and order one frontier suit to change that ape’s role, including a governor who already wears regalia.'));
   root.append(element('h3','Material caravans'));
   root.append(choice('Share local surplus with other governors',[['yes','Allow requests'],['no','Keep local production']],f.share===false?'no':'yes',
     value=>{f.share=value==='yes';refresh()}));
@@ -310,3 +341,4 @@ function panel(g,s,refresh){
 }
 window.ATSRegalia={survey,panel,send,deliver,plans,production,setPolicy};
 })();
+
