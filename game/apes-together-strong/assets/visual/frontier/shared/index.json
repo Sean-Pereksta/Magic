@@ -1,0 +1,18 @@
+{
+  "equipment/log-shields.png": {
+    "file": "frontier/shared/log-shields.webp",
+    "originalSha256": "698bfdac6a087426ce6119b09863864b7ad67b6700758b491e18d436cd8b3f1b"
+  },
+  "held-items/utility.png": {
+    "file": "frontier/shared/utility.webp",
+    "originalSha256": "08051b828eba3def134100fdd1e7a3ba4c94a8ec0e4dc9e22469937266e14e3c"
+  },
+  "held-items/combat.png": {
+    "file": "frontier/shared/combat.webp",
+    "originalSha256": "4bfeb371552390c0fd7e8c73b2f6f895fb2be965049ae55d56689e1758ec4a9a"
+  },
+  "settlements/woodland-village.png": {
+    "file": "frontier/shared/woodland-village.webp",
+    "originalSha256": "c038a32c0143211b62a4e57b1c1a780b20222d921f55a7267499d890debb12cc"
+  }
+}

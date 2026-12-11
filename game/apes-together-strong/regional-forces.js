@@ -27,8 +27,14 @@ function candidates(g,s,local){
   !['cook','caretaker','workshop','gardener'].includes(a.job)).sort((a,b)=>score(b)-score(a));
  if(local)return pool.slice(0,Math.ceil(pool.length*.55));
  // Leave at least half of the available standing guard in town.
- let guards=Math.floor(pool.filter(a=>a.job==='guardian').length/2);
- return pool.filter(a=>a.job!=='guardian'||guards-->0).slice(0,Math.min(10,Math.floor(pool.length/4)));
+ const activeAway=residents(g,s).filter(a=>active(a)&&a.kingdomMission&&
+  !(duty(a)?.role==='local'&&!duty(a).returning));
+ const standing=residents(g,s).filter(a=>active(a)&&(a.job==='guardian'||a.kingdomMission?.oldJob==='guardian')).length;
+ const absentGuards=activeAway.filter(a=>a.job==='guardian'||a.kingdomMission?.oldJob==='guardian').length;
+ const minimum=Math.max(Math.ceil(standing/2),s.frontierGuardReserve||0);
+ let guards=Math.max(0,standing-minimum-absentGuards);
+ const available=Math.min(10,Math.floor((pool.length+activeAway.length)/4))-activeAway.length;
+ return pool.filter(a=>a.job!=='guardian'||guards-->0).slice(0,Math.max(0,available));
 }
 function reset(g,a){
  delete a._activityAt;delete a._activityTarget;delete a.garrisonPost;delete a._regionalTarget;
@@ -92,14 +98,15 @@ function tick(g){
  }
  for(const s of g.settlements){
   if(s.governorId!=null||allies.has(s)||s.attack||s.regionalAlarm){
-   const t=threats(g,s);
+   const t=threats(g,s),banner=s.frontierAlarm;
+   if(banner?.until>g.time){t.front||=banner;t.weight=Math.max(t.weight,banner.weight||1)}
    if(t.front)s.regionalAlarm={x:t.front.x,y:t.front.y,weight:t.weight,until:g.time+6};
    if(s.regionalAlarm?.until>g.time)alarms.set(s,s.regionalAlarm);
    else delete s.regionalAlarm;
   }
  }
  for(const [seat,region] of regions){
-  const siege=region.filter(s=>alarms.get(s)?.weight>=6).sort((a,b)=>alarms.get(b).weight-alarms.get(a).weight)[0];
+  const siege=region.filter(s=>alarms.has(s)&&(alarms.get(s).weight>=6||s.frontierAidRequested>g.time)).sort((a,b)=>alarms.get(b).weight-alarms.get(a).weight)[0];
   if(!siege)continue;
   for(const s of region)if(!alarms.has(s))support.set(s,{seat,siege});
  }
@@ -128,7 +135,7 @@ function tick(g){
    }else if(!defend||m.targetId!==defend.id||m.capitalId!==seat.id)homeward(g,a);
    else if(!m.returning)posted++;
    if(m.returning&&distance(a,s)<Math.max(80,s.radius*.7)){release(g,a);continue}
-   const route=m.id+(m.returning?'/home':''),t=goal(g,m);
+   const route=routeKey(m),t=goal(g,m);
    if(t&&!routes.has(route)){
     routes.add(route);
     const leg=g.navigation.strategicTarget(a,t,10,'ape');
@@ -140,22 +147,27 @@ function tick(g){
   s._regionalLevyAt=g.time+4;
   const limit=local?Math.min(24,2+2*alarms.get(s).weight):Math.min(10,Math.ceil(alarms.get(defend).weight/2));
   const list=candidates(g,s,local).slice(0,Math.max(0,limit-posted));
-  for(const a of list)deploy(g,s,a,seat,local?'local':'support',defend.id);
+  for(const [i,a] of list.entries()){
+   deploy(g,s,a,seat,local?'local':'support',defend.id);
+   if(local&&window.ATSFrontierWar)a.kingdomMission.post=ATSFrontierWar.assignPost(s,posted+i);
+  }
   if(!posted&&list.length)g.kingdom.event(s,'regional-defense',list.length+' residents mobilized to defend '+defend.name+'.');
  }
 }
 function goal(g,m){
  if(m.returning)return g.settlement(m.sourceId);
  if(m.role==='expedition')return destination(g,m.targetId);
- const town=g.settlement(m.targetId);return town?.regionalAlarm||town;
+ const town=g.settlement(m.targetId);
+ return town&&window.ATSFrontierWar?.postGoal(g,town,m)||town?.regionalAlarm||town;
 }
+function routeKey(m){return m.id+(m.returning?'/home':m.post?'/'+m.post:'')}
 // Use the same navigation in ordinary and distant simulation. No teleporting
 // returning parties or permanently transferring residents to the defended town.
 const K=ATSKingdom.prototype,travel=K.travelTarget;
 K.travelTarget=function(a){
  const m=duty(a);if(!m)return travel.call(this,a);
  const g=this.game,t=goal(g,m)||g.settlement(m.sourceId);if(!t)return null;
- a.navCohort=m.id+(m.returning?'/home':'');
+ a.navCohort=routeKey(m);
  const angle=(a.phase||0),spread=m.role==='expedition'?48:24;
  return {x:t.x+Math.cos(angle)*spread,y:t.y+Math.sin(angle)*spread,speed:a.speed,activity:a.activity};
 };
@@ -176,6 +188,10 @@ T.combat=function(a,dt,s){
   a._regionalTarget=target?{id:target.id,kind}:null;
  }
  const t=this.resolve(a._regionalTarget);
+ if((m.post==='reserve'||m.post==='shelter'||m.role==='support')&&t){
+  const post=goal(g,m);
+  if(post&&distance(post,t)>135)return false;
+ }
  if(!active(t)||distance(a,t)>330)return false;
  if(!g.siege.attack(a,t,a._regionalTarget.kind,dt)){
   const p=g.navigation.approachTarget(a,t,28);g.move(a,p.x-a.x,p.y-a.y,a.speed,dt);
@@ -184,3 +200,4 @@ T.combat=function(a,dt,s){
 };
 window.ATSRegionalForces={tick,targets,send,recall,status};
 })();
+
