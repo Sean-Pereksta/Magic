@@ -1,6 +1,173 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+    // BEGIN TRIPLE FRONTIER RULES
+    // Triple Frontier. The lobby has public callsigns; a playing room's committed
+    // orders are visible to its two members. Profiles store only ratings and room IDs.
+    function tfSigned() { return request.auth != null; }
+    function tfUid() { return request.auth.uid; }
+    function tfCode(id) { return id is string && id.matches('^[A-HJ-NP-Z2-9]{7}$'); }
+    function tfText(s, maxLen) { return s is string && s.size() > 0 && s.size() <= maxLen; }
+    function tfDeck(s) { return s in ['vanguard','airwing','armored','raiders','siege','signals']; }
+    function tfRating(n) { return n is int && n >= 0 && n <= 10000; }
+    function tfRoom(id) { return /databases/$(database)/documents/threeFrontsRooms/$(id); }
+    function tfPlayer(uid) { return /databases/$(database)/documents/threeFrontsPlayers/$(uid); }
+    function tfLobby(id) { return /databases/$(database)/documents/threeFrontsLobbies/$(id); }
+    function tfMember(r) { return tfUid() == r.host || tfUid() == r.guest; }
+    function tfChanged(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+
+    function tfValidProfile(p) {
+      return p.keys().hasOnly(['elo','wins','losses','draws','activeRoom','lastRoom'])
+        && tfRating(p.elo) && p.wins is int && p.wins >= 0 && p.losses is int && p.losses >= 0
+        && p.draws is int && p.draws >= 0 && (p.activeRoom == '' || tfCode(p.activeRoom))
+        && (p.lastRoom == '' || tfCode(p.lastRoom));
+    }
+    function tfSeatLock(id, uid, elo) {
+      let p = getAfter(tfPlayer(uid)).data;
+      return p.activeRoom == id && p.lastRoom == id && p.elo == elo;
+    }
+    function tfReserve(id, uid) {
+      let r = getAfter(tfRoom(id)).data;
+      return tfUid() == uid && resource.data.activeRoom == '' && tfCode(id)
+        && request.resource.data.lastRoom == id && tfChanged(['activeRoom','lastRoom'])
+        && ((r.status == 'open' && r.host == uid && !exists(tfRoom(id)))
+          || (r.status == 'playing' && r.guest == uid && get(tfRoom(id)).data.status == 'open'));
+    }
+    function tfDelta(r) {
+      let odds = math.pow(10.0, (r.guestElo - r.hostElo) * 0.0025);
+      let expected = math.round(32.0 * math.pow(1.0 + odds, -1.0));
+      let raw = (r.winner == 0 ? 32 : (r.winner == -1 ? 16 : 0)) - expected;
+      let low = r.hostElo < 10000-r.guestElo ? -r.hostElo : r.guestElo-10000;
+      let high = r.guestElo < 10000-r.hostElo ? r.guestElo : 10000-r.hostElo;
+      return raw < low ? low : (raw > high ? high : raw);
+    }
+    function tfSettlement(r, uid, before, after) {
+      let seat = uid == r.host ? 0 : 1;
+      let start = seat == 0 ? r.hostElo : r.guestElo;
+      let delta = tfDelta(r);
+      return uid in [r.host,r.guest] && before.activeRoom == r.roomId && before.elo == start
+        && after.activeRoom == '' && after.lastRoom == r.roomId
+        && after.elo == start + (seat == 0 ? delta : -delta)
+        && after.wins == before.wins + (r.winner == seat ? 1 : 0)
+        && after.losses == before.losses + (r.winner == 1-seat ? 1 : 0)
+        && after.draws == before.draws + (r.winner == -1 ? 1 : 0);
+    }
+    function tfRelease(uid, p) {
+      let id = resource.data.activeRoom;
+      let before = get(tfRoom(id)).data;
+      let after = getAfter(tfRoom(id)).data;
+      return tfCode(id) && tfMember(before) && p.activeRoom == '' && p.lastRoom == id
+        && ((before.status == 'open' && after.status == 'cancelled' && uid == before.host
+            && tfUid() == uid && tfChanged(['activeRoom']))
+          || (before.status == 'playing' && after.status == 'finished'
+            && tfSettlement(after,uid,resource.data,p)));
+    }
+    match /threeFrontsPlayers/{uid} {
+      allow get: if tfSigned() && tfUid() == uid;
+      allow create: if tfSigned() && tfUid() == uid && tfValidProfile(request.resource.data)
+        && request.resource.data == {'elo':1000,'wins':0,'losses':0,'draws':0,'activeRoom':'','lastRoom':''};
+      allow update: if tfSigned() && tfValidProfile(request.resource.data)
+        && ((request.resource.data.activeRoom == '' && tfCode(resource.data.activeRoom) && tfRelease(uid,request.resource.data))
+          || (tfCode(request.resource.data.activeRoom) && existsAfter(tfRoom(request.resource.data.activeRoom))
+            && tfReserve(request.resource.data.activeRoom,uid)));
+    }
+
+    function tfOpen(r,id) {
+      return r.keys().hasOnly(['roomId','roomName','status','host','guest','hostName','guestName',
+          'hostDeck','guestDeck','hostElo','guestElo','seed','revision','events','hostVote','guestVote',
+          'winner','reason','createdAt','updatedAt'])
+        && tfCode(id) && r.roomId == id && r.host == tfUid() && r.status == 'open'
+        && tfText(r.roomName,40) && tfText(r.hostName,28) && tfDeck(r.hostDeck) && tfRating(r.hostElo)
+        && r.seed is string && r.seed.matches('^[0-9a-f]{32}$') && r.revision == 0 && r.events == []
+        && r.guest == '' && r.guestName == '' && r.guestDeck == '' && r.guestElo == 1000
+        && r.hostVote == -2 && r.guestVote == -2 && r.winner == -2 && r.reason == ''
+        && r.createdAt == request.time && r.updatedAt == request.time
+        && tfSeatLock(id,tfUid(),r.hostElo) && existsAfter(tfLobby(id));
+    }
+    function tfJoin(r,n) {
+      return r.status == 'open' && r.host != tfUid() && n.guest == tfUid() && n.status == 'playing'
+        && tfText(n.guestName,28) && tfDeck(n.guestDeck) && tfRating(n.guestElo)
+        && tfChanged(['guest','guestName','guestDeck','guestElo','status','revision','updatedAt'])
+        && tfSeatLock(r.roomId,tfUid(),n.guestElo)
+        && get(tfLobby(r.roomId)).data.expiresAt > request.time && !existsAfter(tfLobby(r.roomId));
+    }
+    function tfCancel(r,n) {
+      return r.status == 'open' && tfUid() == r.host && n.status == 'cancelled'
+        && tfChanged(['status','revision','updatedAt'])
+        && getAfter(tfPlayer(r.host)).data.activeRoom == '' && !existsAfter(tfLobby(r.roomId));
+    }
+
+    function tfOrderAt(a,i) {
+      return a.size() <= i || (a[i] is map && a[i].keys().hasOnly(['unit','lane'])
+        && a[i].unit is int && a[i].unit >= 0 && a[i].unit <= 1000000
+        && a[i].lane is int && a[i].lane >= 0 && a[i].lane <= 2);
+    }
+    function tfOrders(a) {
+      return a.size() <= 12 && tfOrderAt(a,0) && tfOrderAt(a,1) && tfOrderAt(a,2)
+        && tfOrderAt(a,3) && tfOrderAt(a,4) && tfOrderAt(a,5) && tfOrderAt(a,6)
+        && tfOrderAt(a,7) && tfOrderAt(a,8) && tfOrderAt(a,9) && tfOrderAt(a,10) && tfOrderAt(a,11);
+    }
+    function tfEvent(r,e) {
+      return e is map && e.keys().hasOnly(['type','seat','requestId','orders','option'])
+        && e.seat is int && e.seat == (tfUid() == r.host ? 0 : 1)
+        && e.requestId is string && e.requestId.matches('^[A-Za-z0-9_-]{12,80}$')
+        && e.orders is list && e.option is int
+        && (e.type == 'commit' ? e.option == -1 && tfOrders(e.orders)
+          : e.type == 'choose' && e.orders == [] && e.option >= -1 && e.option <= 512);
+    }
+    function tfAppend(r,n) {
+      let i = r.events.size();
+      return tfChanged(['events','revision','updatedAt']) && (r.hostVote == -2 || r.hostVote != r.guestVote)
+        && i < 256 && n.events is list && n.events.size() == i+1
+        && n.events == r.events.concat([n.events[i]]) && tfEvent(r,n.events[i]);
+    }
+    function tfVote(r,n) {
+      return (r.hostVote == -2 || r.hostVote != r.guestVote) && (tfUid() == r.host
+        ? r.hostVote != n.hostVote && n.hostVote in [-1,0,1] && tfChanged(['hostVote','revision','updatedAt'])
+        : r.guestVote != n.guestVote && n.guestVote in [-1,0,1] && tfChanged(['guestVote','revision','updatedAt']));
+    }
+    function tfClosedProfile(uid,id) {
+      let p = getAfter(tfPlayer(uid)).data;
+      return get(tfPlayer(uid)).data.activeRoom == id && p.activeRoom == '' && p.lastRoom == id;
+    }
+    function tfFinish(r,n) {
+      return n.status == 'finished' && tfChanged(['status','winner','reason','revision','updatedAt'])
+        && ((n.reason == 'battle' && r.hostVote in [-1,0,1] && r.hostVote == r.guestVote && n.winner == r.hostVote)
+          || (n.reason == 'forfeit' && n.winner == (tfUid() == r.host ? 1 : 0)))
+        && tfClosedProfile(r.host,r.roomId) && tfClosedProfile(r.guest,r.roomId);
+    }
+    match /threeFrontsRooms/{id} {
+      allow get: if tfSigned() && (resource == null || resource.data.status == 'open' || tfMember(resource.data));
+      allow create: if tfSigned() && tfOpen(request.resource.data,id);
+      allow update: if tfSigned() && request.resource.data.updatedAt == request.time
+        && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1
+        && (resource.data.status == 'open'
+          ? (request.resource.data.status == 'playing'
+            ? tfJoin(resource.data,request.resource.data) : tfCancel(resource.data,request.resource.data))
+          : resource.data.status == 'playing' && tfMember(resource.data)
+            && (request.resource.data.status == 'finished' ? tfFinish(resource.data,request.resource.data)
+              : (request.resource.data.events.size() != resource.data.events.size()
+                ? tfAppend(resource.data,request.resource.data) : tfVote(resource.data,request.resource.data))));
+    }
+
+    function tfListing(d,id) {
+      let r = getAfter(tfRoom(id)).data;
+      return d.keys().hasOnly(['roomId','roomName','hostName','hostElo','status','createdAt','expiresAt'])
+        && r.host == tfUid() && r.status == 'open' && d.status == r.status && d.roomId == id
+        && d.roomName == r.roomName && d.hostName == r.hostName && d.hostElo == r.hostElo
+        && d.createdAt == request.time && d.createdAt == r.createdAt && d.expiresAt is timestamp
+        && d.expiresAt > request.time && d.expiresAt <= request.time + duration.value(2,'d');
+    }
+    match /threeFrontsLobbies/{id} {
+      allow get: if tfSigned();
+      allow list: if tfSigned() && request.query.limit <= 50;
+      allow create: if tfSigned() && tfCode(id) && tfListing(request.resource.data,id);
+      allow delete: if tfSigned() && tfMember(getAfter(tfRoom(id)).data)
+        && getAfter(tfRoom(id)).data.status in ['playing','cancelled'];
+    }
+    // END TRIPLE FRONTIER RULES
+
     function fourDigitCode(code) {
       return code.matches('^[0-9]{4}$');
     }
@@ -62,9 +229,9 @@ service cloud.firestore {
         && data.phase in ['waiting', 'playing', 'finished']
         && (game != 'mobamania' || (data.capacity == 6 && data.queued == 0))
         && (game != 'orbitbloom' || (data.capacity == 4 && data.queued == 0))
-          && (game != 'historyrush' || (data.capacity >= 2 && data.capacity <= 4 && data.queued <= 12))
+        && (game != 'historyrush' || (data.capacity >= 2 && data.capacity <= 4 && data.queued <= 12))
         && data.joinable is bool
-        && (game == 'historyrush' || !data.joinable || (data.players < data.capacity && data.phase != 'finished'));
+        && (game == 'historyrush' || (!data.joinable || (data.players < data.capacity && data.phase != 'finished')));
     }
 
     match /acornRallyLobbies/{code} {
@@ -82,5 +249,13 @@ service cloud.firestore {
       allow update: if managedGame(game) && validManagedListing(game, code) && canReplaceListing();
       allow delete: if managedGame(game) && ownedByCaller(resource.data);
     }
+    // PERSONAL GUARD BEGIN: only verified Admin API handlers may access these.
+    match /pgUsers/{path=**} { allow read, write: if false; }
+    match /pgGroups/{path=**} { allow read, write: if false; }
+    match /pgSecrets/{path=**} { allow read, write: if false; }
+    match /pgRateLimits/{path=**} { allow read, write: if false; }
+    match /pgEventReceipts/{path=**} { allow read, write: if false; }
+    match /pgShots/{path=**} { allow read, write: if false; }
+    // PERSONAL GUARD END
   }
 }

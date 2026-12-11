@@ -1635,6 +1635,38 @@
       "tile": "game-tiles/war-of-the-gold-houses-v2.webp",
       "thumb": "game-thumbnails/war-of-the-gold-houses-v2.webp",
       "hero": "game-heroes/war-of-the-gold-houses-v2.webp"
+    },
+    "triplefrontier": {
+      "key": "triplefrontier",
+      "title": "Triple Frontier",
+      "emoji": "🃏",
+      "imagePath": "/lobby/assets/game-tiles/triple-frontier.webp",
+      "desc": "A tactical card game by Jay Johnson. Contest three fronts in a 15-operation solo campaign or choose one of six decks for a ranked duel.",
+      "route": "https://sean-pereksta.github.io/Truth/games/triple-frontier/",
+      "singleRoute": "https://sean-pereksta.github.io/Truth/games/triple-frontier/?solo=1",
+      "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/triple-frontier/?online=1",
+      "category": "Strategy",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "singleLabel": "Solo Campaign",
+      "joinLabel": "Ranked Multiplayer",
+      "maxPlayers": 2,
+      "badges": [
+        "Jay Johnson",
+        "1–2 players"
+      ],
+      "featured": false,
+      "tier": "playable",
+      "provenance": "original-built-in-imagegen",
+      "sourceArtwork": "Original Triple Frontier cover illustration",
+      "ready": true,
+      "tile": "game-tiles/triple-frontier.webp",
+      "thumb": "game-thumbnails/triple-frontier.webp",
+      "hero": "game-heroes/triple-frontier.webp"
     }
   },
   "files": {
@@ -2766,6 +2798,24 @@
       "height": 135,
       "bytes": 13432,
       "sha256": "5c8a4c891e877535c1b88b3b8c4d273b40fc3d8571fe3c5c9300c5d6e2eafd20"
+    },
+    "game-tiles/triple-frontier.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 83052,
+      "sha256": "af8cc80ff48dc5d07349f867e20b7dd169803c6051b0a58adb67701096b5124b"
+    },
+    "game-thumbnails/triple-frontier.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 14894,
+      "sha256": "8efeefe31670cf2584ad4abd6c0c562200df6088f434d58044d2aafadae7910e"
+    },
+    "game-heroes/triple-frontier.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 270346,
+      "sha256": "672680a5c02fb4bf3f6ad55a36ac09f23139a77d292e5b09c6778bd463b5cffc"
     }
   },
   "interfaceFiles": {
