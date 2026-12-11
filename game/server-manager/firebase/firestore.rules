@@ -122,6 +122,26 @@ service cloud.firestore {
         && i < 256 && n.events is list && n.events.size() == i+1
         && n.events == r.events.concat([n.events[i]]) && tfEvent(r,n.events[i]);
     }
+    // Long Campaigns archive each full event page atomically with the first
+    // event on the next page. Only members can read history; pages are immutable.
+    function tfPage(id,key) {
+      return /databases/$(database)/documents/threeFrontsRooms/$(id)/campaignPages/$(key);
+    }
+    function tfRoll(r,n) {
+      return tfChanged(['events','archive','revision','updatedAt']) && (r.hostVote == -2 || r.hostVote != r.guestVote)
+        && r.roomName.matches('^Campaign · .+$') && r.seed.matches('^ca6fa197[0-9a-f]{24}$')
+        && r.events.size() == 256 && n.events is list && n.events.size() == 1 && tfEvent(r,n.events[0])
+        && n.archive is string && n.archive.matches('^p[0-9]{1,15}$')
+        && !exists(tfPage(r.roomId,n.archive)) && existsAfter(tfPage(r.roomId,n.archive));
+    }
+    function tfArchive(id,key,d) {
+      let before = get(tfRoom(id)).data;
+      let after = getAfter(tfRoom(id)).data;
+      return tfMember(before) && before.status == 'playing' && after.status == 'playing'
+        && after.archive == key && after.revision == before.revision + 1
+        && d.keys().hasOnly(['previous','events']) && d.previous == before.get('archive','')
+        && before.events.size() == 256 && d.events == before.events;
+    }
     function tfVote(r,n) {
       return (r.hostVote == -2 || r.hostVote != r.guestVote) && (tfUid() == r.host
         ? r.hostVote != n.hostVote && n.hostVote in [-1,0,1] && tfChanged(['hostVote','revision','updatedAt'])
@@ -148,7 +168,13 @@ service cloud.firestore {
           : resource.data.status == 'playing' && tfMember(resource.data)
             && (request.resource.data.status == 'finished' ? tfFinish(resource.data,request.resource.data)
               : (request.resource.data.events.size() != resource.data.events.size()
-                ? tfAppend(resource.data,request.resource.data) : tfVote(resource.data,request.resource.data))));
+                ? (resource.data.events.size() == 256 && request.resource.data.events.size() == 1
+                  ? tfRoll(resource.data,request.resource.data) : tfAppend(resource.data,request.resource.data))
+                : tfVote(resource.data,request.resource.data))));
+      match /campaignPages/{key} {
+        allow get: if tfSigned() && tfMember(get(tfRoom(id)).data);
+        allow create: if tfSigned() && tfArchive(id,key,request.resource.data);
+      }
     }
 
     function tfListing(d,id) {

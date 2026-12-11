@@ -1642,7 +1642,7 @@
       "title": "Triple Frontier",
       "emoji": "🃏",
       "imagePath": "/lobby/assets/game-tiles/triple-frontier.webp",
-      "desc": "A tactical card game by Jay Johnson. Contest three fronts in a 15-operation solo campaign or choose one of six decks for a ranked duel.",
+      "desc": "Command three painted fronts in Jay Johnson’s tactical card game. Play solo, duel online, or race a rival to five battle wins in Campaign, drafting a new card between battles.",
       "route": "https://sean-pereksta.github.io/Truth/games/triple-frontier/",
       "singleRoute": "https://sean-pereksta.github.io/Truth/games/triple-frontier/?solo=1",
       "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/triple-frontier/?online=1",
