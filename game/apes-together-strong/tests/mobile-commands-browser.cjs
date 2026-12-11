@@ -3,7 +3,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
 const names=JSON.parse(fs.readFileSync(path.join(root,'build.cjs'),'utf8').match(/const parts=(\[[^;]+\]);/)[1].replace(/'/g,'"'));
-const html=fs.readFileSync(path.join(root,'shell.html'),'utf8').replace('<!-- CAMPAIGN_MUSIC -->','<audio id="campaignMusic"></audio>').replace('</body>',names.map(n=>'<script>'+fs.readFileSync(path.join(root,n+'.js'),'utf8')+'</script>').join('\n')+'</body>');
+const governorIcon=fs.readFileSync(path.join(root,'assets/visual/governor/auto.webp')).toString('base64');
+const testArt='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest:{},sources:{'governor-auto':'data:image/webp;base64,'+governorIcon}})+'</script>';
+const html=fs.readFileSync(path.join(root,'shell.html'),'utf8').replace('<!-- CAMPAIGN_MUSIC -->','<audio id="campaignMusic"></audio>').replace('</body>',testArt+names.map(n=>'<script>'+fs.readFileSync(path.join(root,n+'.js'),'utf8')+'</script>').join('\n')+'</body>');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  try{
@@ -109,7 +111,9 @@ const html=fs.readFileSync(path.join(root,'shell.html'),'utf8').replace('<!-- CA
   await send('touchStart',[chargeTap]);await release();assert.deepEqual(await calls(),['nearestHuman']);
   // Context uses the existing 90-unit lodge range and opens existing build menu.
   await page.evaluate(()=>{const g=ATS.game,s={id:'mobile-home',name:'Mobile Home',x:g.king.x,y:g.king.y,radius:100,population:1,level:1,food:100,wood:100,age:0,known:false,attack:false,birthTimer:0,starveTimer:0,lastRaid:-120,nextWarn:0};g.settlements.push(s);g.colonies.init(s);g.makeApe(s.x,s.y,'settled',s.id);g.refreshSettlements()});
-  await page.waitForFunction(()=>!document.getElementById('mobileSettlementButton').hidden);await page.locator('#mobileSettlementButton').tap();assert.equal(await page.evaluate(()=>ATS.screen),'build');assert.equal(await page.locator('#resourceExpeditions').isVisible(),true);await page.locator('#closeBuild').click();
+  await page.waitForFunction(()=>!document.getElementById('mobileSettlementButton').hidden);await page.locator('#mobileSettlementButton').tap();assert.equal(await page.evaluate(()=>ATS.screen),'build');
+  await page.getByRole('button',{name:'Gather',exact:true}).tap();
+  assert.equal(await page.locator('#resourceExpeditions').isVisible(),true);await page.locator('#closeBuild').click();
   await page.evaluate(()=>ATS.game.king.x+=400);await page.waitForFunction(()=>document.getElementById('mobileSettlementButton').hidden);
   await clear();await page.keyboard.press('e');await page.waitForFunction(()=>commands.includes('nearestTarget'));assert.deepEqual(await calls(),['nearestTarget']);
   await clear();await page.keyboard.press('e');await page.keyboard.press('e');await page.waitForFunction(()=>commands.includes('spreadCharge'));await page.waitForTimeout(320);assert.deepEqual(await calls(),['spreadCharge'],'double E suppresses a delayed single command');
