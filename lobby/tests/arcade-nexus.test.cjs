@@ -23,8 +23,9 @@ async function catalog() {
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
-  const truthGames = {cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {triplefrontier:'triple-frontier',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
+    triplefrontier: {singleRoute:'?solo=1', multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}
   };
@@ -41,6 +42,20 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   }
   assert.equal(new Set(games.map(game => game.key)).size, games.length);
   for (const key of ['circuitbound','fantasyfootball','mtgcatalog']) assert.ok(games.some(game => game.key===key));
+});
+
+test('Triple Frontier offers its credited solo campaign and guest ranked duels', async () => {
+  const game = (await catalog()).find(game => game.key === 'triplefrontier');
+  assert.ok(game);
+  assert.match(game.desc, /Jay Johnson/);
+  assert.deepEqual(library.getActions(game), [
+    {type:'single', label:'Solo Campaign'},
+    {type:'online', label:'Ranked Multiplayer'}
+  ]);
+  assert.equal(game.launchMode, 'matchmaking');
+  assert.equal(game.guestMultiplayer, true);
+  assert.notEqual(game.requiresUser, true);
+  assert.equal(game.maxPlayers, 2);
 });
 
 test('Last Signal opens both browser modes for guests', async () => {
