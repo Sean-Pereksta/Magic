@@ -95,7 +95,9 @@ const command=P.command;
 P.command=function(cmd,...args){
  if(!['nearestTarget','nearestHuman'].includes(cmd))return command.call(this,cmd,...args);
  if(this.ended||this.blastActive(this.king))return false;const feedback=this.commandCD<=0;
- const selected=!!this.siege?.selected.length,list=selected?this.siege.selectedMembers():this.apes.filter(a=>a.hp>0&&FOLLOW.has(a.state));if(!list.length)return false;
+ const allField=args[1]?.allField;
+ const selected=!allField&&this.siege?.selected.length;
+ const list=selected?this.siege.selectedMembers():this.apes.filter(a=>a.hp>0&&FOLLOW.has(a.state)&&(!allField||!a.settlementId));if(!list.length)return false;
  for(const a of list){this.tactics.clearOrder(a);this.champions?.removeMember(a.id);delete a.throwWindup;a.state='charge';a.chargeTime=13;a.retreatUntil=0;a.nearestOrder={kind:cmd==='nearestHuman'?'human':'all',until:this.time+13};setDirection(a,a.nearestOrder,args[0]||this.aim);a.target={...a.nearestOrder.goal};a._nearestThink=0;delete a._nearestTarget;}
  this._nearestQueue=this.apes.filter(a=>a.hp>0&&a.nearestOrder).map(a=>a.id);this._nearestCursor=0;
  this.mode=cmd;this.commandCD=.5;if(feedback){this.king.attackTimer=.55;this.effect('wave',this.king.x,this.king.y,{color:cmd==='nearestHuman'?'#de947e':'#d3b378',life:.8,range:RANGE});this.sound('charge',.8);this.noise(this.king.x,this.king.y,900,'order')}return true;

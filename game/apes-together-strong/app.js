@@ -13,15 +13,21 @@ let strikePointer=null;
 const keys=new Set(),pointer={x:innerWidth*.7,y:innerHeight*.5,active:false,aiming:false},touchMove={x:0,y:0},joy={id:null,x:0,y:0},fmt=n=>Math.floor(n||0).toLocaleString();
 const renderer=new ATSRenderer($('gameCanvas')), audio=new ATSAudio();window.ATS={renderer,audio,get game(){return game},get screen(){return screen},get performance(){return game?.performance.snapshot()},debugPerformance(enabled=true){debugPerf=enabled;if(game)game.performance.enabled=enabled;perfPanel.hidden=!enabled}};
 const army=new ATSArmyUI({getGame:()=>game,getScreen:()=>screen,renderer,command:cmd=>{cancelNearestKey();if(['charge','spreadCharge','nearestTarget','nearestHuman'].includes(cmd)&&matchMedia('(pointer:coarse)').matches){pointer.aiming=cmd}else game.command(cmd,currentAim())},find:()=>toggleSettlementFinder(),build:()=>openBuild(),resetInput:()=>{cancelNearestKey();pointer.active=false;pointer.aiming=false}});window.ATS.army=army;
-const hordeInput=new ATSHoldCommandInput((cmd,options)=>{if(screen!=='play'||!game||game.ended)return;cancelNearestKey();pointer.active=false;pointer.aiming=false;army.cancel();game.command(cmd,options||currentAim());army.update(true)},state=>{renderer.callPreview=state?.key==='q'&&!state.held?{radius:state.radius}:null;const el=$('commandHoldIndicator');el.hidden=!state;if(state){el.dataset.kind=state.key;el.classList.toggle('completed',state.held);$('commandHoldLabel').textContent=state.held?(state.key==='r'?'All field apes recalled':'Entire horde mobilized'):state.key==='q'?'Q · Release to call within '+Math.round(state.radius)+' paces · hold for entire horde':state.key.toUpperCase()+' · '+state.label;$('commandHoldProgress').value=state.progress;el.setAttribute('aria-label',$('commandHoldLabel').textContent)}});
+function issueHordeCommand(cmd,options){
+ if(screen!=='play'||!game||game.ended)return;
+ cancelNearestKey();pointer.active=false;pointer.aiming=false;army.cancel();
+ game.command(cmd,options||currentAim());army.update(true);
+}
+const hordeInput=new ATSHoldCommandInput(issueHordeCommand,state=>{renderer.callPreview=state?.key==='q'&&!state.held?{radius:state.radius}:null;const el=$('commandHoldIndicator');el.hidden=!state;if(state){el.dataset.kind=state.key;el.classList.toggle('completed',state.held);$('commandHoldLabel').textContent=state.held?(state.key==='r'?'All field apes recalled':'Entire horde mobilized'):state.key==='q'?'Q · Release to call within '+Math.round(state.radius)+' paces · hold for entire horde':state.key.toUpperCase()+' · '+state.label;$('commandHoldProgress').value=state.progress;el.setAttribute('aria-label',$('commandHoldLabel').textContent)}});
 window.ATSInterfaceArt?.mount(army);
 const tribalUI=window.ATSTribalUI?.mount({getGame:()=>game,army,renderer,onBuildChange:()=>{saveGame(false);updateBuild()}});
 const mobileCommands=new ATSMobileCommands({canvas:$('gameCanvas'),hud:$('hud'),army,
  enabled:()=>screen==='play'&&game&&!game.ended,blocked:()=>joy.id!==null||strikePointer!==null,
  unlock:()=>{cancelNearestKey();audio.unlock()},
+ quickCommand:issueHordeCommand,
  callHold:{press:token=>{cancelNearestKey();return hordeInput.press('q',token,performance.now())},release:token=>hordeInput.release(token,performance.now()),cancel:token=>hordeInput.cancel(token)},
  command:(cmd,point)=>{cancelNearestKey();pointer.x=point.clientX;pointer.y=point.clientY;pointer.aiming=false;army.cancel();game.command(cmd,currentAim());army.update(true)},
- tap:(start,end)=>{cancelNearestKey();pointer.x=end.clientX;pointer.y=end.clientY;if(!pointer.aiming&&army.down(start)){army.up(end);return}if(pointer.aiming){game.command(pointer.aiming,currentAim());pointer.aiming=false;return}game.aim=currentAim();game.attack(game.aim)},
+ tap:handleMobileTap,
  drag:(phase,e)=>army[phase](e),
  settlement:action=>{if(screen!=='play'||!game||game.ended)return;cancelNearestKey();if(action==='build')openBuild();else if(action==='overview')show('overview');else if(action==='finder')toggleSettlementFinder();else if(action==='army')mobileCommands.toggleArmy(true);else{game.command(action,currentAim());army.update(true)}}
 });window.ATS.mobileCommands=mobileCommands;
@@ -40,7 +46,9 @@ function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
 function toast(text,color='gold',category='routine'){
- if(category==='menu'){menuFeedback(text,color);return}if(category!=='villageAttack'&&category!=='command')return;
+ if(category==='menu'){menuFeedback(text,color);return}
+ if(category==='command'&&screen==='play'&&game?.lastHordeCommand){mobileCommands.acknowledge(game.lastHordeCommand.cmd,text);return}
+ if(category!=='villageAttack')return;
  const area=$('toastArea'),el=document.createElement('div');el.className='toast';el.style.borderLeft='2px solid '+({red:'#e47c6b',green:'#83c8b3',gold:'#cfb46e'}[color]||color);el.textContent=text;area.append(el);while(area.children.length>4)area.firstChild.remove();setTimeout(()=>el.remove(),5500);
 }
 const hooks={toast,sound:(...args)=>audio.play(...args),death:g=>{deathShown=false;try{localStorage.removeItem(SAVE)}catch{}saved=null;recordLegacy(g)}};
@@ -193,6 +201,22 @@ document.querySelectorAll('[data-army-command="call"],[data-command="call"],[dat
  btn.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();if(e.detail===0&&screen==='play'&&game&&!game.ended){cancelNearestKey();game.command(key==='q'?'call':key==='r'?'recall':'recallField');army.update(true)}},true);
 });
 function currentAim(){if(!game)return {x:1,y:0};const p=renderer.unproject(pointer.x,pointer.y),origin=game.siege?.selected.length?game.siege.center():game.king;let x=p.x-origin.x,y=p.y-origin.y;return Math.hypot(x,y)>5?{x,y}:game.aim}
+function mobileChargeAim(tap){
+ const {left,top,width,height}=renderer.canvas.getBoundingClientRect();
+ const centerX=left+width/2,centerY=top+height/2;
+ const distance=Math.hypot(tap.clientX-centerX,tap.clientY-centerY);
+ if(distance<18||distance>Math.min(width,height)*.34)return null;
+ const origin=renderer.unproject(centerX,centerY),target=renderer.unproject(tap.clientX,tap.clientY);
+ return {x:target.x-origin.x,y:target.y-origin.y};
+}
+function handleMobileTap(start,end){
+ cancelNearestKey();pointer.x=end.clientX;pointer.y=end.clientY;
+ if(pointer.aiming){game.command(pointer.aiming,currentAim());pointer.aiming=false;return}
+ const direction=mobileChargeAim(end);
+ if((army.mode||!direction)&&army.down(start)){army.up(end);return}
+ if(direction){game.command('nearestTarget',direction,{allField:true});army.update(true);return}
+ game.aim=currentAim();game.attack(game.aim);
+}
 window.addEventListener('keydown',e=>{
  if(screen==='coronation'){if(e.key==='Tab'){e.preventDefault();$('continueCoronation').focus()}if(e.key==='Escape')e.preventDefault();return}
  if(screen==='build'&&e.key==='Tab'){const focusable=[...$('build').querySelectorAll('button:not(:disabled),input,select')],first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}

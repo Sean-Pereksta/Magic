@@ -4,9 +4,15 @@
 const PRIMARY=[['nearestTarget','⚔️','All Charge'],['hold','✋','Hold Position'],['call','📣','Call Apes'],['recallField','↩️','Recall field'],['settlement','🏕️','Settlement']];
 const SCOPES=[['recallField','↩️','All field apes'],['recall','↩️','Nearby field'],['recallAll','🏘️','All incl. village']];
 class MobileCommands {
- constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold}) {
+ constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold,quickCommand}) {
   Object.assign(this,{canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold});
   this.pointers=new Map();this.gesture=null;this.timer=null;this.scopeTimer=null;
+  this.quickButtons={call:document.getElementById('mobileCallButton'),recallField:document.getElementById('mobileRecallButton')};
+  this.feedback=document.getElementById('mobileCommandFeedback');
+  for(const [cmd,button] of Object.entries(this.quickButtons))button.addEventListener('click',()=>{
+   if(!enabled())return;
+   this.cancelGesture();unlock();quickCommand(cmd);
+  });
   this.wheel=document.createElement('div');this.wheel.id='mobileCommandWheel';this.wheel.hidden=true;this.wheel.setAttribute('role','status');this.wheel.setAttribute('aria-live','polite');hud.append(this.wheel);
   this.panel=document.createElement('div');this.panel.id='mobileSettlementActions';this.panel.hidden=true;this.panel.setAttribute('role','group');this.panel.setAttribute('aria-label','Settlement and army actions');hud.append(this.panel);
   const actions=[['build','🏕️ Manage nearby hut / workshop'],['overview','Map & settlement management'],['settle','Found settlement · Z'],['settleAll','Settle all followers · Shift Z'],['patrol','Assign scouts · C'],['finder','Find settlements · V'],['army','More army controls'],['close','Close']];
@@ -60,7 +66,7 @@ class MobileCommands {
    if(heldCall&&g.callToken&&this.enabled()&&!this.blocked()){this.callHold.release(g.callToken);delete g.callToken}
    this.cancelGesture();
    if(!this.enabled()||this.blocked())return;
-   if(action==='settlement'){this.openSettlement()}else if(action&&!heldCall)this.command(action,g.start);else if(!g.open){if(g.dragging)this.drag('up',e);else this.tap(g.start,e)}
+   if(action==='settlement'){this.openSettlement()}else if(action&&!heldCall)this.command(action,g.start);else if(!g.open){if(g.dragging)this.drag('up',e);else if(document.elementFromPoint(e.clientX,e.clientY)===this.canvas)this.tap(g.start,e)}
   }else this.drag('up',e);
  }
  showWheel(g){
@@ -88,6 +94,17 @@ class MobileCommands {
   });
   const center=document.createElement('div');center.className='mobile-wheel-center';center.textContent='Cancel';this.wheel.append(center);
   const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?(id==='recallAll'?'Release to recall everyone and clear village duties':'Slide to choose who returns · release to recall'):id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recallField'?'Release for all field apes · linger for more options':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':'Slide to choose · release to command';this.wheel.append(hint);
+ }
+ acknowledge(cmd,text){
+  this.clearAcknowledgement();
+  const button=cmd==='call'?this.quickButtons.call:this.quickButtons.recallField;
+  button.classList.add('acknowledged');this.feedback.textContent=text;
+  this.feedbackTimer=setTimeout(()=>this.clearAcknowledgement(),1400);
+ }
+ clearAcknowledgement(){
+  clearTimeout(this.feedbackTimer);
+  for(const button of Object.values(this.quickButtons))button.classList.remove('acknowledged');
+  this.feedback.textContent='';
  }
  openSettlement(){this.cancelGesture();this.panel.hidden=false;this.panel.querySelector('[data-mobile-action=build]').disabled=this.base.hidden}
  toggleArmy(open){this.panel.hidden=true;const wasOpen=this.army.root.classList.contains('mobile-open');this.army.root.classList.toggle('mobile-open',open);if(open||wasOpen)this.army.root.classList.toggle('expanded',open)}

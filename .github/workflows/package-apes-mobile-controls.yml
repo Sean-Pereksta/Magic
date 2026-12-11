@@ -1,0 +1,36 @@
+name: Package Apes Together Strong mobile controls
+on:
+  push:
+    branches: ['codex/apes-mobile-controls']
+    paths: ['.github/workflows/package-apes-mobile-controls.yml']
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            game/apes-together-strong
+            game/apes-together-strong.html
+            .github/workflows/package-apes-mobile-controls.yml
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the playable game
+        run: |
+          node game/apes-together-strong/build.cjs
+          node game/apes-together-strong/build.cjs --check
+          echo 'c069103378e4981cd2e16fcd872d2962bcbba2d4472ee1e0eedfa601682ee6a1  game/apes-together-strong.html' | sha256sum -c -
+      - name: Commit the bundle and remove this packaging workflow
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- game/apes-together-strong.html
+          git rm -- .github/workflows/package-apes-mobile-controls.yml
+          git commit -m 'Rebuild playable Apes Together Strong mobile controls'
+          git push origin HEAD:refs/heads/codex/apes-mobile-controls
