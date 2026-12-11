@@ -12,21 +12,45 @@ service cloud.firestore {
     // Published deck documents carry owner, callsign, title, 16 card IDs, searchable
     // title prefixes, revision and server timestamp. Room seats retain a snapshot.
     function tfLibraryId(id) { return id is string && id.matches('^[A-Za-z0-9]{20}$'); }
-    function tfKnownCards(cards) {
-      return cards is list && cards.size() == 16 && cards.hasOnly([
-          'infantry','mortar','special','medic','scout','engineer','officer','rifle','drill','planner',
-          'commander','machine','anti','artillery','gas','mad','coms','sniper','rescue','reinforce',
-          'para','saboteur','dummy','veteran','flamethrower','footman','mine','turret','commando','recon',
-          'skirmisher','scanner','junker','bugger','dive','supplyplane','fighter','gladiator','carpet','grumman',
-          'escort','support','firefly','hawker','huntsman','pacifier','warblimp','interceptor','deployer','foxtrot',
-          'bombadier','tank','light','truck','armescort','dingo','jeep','flak','rocket','siege',
-          'goliath','repellant','scrapper','abrahm','outpost','transport','fracker','incindiary','rover','bulldozer',
-          'harley','hellcat','panzer','sherman','cruiser','sweeper','bunker','shockmortar'
-      ]);
+    // Keep these construction values aligned with engine/catalog.js. Cost paid
+    // during battle and additions earned from Campaign drafts are independent.
+    function tfDeckValues() {
+      return {
+        'infantry':0, 'mortar':3, 'special':1, 'medic':2, 'scout':0, 'engineer':1, 'officer':0,
+        'rifle':0, 'drill':2, 'planner':1, 'commander':5, 'machine':0, 'anti':1, 'artillery':3,
+        'gas':2, 'mad':1, 'coms':2, 'sniper':1, 'rescue':3, 'reinforce':4, 'para':1,
+        'saboteur':3, 'dummy':2, 'veteran':2, 'flamethrower':3, 'footman':2, 'mine':0, 'turret':2,
+        'commando':0, 'recon':2, 'skirmisher':1, 'scanner':1, 'junker':5, 'bugger':1, 'dive':4,
+        'supplyplane':4, 'fighter':2, 'gladiator':3, 'carpet':4, 'grumman':4, 'escort':3, 'support':3,
+        'firefly':1, 'hawker':0, 'huntsman':2, 'pacifier':1, 'warblimp':6, 'interceptor':1, 'deployer':6,
+        'foxtrot':3, 'bombadier':3, 'tank':1, 'light':0, 'truck':5, 'armescort':1, 'dingo':3,
+        'jeep':1, 'flak':3, 'rocket':5, 'siege':2, 'goliath':6, 'repellant':2, 'scrapper':1,
+        'abrahm':2, 'outpost':3, 'transport':2, 'fracker':5, 'incindiary':2, 'rover':5, 'bulldozer':3,
+        'harley':0, 'hellcat':2, 'panzer':3, 'sherman':4, 'cruiser':4, 'sweeper':4, 'bunker':2,
+        'shockmortar':6
+      };
+    }
+    function tfCopyLimit(cards, id) {
+      // Removing every copy from sixteen must leave at least fourteen.
+      return cards.removeAll([id]).size() >= 14;
+    }
+    function tfBalancedCards(cards) {
+      let v = tfDeckValues();
+      return cards is list && cards.size() == 16
+        && (v[cards[0]] + v[cards[1]] + v[cards[2]] + v[cards[3]]
+          + v[cards[4]] + v[cards[5]] + v[cards[6]] + v[cards[7]]
+          + v[cards[8]] + v[cards[9]] + v[cards[10]] + v[cards[11]]
+          + v[cards[12]] + v[cards[13]] + v[cards[14]] + v[cards[15]]) <= 36
+        && tfCopyLimit(cards,cards[0]) && tfCopyLimit(cards,cards[1]) && tfCopyLimit(cards,cards[2])
+        && tfCopyLimit(cards,cards[3]) && tfCopyLimit(cards,cards[4]) && tfCopyLimit(cards,cards[5])
+        && tfCopyLimit(cards,cards[6]) && tfCopyLimit(cards,cards[7]) && tfCopyLimit(cards,cards[8])
+        && tfCopyLimit(cards,cards[9]) && tfCopyLimit(cards,cards[10]) && tfCopyLimit(cards,cards[11])
+        && tfCopyLimit(cards,cards[12]) && tfCopyLimit(cards,cards[13]) && tfCopyLimit(cards,cards[14])
+        && tfCopyLimit(cards,cards[15]);
     }
     function tfValidLibraryDeck(d) {
       return d.keys().hasOnly(['ownerUid','name','author','cards','prefixes','version','updatedAt'])
-        && d.ownerUid == tfUid() && tfText(d.name,40) && tfText(d.author,28) && tfKnownCards(d.cards)
+        && d.ownerUid == tfUid() && tfText(d.name,40) && tfText(d.author,28) && tfBalancedCards(d.cards)
         && d.prefixes is list && d.prefixes.size() > 0 && d.prefixes.size() <= 96
         && d.prefixes.join('').size() <= 3500 && d.name.lower() in d.prefixes
         && d.version is int && d.updatedAt == request.time;
@@ -41,7 +65,7 @@ service cloud.firestore {
     }
     function tfMatchesPublished(deck) {
       let published = get(/databases/$(database)/documents/threeFrontsDecks/$(deck.id)).data;
-      return deck.name == published.name && deck.cards == published.cards;
+      return deck.name == published.name && deck.cards == published.cards && tfBalancedCards(deck.cards);
     }
     function tfDeck(s) {
       return (s is string && s in ['vanguard','airwing','armored','raiders','siege','signals'])
@@ -222,12 +246,18 @@ service cloud.firestore {
         && d.createdAt == request.time && d.createdAt == r.createdAt && d.expiresAt is timestamp
         && d.expiresAt > request.time && d.expiresAt <= request.time + duration.value(2,'d');
     }
+    // Joining consumes the listing atomically. Validate the reserved host roster
+    // on this write and the guest roster on the room write so each stays in budget.
+    function tfRemoveListing(id) {
+      let r = getAfter(tfRoom(id)).data;
+      return tfMember(r) && (r.status == 'cancelled' || (r.status == 'playing'
+        && (r.hostDeck is string || tfBalancedCards(r.hostDeck.cards))));
+    }
     match /threeFrontsLobbies/{id} {
       allow get: if tfSigned();
       allow list: if tfSigned() && request.query.limit <= 50;
       allow create: if tfSigned() && tfCode(id) && tfListing(request.resource.data,id);
-      allow delete: if tfSigned() && tfMember(getAfter(tfRoom(id)).data)
-        && getAfter(tfRoom(id)).data.status in ['playing','cancelled'];
+      allow delete: if tfSigned() && tfRemoveListing(id);
     }
     // END TRIPLE FRONTIER RULES
 
