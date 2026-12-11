@@ -367,18 +367,22 @@
       const x0 = Math.floor((minX - pad) / CHUNK), x1 = Math.floor((maxX + pad) / CHUNK);
       const y0 = Math.floor((minY - pad) / CHUNK), y1 = Math.floor((maxY + pad) / CHUNK);
       const chunks = this.chunks, cached = chunks.lastBounds;
-      if (cached && cached.x0 === x0 && cached.x1 === x1 && cached.y0 === y0 && cached.y1 === y1) return cached.ready;
+      if (cached && cached.x0 === x0 && cached.x1 === x1 && cached.y0 === y0 && cached.y1 === y1) {
+        return cached.ready && (!cached.unloadedWards || this._clearOfWards(cached.unloadedWards, minX, minY, maxX, maxY));
+      }
       let ready = true;
       rows: for (let cy = y0; cy <= y1; cy++) {
         for (let cx = x0; cx <= x1; cx++) {
           if (!chunks.has(cx + ',' + cy)) { ready = false; break rows; }
         }
       }
+      const unloadedWards = ready && this._unloadedWards ? this._unloadedWards(x0, y0, x1, y1, pad) : null;
       if (chunks instanceof LoadedChunks) {
         const entry = cached || (chunks.lastBounds = {});
         entry.x0 = x0; entry.x1 = x1; entry.y0 = y0; entry.y1 = y1; entry.ready = ready;
+        entry.unloadedWards = unloadedWards;
       }
-      return ready;
+      return ready && (!unloadedWards || this._clearOfWards(unloadedWards, minX, minY, maxX, maxY));
     }
 
     trimDistant(x, y, pins = [], distance = 6500, maxChunks = 6) {

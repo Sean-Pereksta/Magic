@@ -4,6 +4,15 @@
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const direction=(a,b)=>['E','SE','S','SW','W','NW','N','NE'][(Math.round(Math.atan2(b.y-a.y,b.x-a.x)*4/Math.PI)+8)%8];
  const status=s=>s.cleared?'Liberated':window.ATSCityResponse?.labels?.[s.cityResponse?.stage||0]||'Patrol';
+ function defenseReport(g,s){
+  if(!s.gateFronts?.length)return '';
+  const gates=s.gateFronts.length,ids=s.turretIds||[];
+  const intact=ids.reduce((n,id)=>{
+   const turret=g.world.objects.get(id);
+   return n+(turret?.hp>0&&!turret.dead?1:0);
+  },0);
+  return gates+' fortified '+(gates===1?'approach':'approaches')+' · '+intact+' of '+ids.length+' turrets intact';
+ }
  let cache,tracked,marker,next=0;
  function tick(g,renderer){
   if(!tracked)return;
@@ -42,6 +51,8 @@
    b.type='button';b.onclick=()=>focus(s);b.style.width='96%';
    add('div',status(s)+(r&&!s.cleared?' · '+r.remaining+' reserves remaining':''));
    if(s.frontierSize)add('p',s.frontierSize[0].toUpperCase()+s.frontierSize.slice(1)+' · '+s.frontierBanner+' banner');
+   const defenses=defenseReport(g,s);
+   if(defenses)add('p',defenses);
    add('p',(s.districts||[]).map(d=>d.name).join(' · '));
   }
  }
@@ -65,6 +76,6 @@
   }
   c.restore();
  }
- window.ATSCityIntel={report,paint,tick};
+ window.ATSCityIntel={report,paint,tick,defenseReport};
 })();
 

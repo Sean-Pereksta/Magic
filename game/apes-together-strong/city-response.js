@@ -118,7 +118,9 @@ function tick(g){
   const r=state(s),posts=s.districts?.length?s.districts:s.entries?.length?s.entries:[s];
   const people=g.humans.filter(h=>h.siteId===s.id&&local(h));
   organize(g,s,people,posts);
-  const visitor=near&&(d<=s.radius&&g.king.hp>0?g.king:g.apeGrid.nearest(s.x,s.y,s.radius,1,a=>a.hp>0&&!a.captive&&!['free','settled','young'].includes(a.state))[0]);
+  const inside=a=>!s.cityFortressVersion||window.ATSHumanCities.inFootprint(s,a.x-s.x,a.y-s.y);
+  const visitor=near&&(d<=s.radius&&g.king.hp>0&&inside(g.king)?g.king:g.apeGrid.nearest(s.x,s.y,s.radius,1,
+   a=>a.hp>0&&!a.captive&&!['free','settled','young'].includes(a.state)&&inside(a))[0]);
   let standDown=false;
   if(visitor){
    if(!r.stage){r.started=g.time;r.nextWave=g.time+3;s.known=true}
