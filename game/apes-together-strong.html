@@ -169,11 +169,48 @@
     #joystick:before { content:""; position:absolute; inset:17px; border:1px dashed rgba(194,217,190,.13); border-radius:50%; }
     #joystickKnob { position:absolute; top:32px; left:32px; width:42px; height:42px; border:1px solid rgba(221,229,192,.38); background:rgba(159,192,161,.27); border-radius:50%; pointer-events:none; }
     #attackButton { pointer-events:auto; position:absolute; right:30px; bottom:104px; width:78px; height:78px; border:1px solid rgba(218,189,107,.6); background:rgba(128,101,41,.5); border-radius:50%; color:#eed9a2; font-weight:700; font-size:10px; letter-spacing:.09em; touch-action:none; }
+    #mobileQuickCommands {
+      position:absolute; left:50%; bottom:max(18px,env(safe-area-inset-bottom));
+      display:flex; gap:8px; transform:translateX(-50%);
+    }
+    .mobile-quick-command {
+      position:relative; display:grid; justify-items:center; align-content:center; gap:3px;
+      min-width:48px; min-height:44px; padding:3px 6px; pointer-events:auto;
+      border:1px solid #8b9c778a; border-radius:10px; background:#102925e8;
+      color:#f4e4b6; font:600 10px/1 system-ui;
+    }
+    .mobile-quick-command:active { background:#284338; }
+    .mobile-quick-command:focus-visible { outline:2px solid #f2d892; outline-offset:2px; }
+    .mobile-quick-command svg { display:block; width:18px; height:18px; }
+    .mobile-command-check {
+      position:absolute; top:-4px; right:-4px; width:15px; height:15px;
+      display:none; place-items:center; border-radius:50%; background:#c6e2a7; color:#13291b;
+    }
+    .mobile-quick-command.acknowledged { color:#e4f4d3; border-color:#c6e2a7; background:#294a38; }
+    .mobile-quick-command.acknowledged .mobile-command-check { display:grid; }
+    #mobileCommandFeedback { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .touch-hint { position:absolute; right:16px; bottom:190px; width:107px; text-align:center; color:#aac3af; font-size:9px; line-height:1.5; }
     #hud:has(#findSettlementButton[aria-pressed=true]) .touch-hint { visibility:hidden; }
     #bootError { z-index:100; }
     #errorMessage { padding:12px; border:1px solid rgba(224,119,104,.28); border-radius:4px; background:rgba(32,8,8,.3); color:#edc7bb; word-break:break-word; }
     @media (pointer:coarse), (max-width:800px) { #touchControls { display:block; } .hud-bottom { bottom:14px; left:14px; max-width:calc(100vw - 120px); } #objectiveHint { max-width:330px; font-size:10px; padding:7px 9px; } .command-wrap { right:14px; bottom:14px; } #commandToggle { min-height:35px; padding:8px 10px; } #contextHint { bottom:222px; } .exposure-panel { width:155px; padding:7px 9px; } }
+    @media (pointer:coarse), (max-width:800px) {
+      #hud #fieldTools {
+        top:136px; left:max(12px,env(safe-area-inset-left)); transform:none; text-align:left;
+      }
+      #hud #fieldTools > button { min-height:44px; margin:0 4px 0 0; font-size:11px; }
+      #hud #fieldTray, #hud #realmPanel { left:0; transform:none; max-height:calc(100dvh - 200px); }
+    }
+    @media (pointer:coarse) {
+      #commandHoldIndicator { display:none; }
+    }
+    @media (max-width:420px) {
+      #hud #joystick { left:max(12px,env(safe-area-inset-left)); }
+      #hud #attackButton { right:max(12px,env(safe-area-inset-right)); }
+    }
+    @media (max-width:350px) {
+      #mobileQuickCommands { bottom:calc(max(18px,env(safe-area-inset-bottom)) + 108px); }
+    }
     @media (max-width:650px) { .screen { padding:16px; } #menu { padding:28px; align-items:center; background:linear-gradient(90deg,rgba(3,14,18,.96),rgba(3,14,18,.76)); } .menu-content { width:min(390px,100%); } .game-title { font-size:59px; margin-bottom:20px; } .menu-description { font-size:12px; margin-bottom:20px; } .eyebrow { font-size:9px; margin-bottom:15px; } .menu-bottom { margin-top:17px; font-size:10px; } .menu-art-label { display:none; } .dialog { padding:23px; max-height:calc(100dvh - 32px); } .dialog h2 { font-size:30px; } .guide-grid { grid-template-columns:1fr; } .guide-card.wide { grid-column:auto; } .overview-layout { grid-template-columns:1fr; gap:18px; } #mapCanvas { max-height:43dvh; } .hud-top { left:10px; right:10px; top:10px; gap:5px; } .hud-cluster { gap:9px; padding:9px 10px; } .king-status { min-width:98px; } .hp-track { width:98px; } .hud-stat { min-width:30px; } .hud-stat strong { font-size:20px; } .hud-label { font-size:8px; } .hud-divider { display:none; } .hud-right { gap:5px; } .time-cluster { padding:8px 9px; } #dayText { font-size:10px; } #threatText { font-size:8px; } .icon-button { width:32px; height:35px; font-size:16px; } #toastArea { top:78px; } .toast { font-size:10px; padding:8px 12px; } .setting-row input[type=range],.setting-row select { width:120px; } }
     @media (max-height:650px) and (min-width:650px) { #menu { padding:25px 6vw; } .game-title { font-size:64px; margin-bottom:15px; } .menu-description { font-size:12px; margin-bottom:14px; } .eyebrow { margin-bottom:12px; } .menu-rule { margin:15px 0; } .menu-bottom { margin-top:15px; } .menu-options { margin-bottom:12px; } .menu-actions .button { min-height:39px; padding:8px 15px; } #newRun { min-height:44px; } }
     @media (prefers-reduced-motion:reduce) { *,*:before,*:after { transition:none!important; animation:none!important; } }
@@ -326,7 +363,7 @@
         <article class="guide-card"><h3>Commission your village</h3><p>Stand beside the main hut and choose <strong>Build</strong> or press <span class="key">B</span>. The menu pauses the world while you choose. Pay village timber and food to commission spear towers, training facilities, defenses, housing, gardens, stores, and workshops. Builders clear trees and rocks, then finish each structure in expanding circles around the main hut; work pauses during an attack. Staffed spear towers launch visible spears up to 900 world units, beyond enemy gun range. Affordable orders have no building-count or queue limit. Staffed training facilities gradually improve residents' health and strikes, and their training stays with them when recruited.</p></article>
         <article class="guide-card wide"><h3>A liberation campaign</h3><p>Open the map to form divisions around champions or trained veterans and specialize your villages. New military territory holds regional prisons, blacksites, transfer fortresses and quarry camps. High-level cages hold 10–20 normal monkeys and a chance of 0–2 armored champions with back flags. Champions have 5.5 times normal health, stronger attacks and a nearby ally boost. Cut power or destroy internal release controls before breaching locked cells. Freed monkeys can follow orders and fight immediately; escort them beyond the walls to secure the rescue. Guards can recapture isolated survivors. Station builders or wardens where their people need them. Fog and rain help infiltration. Background music plays quietly during the campaign; its volume and mute are in Settings.</p></article>
         <article class="guide-card"><h3>Let your tribe use its strengths</h3><p>Bold apes favor front-line troops and armor. Guardians defend the king and their village. Saboteurs break radios, alarms, depots, and defenses. Rescuers seek captive cages; skirmishers target snipers, officers, and medics. Spread charges give them room to flank. Adult capuchins, gibbons, and chimpanzees climb the marked vines and scaffolds on fortress walls. They can fight wall guards, drop inside and sabotage gate controls. Heavy apes wait for a gate or breach. Capuchins throw from range; mandrills use Rally Roar to briefly speed up nearby allies. Prepare gorilla and orangutan log shields from village timber or fallen trees, then advance with the carriers in front. Keep striking when beside a wall to break it and open a route for the rest of the tribe.</p></article>
-        <article class="guide-card wide"><h3>Plan a flank, then attack</h3><p>Select species with the ape pictures or <strong>1–6</strong>; <strong>0</strong> selects all followers and Shift combines species. Tap one or more ground points, enemies or discovered gate controls in order. Press <strong>Enter</strong> or the triangle to go; Shift+Enter or + appends to existing orders. Backspace removes the last draft point. Aim the pointer and tap <strong>E</strong> to charge at the nearest target ahead; hold E to charge at humans and vehicles, including tanks, while ignoring structures. Double-tap E within 0.24 seconds to fan out toward the pointer as you attack (also X). Tap and hold use the same long range and continue forward when no target is available. <strong>H</strong> shield advance, <strong>J</strong> sabotage, <strong>K</strong> climb, <strong>L</strong> Rally Roar, <strong>U</strong> prepare logs. Choose the individual-ape command (<strong>I</strong>) to pick one follower. Drag the battlefield while a group is selected to pan, and wheel or pinch to zoom. <strong>O</strong> or the clickable <strong>Cancel</strong> button discards unissued waypoints and returns control to the King; issued orders continue. Escape always pauses. <strong>Right-click</strong> the final point to send the route with an area attack: earlier waypoints happen first, then the group attacks nearby troops, vehicles and enemy structures. On touch, choose <strong>Finish with attack</strong> (<strong>P</strong> on PC), then tap the final point. This attack is always the last stop; use Go to replace it with a new route. The expanded command dock includes four saved species groups: hold A–D to save, tap to recall; PC also supports Ctrl+Shift+1–4 to save and Ctrl+1–4 to recall.</p></article><article class="guide-card wide"><h3>Read the late-war weapons</h3><p>Breach troopers close in with shotguns; forward observers illuminate confirmed positions; volley grenadiers throw paired explosives; rotary gunners must spin up before firing. Twinfang tanks fire three shells at one warned point. Thunderback tanks bombard three marked impact zones. Cyclone tanks sweep a narrow firing lane, then cool down. Move out of the warning lane or behind cover, and flank armor while its weapon rests. Gatling Redoubts, Artillery Bastions and Iron Citadels appear in newly explored military regions. Their gun nests face outward: infiltrate from behind, destroy a nest, or break the lightning-marked power relay inside to silence its connected guns.</p></article><article class="guide-card wide"><h3>Earn your crown</h3><p>At <strong>100 living apes</strong> across your kingdom, become King of the Jungle. At <strong>200</strong>, become the Warlord. Each milestone pauses the world for a ceremony, changes your crown and soundtrack, and unlocks new equipment. Purchase lodge expansions to strengthen the main hut and lay out wider defensive districts. Housing, facilities and additional palisade rings can be commissioned whenever you can afford them. Your apes and King automatically climb friendly palisades. Visit a completed workshop and press <strong>B</strong> to commission individual spears, wooden fists, climber torches, or King armor. Only one recipient is equipped at a time; keep the King beside the workshop while his armor is fitted. Torches light your surroundings but reveal the bearer. Titles remain earned after losses.</p></article><article class="guide-card wide"><h3>Playing by touch</h3><p>Move with the left stick and fight with Strike. Hold open ground for a quarter second, slide to a command, then release. Release in the center to cancel. All Charge uses E; linger on it for 0.28 seconds to target troops and vehicles (hold E). Release on Recall field to bring back all field apes. Linger there for 0.6 seconds to choose all field apes, nearby field apes, or everyone including village residents. Village duties stay assigned unless you choose everyone. Call Apes grows its circle while you linger on it; release to recruit within that area, or keep holding for 1.2 seconds to call the entire commanded horde. Other wheel commands fire on release. Settlement opens founding, scouts, directions, map management, and more army controls. Beside a main hut, the small Settlement button opens buildings and collection expeditions directly; workshops show a Workshop button. In More army controls, select species or individual apes, tap targets and route points, then Go. Close that panel to tap the world; your selected group and routes are kept. Drag to pan and pinch to zoom while a group is selected. Holding the movement stick or Strike never opens the wheel.</p></article>
+        <article class="guide-card wide"><h3>Plan a flank, then attack</h3><p>Select species with the ape pictures or <strong>1–6</strong>; <strong>0</strong> selects all followers and Shift combines species. Tap one or more ground points, enemies or discovered gate controls in order. Press <strong>Enter</strong> or the triangle to go; Shift+Enter or + appends to existing orders. Backspace removes the last draft point. Aim the pointer and tap <strong>E</strong> to charge at the nearest target ahead; hold E to charge at humans and vehicles, including tanks, while ignoring structures. Double-tap E within 0.24 seconds to fan out toward the pointer as you attack (also X). Tap and hold use the same long range and continue forward when no target is available. <strong>H</strong> shield advance, <strong>J</strong> sabotage, <strong>K</strong> climb, <strong>L</strong> Rally Roar, <strong>U</strong> prepare logs. Choose the individual-ape command (<strong>I</strong>) to pick one follower. Drag the battlefield while a group is selected to pan, and wheel or pinch to zoom. <strong>O</strong> or the clickable <strong>Cancel</strong> button discards unissued waypoints and returns control to the King; issued orders continue. Escape always pauses. <strong>Right-click</strong> the final point to send the route with an area attack: earlier waypoints happen first, then the group attacks nearby troops, vehicles and enemy structures. On touch, choose <strong>Finish with attack</strong> (<strong>P</strong> on PC), then tap the final point. This attack is always the last stop; use Go to replace it with a new route. The expanded command dock includes four saved species groups: hold A–D to save, tap to recall; PC also supports Ctrl+Shift+1–4 to save and Ctrl+1–4 to recall.</p></article><article class="guide-card wide"><h3>Read the late-war weapons</h3><p>Breach troopers close in with shotguns; forward observers illuminate confirmed positions; volley grenadiers throw paired explosives; rotary gunners must spin up before firing. Twinfang tanks fire three shells at one warned point. Thunderback tanks bombard three marked impact zones. Cyclone tanks sweep a narrow firing lane, then cool down. Move out of the warning lane or behind cover, and flank armor while its weapon rests. Gatling Redoubts, Artillery Bastions and Iron Citadels appear in newly explored military regions. Their gun nests face outward: infiltrate from behind, destroy a nest, or break the lightning-marked power relay inside to silence its connected guns.</p></article><article class="guide-card wide"><h3>Earn your crown</h3><p>At <strong>100 living apes</strong> across your kingdom, become King of the Jungle. At <strong>200</strong>, become the Warlord. Each milestone pauses the world for a ceremony, changes your crown and soundtrack, and unlocks new equipment. Purchase lodge expansions to strengthen the main hut and lay out wider defensive districts. Housing, facilities and additional palisade rings can be commissioned whenever you can afford them. Your apes and King automatically climb friendly palisades. Visit a completed workshop and press <strong>B</strong> to commission individual spears, wooden fists, climber torches, or King armor. Only one recipient is equipped at a time; keep the King beside the workshop while his armor is fitted. Torches light your surroundings but reveal the bearer. Titles remain earned after losses.</p></article><article class="guide-card wide"><h3>Playing by touch</h3><p>Move with the left stick and fight with Strike. Tap Call to recruit nearby apes or Recall to bring back all field apes. Tap near the center of the battlefield to send all field apes charging in that direction. Hold open ground for a quarter second, slide to a command, then release. Release in the center to cancel. All Charge uses E; linger on it for 0.28 seconds to target troops and vehicles (hold E). Release on Recall field to bring back all field apes. Linger there for 0.6 seconds to choose all field apes, nearby field apes, or everyone including village residents. Village duties stay assigned unless you choose everyone. Call Apes grows its circle while you linger on it; release to recruit within that area, or keep holding for 1.2 seconds to call the entire commanded horde. Other wheel commands fire on release. Settlement opens founding, scouts, directions, map management, and more army controls. Beside a main hut, the small Settlement button opens buildings and collection expeditions directly; workshops show a Workshop button. In More army controls, select species or individual apes, tap targets and route points, then Go. Close that panel to tap the world; your selected group and routes are kept. Drag to pan and pinch to zoom while a group is selected. Holding the movement stick or Strike never opens the wheel.</p></article>
       </div>
       <div class="dialog-actions"><button id="backGuide" class="button primary">I am ready</button></div>
     </div>
@@ -406,7 +443,22 @@
     <div id="selectedCommandState" hidden role="status" aria-live="polite"></div>
     <div id="populationCount" aria-label="Total living ape population"></div>
     <div class="command-wrap"><div id="commandPanel" hidden><button class="command-button" data-command="call"><span>Call apes <span class="command-sub">hold to expand · 1.2s for entire horde</span></span><span class="key">Q</span></button><button class="command-button" data-command="charge"><span>Charge <span class="command-sub">toward pointer</span></span></button><button class="command-button" data-command="nearestTarget"><span>Charge nearest target</span><span class="key">Tap E</span></button><button class="command-button" data-command="nearestHuman"><span>Charge troops &amp; vehicles</span><span class="key">Hold E</span></button><button class="command-button" data-command="spreadCharge"><span>Spread charge</span><span class="key">Double E / X</span></button><button class="command-button" data-command="attackNearest"><span>Attack nearest foe</span></button><button class="command-button" data-command="recall"><span>Recall nearby <span class="command-sub">hold for all field apes</span></span><span class="key">R</span></button><button class="command-button" data-command="recallField"><span>Recall all field apes <span class="command-sub">hold to mobilize settlements</span></span><span class="key">T</span></button><button class="command-button" data-command="hold"><span>Hold position</span><span class="key">F</span></button><button class="command-button" data-command="settle"><span>Settle a group</span><span class="key">Z</span></button><button class="command-button" data-command="settleAll"><span>Settle all followers</span><span class="key">⇧ Z</span></button><button class="command-button" data-command="patrol"><span>Patrol this area</span><span class="key">C</span></button></div><button id="buildButton" class="button" hidden aria-haspopup="dialog" title="Commission village structures (B)">Build <span class="key">B</span></button><button id="findSettlementButton" class="button" aria-pressed="false" title="Show arrows to all settlements (V)">Find Settlement <span class="key">V</span></button><button id="commandToggle" class="button" aria-controls="commandPanel" aria-expanded="false">Commands <span aria-hidden="true">⌃</span></button></div>
-    <div id="commandHoldIndicator" hidden role="status" aria-live="polite"><span id="commandHoldLabel"></span><progress id="commandHoldProgress" value="0" max="1" aria-label="Command hold progress"></progress></div><div id="touchControls"><div id="joystick" role="application" aria-label="Movement joystick"><div id="joystickKnob"></div></div><button id="attackButton" aria-label="Strike nearby target">STRIKE</button></div>
+    <div id="commandHoldIndicator" hidden role="status" aria-live="polite"><span id="commandHoldLabel"></span><progress id="commandHoldProgress" value="0" max="1" aria-label="Command hold progress"></progress></div>
+    <div id="touchControls">
+      <div id="joystick" role="application" aria-label="Movement joystick"><div id="joystickKnob"></div></div>
+      <div id="mobileQuickCommands" role="group" aria-label="Horde commands">
+        <button id="mobileCallButton" class="mobile-quick-command" type="button" aria-label="Call nearby apes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h5l8-4v12l-8-4H4zM7 14l2 5M20 9l2-1m-2 7 2 1"/></svg>
+          <span>Call</span><span class="mobile-command-check" aria-hidden="true">✓</span>
+        </button>
+        <button id="mobileRecallButton" class="mobile-quick-command" type="button" aria-label="Recall all field apes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6-5 5 5 5m-5-5h11a5 5 0 0 1 0 10h-2"/></svg>
+          <span>Recall</span><span class="mobile-command-check" aria-hidden="true">✓</span>
+        </button>
+      </div>
+      <div id="mobileCommandFeedback" role="status" aria-atomic="true"></div>
+      <button id="attackButton" aria-label="Strike nearby target">STRIKE</button>
+    </div>
   </div>
 
   <section id="bootError" class="screen" hidden aria-labelledby="errorTitle"><div class="dialog"><p class="eyebrow">A snag in the undergrowth</p><h2 id="errorTitle">Let's get you moving.</h2><p id="errorMessage" role="alert"></p><div class="dialog-actions"><button id="errorResume" class="button primary">Recover the reign</button></div></div></section>
@@ -6960,7 +7012,9 @@ const command=P.command;
 P.command=function(cmd,...args){
  if(!['nearestTarget','nearestHuman'].includes(cmd))return command.call(this,cmd,...args);
  if(this.ended||this.blastActive(this.king))return false;const feedback=this.commandCD<=0;
- const selected=!!this.siege?.selected.length,list=selected?this.siege.selectedMembers():this.apes.filter(a=>a.hp>0&&FOLLOW.has(a.state));if(!list.length)return false;
+ const allField=args[1]?.allField;
+ const selected=!allField&&this.siege?.selected.length;
+ const list=selected?this.siege.selectedMembers():this.apes.filter(a=>a.hp>0&&FOLLOW.has(a.state)&&(!allField||!a.settlementId));if(!list.length)return false;
  for(const a of list){this.tactics.clearOrder(a);this.champions?.removeMember(a.id);delete a.throwWindup;a.state='charge';a.chargeTime=13;a.retreatUntil=0;a.nearestOrder={kind:cmd==='nearestHuman'?'human':'all',until:this.time+13};setDirection(a,a.nearestOrder,args[0]||this.aim);a.target={...a.nearestOrder.goal};a._nearestThink=0;delete a._nearestTarget;}
  this._nearestQueue=this.apes.filter(a=>a.hp>0&&a.nearestOrder).map(a=>a.id);this._nearestCursor=0;
  this.mode=cmd;this.commandCD=.5;if(feedback){this.king.attackTimer=.55;this.effect('wave',this.king.x,this.king.y,{color:cmd==='nearestHuman'?'#de947e':'#d3b378',life:.8,range:RANGE});this.sound('charge',.8);this.noise(this.king.x,this.king.y,900,'order')}return true;
@@ -11860,9 +11914,15 @@ window.ATSEquipmentUI=EquipmentUI;
 const PRIMARY=[['nearestTarget','⚔️','All Charge'],['hold','✋','Hold Position'],['call','📣','Call Apes'],['recallField','↩️','Recall field'],['settlement','🏕️','Settlement']];
 const SCOPES=[['recallField','↩️','All field apes'],['recall','↩️','Nearby field'],['recallAll','🏘️','All incl. village']];
 class MobileCommands {
- constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold}) {
+ constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold,quickCommand}) {
   Object.assign(this,{canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold});
   this.pointers=new Map();this.gesture=null;this.timer=null;this.scopeTimer=null;
+  this.quickButtons={call:document.getElementById('mobileCallButton'),recallField:document.getElementById('mobileRecallButton')};
+  this.feedback=document.getElementById('mobileCommandFeedback');
+  for(const [cmd,button] of Object.entries(this.quickButtons))button.addEventListener('click',()=>{
+   if(!enabled())return;
+   this.cancelGesture();unlock();quickCommand(cmd);
+  });
   this.wheel=document.createElement('div');this.wheel.id='mobileCommandWheel';this.wheel.hidden=true;this.wheel.setAttribute('role','status');this.wheel.setAttribute('aria-live','polite');hud.append(this.wheel);
   this.panel=document.createElement('div');this.panel.id='mobileSettlementActions';this.panel.hidden=true;this.panel.setAttribute('role','group');this.panel.setAttribute('aria-label','Settlement and army actions');hud.append(this.panel);
   const actions=[['build','🏕️ Manage nearby hut / workshop'],['overview','Map & settlement management'],['settle','Found settlement · Z'],['settleAll','Settle all followers · Shift Z'],['patrol','Assign scouts · C'],['finder','Find settlements · V'],['army','More army controls'],['close','Close']];
@@ -11916,7 +11976,7 @@ class MobileCommands {
    if(heldCall&&g.callToken&&this.enabled()&&!this.blocked()){this.callHold.release(g.callToken);delete g.callToken}
    this.cancelGesture();
    if(!this.enabled()||this.blocked())return;
-   if(action==='settlement'){this.openSettlement()}else if(action&&!heldCall)this.command(action,g.start);else if(!g.open){if(g.dragging)this.drag('up',e);else this.tap(g.start,e)}
+   if(action==='settlement'){this.openSettlement()}else if(action&&!heldCall)this.command(action,g.start);else if(!g.open){if(g.dragging)this.drag('up',e);else if(document.elementFromPoint(e.clientX,e.clientY)===this.canvas)this.tap(g.start,e)}
   }else this.drag('up',e);
  }
  showWheel(g){
@@ -11944,6 +12004,17 @@ class MobileCommands {
   });
   const center=document.createElement('div');center.className='mobile-wheel-center';center.textContent='Cancel';this.wheel.append(center);
   const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?(id==='recallAll'?'Release to recall everyone and clear village duties':'Slide to choose who returns · release to recall'):id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recallField'?'Release for all field apes · linger for more options':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':'Slide to choose · release to command';this.wheel.append(hint);
+ }
+ acknowledge(cmd,text){
+  this.clearAcknowledgement();
+  const button=cmd==='call'?this.quickButtons.call:this.quickButtons.recallField;
+  button.classList.add('acknowledged');this.feedback.textContent=text;
+  this.feedbackTimer=setTimeout(()=>this.clearAcknowledgement(),1400);
+ }
+ clearAcknowledgement(){
+  clearTimeout(this.feedbackTimer);
+  for(const button of Object.values(this.quickButtons))button.classList.remove('acknowledged');
+  this.feedback.textContent='';
  }
  openSettlement(){this.cancelGesture();this.panel.hidden=false;this.panel.querySelector('[data-mobile-action=build]').disabled=this.base.hidden}
  toggleArmy(open){this.panel.hidden=true;const wasOpen=this.army.root.classList.contains('mobile-open');this.army.root.classList.toggle('mobile-open',open);if(open||wasOpen)this.army.root.classList.toggle('expanded',open)}
@@ -15818,15 +15889,21 @@ let strikePointer=null;
 const keys=new Set(),pointer={x:innerWidth*.7,y:innerHeight*.5,active:false,aiming:false},touchMove={x:0,y:0},joy={id:null,x:0,y:0},fmt=n=>Math.floor(n||0).toLocaleString();
 const renderer=new ATSRenderer($('gameCanvas')), audio=new ATSAudio();window.ATS={renderer,audio,get game(){return game},get screen(){return screen},get performance(){return game?.performance.snapshot()},debugPerformance(enabled=true){debugPerf=enabled;if(game)game.performance.enabled=enabled;perfPanel.hidden=!enabled}};
 const army=new ATSArmyUI({getGame:()=>game,getScreen:()=>screen,renderer,command:cmd=>{cancelNearestKey();if(['charge','spreadCharge','nearestTarget','nearestHuman'].includes(cmd)&&matchMedia('(pointer:coarse)').matches){pointer.aiming=cmd}else game.command(cmd,currentAim())},find:()=>toggleSettlementFinder(),build:()=>openBuild(),resetInput:()=>{cancelNearestKey();pointer.active=false;pointer.aiming=false}});window.ATS.army=army;
-const hordeInput=new ATSHoldCommandInput((cmd,options)=>{if(screen!=='play'||!game||game.ended)return;cancelNearestKey();pointer.active=false;pointer.aiming=false;army.cancel();game.command(cmd,options||currentAim());army.update(true)},state=>{renderer.callPreview=state?.key==='q'&&!state.held?{radius:state.radius}:null;const el=$('commandHoldIndicator');el.hidden=!state;if(state){el.dataset.kind=state.key;el.classList.toggle('completed',state.held);$('commandHoldLabel').textContent=state.held?(state.key==='r'?'All field apes recalled':'Entire horde mobilized'):state.key==='q'?'Q · Release to call within '+Math.round(state.radius)+' paces · hold for entire horde':state.key.toUpperCase()+' · '+state.label;$('commandHoldProgress').value=state.progress;el.setAttribute('aria-label',$('commandHoldLabel').textContent)}});
+function issueHordeCommand(cmd,options){
+ if(screen!=='play'||!game||game.ended)return;
+ cancelNearestKey();pointer.active=false;pointer.aiming=false;army.cancel();
+ game.command(cmd,options||currentAim());army.update(true);
+}
+const hordeInput=new ATSHoldCommandInput(issueHordeCommand,state=>{renderer.callPreview=state?.key==='q'&&!state.held?{radius:state.radius}:null;const el=$('commandHoldIndicator');el.hidden=!state;if(state){el.dataset.kind=state.key;el.classList.toggle('completed',state.held);$('commandHoldLabel').textContent=state.held?(state.key==='r'?'All field apes recalled':'Entire horde mobilized'):state.key==='q'?'Q · Release to call within '+Math.round(state.radius)+' paces · hold for entire horde':state.key.toUpperCase()+' · '+state.label;$('commandHoldProgress').value=state.progress;el.setAttribute('aria-label',$('commandHoldLabel').textContent)}});
 window.ATSInterfaceArt?.mount(army);
 const tribalUI=window.ATSTribalUI?.mount({getGame:()=>game,army,renderer,onBuildChange:()=>{saveGame(false);updateBuild()}});
 const mobileCommands=new ATSMobileCommands({canvas:$('gameCanvas'),hud:$('hud'),army,
  enabled:()=>screen==='play'&&game&&!game.ended,blocked:()=>joy.id!==null||strikePointer!==null,
  unlock:()=>{cancelNearestKey();audio.unlock()},
+ quickCommand:issueHordeCommand,
  callHold:{press:token=>{cancelNearestKey();return hordeInput.press('q',token,performance.now())},release:token=>hordeInput.release(token,performance.now()),cancel:token=>hordeInput.cancel(token)},
  command:(cmd,point)=>{cancelNearestKey();pointer.x=point.clientX;pointer.y=point.clientY;pointer.aiming=false;army.cancel();game.command(cmd,currentAim());army.update(true)},
- tap:(start,end)=>{cancelNearestKey();pointer.x=end.clientX;pointer.y=end.clientY;if(!pointer.aiming&&army.down(start)){army.up(end);return}if(pointer.aiming){game.command(pointer.aiming,currentAim());pointer.aiming=false;return}game.aim=currentAim();game.attack(game.aim)},
+ tap:handleMobileTap,
  drag:(phase,e)=>army[phase](e),
  settlement:action=>{if(screen!=='play'||!game||game.ended)return;cancelNearestKey();if(action==='build')openBuild();else if(action==='overview')show('overview');else if(action==='finder')toggleSettlementFinder();else if(action==='army')mobileCommands.toggleArmy(true);else{game.command(action,currentAim());army.update(true)}}
 });window.ATS.mobileCommands=mobileCommands;
@@ -15845,7 +15922,9 @@ function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
 function toast(text,color='gold',category='routine'){
- if(category==='menu'){menuFeedback(text,color);return}if(category!=='villageAttack'&&category!=='command')return;
+ if(category==='menu'){menuFeedback(text,color);return}
+ if(category==='command'&&screen==='play'&&game?.lastHordeCommand){mobileCommands.acknowledge(game.lastHordeCommand.cmd,text);return}
+ if(category!=='villageAttack')return;
  const area=$('toastArea'),el=document.createElement('div');el.className='toast';el.style.borderLeft='2px solid '+({red:'#e47c6b',green:'#83c8b3',gold:'#cfb46e'}[color]||color);el.textContent=text;area.append(el);while(area.children.length>4)area.firstChild.remove();setTimeout(()=>el.remove(),5500);
 }
 const hooks={toast,sound:(...args)=>audio.play(...args),death:g=>{deathShown=false;try{localStorage.removeItem(SAVE)}catch{}saved=null;recordLegacy(g)}};
@@ -15998,6 +16077,22 @@ document.querySelectorAll('[data-army-command="call"],[data-command="call"],[dat
  btn.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();if(e.detail===0&&screen==='play'&&game&&!game.ended){cancelNearestKey();game.command(key==='q'?'call':key==='r'?'recall':'recallField');army.update(true)}},true);
 });
 function currentAim(){if(!game)return {x:1,y:0};const p=renderer.unproject(pointer.x,pointer.y),origin=game.siege?.selected.length?game.siege.center():game.king;let x=p.x-origin.x,y=p.y-origin.y;return Math.hypot(x,y)>5?{x,y}:game.aim}
+function mobileChargeAim(tap){
+ const {left,top,width,height}=renderer.canvas.getBoundingClientRect();
+ const centerX=left+width/2,centerY=top+height/2;
+ const distance=Math.hypot(tap.clientX-centerX,tap.clientY-centerY);
+ if(distance<18||distance>Math.min(width,height)*.34)return null;
+ const origin=renderer.unproject(centerX,centerY),target=renderer.unproject(tap.clientX,tap.clientY);
+ return {x:target.x-origin.x,y:target.y-origin.y};
+}
+function handleMobileTap(start,end){
+ cancelNearestKey();pointer.x=end.clientX;pointer.y=end.clientY;
+ if(pointer.aiming){game.command(pointer.aiming,currentAim());pointer.aiming=false;return}
+ const direction=mobileChargeAim(end);
+ if((army.mode||!direction)&&army.down(start)){army.up(end);return}
+ if(direction){game.command('nearestTarget',direction,{allField:true});army.update(true);return}
+ game.aim=currentAim();game.attack(game.aim);
+}
 window.addEventListener('keydown',e=>{
  if(screen==='coronation'){if(e.key==='Tab'){e.preventDefault();$('continueCoronation').focus()}if(e.key==='Escape')e.preventDefault();return}
  if(screen==='build'&&e.key==='Tab'){const focusable=[...$('build').querySelectorAll('button:not(:disabled),input,select')],first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}
