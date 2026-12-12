@@ -133,3 +133,7 @@
 .gj-badge.gj-strike { background:#7b231ced; border-color:#ffbb85; }
 .gj-badge.gj-alert strong::before { content:""; }
 .gj-badge.gj-strike strong { color:#fff1d6; }
+
+@media (min-height:541px) and (min-width:960px) {
+  .game-shell .title-copy h1 { font-size:min(6.35vw, 86px); }
+}
