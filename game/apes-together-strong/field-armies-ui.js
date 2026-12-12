@@ -85,8 +85,8 @@
     if(f){
       const card=row(root,'rv-card');
       el(card,'h3',f.name).style.color=f.color;
-      note(card,f.count+' apes · '+f.health+'% health · '+f.losses+' lost');
-      el(card,'p',f.blocked?'Route blocked. Choose a new approach.':f.order+' · '+f.formation+' formation');
+      note(card,f.count+' apes · '+f.health+'% health · '+f.losses+' lost').id='rvStrength';
+      el(card,'p',f.blocked?'Route blocked. Choose a new approach.':f.order+' · '+f.formation+' formation').id='rvActivity';
       const grid=row(card,'rv-grid');
       for(const [cmd,label] of [['move','Move'],['defend','Guard'],['attackArea','Secure area']])
         button(grid,label,()=>context.pick(cmd,f.id),cmd==='move'?'primary':'');

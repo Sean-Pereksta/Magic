@@ -7,8 +7,6 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
 const center = (a,b) => ({x:(a.x+b.x)/2, y:(a.y+b.y)/2});
 const valid = p => p && Number.isFinite(p.x) && Number.isFinite(p.y);
-const forest = ['#26483f','#25463d','#284d41','#23463f','#274b3e'];
-const palettes = {wetland:'#265050', rocky:'#535e56', ruins:'#575644', farmland:'#565e3e'};
 const colors = {town:'#ffd68a', host:'#9ae7c1', site:'#fe9483', king:'#fff0b5', convoy:'#85ddeb', danger:'#ff866e'};
 function line(c, points, color, width=1, fill=false) {
  c.beginPath();
@@ -49,24 +47,10 @@ function emblem(c,kind,color,selected){
   line(c,[0,-3,0,1],cut,2);disc(c,0,4,1,cut);
  }
 }
-function terrainStamp(c,kind,x,y,k){
- c.save();c.translate(x,y);c.scale(k,k);
- if(kind==='forest'){
-  line(c,[0,1,0,6],'#132c28',1.6);
-  line(c,[-5,3,-3,0,-4,0,0,-7,4,0,3,0,5,3],'#142e29',1,true);
-  line(c,[-4,0,0,-7,-1,0,-4,2], '#658365',1,true);
- }else if(kind==='rocky'){
-  line(c,[-8,4,-1,-6,2,-2,4,-4,9,4],'#293e39',1,true);
-  line(c,[-7,3,-1,-6,0,0,-2,-2],'#a4ac95',1,true);
- }else if(kind==='water'||kind==='wetland'){
-  line(c,[-5,0,-2,-1,2,0,5,-1],'#74a4a3',.8);
- }else if(kind==='farmland'){
-  for(let i=-3;i<=3;i+=3)line(c,[i-2,3,i+2,-3],'#898555',1);
- }
- c.restore();
-}
 class Atlas {
- constructor(canvas,select){
+ constructor(canvas,select,onPan){
+  this.land=new ATSRulerLandscape();this.units=new ATSRulerMiniatures();
+  this.labels=true;this.onPan=onPan;this.offsets=new Map();
   this.canvas=canvas;this.select=select;
   this.pointers=new Map();this.pins=[];this.frame=0;
   this.camera={x:0,y:0,z:.1};
@@ -91,11 +75,13 @@ class Atlas {
    if(!this.pointers.delete(e.pointerId))return;
    const p=pos(e),tap=this.tap;this.tap=null;
    if(e.type!=='pointerup'||!tap||distance(p,tap)>7)return;
-   let hit=null,best=22;
+   let hit=null,best=27;
    for(const pin of this.pins){
     const d=distance(pin,p);
     if(d<=best){best=d;hit=pin}
    }
+   // Allow taps on bodies near the edge of a formation as well as the standard.
+   if(!hit)hit=this.pins.find(pin=>pin.kind==='host'&&Math.abs(p.x-pin.x)<40&&Math.abs(p.y-pin.y)<16);
    this.select(hit,this.worldPoint(p));
   };
   for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end);
@@ -110,19 +96,35 @@ class Atlas {
   });
  }
  set(data,reset=false){
-  const w=data.game.world;
-  if(this.owner!==w||this.version!==w.terrainVersion||this.count!==w.discovered.size){
-   this.owner=w;this.count=w.discovered.size;this.version=w.terrainVersion;
-   this.cell=w.revealCellSize||192;
-   this.cells=[];
-   for(const id of w.discovered){
-    const [x,y]=id.split(',').map(Number);
-    if(Number.isFinite(x)&&Number.isFinite(y))this.cells.push({x,y,seed:ATSUtil.hash(id)});
-   }
+  this.data=data;this.syncLand();this.resize(reset);
+ }
+ release(){
+  cancelAnimationFrame(this.frame);this.frame=0;this.pointers.clear();this.tap=null;
+  this.owner=this.source=this.data=this.cache=this.paper=null;this.cells=[];this.pins=[];
+  this.units.reset();this.land.reset?.();this.labels=true;this.offsets.clear();
+ }
+ syncLand(){
+  const w=this.data.game.world;
+  if(this.owner!==w||this.source!==w.discovered||this.version!==w.terrainVersion||w.discovered.size<this.cells.length){
+   this.owner=w;this.source=w.discovered;this.version=w.terrainVersion;
+   this.cell=w.revealCellSize||192;this.cells=[];this.count=0;this.cache=null;
   }
-  this.data=data;this.resize(reset);
+  if(this.count===w.discovered.size)return;
+  const start=this.count;let i=0;
+  for(const id of w.discovered){
+   if(i++<start)continue;
+   const [x,y]=id.split(',').map(Number);
+   if(Number.isFinite(x)&&Number.isFinite(y))this.cells.push({x,y,seed:ATSUtil.hash(id)});
+  }
+  this.count=w.discovered.size;
+ }
+ animate(data){
+  this.data=data;
+  if(this.count!==data.game.world.discovered.size||this.version!==this.owner.terrainVersion)this.syncLand();
+  if(!this.frame&&this.w&&this.h)this.draw();
  }
  resize(reset=false){
+  if(!this.data)return;
   const r=this.canvas.getBoundingClientRect();
   if(!r.width||!r.height)return;
   this.w=r.width;this.h=r.height;this.dpr=Math.min(devicePixelRatio||1,2);
@@ -158,16 +160,16 @@ class Atlas {
   const {x,y,z}=this.camera;
   return {x:(p.x-this.w/2)/z+x,y:(p.y-this.h/2)/z+y};
  }
- pan(dx,dy){this.camera.x+=dx/this.camera.z;this.camera.y+=dy/this.camera.z;this.redraw()}
+ pan(dx,dy){this.onPan?.();this.camera.x+=dx/this.camera.z;this.camera.y+=dy/this.camera.z;this.redraw()}
  zoom(factor,from={x:this.w/2,y:this.h/2},to=from){
   const before=this.worldPoint(from);
   this.camera.z=clamp(this.camera.z*factor,this.minZoom||.0001,1.25);
   const after=this.worldPoint(to);this.camera.x+=before.x-after.x;this.camera.y+=before.y-after.y;this.redraw();
  }
  redraw(){
-  if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.canvas.isConnected&&this.canvas.clientWidth)this.draw()});
+  if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.data&&this.canvas.isConnected&&this.canvas.clientWidth)this.draw()});
  }
- terrain(c){
+ paintGround(c){
   const step=this.cell*this.camera.z;
   const origin=this.point({x:0,y:0});
   c.fillStyle='#0b2025';c.fillRect(0,0,this.w,this.h);
@@ -196,42 +198,37 @@ class Atlas {
   const grid=clamp(step*4,60,170);
   for(let x=origin.x%grid;x<this.w;x+=grid)line(c,[x,0,x,this.h],'#c1dac311');
   for(let y=origin.y%grid;y<this.h;y+=grid)line(c,[0,y,this.w,y],'#c1dac311');
-  // Bound detail when zoomed out. Cache terrain samples, not a bitmap the
-  // size of the entire kingdom. A close view samples 64-pace terrain tiles.
-  const detail=step>18?3:1;
-  for(const cell of this.cells){
-   const x=origin.x+cell.x*step,y=origin.y+cell.y*step;
-   if(x+step<0||y+step<0||x>this.w||y>this.h)continue;
-   const d=step/detail;
-   if(!cell[detail]){
-    const samples=[];
-    for(let i=0;i<detail*detail;i++){
-     const t=this.owner.terrain((cell.x+(i%detail+.5)/detail)*this.cell,(cell.y+(Math.floor(i/detail)+.5)/detail)*this.cell);
-     samples.push(t.water?'water':t.road?'road':t.biome);
-    }
-    cell[detail]=samples;
-   }
-   cell[detail].forEach((kind,i)=>{
-    const px=x+(i%detail)*d,py=y+Math.floor(i/detail)*d;
-    const seed=(cell.seed+i*32771)>>>0;
-    c.fillStyle=kind==='water'?'#215064':kind==='road'?'#756949':palettes[kind]||forest[seed%5];
-    c.fillRect(px,py,d+.75,d+.75);
-    if(d<5)return;
-    const stamps=Math.min(8,Math.ceil(d/16));
-    for(let j=0;j<stamps;j++){
-     const u=((seed>>(j*3))&15)/20+.12,v=((seed>>(j*3+5))&15)/20+.12;
-     terrainStamp(c,kind,px+u*d,py+v*d,clamp(d/20,.35,1.25));
-    }
-   });
-  }
+  this.land.terrain(c,this);
   const shade=c.createRadialGradient(this.w/2,this.h/2,0,this.w/2,this.h/2,Math.hypot(this.w,this.h)/2);
-  shade.addColorStop(0,'#04141b00');shade.addColorStop(1,'#04141b66');c.fillStyle=shade;c.fillRect(0,0,this.w,this.h);
+  shade.addColorStop(0,'#04141b00');shade.addColorStop(1,'#04141b45');c.fillStyle=shade;c.fillRect(0,0,this.w,this.h);
+ }
+ // Only the terrain is cached. A margin lets the camera follow a marching
+ // army or pan short distances without re-painting every discovered grove.
+ terrain(c){
+  const {x,y,z}=this.camera,ratio=this.dpr,assets=window.ATSVisualAssets?.status;
+  const pad=Math.ceil(Math.min(112,Math.max(this.w,this.h)*.15));
+  const pw=Math.ceil((this.w+2*pad)*ratio),ph=Math.ceil((this.h+2*pad)*ratio);
+  const now=performance.now();
+  let entry=this.cache;
+  if(!entry||entry.z!==z||entry.ratio!==ratio||entry.layer.width!==pw||entry.layer.height!==ph||
+    Math.abs((x-entry.x)*z)>=pad-1||Math.abs((y-entry.y)*z)>=pad-1||entry.assets!==assets||
+    (entry.count!==this.count&&(!this.data.live||now-entry.painted>=600))){
+   const layer=entry?.layer||document.createElement('canvas');
+   if(layer.width!==pw||layer.height!==ph){layer.width=pw;layer.height=ph}
+   const view=Object.create(this);
+   view.w=this.w+2*pad;view.h=this.h+2*pad;view.canvas=layer;
+   const paint=layer.getContext('2d');paint.save();paint.setTransform(ratio,0,0,ratio,0,0);
+   view.paintGround(paint);paint.restore();this.paper=view.paper;
+   entry=this.cache={x,y,z,ratio,assets,layer,count:this.count,painted:now};
+  }
+  c.save();c.setTransform(1,0,0,1,0,0);
+  c.drawImage(entry.layer,Math.round(((entry.x-x)*z-pad)*ratio),Math.round(((entry.y-y)*z-pad)*ratio));c.restore();
  }
  path(c,a,b,color,dash){
   if(!valid(a)||!valid(b))return;
   const p=this.point(a),q=this.point(b),angle=Math.atan2(q.y-p.y,q.x-p.x);
   line(c,[p.x,p.y,q.x,q.y],'#061b22a8',4);
-  c.setLineDash(dash);line(c,[p.x,p.y,q.x,q.y],color,2);c.setLineDash([]);
+  c.setLineDash(dash);c.lineDashOffset=window.ATS?.renderer?.reducedMotion?0:-this.data.game.time*12;line(c,[p.x,p.y,q.x,q.y],color,1.7);c.setLineDash([]);c.lineDashOffset=0;
   if(distance(p,q)>52){
    const m=center(p,q);c.save();c.translate(m.x,m.y);c.rotate(angle);
    line(c,[-4,-5,4,0,-4,5],color,2);c.restore();
@@ -276,34 +273,63 @@ class Atlas {
   if(goal&&valid(goal)){
    const p=this.point(goal);disc(c,p.x,p.y,22,null,'#fff6c4',1.5);
   }
-  this.pins.sort((a,b)=>Number(a.selected)-Number(b.selected));
+  const priority={site:1,town:2,king:3,convoy:4,danger:5,host:6};
+  this.pins.sort((a,b)=>priority[a.kind]-priority[b.kind]||Number(a.selected)-Number(b.selected));
   // Move adjacent markers just enough to pick each one. Keep a leader
   // line back to their true location, used for every order.
-  const occupied=[];
+  const occupied=[],offsets=new Map();
   for(const pin of this.pins){
    const {x,y}=pin;
-   for(let n=0;n<24&&occupied.some(q=>distance(q,pin)<33);n++){
-    const radius=34+Math.floor(n/8)*32,angle=n*Math.PI/4;
+   for(let n=0;n<24&&occupied.some(q=>distance(q,pin)<35);n++){
+    const radius=37+Math.floor(n/8)*32,angle=n*Math.PI/4;
     pin.x=clamp(x+radius*Math.cos(angle),15,this.w-15);pin.y=clamp(y+radius*Math.sin(angle),15,this.h-15);
    }
-   if(pin.x!==x||pin.y!==y)line(c,[x,y,pin.x,pin.y],'#e6ddacac',1.5);
+   // Ease collision displacement only. The world position and camera
+   // always remain exact when the force marches, turns, or gets an order.
+   if(pin.kind!=='site'&&pin.kind!=='town'){
+    const key=pin.kind+':'+(pin.p.id??pin.p.siteId+'>'+pin.p.targetId);
+    const prev=this.offsets.get(key);
+    if(prev&&prev.z===this.camera.z&&this.data.live){
+     const weight=1-Math.exp(-15*Math.max(0,game.time-prev.time));
+     pin.x=x+prev.dx+(pin.x-x-prev.dx)*weight;
+     pin.y=y+prev.dy+(pin.y-y-prev.dy)*weight;
+    }
+    offsets.set(key,{dx:pin.x-x,dy:pin.y-y,z:this.camera.z,time:game.time});
+   }
+   if(Math.hypot(x-pin.x,y-pin.y)>4)line(c,[x,y,pin.x,pin.y],'#e6ddacac',1.5);
    occupied.push(pin);
   }
+  this.offsets=offsets;
   for(const p of this.pins){
-   c.save();c.translate(p.x,p.y);emblem(c,p.kind,p.color,p.selected);c.restore();
+   c.save();
+   const artist=p.kind==='site'||p.kind==='town'?this.land:this.units;
+   const painted=artist.draw(c,p,game,this.camera.z);
+   c.restore();
+   if(!painted){c.save();c.translate(p.x,p.y);emblem(c,p.kind,p.color,p.selected);c.restore()}
+
   }
-  const labels=[];
+  const labels=[];const compact=this.w<580||this.camera.z<.14;
   for(const p of [...this.pins].reverse()){
-   if(!p.label)continue;
-   const name=String(p.label).slice(0,32);
+   if(!p.label||!this.labels)continue;
+   if(compact&&p.kind==='site'&&!p.selected&&tab!=='threats'&&!p.p.city)continue;
+   const name=String(p.label).length>32?String(p.label).slice(0,30)+'…':String(p.label);
    c.font='600 11px system-ui';c.textAlign='center';
    const w=Math.min(168,c.measureText(name).width+14),x=clamp(p.x,w/2+3,this.w-w/2-3);
-   for(const offset of [29,-29]){
+   const before=labels.length;
+   const gap=p.kind==='host'||p.kind==='town'||p.kind==='site'?33:29;
+   for(const offset of [gap,-gap-4]){
     const y=p.y+offset;
-    if(y<11||y>this.h-11||x+w/2>this.w-59&&y<162||labels.some(b=>Math.abs(b.y-y)<21&&Math.abs(b.x-x)<(b.w+w)/2+4)
+    if(y<11||y>this.h-11||x+w/2>this.w-59&&y<162||x-w/2<55&&y<155||x-w/2<92&&y>this.h-45||labels.some(b=>Math.abs(b.y-y)<21&&Math.abs(b.x-x)<(b.w+w)/2+4)
      ||occupied.some(q=>Math.abs(q.y-y)<24&&Math.abs(q.x-x)<w/2+14))continue;
-    c.fillStyle='#07181bea';c.beginPath();c.roundRect(x-w/2,y-10,w,20,5);c.fill();
+    c.fillStyle=p.selected?'#07251cf7':'#061514df';c.beginPath();c.roundRect(x-w/2,y-10,w,20,5);c.fill();
+    if(p.selected){c.strokeStyle=p.color;c.lineWidth=1;c.stroke()}
     c.fillStyle=p.color;c.fillText(name,x,y+3.5,w-10);labels.push({x,y,w});break;
+   }
+   if(before===labels.length&&p.kind==='host'){
+    const tx=clamp(p.x+20,18,this.w-18),ty=clamp(p.y-14,12,this.h-12);
+    const width=c.measureText(String(p.p.count)).width+10;
+    c.fillStyle='#081a1bf5';c.beginPath();c.roundRect(tx-width/2,ty-9,width,18,5);c.fill();
+    c.fillStyle=p.color;c.fillText(String(p.p.count),tx,ty+3);labels.push({x:tx,y:ty,w:width});
    }
   }
   c.save();c.translate(24,27);c.fillStyle='#ded3a6';c.font='bold 10px Georgia';c.textAlign='center';c.fillText('N',0,-9);
