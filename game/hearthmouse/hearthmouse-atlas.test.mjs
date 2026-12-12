@@ -58,3 +58,16 @@ test("the map follows all three stair flights and the built walls in every house
     }
   }
 });
+
+test("closing the pantry shortcut only removes that opening from the map", () => {
+  const e=engine();
+  e.snapshot.night=8;
+  e.__expansion.navEdges=[{doorId:"pantry-hall-door",dynamicProp:"closed-shortcut"}];
+  const collider={active:true};
+  e.__expansion.dynamicProps=new Map([["closed-shortcut",{collider}]]);
+  const openDoors=()=>atlasSnapshot(e).doors.map(d=>d.id);
+  assert.ok(!openDoors().includes("pantry-hall-door"));
+  assert.ok(openDoors().includes("pantry-kitchen-door"));
+  collider.active=false;
+  assert.ok(openDoors().includes("pantry-hall-door"));
+});

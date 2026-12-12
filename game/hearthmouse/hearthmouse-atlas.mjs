@@ -10,7 +10,13 @@ export function atlasSnapshot(engine) {
     ...room, open: roomUnlocked(room.id, snapshot.night, engine.__expansion?.temporaryRoomId),
   }));
   const open = new Set(ground.filter(r => r.open).map(r => r.id));
-  const doors = DOORWAY_CORRIDORS.filter(d => d.rooms.every(id => open.has(id)));
+  const blocked = new Set();
+  for (const edge of engine.__expansion?.navEdges ?? []) {
+    if (edge.doorId && edge.dynamicProp && engine.__expansion.dynamicProps?.get(edge.dynamicProp)?.collider?.active) {
+      blocked.add(edge.doorId);
+    }
+  }
+  const doors = DOORWAY_CORRIDORS.filter(d => !blocked.has(d.id) && d.rooms.every(id => open.has(id)));
   const solids = world.giantSolids.filter(c => c.active !== false);
   const boards = solids.filter(c => c.name?.startsWith("loft-board-"));
   const deck = boards[0].maxY;

@@ -149,3 +149,14 @@ test("gallery ladders, shelf returns and trellis have continuous, traversable su
     }
   }
 });
+
+test("a cat can get to the hall directly when the pantry shortcut is shut",()=>{
+  const e=player();
+  buildGiantHouse(e,I,0);
+  const {colliders,patrolPoints}=e.world;
+  // The built-in north wall is replaced by the expansion's doorway segments.
+  const active=colliders.filter(c=>!["north-wall-east","north-baseboard-east"].includes(c.name));
+  const door=v(-1.3,-6.18);
+  assert.ok(I.lineClear(door,v(-1.3,-3.1),.205,active,"cat"));
+  assert.ok(I.pathfind(door,patrolPoints[0],.205,active,"cat").reachedGoal);
+});
