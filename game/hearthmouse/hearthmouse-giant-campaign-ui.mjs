@@ -273,7 +273,7 @@ function mountMenus(engine, c, storage) {
     const save = storage.readDawn();
     if (save) controls.append(button("Resume · " + MODES[save.mode][0] + " · Night " + save.next, () => engine.resumeGiantCampaign(), "gj-continue"));
     const eyebrow = document.querySelector(".title-copy .eyebrow");
-    if (eyebrow) eyebrow.textContent = "A HOUSE OF GIANTS";
+    if (eyebrow) eyebrow.textContent = "A HOUSE OF GIANTS · WILD HUNTS";
   }
   action.before(controls);
 }

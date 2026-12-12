@@ -408,8 +408,12 @@ export function installGiantHouse(I) {
     dressFurnishings(this,I);
     installBackroomDecor(this,I);
     this.__giantHouse=buildGiantHouse(this,I,layout);
-    this.__survival?.traversal?.group.removeFromParent();
-    this.__survival.traversal=buildTraversal(this,I);
+    // The title can build a house before survival state exists. In that
+    // case beginNight initializes traversal after the night is set up.
+    if (this.__survival) {
+      this.__survival.traversal?.group.removeFromParent();
+      this.__survival.traversal=buildTraversal(this,I);
+    }
     rebuildStaticSpatialIndexes(this,this.__expansion);
   };
   p.spawnFood=function() {
