@@ -1,6 +1,6 @@
 import { enemyArt } from "./specialists.js";
-// Regional enemies inherit a full movement, damage and animation set, but
-// each combines that body with its own telegraphed regional attack.
+// Each painted regional enemy pairs a movement and damage profile with its own
+// readable attack pattern. The name also identifies its row on the local atlas.
 const foe = (name,type,pattern,color) => ({name,type,pattern,color});
 export const CHAPTER_ENEMIES = {
   countryside:[

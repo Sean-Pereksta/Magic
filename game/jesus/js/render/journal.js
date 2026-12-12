@@ -32,13 +32,19 @@ const text = (tag, value) => {
   e.textContent = value;
   return e;
 };
-function item(body, name, detail, earned, icon) {
+function item(body, name, detail, earned, icon, partner) {
   const row = document.createElement("article");
   row.className = "journal-item" + (earned ? " found" : "");
   if (icon) {
     const badge = document.createElement("canvas");
     badge.width = badge.height = 96;
-    drawEmblem(badge.getContext("2d"), icon, 48, 48, 33, 0);
+    const ctx = badge.getContext("2d");
+    if (partner) {
+      drawEmblem(ctx, icon, 29, 29, 24);
+      drawEmblem(ctx, partner, 67, 67, 24);
+    } else {
+      drawEmblem(ctx, icon, 48, 48, 33);
+    }
     row.append(badge);
   }
   const copy = document.createElement("div");
@@ -56,7 +62,7 @@ export function renderBlessings(body, save) {
   heading(body, "Permanent gifts", save.permanentPowers.length, JOURNEY_NODES.length);
   for (const node of JOURNEY_NODES) {
     const id = node.reward;
-    item(body, POWER_LABELS[id], node.name + " · " + rewards[id], save.permanentPowers.includes(id));
+    item(body, POWER_LABELS[id], node.name + " · " + rewards[id], save.permanentPowers.includes(id), id);
   }
   for (const rare of [false, true]) {
     const list = Object.entries(MIRACLES).filter(([, m]) => m.rare === rare);
@@ -73,7 +79,7 @@ export function renderBlessings(body, save) {
   heading(body, "Combinations", save.foundCombos?.length || 0, COMBOS.length);
   for (const [name, a, b] of COMBOS) {
     const ingredients = MIRACLES[a].name + " + " + MIRACLES[b].name;
-    item(body, name, ingredients + " · " + effects[name], save.foundCombos?.includes(name), a);
+    item(body, name, ingredients + " · " + effects[name], save.foundCombos?.includes(name), a, b);
   }
 }
 

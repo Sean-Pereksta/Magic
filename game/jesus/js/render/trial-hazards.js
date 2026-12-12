@@ -1,16 +1,7 @@
 import { trialBody } from "../world/trial-hazards.js";
+import { atlas } from "../assets/painted.js";
 
 const TAU = Math.PI * 2;
-const colors = {
-  tideRoll: ["#11608b", "#43d5db", "#e7fffb"],
-  sunDisc: ["#a64622", "#ffae29", "#fff7b2"],
-  thornBloom: ["#562344", "#b33e60", "#ffc68c"],
-  skyRibbon: ["#453c9b", "#82c4ff", "#f2ffff"],
-  emberRain: ["#9f271a", "#ff7631", "#fff4a1"],
-  riftPulse: ["#632287", "#e657e4", "#ffe9fa"],
-  stoneWheel: ["#423538", "#a37d5f", "#ffda8d"],
-  sandArc: ["#985731", "#edba65", "#fff5cf"],
-};
 
 function dot(ctx, x, y, radius, fill) {
   ctx.beginPath(); ctx.arc(x,y,radius,0,TAU); ctx.fillStyle=fill; ctx.fill();
@@ -66,68 +57,49 @@ function warningTrack(ctx,h) {
   }
 }
 
-function wheel(ctx,type,r,angle,dark,mid,light) {
-  ctx.rotate(angle);
-  dot(ctx,0,0,r,"#362235");dot(ctx,0,0,r-2,dark);
-  const spokes=type==="stoneWheel"?8:12;
-  for(let i=0;i<spokes;i++){
-    ctx.rotate(TAU/spokes);
-    if(type==="stoneWheel"){
-      facet(ctx,mid,-7,-r+4,7,-r+4,4,-9,-4,-9);
-      facet(ctx,light,-7,-r+4,6,-r+4,-4,-r+7);
-    }else facet(ctx,mid,-3,-7,0,-r,4,-9);
-  }
-  dot(ctx,0,0,r*.47,mid);dot(ctx,0,0,r*.31,type==="stoneWheel"?dark:light);
-  dot(ctx,-2,-2,2,light);
-}
+// Trail sprites carry the hot core's center and diameter. Anchor these to
+// the circular collision volume and let only the faint trail extend outside.
+const frames = {
+  tideRoll:   [10,321,295,263],
+  sunDisc:    [328,304,289,286],
+  thornBloom: [626,379,310,141],
+  skyRibbon:  [943,382,306,139],
+  emberRain:  [87,622,139,288,156,848,98],
+  riftPulse:  [398,611,146,299],
+  stoneWheel: [638,625,286,285],
+  sandArc:    [967,614,256,291,1047,830,128],
+};
 
 export function drawTrialHazard(ctx,h,time) {
   ctx.save();
   warningTrack(ctx,h);
   if(!h.active||!h.body){ctx.restore();return;}
-  const {x,y,w,h:height}=h.body,[dark,mid,light]=colors[h.type];
-  const d=h.reverse?-1:1;
-  ctx.translate(x,y);
-  if(h.type==="stoneWheel"||h.type==="sunDisc"){
-    ctx.translate(w/2,height/2);
-    const spin=h.type==="stoneWheel"?(h.body.x-h.x)/(w/2):time*5*d;
-    wheel(ctx,h.type,w/2,spin,dark,mid,light);
-  }else if(h.type==="thornBloom"){
-    const count=Math.max(2,Math.ceil(w/17)),step=w/count;
-    ctx.fillStyle=dark;ctx.fillRect(0,height*.68,w,height*.32);
-    for(let i=0;i<count;i++){
-      const a=i*step,tip=a+step*.67,top=i%2?0:height*.12;
-      facet(ctx,dark,a,height,tip,top,a+step,height);
-      facet(ctx,mid,a+2,height,tip,top,a+step*.6,height*.83);
-      facet(ctx,light,a+step*.43,height*.45,tip,top,tip,height*.36);
-    }
-  }else if(h.type==="tideRoll"){
-    if(d<0){ctx.translate(w,0);ctx.scale(-1,1);}
-    ctx.scale(w/44,height/44);
-    ctx.beginPath();ctx.moveTo(0,44);ctx.bezierCurveTo(16,32,6,-10,39,4);
-    ctx.quadraticCurveTo(22,20,44,44);ctx.closePath();ctx.fillStyle=dark;ctx.fill();
-    facet(ctx,mid,2,42,16,17,23,10,21,24,40,42);
-    for(let i=0;i<8;i++)dot(ctx,14+i*3,5+(i-5)**2*.53,3,light);
-    for(let i=0;i<6;i++)dot(ctx,6+i*6,39+Math.sin(time*12+i)*2,2,light);
-  }else if(h.type==="skyRibbon"||h.type==="riftPulse"){
-    if(h.type==="riftPulse"){ctx.translate(0,height);ctx.rotate(-Math.PI/2);}
-    const length=h.type==="riftPulse"?height:w,thickness=h.type==="riftPulse"?w:height;
-    ctx.fillStyle=dark;ctx.fillRect(0,0,length,thickness);
-    ctx.fillStyle=mid;ctx.fillRect(1,2,length-2,thickness-4);
-    for(let i=0;i<16;i++){
-      const u=length*i/16,v=length*(i+1)/16;
-      const a=thickness*(.5+.2*Math.sin(time*13+i)),b=thickness*(.5+.2*Math.sin(time*13+i+1));
-      facet(ctx,light,u,a-2,v,b-2,v,b+2,u,a+2);
-    }
+  const {x,y,w,h:height,round}=h.body, type=h.type;
+  const image=atlas('terrain-2'),r=frames[type],d=h.reverse?-1:1;
+  ctx.translate(x+w/2,y+height/2);
+  if(!image){
+    // A failed atlas request must leave the active danger area readable.
+    if(round)dot(ctx,0,0,w/2,"#f85637");
+    else{ctx.fillStyle="#f85637";ctx.fillRect(-w/2,-height/2,w,height);}
+  }else if(type==="emberRain"||type==="sandArc"){
+    if(type==="sandArc")ctx.rotate(Math.atan2(520*(2*h.progress-1),d*(h.w-w))-Math.PI/2);
+    const scale=w/r[6];
+    ctx.drawImage(image,r[0],r[1],r[2],r[3],
+      (r[0]-r[4])*scale,(r[1]-r[5])*scale,r[2]*scale,r[3]*scale);
   }else{
-    ctx.translate(w/2,height/2);
-    if(h.type==="sandArc")ctx.rotate(Math.atan2(520*(2*h.progress-1),d*(h.w-w))-Math.PI/2);
-    for(let i=-1;i<=1;i++){
-      const tip=-22-6*Math.cos(time*17+i);
-      facet(ctx,mid,i*7-5,0,i*12,tip,i*7+6,0);
-      dot(ctx,i*12,tip-6,1.7,light);
+    if(type==="stoneWheel")ctx.rotate((x-h.x)/(w/2));
+    else if(type==="sunDisc")ctx.rotate(time*5*d);
+    else if(type==="tideRoll")ctx.scale(d,1);
+    else if(type==="skyRibbon"||type==="riftPulse"){
+      // Keep the contact envelope legible between curls of painted light.
+      const blue=type==="skyRibbon";
+      ctx.fillStyle=blue?"#0449ab83":"#67097894";
+      ctx.fillRect(-w/2,-height/2,w,height);
+      ctx.strokeStyle=blue?"#b2efff":"#f9baff";ctx.lineWidth=1.3;
+      ctx.strokeRect(-w/2,-height/2,w,height);
+      ctx.globalAlpha=.9+.1*Math.sin(time*8);
     }
-    dot(ctx,0,0,w/2,dark);dot(ctx,0,1,w*.39,mid);dot(ctx,-2,3,w*.23,light);
+    ctx.drawImage(image,r[0],r[1],r[2],r[3],-w/2,-height/2,w,height);
   }
   ctx.restore();
 }

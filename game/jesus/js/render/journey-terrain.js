@@ -1,168 +1,214 @@
+import { atlas } from '../assets/painted.js';
+import { VIEW } from '../config.js';
 import { PALETTES } from './landmarks.js';
-import { band, glow, line, oval, polygon, TAU, wrap } from './paint.js';
+import { band, glow, line, oval, wrap } from './paint.js';
 
-const dock=new Set(['sea','jordan','countryside']);
-const temple=new Set(['catacombs','ruins','city','gates']);
+// Source rectangles include irregular edges. The last number measures the
+// walkable surface in atlas coordinates, independently of leaves, foam, etc.
+const ledges = {
+  countryside: [  2,330,416,175,405], sea:       [426,339,399,166,394],
+  desert:      [834,355,416,150,380], jordan:    [  2,572,416,165,589],
+  city:        [424,569,402,149,585], catacombs: [832,572,415,144,588],
+  mountains:   [  2,781,416,161,808], cedar:     [422,778,405,173,803],
+  ruins:       [833,766,418,184,807], garden:    [  3,998,416,198,1038],
+  storm:       [424,1012,404,170,1034], gates:   [831,1012,419,156,1030],
+};
+const crafts = {
+  boat:[37,7,375,278,219],log:[433,165,389,104,194],cart:[860,151,377,130,172],
+};
+const arch=[626,960,312,243], trestle=[941,959,311,256], vine=[48,924,203,326];
+const spire=[8,942,299,304], tree=[315,941,311,305], pillar=[720,940,130,310];
+const splash=[952,674,292,203], wave=[324,726,294,69], pool=[24,657,267,242];
 
-// Supports are a rear pass, clipped by the actual opaque floor and banks.
-// Transparent faces never replace the silhouettes of solid collision blocks.
-export function drawSupports(c,world,view) {
-  const id=world.chapter,[,,dark,mid,lit]=PALETTES[id];
-  c.save();
-  for(const p of world.platforms||[]){
-    if(!p.oneWay||p.dead||p.open||p.temporary||p.vehicle||p.visualKind==='supported'||p.kind!=='platform'||
-      p.x>view.x+view.w+16||p.x+p.w<view.x-16||p.y>view.y+view.h)continue;
-    const bottom=Math.max(806,p.y+220),x=p.x+10,y=p.y+18,w=p.w-20;
-    if(bottom<view.y||w<16)continue;
-    c.save();c.globalAlpha=p.secret?.2:.52;
-    const shade=band(c,0,y,0,bottom,dark,dark+'9e',dark+'00');
-    if(dock.has(id)){
-      const n=Math.ceil(w/154);
-      for(let j=0;j<=n;j++){
-        const u=x+w*j/n;
-        c.fillStyle=shade;c.fillRect(u-7,y,14,bottom-y);
-        line(c,mid,3,u-4,y,u-4,y+Math.min(bottom-y,225));
-        for(let k=0;k<3;k++)line(c,lit,2,u-11,y+21+k*4,u+11,y+20+k*4);
-        if(j<n)line(c,shade,8,u,y+88,u+w/n,y+9,u+w/n,y+88,u,y+9);
-      }
-    }else if(temple.has(id)){
-      const n=Math.ceil(w/162),r=w/(2*n);
-      c.strokeStyle=shade;c.lineWidth=19;
-      for(let j=0;j<n;j++){
-        const u=x+r*2*j;
-        c.beginPath();c.moveTo(u,bottom);c.lineTo(u,y+r);
-        c.arc(u+r,y+r,r,Math.PI,TAU);c.lineTo(u+2*r,bottom);c.stroke();
-        if(id==='gates')line(c,lit,3,u-3,y,u-3,y+75);
-      }
-    }else if(id==='cedar'||id==='garden'){
-      const u=x+w*.56;
-      polygon(c,shade,u-26,bottom,u-10,y+90,x,y,u,y+46,x+w,y,u+18,y+85,u+38,bottom);
-      for(let j=0;j<9;j++)oval(c,mid,u-16+Math.sin(j)*21,y+52+j*11,12,4,j);
-    }else{
-      polygon(c,shade,x,y,x+w,y,x+w*.68,y+97,x+w*.86,bottom,x-8,bottom,x+w*.25,y+121);
-      polygon(c,mid+'ae',x,y,x+w*.39,y,x+w*.23,y+86,x+w*.28,y+133);
-      polygon(c,dark+'89',x+w*.5,y,x+w,y,x+w*.52,y+120);
-    }
+function sprite(c,image,r,x,y,w,h) {
+  c.drawImage(image,r[0],r[1],r[2],r[3],x,y,w,h);
+}
+
+// The existing illustrated R2 tiles still handle slopes, walls, ordinary
+// ground, mechanisms, and every breakable bridge. This is the cached pass.
+export function drawPlatform(c,p,id) {
+  const image=atlas('terrain-1'),r=ledges[id];
+  if(!image||!r||!p.oneWay||p.kind!=='platform'||p.visualKind==='bridge'||p.artFrame)return false;
+  const n=Math.max(1,Math.round(p.w/235)),width=p.w/n;
+  const scale=Math.min(.49,Math.max(.23,width/r[2]));
+  const top=p.y-(r[4]-r[1])*scale;
+  for(let i=0;i<n;i++){
+    const left=p.x+i*width;
+    // Adjacent modules share a few pixels of rock, never a false gap.
+    const overlap=i?5:0,tail=i===n-1?0:5;
+    sprite(c,image,r,left-overlap,top,width+overlap+tail,r[3]*scale);
+  }
+  return true;
+}
+
+// Solid banks reuse the opaque painted tile bodies. Inset each crop to a
+// continuous section of rock and alternate the ends, allowing the foreground
+// to meet the ledge on either side of a gap without repeating a hard seam.
+function bankCap(c,image,r,p,cell) {
+  const n=Math.max(1,Math.round(p.w/176)),width=p.w/n;
+  const scale=Math.min(.46,Math.max(.26,width/r[2]));
+  const top=p.y-(r[4]-r[1])*scale;
+  if(top>cell.y+cell.h||top+r[3]*scale<cell.y)return;
+  const start=Math.max(0,Math.floor((cell.x-p.x)/width));
+  c.save();c.beginPath();c.rect(p.x,top,p.w,p.h+p.y-top);c.clip();
+  for(let i=start;i<n&&p.x+i*width<cell.x+cell.w;i++){
+    c.save();c.translate(p.x+(i+i%2)*width,top);
+    if(i%2)c.scale(-1,1);
+    c.drawImage(image,r[0]+33,r[1],r[2]-66,r[3],0,0,width+1,r[3]*scale);
     c.restore();
   }
   c.restore();
 }
-export function dressSurface(c,p,id,cell) {
-  if(!id||p.vehicle||p.kind==='slope'||p.kind==='wall'||p.kind==='gate'||p.kind==='ceiling')return;
-  const [,,dark,mid,lit]=PALETTES[id],x=p.x,y=p.y,w=p.w;
-  c.save();
-  const deep=p.oneWay?11:Math.min(245,p.h);
-  c.fillStyle=band(c,0,y+6,0,y+deep,dark+'00',dark+'38',dark+'5c');
-  c.fillRect(x+4,y+6,w-8,deep-6);
-  if(['catacombs','garden','cedar','gates','sea','jordan'].includes(id)){
-    c.fillStyle=band(c,0,y-5,0,y+deep,lit+'4c',id==='gates'?'#fff7d999':mid+'4b',dark+'4d');
-    c.fillRect(x+2,y-5,w-4,deep);
-  }
-  // Spaced rim lights follow the hit plane, even across cached cell boundaries.
-  for(let i=Math.max(0,Math.floor((cell.x-x-40)/43));i*43<w-5&&x+i*43<cell.x+cell.w+8;i++){
-    const u=x+i*43+4,v=Math.min(u+18+Math.sin(i*1.29)*11,x+w-1);
-    line(c,lit+'c6',1.65,u,y-2,v,y-2);
-    if(id==='gates'){
-      line(c,lit,2,u,y+6,v,y+6);
-      polygon(c,'#ffe486',u,y+12,u+3,y+17,u,y+22,u-3,y+17);
+
+// Footings form a translucent, non-colliding rear layer. Leave openings
+// beneath precision platforms unobstructed so the lower route stays legible.
+export function drawSupports(c,world,view) {
+  const id=world.chapter,waterfront=['sea','jordan','countryside'].includes(id);
+  const base=waterfront?trestle:['garden','cedar'].includes(id)?tree:
+    ['city','ruins','catacombs'].includes(id)?arch:id==='gates'?pillar:spire;
+  const image=atlas(base===trestle||base===arch?'terrain-2':'terrain-3');
+  if(!image)return;
+  for(const p of world.platforms||[]){
+    if(!p.oneWay||p.dead||p.open||p.temporary||p.vehicle||p.kind!=='platform'||
+        p.visualKind==='bridge'||p.branch==='upper'||p.landingSeal||p.w<100||
+        p.x>view.x+view.w+16||p.x+p.w<view.x-16||p.y>view.y+view.h)continue;
+    const bottom=p.supportBottom||Math.max(820,p.y+300);
+    if(bottom<view.y)continue;
+    const n=Math.max(1,Math.round(p.w/260)),span=p.w/n;
+    const w=base===pillar?Math.min(90,span*.6):span-6;
+    const y=p.y+(base===spire?-4:14);
+    c.save();c.globalAlpha=p.secret?.18:p.exploration?.24:.46;
+    for(let i=0;i<n;i++){
+      const x=p.x+i*span+(span-w)/2;
+      sprite(c,image,base,x,y,w,bottom-y);
     }
-    if(id==='cedar'||id==='garden'||id==='jordan'){
-      const l=22+15*Math.sin(i*7+x);
-      line(c,dark,2.1,u,y+6,u-2,y+l);
-      for(let j=0;j<l/6;j++)oval(c,j%3?mid:lit+'ae',u+Math.sin(j*4)*3,y+5+j*5,5,2.5,j%2?-1:1);
+    c.restore();
+  }
+}
+
+export function dressSurface(c,p,id,cell) {
+  if(!id||p.vehicle||['slope','wall','gate','ceiling'].includes(p.kind))return;
+  const [,,dark,,lit]=PALETTES[id],{x,y,w}=p;
+  c.save();
+  if(!p.oneWay){
+    const image=atlas('terrain-1');
+    if(image&&p.kind==='ground'&&w>=80&&p.h>50)bankCap(c,image,ledges[id],p,cell);
+    const depth=Math.min(245,p.h);
+    c.fillStyle=band(c,0,y+6,0,y+depth,dark+'00',dark+'38',dark+'5c');
+    c.fillRect(x,y+6,w,depth-6);
+  }
+  // Follow the hit plane through the cached tile boundaries. A short bright
+  // tick at each end shows exactly which part of a ledge can be landed on.
+  if(p.oneWay){
+    line(c,dark+'b8',3,x,y+1,x+w,y+1);
+    line(c,lit+'bd',1.7,x,y,x+w,y);
+    for(const u of [x,x+w])line(c,lit,3,u,y+4,u,y,u+(u===x?10:-10),y);
+  }else{
+    for(let i=Math.max(0,Math.floor((cell.x-x-40)/43));i*43<w-5&&x+i*43<cell.x+cell.w+8;i++){
+      const u=x+i*43+4,v=Math.min(u+18+Math.sin(i*1.29)*11,x+w-1);
+      line(c,lit+'c6',1.65,u,y-2,v,y-2);
     }
   }
   c.restore();
 }
 
-function wheel(c,x,y,r,angle){
-  c.save();c.translate(x,y);c.rotate(angle);
-  oval(c,'#39261d',0,0,r);oval(c,'#ae6531',0,0,r-3);oval(c,'#493334',0,0,r-7);
-  for(let i=0;i<8;i++){
-    c.rotate(TAU/8);line(c,'#edb155',3,0,0,0,r-6);
+function cartTrack(c,p,point,h) {
+  const x=p.baseX-p.range,r=p.baseX+p.range+p.w,y=point.y+h;
+  const image=atlas('terrain-2');
+  c.save();c.globalAlpha*=.42;
+  if(image){
+    const count=Math.ceil((r-x)/244),w=(r-x)/count;
+    for(let i=0;i<count;i++)sprite(c,image,trestle,x+i*w,y-25,w,230);
   }
-  oval(c,'#58291d',0,0,7);oval(c,'#ffc668',0,0,4);c.restore();
+  line(c,'#412725',6,x,y+2,r,y+2);
+  line(c,'#dfbe81',1,x,y,r,y);
+  c.restore();
 }
-export function drawVehicle(c,p,point,t){
-  const w=p.w,boat=p.vehicle==='boat',log=p.vehicle==='log';
-  if(p.vehicle==='cart'&&p.range&&Number.isFinite(p.baseX)){
-    c.save();c.globalAlpha=.48;
-    const x=p.baseX-p.range,r=p.baseX+p.range+w,y=point.y+46;
-    const timber=band(c,0,y,0,y+270,'#473124','#261f1c00');
-    for(let u=x+12;u<r;u+=128){
-      line(c,timber,10,u,y,u,y+270);
-      line(c,timber,6,u,y+45,Math.min(u+52,r),y);
-    }
-    line(c,'#423231',6,x,y+2,r,y+2);line(c,'#dfbe81',1,x,y,r,y);c.restore();
-  }
-  c.save();c.translate(point.x,point.y);c.globalAlpha=p.hidden?.15:p.retracting?.4:1;
-  const wood=band(c,0,-7,0,33,'#fff0a4','#c98541','#6f3320','#341e21');
-  if(log){
-    c.fillStyle=wood;c.fillRect(6,-4,w-12,32);
-    for(let j=0;j<5;j++)line(c,'#482a1c99',2,12,5+j*5,w*.6,2+j*5,w-10,j*5);
-    for(const x of [8,w-8]){
-      oval(c,'#40251f',x,12,8,16);oval(c,'#fbd57c',x,12,6,13);oval(c,'#8e4825',x,12,3,9);oval(c,'#fbc663',x,12,1,6);
-    }
-    for(const u of [.17,.8])for(let j=0;j<3;j++)line(c,'#fed797',3,w*u+j*4,-4,w*u+j*4-1,27);
-  }else{
+
+export function drawVehicle(c,p,point,t) {
+  const image=atlas('terrain-1'),r=crafts[p.vehicle]||crafts.cart,w=p.w;
+  const boat=p.vehicle==='boat',cart=p.vehicle==='cart';
+  const scale=cart?Math.min(.63,w/354):boat?.56:.39;
+  const top=(r[1]-r[4])*scale,h=r[3]*scale;
+  if(cart&&p.range&&Number.isFinite(p.baseX))cartTrack(c,p,point,101*scale);
+  c.save();c.translate(point.x,point.y);
+  c.globalAlpha*=p.hidden?.15:p.retracting?.4:1;
+  if(image){
     if(boat){
-      const u=w*.24;
-      // Desaturated sail and mast behind the bright deck.
+      // The sail sits behind the player. Its pale top never masks the deck.
+      const split=r[4]-5;
       c.save();c.globalAlpha*=.72;
-      line(c,'#4c3229',6,u,2,u,-111);line(c,'#d6a15c',2,u-2,-4,u-2,-110);
-      line(c,'#64402e',1,5,-4,u,-108,w-7,-5);
-      polygon(c,band(c,u,-65,w*.67,-65,'#e0b677','#fff1c6','#af5a34'),u+6,-98,w*.69,-36,w*.56,-33,u+6,-26);
-      polygon(c,'#c55c31',u+10,-95,w*.68,-38,w*.56,-41,u+9,-83);
-      polygon(c,'#cc4d2e',u,-111,u-19,-109,u-39,-111+Math.sin(t*4)*5,u-23,-97,u,-99);
+      c.drawImage(image,r[0],r[1],r[2],split-r[1],0,top,w,-top-5*scale);
       c.restore();
-      polygon(c,wood,0,-6,w,-6,w-25,34,24,34);
-      for(let j=0;j<3;j++)line(c,'#ffcf6d83',1,11+j*5,8+8*j,w-11-j*5,8+8*j);
-      for(let j=0;j<7;j++)oval(c,'#c7fbff9a',wrap(t*50+33*j,w-15)+7,36+Math.sin(j+t)*4,12,2);
-    }else{
-      c.fillStyle=wood;c.fillRect(3,-4,w-6,33);
-      line(c,'#3b211b',4,4,8,w-4,8);line(c,'#3b211b',3,4,18,w-4,18);
-      for(const u of [.22,.78])wheel(c,u*w,28,19,point.x/19);
+      c.drawImage(image,r[0],split,r[2],r[1]+r[3]-split,0,-5*scale,w,(r[1]+r[3]-split)*scale);
+    }else sprite(c,image,r,0,top,w,h);
+    if(cart){
+      // Rotate just the painted spokes, leaving hubs and rims registered
+      // to the curved edges of the carriage, even on short platforms.
+      for(const hub of [956,1141]){
+        c.save();c.scale(w/r[2],scale);c.translate(hub-r[0],231-r[4]);
+        c.rotate(point.x/(43*scale));c.beginPath();c.arc(0,0,34,0,Math.PI*2);c.clip();
+        c.drawImage(image,hub-35,196,70,70,-35,-35,70,70);
+        c.restore();
+      }
     }
-    c.fillStyle='#402522';c.fillRect(0,-7,w,13);c.fillStyle=wood;c.fillRect(1,-5,w-2,8);
-    for(let i=9;i<w;i+=20)line(c,'#572d1b',1.4,i,-5,i+3,4);
-    for(const u of [12,w-12])oval(c,'#ffe492',u,0,3);
+  }else{
+    c.fillStyle='#794527';c.fillRect(0,0,w,24);
   }
-  if(p.warning)line(c,'#ffda85',3,0,-7,w,-7);
+  if(!cart){
+    const wake=atlas('terrain-3');
+    if(wake){
+      c.save();c.globalAlpha*=.74;
+      sprite(c,wake,wave,0,23+Math.sin(t*3)*2,w,18);
+      c.restore();
+    }
+  }
+  line(c,'#422930',5,0,1,w,1);
+  line(c,p.warning?'#ff9c43':'#ffe6a0',p.warning?4:2,0,0,w,0);
   c.restore();
 }
+
 export function drawVine(c,v,time) {
-  const x=v.x+v.w*.5,y=v.y;
-  c.save();c.translate(x,y);
-  for(let i=-1;i<=1;i++){
-    c.strokeStyle=i===0?'#cbdd6b':'#2d542c';c.lineWidth=i===0?4:7;c.beginPath();c.moveTo(0,0);
-    for(let j=0;j<=v.h;j+=9)c.lineTo(i*3+Math.sin(time+j*.04)*3,j);
-    c.stroke();
-  }
-  for(let j=0;j<v.h;j+=18){
-    const s=j%36?1:-1,u=s*8+Math.sin(time+j*.04)*3;
-    oval(c,'#24442c',u,j,10,5,-s*.6);oval(c,'#9ac84d',u,j-2,9,4,-s*.6);
-    line(c,'#ffed9b',1,u-4*s,j+1,u+8*s,j-6);
-  }
-  for(let i=-2;i<=2;i++)oval(c,'#739a42',i*9,1,15,6,i*.42);
-  glow(c,0,v.h,18,'#fded8d');oval(c,'#ffeca2',0,v.h,4);
+  const x=v.x+v.w*.5,y=v.y,image=atlas('terrain-2');
+  const width=Math.max(34,Math.min(62,v.w+14));
+  c.save();
+  const n=Math.max(1,Math.round(v.h/86)),h=v.h/n;
+  if(image){
+    for(let i=0;i<n;i++){
+      const u=x-width/2+Math.sin(time*2+i*.7)*2;
+      sprite(c,image,vine,u,y+i*h,width,h+(i===n-1?0:14));
+    }
+  }else line(c,'#679343',7,x,y,x,y+v.h);
+  glow(c,x,y+v.h,18,'#fded8d');oval(c,'#ffeca2',x,y+v.h,4);
   c.restore();
 }
+
+// Mirror the edge texels at the seam to keep caustics continuous. Restrict
+// work to the visible slice of the channel, even on very long water routes.
+function waterBand(c,image,r,left,right,u,y,w,h){
+  for(let i=Math.floor((left-u)/w);i*w+u<right;i++){
+    const mirror=i%2!==0;
+    c.save();c.translate(i*w+u+(mirror?w:0),y);
+    if(mirror)c.scale(-1,1);
+    sprite(c,image,r,0,0,w+.35,h);c.restore();
+  }
+}
+
 export function drawPool(c,p,view,t,player){
   const x=Math.max(p.x,view.x-32),right=Math.min(p.x+p.w,view.x+view.w+32);
   const m=player.miracles||{}, parted=m.parting&&p.x<player.x+800&&p.x+p.w>player.x-800;
   const y=p.y+(parted?Math.min(78,p.h-8):0),bottom=Math.min(view.y+view.h+12,p.y+p.h);
-  if(right<=x||y>bottom)return;
+  if(right<=x||y>=bottom)return;
   c.save();c.beginPath();c.rect(x,y,right-x,bottom-y);c.clip();
-  c.fillStyle=band(c,0,y,0,y+220,'#68ecf6c1','#116697bb','#0b335ddc');c.fillRect(x,y,right-x,bottom-y);
-  for(let i=Math.floor((x-50)/56);i*56<right;i++){
-    const u=i*56;
-    const h=Math.sin(t*3+i)*3;
-    oval(c,'#a0f9fbbd',u+7,y+h,42,6);
-    line(c,'#eaffff',2,u,y+3,u+14,y+5+h,u+34,y+2-h,u+56,y+3);
-    for(let j=0;j<3;j++){
-      const v=y+17+wrap(i*41+j*57,125);
-      line(c,'#b4f4ff63',2,u+Math.sin(t+i)*12,v,u+19,v);
-    }
+  const image=atlas('terrain-3');
+  c.fillStyle=band(c,0,y,0,y+290,'#68ecf665','#116697bb','#0b335ddc');
+  c.fillRect(x,y,right-x,bottom-y);
+  if(image){
+    c.save();c.globalAlpha=.61;
+    waterBand(c,image,pool,x,right,p.x+Math.sin(t*.75)*9,y,335,Math.min(358,Math.max(180,p.y+p.h-y)));
+    c.globalAlpha=.85;
+    waterBand(c,image,wave,x,right,p.x+wrap(t*(p.current||32)*.45,362),y-8+Math.sin(t*3)*2,181,21);
+    c.restore();
   }
   if(m.waterStride||m.seaMiracle||(player.powers?.waterWalk&&(player.waterRun||0)<1.5))line(c,'#fff397',4,x,y+1,right,y+1);
   if(p.current)for(let j=Math.floor(x/141)-1;j*141<right;j++){
@@ -170,8 +216,21 @@ export function drawPool(c,p,view,t,player){
     line(c,'#e1fcffb8',2,a-8*dir,y+29,a,y+34,a-8*dir,y+39);
   }
   c.restore();
+  // At high tide, a short overfall at the mill's sluice marks the raised
+  // channel boundary. The white water ends at the actual bank elevation.
+  if(image&&p.tideRange&&y<VIEW.floorY){
+    const height=VIEW.floorY-y;
+    for(const u of [p.x,p.x+p.w]){
+      if(u<x-42||u>right+42)continue;
+      c.save();c.globalAlpha=Math.min(.94,height/32);
+      c.drawImage(image,687,632,191,268,u-14,y,28,height);
+      sprite(c,image,splash,u-32,VIEW.floorY-19+Math.sin(t*9)*3,64,22);
+      c.restore();
+    }
+  }
   if(parted)for(const u of [p.x,p.x+p.w]){
-    c.fillStyle=band(c,0,p.y,0,y,'#efffff','#51d1ef','#1d81aa');c.fillRect(u-5,p.y,10,y-p.y);
+    if(image)sprite(c,image,[704,635,159,248],u-9,p.y,18,y-p.y);
+    else line(c,'#51d1ef',6,u,p.y,u,y);
   }
 }
 export function drawUpdraft(c,e,view,t) {
@@ -187,48 +246,24 @@ export function drawUpdraft(c,e,view,t) {
   c.restore();
 }
 
-// The beast's leading jaw and the wall of dust are pinned to the damage
-// volume, independent of the animated stride or the player's camera.
-export function drawPursuer(c,e,t) {
+// The same snout position in every frame advertises the leading edge of
+// the pursuit volume. Paws follow the individual ground contact in the art.
+const pursuit = [[7,48,306,165],[319,50,296,182],[630,44,294,180],[940,44,302,195]];
+export function drawPursuer(c,e,t){
   if(!e.active)return;
-  const x=e.x+e.w,y=e.floorY??468;
-  c.save();c.translate(x,y);
-  const fur='#201837',shade='#100f24',rim='#c54e41',lit='#ffdb75';
-  const top=e.y-y,bottom=e.y+e.h-y;
-  c.fillStyle=band(c,-e.w-40,0,0,0,'#68183200','#82203b81','#ff533349');
-  c.fillRect(-e.w-40,top,e.w+40,bottom-top);
-  c.setLineDash([11,7]);line(c,'#ffbe83cf',2,0,top,0,bottom);c.setLineDash([]);
-  const hoof=Math.sin(t*11),lift=Math.cos(t*11)*6;
-  for(const side of [-1,1]){
-    const x0=-95+side*54;
-    const ink=side<0?shade:fur;
-    for(const j of [-1,1]){
-      const u=x0+(j*24)*hoof,z=Math.min(0,12*j*hoof);
-      polygon(c,ink,x0-31,-81,x0+15,-82,u-7,-32,u+15,z-8,u+20,z,u-19,z,u-32,-47);
-      line(c,rim,2,u-5,-29,u+15,z-8);
-    }
+  const image=atlas('terrain-2'),x=e.x+e.w,y=e.floorY??468;
+  c.save();
+  c.fillStyle=band(c,x-e.w-90,0,x,0,'#68183200','#82203b81','#ff533349');
+  c.fillRect(x-e.w-90,e.y,e.w+90,e.h);
+  c.setLineDash([11,7]);line(c,'#ffbe83cf',2,x,e.y,x,e.y+e.h);c.setLineDash([]);
+  if(image){
+    const i=Math.floor(wrap(t*12,4)),r=pursuit[i];
+    const width=r[2]*.97,h=r[3]*.97;
+    sprite(c,image,r,x-width+5,y-h+5-(i===0?16:0),width,h);
   }
-  c.translate(0,lift);
-  oval(c,shade,-142,-94,84,45,.13);
-  for(let i=0;i<22;i++){
-    const y0=-173+i*5;
-    polygon(c,i%3?fur:shade,-99,y0+39,-198+Math.sin(i*3+t*2)*22,y0-3,-118,y0-8,-90,y0-18);
-    if(i%4===0)line(c,rim,2,-168,y0,-126,y0-6);
-  }
-  oval(c,fur,-72,-131,65,70);
-  polygon(c,shade,-106,-176,-147,-219,-76,-190,-59,-211,-46,-173);
-  polygon(c,band(c,-90,-192,-12,-75,'#743346',fur,shade),-102,-174,-46,-193,-21,-161,-17,-137,0,-125,-6,-111,-58,-113,-8,-96,-16,-79,-70,-88,-124,-108);
-  polygon(c,rim,-34,-156,-20,-132,0,-125,-25,-123);
-  polygon(c,lit,-57,-149,-26,-147,-40,-139);
-  glow(c,-39,-144,23,'#ff8b1399');
-  line(c,rim,3,-78,-180,-47,-193,-21,-161);
-  for(let i=0;i<4;i++){
-    const x0=-15-i*10;
-    polygon(c,lit,x0-6,-113,x0,-113,x0-1,-103-(i%2)*5);
-  }
-  for(let i=0;i<23;i++){
-    const u=wrap(t*183+i*27,240),v=-wrap(37*i+t*36,180);
-    oval(c,i%2?rim:lit,-u,v,2+i%4,1.2,-.3);
+  for(let i=0;i<20;i++){
+    const u=wrap(t*183+i*27,240),v=wrap(37*i+t*36,180);
+    oval(c,i%2?'#c54e41':'#ffdb75',x-u,y-v,2+i%4,1.2,-.3);
   }
   c.restore();
 }
@@ -237,14 +272,20 @@ export function drawWaterfall(c,e,view,t,q){
   if(e.active===false)return;
   const x=e.x,w=e.w,top=Math.max(e.y,view.y-80),base=Math.min(e.y+e.h,view.y+view.h+10);
   if(top>=base)return;
+  const image=atlas('terrain-3');
   c.save();c.beginPath();c.rect(x,top,w,base-top+8);c.clip();
-  c.fillStyle=band(c,x,0,x+w,0,'#d4ffffb8','#44b4dd9d','#2778af8f','#c4f8ffb4');
-  c.fillRect(x,top,w,base-top);
-  for(let i=0;i<Math.floor(w*.42*q);i++){
+  if(image){
+    c.save();c.globalAlpha=.74;
+    c.drawImage(image,703,632,159,253,x,e.y,w,e.h);
+    if(base>=e.y+e.h)sprite(c,image,splash,x,base-40+Math.cos(t*6)*4,w,44);
+    c.restore();
+  }else{
+    c.fillStyle=band(c,x,0,x+w,0,'#d4ffffb8','#44b4dd9d','#2778af8f','#c4f8ffb4');c.fillRect(x,top,w,base-top);
+  }
+  for(let i=0;i<Math.floor(w*.22*q);i++){
     const u=x+wrap(i*43.2,w),v=top+wrap(t*(280+i%8*33)+114*i,base-top);
     line(c,'#ddffff8d',1+i%3,u,v,u,v+16+3*(i%9));
   }
-  for(let j=0;j<w/13;j++)oval(c,'#e8ffffd4',x+j*13,base-7+Math.sin(t*9+j)*3,11,9);
   for(let i=0;i<3;i++){
     const v=top+wrap(t*81+i*(base-top)/3,base-top);
     line(c,'#ffffff',2,x+w/2-10,v,x+w/2,v+10,x+w/2+10,v);
@@ -252,17 +293,74 @@ export function drawWaterfall(c,e,view,t,q){
   c.restore();
 }
 
+export function drawWaterDrop(c,x,y){
+  const image=atlas('terrain-3');
+  if(!image)return false;
+  glow(c,x,y,30,'#58e6ff99');
+  c.drawImage(image,998,947,198,294,x-16,y-23,32,46);
+  return true;
+}
+
 export function drawSpring(c,x,y,t) {
-  c.save();
-  glow(c,x,y-18,56,'#96fff8a0');
-  oval(c,'#123d51',x,y-3,42,8);oval(c,'#27a8b6',x,y-5,39,5);
+  const image=atlas('terrain-2');
+  c.save();glow(c,x,y-18,56,'#96fff8a0');
+  if(image)c.drawImage(image,313,942,306,278,x-45,y-55,90,64);
   for(let i=-2;i<=2;i++){
-    const r=16+13*Math.cos(i),u=x+i*14;
-    c.beginPath();c.moveTo(x,y-8);
-    c.quadraticCurveTo((u+x)/2,y-5-r,u,y-6);
-    c.strokeStyle='#bafff8';c.lineWidth=1.7;c.stroke();
     const step=wrap(t*.72+i*.2,1);
-    oval(c,'#e8fff9',u,y-11-r*step,2*(1-step)+.5);
+    oval(c,'#eaffff',x+13*i,y-11-46*step,2*(1-step)+.5);
   }
   c.restore();
+}
+
+export function drawSealArt(c,s,time){
+  const image=atlas('terrain-3');
+  if(!image)return false;
+  const x=s.x+s.w/2,y=s.y+s.h,on=s.activated,lever=s.kind==='switch';
+  const w=lever?44:s.w,h=lever?38:on?12:17;
+  const r=lever?(on?[973,352,242,213]:[663,352,245,214]):
+    (on?[336,408,274,146]:[20,408,276,145]);
+  c.save();
+  sprite(c,image,r,x-w/2,y-h+4,w,h);
+  if(!lever){
+    const color=on?'#79ff9f':'#ffda75';
+    glow(c,x,y-h*.5,16+3*Math.sin(time*4),color+'8c');
+    line(c,color,2,s.x,y+1,s.x+s.w,y+1);
+    for(const u of [s.x,s.x+s.w])line(c,color,2,u,y+1,u,y-7);
+  }
+  c.restore();
+  return true;
+}
+
+const iron=[83,11,174,294],rock=[375,11,194,292],rune=[691,12,187,292],ivory=[997,12,196,293];
+export function drawGateArt(c,gate,y,height,time,progress){
+  const image=atlas('terrain-3');
+  if(!image)return false;
+  const {x,w,appearance}=gate;
+  const crumble=['boulder','rubble','cave'].includes(appearance);
+  const r=crumble?rock:['fortress','iron'].includes(appearance)?iron:appearance==='seal'?rune:ivory;
+  const top=gate.frameTop??gate.y,bottom=gate.frameBottom??gate.y+gate.h;
+  const ease=progress*progress*(3-2*progress),lift=crumble?0:ease*(bottom-top+40);
+  const span=Math.min(165,w*1.9);
+  c.save();
+  // The stationary sides let players see exactly when the passage is free.
+  c.save();c.globalAlpha*=1-ease*.68;
+  for(const u of [x-14,x+w]){
+    for(let v=top+Math.floor((y-top)/96)*96;v<y+height;v+=96)
+      c.drawImage(image,741,1007,82,155,u,v,14,Math.min(97,y+height-v));
+  }
+  c.restore();
+  c.beginPath();c.rect(x,top,w,bottom-top);c.clip();
+  if(gate.opening)c.translate(Math.sin(time*47)*(1-progress)*2,0);
+  for(let i=Math.max(0,Math.floor((y+lift-top-180)/span));top+i*span<Math.min(bottom,y+height+lift);i++){
+    const v=top+i*span-lift;
+    if(crumble){
+      const phase=Math.min(1,Math.max(0,(progress-(i%4)*.045)/.8));
+      c.globalAlpha=1-phase;
+      sprite(c,image,r,x+(i%2?-1:1)*phase*w,v+phase*phase*174,w,span+1);
+    }else{
+      sprite(c,image,r,x,v,w,Math.min(span+1,bottom-lift-v));
+    }
+  }
+  c.restore();
+  return true;
 }

@@ -160,11 +160,16 @@ h1 em {color:var(--gold);font-weight:500}
 #worldBack {padding-left:3px}
 #journeyProgress,.world-footer p {font-size:13px;color:var(--muted);margin:0}
 .atlas {display:grid;grid-template-columns:1.72fr 1fr;gap:clamp(18px,2.5vw,32px)}
+.map-field {
+  position:relative;display:grid;min-width:0;border-radius:15px;
+  background:radial-gradient(ellipse,#051d2996,#051824ad),url("./art/landscapes-map.webp") center/100% 100% no-repeat;
+  box-shadow:inset 0 0 0 1px #e3c98966,inset 0 0 32px #081822cc
+}
 .world-list {
   --seal:clamp(54px,min(7vw,10.8dvh),92px);
   position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
   grid-template-rows:repeat(3,1fr);align-items:stretch;isolation:isolate;
-  background:radial-gradient(ellipse,#07272f30,transparent 75%)
+  padding-inline:6px
 }
 .world-option:nth-child(5) {grid-area:2/4}
 .world-option:nth-child(6) {grid-area:2/3}
@@ -182,11 +187,11 @@ button.world-option,button.world-option:hover:enabled {
 .world-option canvas {width:100%;height:100%;border-radius:50%}
 .world-option small {
   font-size:clamp(11px,1.15vw,13px);line-height:1.25;height:2.5em;font-weight:650;max-width:96%;
-  color:#fff2dc;text-wrap:balance
+  color:#fff2dc;text-wrap:balance;text-shadow:0 1px 2px #001319,0 0 3px #001319,0 0 6px #001319
 }
 .world-option.locked span {border-color:#81979b}
-.world-option.locked canvas {filter:saturate(.48) brightness(.78)}
-.world-option.locked small {color:#c4d5d4}
+.world-option.locked canvas {filter:saturate(.66) brightness(.88)}
+.world-option.locked small {color:#e1edee}
 .world-option span b,.world-option i {
   display:grid;place-items:center;position:absolute;top:-4px;left:-7px;
   width:22px;height:22px;border:1px solid #e2c68c80;border-radius:50%;
@@ -194,13 +199,14 @@ button.world-option,button.world-option:hover:enabled {
 }
 .world-option i {left:auto;top:auto;bottom:-4px;right:-6px}
 .world-option.complete i {background:var(--gold);color:#122e32}
+.world-option.locked i {border-color:#b3cbcc;background:#0a2029;box-shadow:0 1px 5px #001a22b5}
 .world-option.locked i::before,.world-option.locked i::after {content:"";position:absolute}
 .world-option.locked i::before {top:5px;width:5px;height:5px;border:1.5px solid #d6e1e0;border-radius:4px}
 .world-option.locked i::after {top:9px;width:10px;height:7px;border-radius:2px;background:#d6e1e0}
 .world-option:not(:last-child)::before {
-  --trail:2px dashed #94b1b580;
+  --trail:2px dashed #cedcdac7;
   content:"";pointer-events:none;position:absolute;left:50%;top:calc(50% - 20px);height:0;width:100%;z-index:-1;
-  border-top:var(--trail)
+  border-top:var(--trail);filter:drop-shadow(0 1px 1px #04171f)
 }
 .world-option.complete::before {--trail:2px solid #f1c674}
 .world-option:nth-child(n+5):nth-child(-n+7)::before {left:-50%}
@@ -253,7 +259,7 @@ button.world-option,button.world-option:hover:enabled {
   .world-option span b,.world-option i {width:18px;height:18px;font-size:10px}
   .world-option.locked i::before {top:3px}
   .world-option.locked i::after {top:7px}
-  .world-option small {font-size:clamp(9px,2.7vw,12px);max-width:99%}
+  .world-option small {font-size:clamp(9px,2.7vw,12px);max-width:93%}
   button.world-option,button.world-option:hover:enabled {padding:7px 0;gap:6px}
   .world-option:not(:last-child)::before {top:calc(50% - 15px)}
   .chapter-vista {min-height:clamp(66px,12dvh,132px)}
@@ -522,34 +528,13 @@ dialog::backdrop {background:#061622c9}
   .difficulty {margin-top:0}
 }
 
-/* A current runs between the stops, with mist over undiscovered terrain. */
-.map-field {position:relative;display:grid;min-width:0}
-.map-river {
-  pointer-events:none;position:absolute;inset:0;width:100%;height:100%;overflow:hidden;
-  fill:none;stroke-linecap:round;stroke:#78d2c920;stroke-width:42px
-}
-.river-banks {stroke:#072a35a6;stroke-width:36px}
-.river-current {stroke:#30818dac;stroke-width:26px}
-.river-ripples {
-  stroke:#b6ffeb70;stroke-width:2px;stroke-dasharray:28 12 12 17 6 26;
-  animation:current 6s linear infinite
-}
-@keyframes current {to {stroke-dashoffset:-101}}
+/* Keep locked destinations visible under a shaded rim and lock badge. */
 .world-option span em {
-  position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none
+  position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 0 0 2px #0b263b55,inset 0 -4px 10px #0b263b88
 }
-.world-option span em::before,.world-option span em::after {
-  content:"";position:absolute;inset:0 -50%;
-  background:radial-gradient(ellipse 20% 28% at 49% 55%,#d8e6e7ef 52%,transparent 65%),
-    radial-gradient(ellipse 15% 21% at 36% 61%,#bacfd9ee 55%,transparent 65%),
-    radial-gradient(ellipse 16% 18% at 62% 61%,#d6e4ebd6 48%,transparent 65%);
-  animation:drift 8s ease-in-out infinite alternate
-}
-.world-option span em::after {inset:-28% -50% 28%;opacity:.45;animation-delay:-6s}
-.world-option:nth-child(odd) span em::before {animation-delay:-4s}
 .world-option span b {z-index:1}
 .world-option[aria-pressed=true] span em {opacity:.45}
-@keyframes drift {from {transform:translateX(-13%)} to {transform:translateX(13%)}}
 #progressTrack {position:relative;overflow:visible}
 #checkpointMarks {position:absolute;inset:0}
 #checkpointMarks i {
@@ -574,4 +559,28 @@ dialog::backdrop {background:#061622c9}
   #chapterName {font-size:18px}
   #worldTitle {font-size:18px}
   #continueBtn {font-size:11px}
+}
+
+/* Four paintings per chapter. Keep the guide scrollable on short screens. */
+.info-card:has(.enemy-guide) {width:min(1050px,96vw);max-height:94dvh}
+.guide-nav,.guide-poses {display:flex;justify-content:center;gap:6px;margin:10px auto}
+.guide-nav select {width:min(325px,100%);min-width:0;color:#fff4de}
+.guide-nav button {font:26px var(--display);padding:0 15px;min-width:44px}
+.guide-poses button {padding:6px 12px;background:transparent;font-size:13px}
+.guide-poses button[aria-pressed=true] {background:#efce88;color:#18252a;font-weight:bold}
+.guide-roster {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.guide-roster article {border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#112b35}
+.guide-roster canvas {display:block;width:100%;height:auto;background:#193a44}
+.guide-roster h3,.guide-roster p,.guide-roster small {margin:6px 14px}
+.guide-roster small {display:block;margin-top:13px;color:var(--gold);font:600 10px system-ui;letter-spacing:1.5px;text-transform:uppercase}
+.guide-roster h3 {font:20px/1.1 var(--display);color:#fff4de}
+.guide-roster p {margin-bottom:16px;font-size:13px;line-height:1.44}
+.guide-roster article:last-child {border-color:#e8ba6c99;background:#302e2a}
+@media(max-width:700px){
+  .guide-roster {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .guide-roster h3,.guide-roster p,.guide-roster small {margin:8px}
+  .guide-roster h3 {font-size:17px}
+  .guide-roster p {font-size:12px}
+  .guide-nav select {padding:6px;font-size:13px}
+  .guide-poses button {padding:6px 8px}
 }

@@ -250,5 +250,89 @@
     "seed": 2026,
     "layoutVersion": 4,
     "fingerprint": "4e83715d6ea8f0fdbf6bf0505656ad195a6ac11d35fb4bab45386276dc2eb56f"
+  },
+  {
+    "chapter": "countryside",
+    "biome": "countryside",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "cb4c62d236ea37d5c6abca0c867b960c9a949f7872ebb4a19fa92d046d0b759a"
+  },
+  {
+    "chapter": "sea",
+    "biome": "countryside",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "8c33b600bc6f806b1f1593eae8b64789938c12bef950ce784764bc46524d143d"
+  },
+  {
+    "chapter": "desert",
+    "biome": "desert",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "a3d2f608baced8b76c81e91a2fd9610b9aa48c5f87c12b5fe398ebdd5e32f4d9"
+  },
+  {
+    "chapter": "jordan",
+    "biome": "countryside",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "9f8dd85950c52f7de3b13c4456ce6a72524b8efd50ee04cd8bc7fbe7f83ecc91"
+  },
+  {
+    "chapter": "city",
+    "biome": "city",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "360c3639fed94c96c1cccd04439d2d6801bd9bf5c150f2bca4405756406a8888"
+  },
+  {
+    "chapter": "catacombs",
+    "biome": "ruins",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "3f42bc4115ddd33d36c6f51e905aee1b6d93e5a671d7466680d74e50a192c1f8"
+  },
+  {
+    "chapter": "mountains",
+    "biome": "mountains",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "98f1d6d84f3744bade878f6132ce8c8cbf8a4da63bb730b28b5c11f34cc250f0"
+  },
+  {
+    "chapter": "cedar",
+    "biome": "mountains",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "aa0886242449ed4269f6a2ca38ed3ece4d78adbe4d9b59cc4f8ff81c8125b1a0"
+  },
+  {
+    "chapter": "ruins",
+    "biome": "ruins",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "8e206a4783eac6a6b8790abf920ff4fb87dd39d97a96ed076f9899cc774f2327"
+  },
+  {
+    "chapter": "garden",
+    "biome": "ruins",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "9338b4a49f9b5adf3b841bdba9592bd7e5fd2cc39783f8bad2a556572da151e7"
+  },
+  {
+    "chapter": "storm",
+    "biome": "storm",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "7d05f61ec204df682bada63633fe81e8784ededf831d298b05248b35be314355"
+  },
+  {
+    "chapter": "gates",
+    "biome": "city",
+    "seed": 37093,
+    "layoutVersion": 5,
+    "fingerprint": "1b94853842623455d7c9f9fb5bae54a07031cfa6e0871b41e20f58008e9ec6e5"
   }
 ]

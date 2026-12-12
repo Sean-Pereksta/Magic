@@ -49,7 +49,9 @@ assert.equal(formatMeters(1245.9),'1,245 m');
 // Exercise the actual game lifecycle across all biomes and a guardian arena.
 const elements=new Map();
 const element=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:'',style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},replaceChildren(){},append(){}});return elements.get(id);};
-globalThis.document={getElementById:element};globalThis.window={};globalThis.Image=class{};
+globalThis.document={getElementById:element};globalThis.window={};
+// Exercise the legacy-art path without waiting for a browser image timeout.
+globalThis.Image=class {set src(url){queueMicrotask(()=>this.onerror?.());}};
 globalThis.requestAnimationFrame=fn=>fn(0);
 const game=Object.create(JesusRunGame.prototype);
 Object.assign(game,{storage,journeySave:save,loadGeneration:0,assets:{loadLevel:async()=>{},ensure:async()=>{},ensurePlayerPower:async()=>{}},

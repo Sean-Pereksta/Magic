@@ -39,6 +39,7 @@ import { cleanBoosts, PICKUP_MESSAGES } from "./powers/boosts.js";
 import { trackDiscoveries, trackGifts } from "./save/journal.js";
 import { renderDiscoveries, renderBlessings } from "./render/journal.js";
 import { GameStorage } from "./save/storage.js";
+import { preparePaintings } from "./assets/painted.js";
 import { AssetManager } from "./assets/asset-manager.js";
 import { Renderer } from "./render/renderer.js";
 import { JourneyAudio } from "./audio.js";
@@ -242,6 +243,7 @@ export class JesusRunGame {
     ];
     try {
       await this.assets.initialize();
+      const paintings = preparePaintings();
       let loaded = 0;
       await Promise.all(
         ids.map(async (id) => {
@@ -255,6 +257,7 @@ export class JesusRunGame {
             });
         }),
       );
+      await paintings;
       if (generation !== this.loadGeneration) return;
       this.initialized = true;
       this.configureUIArt();
@@ -348,6 +351,10 @@ export class JesusRunGame {
   async loadArtwork(world, generation) {
     const p = this.player;
     world.playerPowers = { ...p.powers, ...p.boosts, ...p.miracles };
+    // Archived routes use their original physics, with the current paintings.
+    world.artChapter = world.chapter ?? this.journeyNode?.id ?? world.biome;
+    await preparePaintings(world);
+    if (generation !== this.loadGeneration) return false;
     await this.assets.loadLevel(world, (progress) => {
       if (generation === this.loadGeneration) this.loadingProgress(progress);
     });
@@ -382,7 +389,9 @@ export class JesusRunGame {
       enemyPool: REGIONS[node.region].enemyPool,
       hazardTypes: REGIONS[node.region].hazardTypes,
     });
-    const required = ids.filter((id) => !this.assets.has(id) && !this.assets.metadata(id).optional);
+    // The next chapter has its own painted roster. Its classic sprite
+    // strips are only necessary if a painting fails to load on entry.
+    const required = ids.filter((id) => !id.startsWith("enemy-") && !this.assets.has(id) && !this.assets.metadata(id).optional);
     this.assets.prefetch(required).catch(() => {}); // Normal load handles failures at entry.
   }
   async startLevel(
@@ -881,6 +890,7 @@ export class JesusRunGame {
       this.lastSection = section;
       if (section.expedition) this.hud.showBanner(section.expedition, section.district, 1.9);
       else if (section.signature) this.hud.showBanner(section.name, this.journeyNode.landmark, 2);
+      else if (section.relay) this.hud.showBanner(section.name, "Treasure above · Healing below · Land on the seal", 2.8);
     }
     const beforeHearts = this.player.hearts,
       oldState = this.player.state;
@@ -976,7 +986,7 @@ export class JesusRunGame {
       if (this.world.nextChapter && this.world.width - this.player.x < CHUNK_WIDTH * 2) this.prepareNextRegion();
       if (this.world.endingBoss && !this.prefetchedBoss && this.world.width - this.player.x < CHUNK_WIDTH * 2) {
         this.prefetchedBoss = true;
-        this.assets.prefetchBoss(this.world.endingBoss).catch(() => {
+        this.assets.prefetchBoss(this.world.endingBoss, Boolean(this.world.artChapter)).catch(() => {
           this.prefetchedBoss = false;
         });
       }

@@ -1,6 +1,7 @@
 import { POWER_LABELS } from "./config.js";
 import { DIFFICULTIES, JOURNEY_NODES, JOURNEY_BY_ID, reachableNodes, recordKey } from "./world/journey.js";
 import { ENDLESS_UPGRADES, formatMeters, endlessMeters } from "./world/endless-run.js";
+import { renderEnemyGuide } from './render/enemy-guide.js';
 import { drawPortrait } from "./render/vistas.js";
 import { drawEmblem } from "./render/miracle-art.js";
 import { formatTime } from "./render/hud.js";
@@ -89,6 +90,10 @@ export function setupInterface(game, onSettingsChange) {
   // Records already has a game-level listener, so just close its parent.
   byId("recordsBtn").addEventListener("click", () => journal.close());
   byId("blessingsBtn").addEventListener("click", () => { journal.close(); game.showBlessings(); });
+  byId("enemyGuideBtn").addEventListener("click", () => {
+    journal.close();
+    game.openJournal("Enemy guide", renderEnemyGuide);
+  });
   byId("discoveriesBtn").addEventListener("click", () => { journal.close(); game.showDiscoveries(); });
   byId("trialsBtn").addEventListener("click", () => {
     update("difficulty", "trials");

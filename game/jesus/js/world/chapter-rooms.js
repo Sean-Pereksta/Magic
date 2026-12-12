@@ -1,6 +1,7 @@
 import { VIEW } from "../config.js";
 import { trialHazard } from "./trial-hazards.js";
 import { CHUNK_WIDTH } from "./rooms.js";
+import { RELAYS } from "./precision-choices.js";
 
 // Coordinates are local to the section. A positive rise is above the shared
 // bank, a negative one is below. The route prover follows the authored order.
@@ -136,5 +137,5 @@ export const FORKS=forks.map(([name,main,loop],index)=>{
   return r;
 });
 
-export const CHAPTER_ROOMS = [...Object.values(SIGNATURES), ...FORKS];
+export const CHAPTER_ROOMS = [...Object.values(SIGNATURES), ...FORKS, ...RELAYS];
 export const chapterRoomFor = id => CHAPTER_ROOMS.find(r=>r.id===id);

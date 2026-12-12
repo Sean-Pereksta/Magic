@@ -83,7 +83,7 @@ for (const node of JOURNEY_NODES) {
   assert.equal(game.screen, "playing");
   const world = game.world;
   assert.equal(world.chapter, node.id);
-  assert.equal(world.layoutVersion, 5);
+  assert.equal(world.layoutVersion, 6);
   assert.equal(world.chunkCount, node.chunks);
   const shrine = world.checkpoints.find((c) => c.optional) || world.checkpoints[1];
   updateWorldStreaming(world, shrine.x);

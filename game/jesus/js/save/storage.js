@@ -83,7 +83,7 @@ function checkpointWorld(value, checkpoint) {
     furthestX: bounded(value.furthestX, 0, 0, 360000),
   };
   if (value.version === 2) {
-    result.layoutVersion = [2, 3, 4, 5].includes(value.layoutVersion) ? value.layoutVersion : 1;
+    result.layoutVersion = [2, 3, 4, 5, 6].includes(value.layoutVersion) ? value.layoutVersion : 1;
     result.time = bounded(value.time, 0, 0, 604800);
     result.dynamics = (Array.isArray(value.dynamics) ? value.dynamics : []).slice(0, 2048).flatMap((entry) => {
       if (
