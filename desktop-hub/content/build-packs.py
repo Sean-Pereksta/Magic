@@ -176,10 +176,33 @@ def acorn_rally(root):
         text = text.replace('href="?download=pc"', 'href="https://sean-pereksta.github.io/Truth/games/acorn-rally/?download=pc"')
         file.write_text(text, encoding='utf8', newline='\n')
 
+def verify_bannerlands_pack(source, game):
+    """Catch incomplete game packs before their new digest reaches the launcher."""
+    files = [p for p in source.iterdir() if p.suffix in {'.js', '.css', '.html'} and p.is_file()]
+    for folder in ('assets', 'multiplayer'):
+        files.extend(p for p in (source / folder).rglob('*') if p.is_file())
+    files.extend([source / 'source' / 'desktop' / 'launcher.mjs',
+                  source / 'source' / 'multiplayer-server.mjs'])
+    for original in files:
+        relative = original.relative_to(source)
+        staged = game / relative
+        if not staged.is_file() or staged.stat().st_size != original.stat().st_size:
+            raise ValueError(f'Incomplete Bannerlands pack: {relative}')
+        with staged.open('rb') as a, original.open('rb') as b:
+            if hashlib.file_digest(a,'sha256').digest() != hashlib.file_digest(b,'sha256').digest():
+                raise ValueError(f'Outdated Bannerlands file: {relative}')
+    # The desktop launcher and online lobby must negotiate the same build.
+    protocol = (game / 'multiplayer/protocol.js').read_text(encoding='utf8')
+    version = json.loads((game / 'package.json').read_text(encoding='utf8'))['version']
+    if not re.search(r"""GAME_VERSION\s*=\s*['"]""" + re.escape(version) + r"""['"]""", protocol):
+        raise ValueError('Bannerlands host and game versions differ')
+
 def bannerlands(root):
     binaries = host_runtimes()
     subprocess.run([str(binaries['node.exe']),str(truth/'games/bannerlands/source/build-host.mjs'),
                     '--hub','--output',str(root),'--cloudflared',str(binaries['cloudflared.exe'])],check=True)
+
+    verify_bannerlands_pack(truth/'games/bannerlands', root/'game')
 
 def last_signal(root):
     source = truth/'games'/'last-signal'
