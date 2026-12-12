@@ -1,4 +1,4 @@
-import { mergeStaticMeshes } from "./hearthmouse-habitat.mjs";
+import { staticMaterialKey, createSceneryBatch, disposeSceneryBatch } from "./hearthmouse-scenery-palette.mjs";
 import { normalizeGraphicsQuality } from "./hearthmouse-graphics-quality-core.mjs";
 import { HearthmousePerformanceGovernor } from "./hearthmouse-performance-governor.mjs";
 import { HearthmousePerformanceManager } from "./hearthmouse-performance-manager.mjs";
@@ -186,7 +186,7 @@ export function batchPersistentStructures(manager, I = globalThis.window?.Hearth
   if (signature === state.batchSignature) return state.batches.length;
   const groups = new Map();
   for (const node of candidates) {
-    const key = `${node.material.uuid}:${node.castShadow}:${node.receiveShadow}`;
+    const key = `${staticMaterialKey(node)}:${node.castShadow}:${node.receiveShadow}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(node);
   }
@@ -194,13 +194,13 @@ export function batchPersistentStructures(manager, I = globalThis.window?.Hearth
   for (const nodes of groups.values()) {
     if (nodes.length < 2) continue;
     const first = nodes[0];
-    const batch = new I.Mesh(mergeStaticMeshes(I, nodes, root), first.material);
+    const batch = createSceneryBatch(I, nodes, root);
     batch.name = "persistent-structure-batch";
     batch.castShadow = first.castShadow; batch.receiveShadow = first.receiveShadow;
     batch.frustumCulled = false; batch.updateMatrix(); batch.matrixAutoUpdate = false;
     batches.push(batch);
   }
-  for (const batch of state.batches) { batch.removeFromParent(); batch.geometry.dispose(); }
+  for (const batch of state.batches) { disposeSceneryBatch(batch); }
   for (const nodes of state.nodesByRoom.values()) for (const node of nodes) {
     node.userData.__hearthmouseBatchedStructure = false;
   }

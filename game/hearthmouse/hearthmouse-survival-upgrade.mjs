@@ -4,7 +4,7 @@ import { applyCatDifficulty, catDifficultyProfile } from "./hearthmouse-cat-diff
 import { foodLoad, HabitMemory, clamp, distance, darknessVisibility, sweptPawHit } from "./hearthmouse-survival-core.mjs";
 import { roomForPoint, stableHash, registerFrameVisualStage, registerCharacterVisualStage } from "./hearthmouse-performance-manager.mjs";
 import { computePounceWindup, rebuildFoodIndexes } from "./hearthmouse-expansion-core.mjs";
-import { buildTraversal, moveTraversingPlayer, startContextClimb, advanceTraversal } from "./hearthmouse-survival-traversal.mjs";
+import { buildTraversal, moveTraversingPlayer, startContextClimb, advanceTraversal, queueJump } from "./hearthmouse-survival-traversal.mjs";
 import { updateHouseholdEvents, resetHouseholdEvents, roomIllumination } from "./hearthmouse-survival-events.mjs";
 
 function stateFor(engine, I) {
@@ -34,7 +34,7 @@ export function dropPlayerFood(engine, I) {
   // A mid-climb drop falls to the nearest supporting surface, never hangs in
   // space or gets stranded inside the tunnel wall.
   let support = 0;
-  for (const c of engine.world.colliders) if (c.active !== false && c.maxY <= position.y &&
+  for (const c of engine.world.giantSolids ?? engine.world.colliders) if (c.active !== false && c.maxY <= position.y &&
     position.x >= c.minX && position.x <= c.maxX && position.z >= c.minZ && position.z <= c.maxZ) support = Math.max(support, c.maxY);
   position.y = 0.025 + support;
   food.mesh.removeFromParent(); engine.world.root.add(food.mesh);
@@ -168,6 +168,7 @@ export function installSurvivalUpgrade(I = globalThis.window?.HearthmouseInterna
     return base.interact.call(this);
   };
   p.dropCarriedFood = function dropFood() { return dropPlayerFood(this, I); };
+  p.queueTraversalInput = function readLeap() { queueJump(this, this.__survival.traversal); };
   p.moveSurvivalPlayer = function survivalMove(motion) {
     const state = stateFor(this, I);
     if (!state.traversal) return I.moveActor(this.playerPosition, motion, 0.055, this.world.colliders, "mouse");
@@ -204,14 +205,17 @@ export function installSurvivalUpgrade(I = globalThis.window?.HearthmouseInterna
     try { result = base.updateCamera.apply(this, args); }
     finally { this.playerEyeY = eye; }
     if (t && this.camera?.position) {
-      if (t.climb) { this.camera.rotation.z += Math.sin(this.time * 18) * 0.025; this.camera.position.y += Math.sin(this.time * 24) * 0.004; }
+      if (t.climb || t.hang) {
+        const reach = t.climb ? clamp((this.time-t.climb.started)/t.climb.duration,0,1) : .5;
+        this.camera.rotation.x += Math.sin(Math.PI*reach)*.21*clamp(1-Math.abs(this.pitch)*1.5,0,1);
+        this.camera.rotation.z += Math.sin(this.time * 18) * 0.025; this.camera.position.y += Math.sin(this.time * 24) * 0.004; }
       else if (this.time < t.landingUntil) this.camera.position.y -= Math.sin((t.landingUntil - this.time) * 12) * 0.007;
     }
     return result;
   };
   p.followMousePath = function weightedColony(mouse, delta, speed) { return base.followMousePath.call(this, mouse, delta, speed * foodLoad(mouse.carriedFood).speed); };
   p.playerTakeFood = function cooldownPickup(food) {
-    if ((food?.__pickupBlockedUntil ?? 0) > this.time || (this.playerElevation ?? 0) > 0.12 && Math.abs(food.mesh.position.y - this.playerElevation) > 0.16) return;
+    if ((food?.__pickupBlockedUntil ?? 0) > this.time || Math.abs(food.mesh.position.y - .025 - (this.playerElevation ?? 0)) > .16) return;
     const result = base.playerTakeFood.call(this, food);
     if (this.carriedFood === food) this.observePlayerHabit(`food:${roomForPoint(this.playerPosition.x, this.playerPosition.z)}`, this.playerPosition);
     return result;
@@ -355,7 +359,7 @@ registerFrameVisualStage("survival-carry-control", engine => {
     if (state.ui.textContent !== label) state.ui.textContent = label;
   }
   const t = state.traversal, paws = engine.playerView?.userData?.carryPaws;
-  if (t?.climb && !engine.carriedFood) for (const [i, entry] of (paws ?? []).entries()) {
+  if ((t?.climb || t?.hang) && !engine.carriedFood) for (const [i, entry] of (paws ?? []).entries()) {
     entry.paw.rotation.x = -0.9 + Math.sin(engine.time * 18 + i * Math.PI) * 0.6;
   }
 }, 1 / 15);

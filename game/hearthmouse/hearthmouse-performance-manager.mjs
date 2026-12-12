@@ -100,6 +100,7 @@ export function shouldInvalidateLosSample(sample, current) {
   if (!sample) return true;
   if (sample.state !== current.state || sample.routeRevision !== current.routeRevision) return true;
   if (sample.catRoom !== current.catRoom || sample.targetRoom !== current.targetRoom) return true;
+  if (Math.abs((sample.catY ?? 0) - (current.catY ?? 0)) > 0.04) return true;
   if (Math.abs((sample.targetY ?? 0) - (current.targetY ?? 0)) > 0.04) return true;
   if (!Number.isFinite(sample.time) || current.time < sample.time) return true;
   if (current.distanceSquared < 0.64) return true;

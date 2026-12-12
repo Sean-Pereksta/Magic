@@ -146,19 +146,45 @@ export function poseCarriedFood(food, time, speed, firstPerson) {
 registerCharacterVisualStage("living-procedural-characters", updateProceduralActor, 15);
 registerFrameVisualStage("living-player-carry", (engine) => {
   const view = engine.playerView;
+  // Bring the miniature forepaws close enough to stay above the floor.
+  // Lower the nose and whiskers out of the central sight line.
+  if(view && !view.userData.giantPose){
+    view.userData.giantPose=true;
+    for(const piece of view.children){
+      if(piece.name==="player-paw"){
+        piece.position.set(Math.sign(piece.position.x)*.049,-.071,-.083);
+        piece.scale.multiplyScalar(.54);
+      } else if(piece.name==="player-snout" || piece.name==="player-nose"){
+        piece.position.set(0,-.076,piece.name==="player-nose"?-.097:-.076);
+        piece.scale.multiplyScalar(.33);
+      } else if(piece.isLine) {
+        piece.scale.setScalar(.44);
+        piece.position.y=-.047;
+      }
+    }
+  }
   if (view && !view.userData.carryPaws) view.userData.carryPaws = view.children.filter(p => p.name === "player-paw")
     .map(paw => ({ paw, rest: paw.position.clone(), roll: paw.rotation.z }));
   if (engine.carriedFood) {
     poseCarriedFood(engine.carriedFood, engine.time, engine.playerVelocity?.length?.() ?? 0, true);
     const food = engine.carriedFood.mesh;
+    food.position.multiplyScalar(.345);
+    food.scale.multiplyScalar(engine.carriedFood.giantCache ? .235 : .345);
     for (const { paw, rest } of view?.userData.carryPaws ?? []) {
-      paw.position.set(Math.sign(rest.x) * 0.04, food.position.y - view.position.y - 0.008, food.position.z + 0.035);
+      paw.position.set(Math.sign(rest.x) * 0.018, food.position.y - view.position.y - 0.003, food.position.z + 0.011);
       paw.rotation.x = -0.28;
       paw.rotation.z = -Math.sign(rest.x) * 0.45;
     }
   } else {
     for (const { paw, rest, roll } of view?.userData.carryPaws ?? []) {
       paw.position.copy(rest); paw.rotation.z = roll;
+      const t=engine.__survival?.traversal;
+      if(t?.climb || t?.hang){
+        const reach=t.hang ? .5 : .5+.5*Math.sin(engine.time*15+Math.sign(rest.x)*Math.PI/2);
+        paw.position.y+=.013+reach*.023;
+        paw.position.x*=.74;
+        paw.rotation.z+=Math.sign(rest.x)*.32;
+      }
     }
   }
   const dropped = engine.__settlingFood;

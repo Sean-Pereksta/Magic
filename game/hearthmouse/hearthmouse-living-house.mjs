@@ -48,7 +48,7 @@ export const TUNNEL_INTERIOR_PROFILES = Object.freeze({
 });
 export const EVENT_PROP_ANCHORS = Object.freeze({
   guests: Object.freeze([
-    Object.freeze({ name: "guest-shoes", room: "living", x: -8.9, z: 5.45, w: 0.62, h: 0.12, d: 0.28, color: 0x4b342b }),
+    Object.freeze({ name: "guest-shoes", room: "living", x: -6.62, z: 5.45, w: 0.62, h: 0.12, d: 0.28, color: 0x4b342b }),
     Object.freeze({ name: "guest-handbag", room: "living", x: -8.65, z: 4.82, w: 0.45, h: 0.42, d: 0.22, color: 0x493047 }),
     Object.freeze({ name: "guest-coat", room: "dining", x: 6.25, z: 7.18, w: 0.26, h: 0.06, d: 0.72, color: 0x293b45 }),
   ]),
@@ -1379,7 +1379,7 @@ function updateDog(engine, state, delta) {
     dog.lastStep = Math.floor((engine.time ?? 0) * 2.2);
     if (planarDistance(dog.root.position, engine.playerPosition) < 5.5) engine.audio?.catPaw?.(planarDistance(dog.root.position, engine.playerPosition), true);
   }
-  if (engine.snapshot?.phase === "foraging" && planarDistance(dog.root.position, engine.playerPosition) < 0.29) engine.playerCaught?.({ id: "visiting-dog" });
+  if (engine.snapshot?.phase === "foraging" && (engine.playerElevation ?? 0) < 0.23 && planarDistance(dog.root.position, engine.playerPosition) < 0.29) engine.playerCaught?.({ id: "visiting-dog" });
 }
 
 function updateOpenWindow(engine, state, delta) {
