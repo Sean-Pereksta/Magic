@@ -107,3 +107,9 @@
   .live-lobbies-rooms li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 10px; }
   .live-lobbies-rooms li > div { grid-column: 1 / -1; }
 }
+/* Leave mobile controls visible when the browser brings an action into view. */
+@media (max-width: 760px) {
+  html:has(.mobile-nav [data-view="livelobbies"]) {
+    scroll-padding-block: 96px calc(94px + env(safe-area-inset-bottom));
+  }
+}
