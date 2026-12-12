@@ -30,8 +30,9 @@
   g.kingdom.event(s,'frontier-campaign',message,'gold',0);
   g.notify(message,'gold','villageAttack');
  }
- function guard(h,city){return alive(h)&&h.siteId===city.id&&!h.operationId&&!h.raidTarget&&!h.responseAllocated&&!h.prisonGuard&&!h.engineerJob&&!h.onWallId}
+ function guard(h,city){return alive(h)&&h.siteId===city.id&&!h.operationId&&!h.raidTarget&&!h.responseAllocated&&!h.prisonGuard&&!h.prisonResponse&&!h.engineerJob&&!h.onWallId}
  function districtDown(g,city,field){
+  if(window.ATSHumanFronts&&(field==="signal"||field==="depot"))return !window.ATSHumanFronts.online(g,city,field==="signal"?"radio":field);
   if(city.frontierDisrupted?.[field]||(field==='signal'&&city.radioDown)||(field==='depot'&&city.depotDown))return true;
   const type=field==='signal'?'radio':field==='gate'?'gate':'depot';
   const objects=(city.objects||[]).map(id=>g.world.objects.get(id)).filter(o=>o?.type===type);
@@ -64,37 +65,55 @@
    chapters:Math.max(1,Math.min(3,(city.tier||3)-2)),phase:'warning',started:g.time,
    due:g.time+(districtDown(g,city,'signal')?DAY:DAY/2),members:[],held:0,losses:[],meter:0,
    banner:city.frontierBanner||city.name+' colors',objective:objective(g,s,0,city)};
-  tell(g,s,city.name+' is raising its '+c.banner+' banner against '+s.name+'.');
+  c.plan=window.ATSHumanFronts?.plan(g,city,s,guard);
+  const ally=g.world.sites.get(c.plan?.partnerId);
+  tell(g,s,city.name+' is raising its '+c.banner+' banner against '+s.name+'.'+(ally?' '+c.plan.label+' with '+ally.name+'.':''));
   return c;
  }
- function muster(g,city,c){
-  // Sleeping guards already count toward city stock. A wake must also fit the
-  // existing global active-actor and response-weight ceilings.
+ function musterGroup(g,city,c,limit,plaza){
+  // A banner draws real guards, leaving a home watch. Even previously sleeping
+  // guards must fit both the active actor and response-weight ceilings.
+  const api=window.ATSHumanFronts;
   const pool=g.humans.filter(h=>guard(h,city));
-  const sleepers=city.sleepingHumans||[], asleep=sleepers.filter(h=>guard(h,city));
+  const sleepers=city.sleepingHumans||[],asleep=sleepers.filter(h=>guard(h,city));
   const reserve=Math.max(0,pool.length+asleep.length-2);
-  const works=(city.objects||[]).some(id=>{const o=g.world.objects.get(id);return o?.type==='barracks'&&alive(o)});
-  const count=Math.min(12,reserve,(districtDown(g,city,'depot')?3:6)+(works?2:0)+c.chapter);
+  const count=Math.min(limit,reserve,api?api.provisions(g,city).amount:Infinity);
   if(count<2)return false;
-  const budget=g.activeHumanCapacity()-g.humans.length-g.vehicles.reduce((n,v)=>n+(v.troops||0),0);
-  let weight=g.responseBudget-g.forceWeight(),room=budget;
+  let room=g.activeHumanCapacity()-g.humans.length-g.vehicles.reduce((n,v)=>n+(v.troops||0),0);
+  let weight=g.responseBudget-g.forceWeight();
   const waking=[];
   for(const h of asleep){
    if(pool.length>=count||room<=0)break;
    const cost=g.humanWeight(h.role);if(cost>weight)continue;
    pool.push(h);waking.push(h);room--;weight-=cost;
   }
-  if(pool.length<2)return false;
+  const selected=pool.slice(0,count);
+  if(selected.length<2||api&&!api.pay(g,city,selected.length))return false;
   for(const h of waking){sleepers.splice(sleepers.indexOf(h),1);g.humans.push(h);g.humansById.set(h.id,h)}
-  const selected=pool.slice(0,count), plaza=cityPost(city,'plaza');
-  c.members=selected.map(h=>h.id);c.phase='assembly';c.started=g.time;c.due=g.time+30;
   for(const h of selected){
+   c.members.push(h.id);
    detach(g,h);h.operationId=c.id;h.frontierBanner=c.id;h.returningToPost=false;h.reported=true;
    h.searchTime=60;h.state='search';h.lastX=plaza.x;h.lastY=plaza.y;h.targetId=null;
   }
   for(let i=0;i<selected.length;i+=4){
    const squad=g.forces.createSquad(selected.slice(i,i+4),plaza,{order:'Search',siteId:city.id,operationId:c.id});
    squad.leaderId||=squad.members[0];
+  }
+  return true;
+ }
+ function muster(g,city,c){
+  const api=window.ATSHumanFronts;
+  const works=(city.objects||[]).some(id=>{const o=g.world.objects.get(id);return o?.type==='barracks'&&alive(o)});
+  const limit=(districtDown(g,city,'depot')?3:6)+(works?2:0)+c.chapter;
+  const population=home(g,c.target)?.population||0;
+  const extra=api&&works&&api.online(g,city,'generator')&&!districtDown(g,city,'depot')?Math.min(6,Math.floor(population/100)*2):0;
+  if(!musterGroup(g,city,c,Math.min(16,limit+extra),cityPost(city,'plaza')))return false;
+  c.phase='assembly';c.started=g.time;c.due=g.time+30;
+  const partner=g.world.sites.get(c.plan?.partnerId);
+  if(partner){
+   if(api?.linked(g,city,partner)&&musterGroup(g,partner,c,Math.min(10,3+Math.floor(population/45)),partner)){
+    c.plan.sent=true;
+   }else c.plan.recalled=true;
   }
   return true;
  }
@@ -125,6 +144,34 @@
    }
   }
  }
+ function returnToPost(g,city,c,members){
+  if(!members.length)return;
+  const gate=cityPost(city,'gate');
+  const returning=[];
+  for(const h of members){
+   // A blocked return must not tie up a campaign forever. Release the real
+   // actor at its current position to resume the usual home patrol behavior.
+   if(dist(h,gate)<95||g.time>(c.returnBy||Infinity))release(g,h,city);
+   else returning.push(h);
+  }
+  if(returning.length)command(g,c,returning,gate);
+ }
+ function supportOrders(g,city,c,ally,group){
+  if(!group.length)return;
+  const p=c.plan;
+  if(!window.ATSHumanFronts?.linked(g,city,ally)&&!p.recalled){
+   p.recalled=true;
+   const village=home(g,c.target);
+   if(village)tell(g,village,'The allied banner has lost contact and turned back.');
+  }
+  if(p.recalled){returnToPost(g,ally,c,group);return}
+  if(c.phase==='assembly'){command(g,c,group,ally);return}
+  if(!p.joined){
+   if(group.some(h=>dist(h,p.via)<=93))p.arrived??=g.time;
+   if(c.phase==='contest'||(p.arrived!=null&&g.time>=p.arrived+(p.route?18:3))||g.time>=c.started+120)p.joined=true;
+  }
+  command(g,c,group,p.joined?c.objective:p.via);
+ }
  function setReturn(g,city,c,s,held,reason){
   if(held)c.held++;
   else{
@@ -132,7 +179,7 @@
    const claims=s.frontierClaims||=[];
    if(!claims.some(q=>q.siteId===city.id&&q.chapter===c.chapter))claims.push({siteId:city.id,chapter:c.chapter,objective:posts[c.chapter],...point(c.objective)});
   }
-  c.phase='return';c.started=g.time;c.due=null;
+  c.phase='return';c.started=g.time;c.due=null;c.returnBy=g.time+DAY*3;
   if(s.frontierAlarm?.siteId===city.id)delete s.frontierAlarm;
   delete s.frontierAidRequested;
   tell(g,s,reason+' The surviving '+city.name+' banner is returning.');
@@ -146,9 +193,9 @@
  function campaignTick(g,city,c){
   const s=home(g,c.target);
   const members=c.members.map(id=>g.humansById.get(id)).filter(h=>alive(h)&&h.frontierBanner===c.id);
-  if(!s||!s.population||city.cleared||districtDown(g,city,'gate')&&['warning','interlude','assembly'].includes(c.phase)){
+  if(!s||!s.population||city.cleared||window.ATSHumanFronts?.online(g,city,'commandHouse')===false||districtDown(g,city,'gate')&&['warning','interlude','assembly'].includes(c.phase)){
    if(!members.length){finish(g,city,c,s,'The campaign has ended.');return}
-   c.phase='return';c.endEarly=true;
+   c.phase='return';c.endEarly=true;c.returnBy??=g.time+DAY*3;
   }
   if(c.phase==='warning'||c.phase==='interlude'){
    if(c.phase==='warning'&&districtDown(g,city,'signal'))c.due=Math.max(c.due,c.started+DAY);
@@ -158,29 +205,36 @@
    }
    return;
   }
+  const partner=g.world.sites.get(c.plan?.partnerId);
+  const support=partner?members.filter(h=>h.siteId===partner.id):[];
+  const main=support.length?members.filter(h=>h.siteId!==partner.id):members;
   if(c.phase==='return'){
-   const gate=cityPost(city,'gate'), returning=[];
-   for(const h of members){if(dist(h,gate)<95)release(g,h,city);else returning.push(h)}
-   if(returning.length){command(g,c,returning,gate);return}
+   c.returnBy??=g.time+DAY*3;
+   returnToPost(g,city,c,main);
+   if(partner)returnToPost(g,partner,c,support);
+   if(members.some(h=>h.frontierBanner===c.id))return;
    if(c.endEarly||districtDown(g,city,'gate')||c.held>=2||c.chapter+1>=c.chapters){
     finish(g,city,c,s,c.endEarly?'The city has withdrawn.':c.held>c.losses.length?'The kingdom held against '+city.name+'.':c.held===c.losses.length?'The campaign ended with a disputed frontier.':city.name+' claimed the frontier objective.');return;
    }
    if(c.chapter===0&&c.losses.includes(0)&&home(g,c.seat)?.population>0)c.target=c.seat;
    c.chapter++;c.members=[];c.meter=0;c.phase='interlude';c.started=g.time;c.due=g.time+DAY;
+   delete c.returnBy;
    c.objective=objective(g,home(g,c.target),c.chapter,city);
+   c.plan=window.ATSHumanFronts?.plan(g,city,home(g,c.target),guard);
    tell(g,home(g,c.target),'Next banner objective: '+posts[c.chapter]+' at '+home(g,c.target).name+'.');return;
   }
-  if(!members.length){setReturn(g,city,c,s,true,'The banner broke.');return}
+  if(partner)supportOrders(g,city,c,partner,support);
+  if(!main.length&&(!support.length||c.plan?.recalled)){setReturn(g,city,c,s,true,'The banner broke.');return}
   if(c.phase==='assembly'){
-   const plaza=cityPost(city,'plaza');command(g,c,members,plaza);
-   if(g.time>=c.due&&members.some(h=>dist(h,plaza)<115)){
+   const plaza=cityPost(city,'plaza');command(g,c,main,plaza);
+   if(g.time>=c.due&&main.some(h=>dist(h,plaza)<115)){
     c.phase='march';c.started=g.time;c.due=g.time+Math.max(DAY*2,dist(city,s)/13);
     tell(g,s,c.banner+' is marching to the '+posts[c.chapter]+' at '+s.name+'.');
    }else if(g.time>c.due+90)setReturn(g,city,c,s,true,'The muster dispersed.');
    return;
   }
-  command(g,c,members,c.objective);
-  const nearby=members.filter(h=>dist(h,c.objective)<430);
+  command(g,c,main,c.objective);
+  const nearby=(c.plan?.recalled?main:members).filter(h=>dist(h,c.objective)<430);
   if(nearby.length){
    const first=!(s.frontierAlarm?.until>g.time);
    s.frontierAlarm={siteId:city.id,campaign:c.id,until:g.time+5,...point(c.objective),weight:nearby.length};
@@ -216,6 +270,8 @@
   let pick=null,best=Infinity;
   for(const city of cities){
    if(!city.known||!city.spawned||city.cleared||g.time<(city.frontierNextWar||0)||districtDown(g,city,'gate'))continue;
+   const api=window.ATSHumanFronts;
+   if(api&&(!api.online(g,city,'commandHouse')||api.provisions(g,city).amount<2))continue;
    for(const s of targets){const d=dist(city,s);if(d<best&&d<9000){best=d;pick=[city,s]}}
   }
   if(pick){start(g,...pick);g._frontierBannerCity=pick[0]}
@@ -314,6 +370,10 @@
    const v=this.project(p.x,p.y);if(!this.visible(v,80))return;
    const x=v.x,y=v.y,z=this.camera.zoom*scale;
    const cc=this.ctx;cc.save();cc.translate(x,y);cc.scale(z,z);cc.strokeStyle='#291f20';cc.lineWidth=3;
+   if(!label&&window.ATSCityArt?.cloth){
+    window.ATSCityArt.cloth(cc,-9,-14,1.1,color,this.reducedMotion?0:this.time*3);
+    cc.restore();return;
+   }
    cc.beginPath();cc.moveTo(0,0);cc.lineTo(0,-37);cc.stroke();cc.fillStyle=color;
    cc.beginPath();cc.moveTo(0,-37);cc.lineTo(22,-34);cc.lineTo(14,-28);cc.lineTo(0,-26);cc.fill();cc.stroke();
    if(label){cc.font='bold 10px system-ui';cc.textAlign='center';cc.lineWidth=3;cc.strokeText(label,0,-42);cc.fillStyle='#fff2d4';cc.fillText(label,0,-42)}
@@ -321,7 +381,7 @@
   };
   if(c){
    const leaders=new Set();
-   for(const id of c.members){const h=g.humansById.get(id);if(alive(h)&&h.frontierBanner===c.id&&!leaders.has(h.squadId)){leaders.add(h.squadId);flag(h,'#de9463','',.8)}}
+   for(const id of c.members){const h=g.humansById.get(id);if(alive(h)&&h.frontierBanner===c.id&&!leaders.has(h.squadId)){leaders.add(h.squadId);flag(h,h.siteId===city.id?'#b3442d':'#845794','',.88)}}
    if(['march','contest'].includes(c.phase))flag(c.objective,'#daa855',posts[c.chapter]);
   }
   for(const s of g.settlements)if(s.frontierClaims?.length&&dist(s,king)<view+(s.radius||100)+200){

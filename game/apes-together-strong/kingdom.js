@@ -31,7 +31,7 @@ class Kingdom{
  expeditionWorkers(s){
   // Keep actual defenders, skilled production crews and deliveries at home.
   const all=this.game.settlementMembers.get(s.id)||[],eligible=[],guards=[];let adults=0,away=0;
-  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.id===s.governorId||a.id===s.leadershipCourse?.id)continue;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
+  for(const a of all){if(a.hp<=0||a.state==='young')continue;adults++;if(a.id===s.governorId||a.id===s.archDeputyId||a.id===s.leadershipCourse?.id)continue;if(a.kingdomMission){away++;continue}if(a.state!=='settled'||a.champion||a.divisionId||a.recoveryRemaining>0||a.expeditionCargo||a.towerId||a.trainingFacilityId||['gardener','workshop','cook','caretaker'].includes(a.job)||a.carrying)continue;if(a.job==='guardian'){guards.push(a);continue}if(a.job==='builder'&&(s.projects||[]).some(p=>!p.done))continue;eligible.push(a)}
   eligible.push(...guards.slice(Math.max(3,Math.ceil(adults*.2))));
   return eligible.slice(0,Math.max(0,Math.min(Math.floor(adults*.3)-away,adults-away-Math.max(6,Math.ceil(adults*.35)))));
  }
@@ -178,15 +178,17 @@ class Kingdom{
  sendSupplies(id,targetId='king'){
   const g=this.game,source=g.settlement(id),target=targetId==='king'?null:g.settlement(targetId);
   if(!source||targetId!=='king'&&!target||target===source)return{ok:false,reason:'Choose another settlement or the traveling army.'};
-  const cargo=Math.min(source.specialization==='supply'?60:40,Math.floor(source.food-source.population*(source.realmReserve||1.5))),actors=this.available(source).slice(0,3);
+  const keep=window.ATSTrade?.reserves(g,source);
+  const cargo=Math.min(source.specialization==='supply'?60:40,Math.floor(source.food-(keep?.food??source.population*(source.realmReserve||1.5)))),actors=this.available(source).slice(0,3);
   if(cargo<10||actors.length<2)return{ok:false,reason:'Keep a food reserve and at least two available carriers before sending supplies.'};
-  const result=this.startMission(source,target,actors,'supply',{food:cargo,wood:target?Math.min(12,Math.max(0,Math.floor(source.wood-20))):0});
+  const result=this.startMission(source,target,actors,'supply',{food:cargo,wood:target?Math.min(12,Math.max(0,Math.floor(source.wood-(keep?.wood??20)))):0});
   if(result.ok){source.food-=cargo;source.wood-=result.mission.cargo.wood;this.event(source,'supply-departure','Carriers depart with '+cargo+' food for '+(target?.name||'the King')+'.','green',0)}return result;
  }
  rally(id){const target=this.game.settlement(id);if(!target)return{ok:false,reason:'Choose a rally settlement.'};for(const s of this.game.settlements)s.rallyPoint=s===target;this.event(target,'rally','This settlement is the kingdom rally point.','green',0);return{ok:true}}
  missionTarget(a){const m=a.kingdomMission;if(!m)return null;if(m.kind==='expedition'){const s=this.game.settlement(m.sourceId),mission=s?.kingdomMissions.find(x=>x.id===m.id);return mission?.returning?s:mission?.target}return m.returning?this.game.settlement(m.sourceId):m.targetId==='king'?this.game.king:this.game.settlement(m.targetId)}
  travelTarget(a){
   const target=this.missionTarget(a);if(!target)return null;const source=this.game.settlement(a.kingdomMission.sourceId),mission=source?.kingdomMissions.find(m=>m.id===a.kingdomMission.id),goal=mission?.leg||target;let speed=(a.speed||75)*(source?.specialization==='supply'?1.25:1)*(a.state==='young'?.9:1);a.navCohort='kingdom:'+a.kingdomMission.id;
+  if(mission?.waitForEscort){a.activity='waiting for escort';return {x:a.x,y:a.y,speed:0,activity:a.activity}}
   if(a.kingdomMission.kind==='expedition'){a.activity=mission.phase==='gathering'?mission.resource==='wood'?'chopping timber':'gathering food':mission.phase==='blocked'?'regrouping':mission.returning?'returning home':'resource expedition';a.carrying=a.expeditionCargo?.amount>0?mission.resource:false;if(mission.phase==='blocked'||mission.phase==='gathering'||mission.regroupId===a.id)speed=0}
   else{a.activity=a.kingdomMission.kind==='evacuation'?'evacuating':a.kingdomMission.kind==='survivors'?'returning to sanctuary':a.kingdomMission.returning?'returning home':a.kingdomMission.kind==='reinforcement'?'reinforcing settlement':'carrying supplies';a.carrying=a.kingdomMission.kind==='supply'&&!a.kingdomMission.returning?'food':false}
   return{x:goal.x,y:goal.y,speed,activity:a.activity,carrying:a.carrying};
@@ -199,6 +201,7 @@ class Kingdom{
    // recalled/recruited actor reserved forever in an obsolete caravan.
    for(const a of group)if(a?.kingdomMission?.id===m.id&&(a.settlementId!==s.id||!['settled','scout','young'].includes(a.state))){delete a.kingdomMission;delete a._activityTarget;a.carrying=false}
    const actors=group.filter(a=>a?.hp>0&&a.kingdomMission?.id===m.id);this.counters.missionMembers+=m.members.length;
+   if(m.routeId)window.ATSTrade?.inspect(this.game,s,m,actors);
    if(!actors.length){const redirected=group.some(a=>a?.hp>0);m.status=redirected?'cancelled':'lost';this.event(s,redirected?'group-recalled':'group-lost',redirected?'A traveling group is following new orders.':'A traveling group was lost.',redirected?'green':'red');continue}
    const target=this.missionTarget(actors[0]);if(!target||target.hp===0){for(const a of actors){delete a.kingdomMission;delete a._activityTarget}m.status='cancelled';continue}
    const leader=actors[0],gap=distance(leader,target);
@@ -208,12 +211,19 @@ class Kingdom{
    this.game.world.requestCorridor?.(leader,m.leg,{id:'kingdom:'+m.id});
    this.game.navigation.setCohortRoute?.('kingdom:'+m.id,leader,m.leg,10,5);
    if(!actors.every(a=>distance(a,target)<75))continue;
-   if(m.returning){for(const a of actors){delete a.kingdomMission;delete a._activityTarget;a.carrying=false}m.status='complete';s._jobsAt=0;continue}
+   if(m.returning){
+    if(m.routeId&&Object.keys(m.cargo).length)window.ATSTrade?.unload(this.game,s,m,actors,s);
+    for(const a of actors){delete a.kingdomMission;delete a._activityTarget;a.carrying=false}m.status='complete';s._jobsAt=0;continue}
    if(m.kind==='supply'){
-    const ratio=actors.length/m.members.length,food=Math.floor((m.cargo.food||0)*ratio),wood=Math.floor((m.cargo.wood||0)*ratio);
-    if(m.targetId==='king')this.game.food+=food;else{target.food+=food;target.wood+=wood}
-    const cargo=m.regaliaCargo&&window.ATSRegalia?window.ATSRegalia.deliver(target,m,ratio):food+' food';
-    this.event(s,'supply-arrival',cargo+' delivered to '+(target.name||'the King')+'.','green',0);m.cargo={};m.returning=true;delete m.leg;for(const a of actors){a.kingdomMission.returning=true;delete a._activityTarget}continue;
+    let cargo;
+    if(m.routeId&&window.ATSTrade)cargo=ATSTrade.unload(this.game,s,m,actors,target);
+    else{
+     const ratio=actors.length/m.members.length,food=Math.floor((m.cargo.food||0)*ratio),wood=Math.floor((m.cargo.wood||0)*ratio);
+     if(m.targetId==='king')this.game.food+=food;else{target.food+=food;target.wood+=wood}
+     cargo=m.regaliaCargo&&window.ATSRegalia?window.ATSRegalia.deliver(target,m,ratio):food+' food';
+     m.cargo={};
+    }
+    this.event(s,'supply-arrival',cargo+' delivered to '+(target.name||'the King')+'.','green',m.routeId?45:0);m.returning=true;delete m.leg;for(const a of actors){a.kingdomMission.returning=true;delete a._activityTarget}continue;
    }
    this.receiveSurvivors(target.id,actors,{facilityName:m.facilityName,celebration:m.kind==='survivors',kind:m.kind});m.status='complete';s._jobsAt=0;
   }

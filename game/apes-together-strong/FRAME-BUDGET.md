@@ -47,3 +47,43 @@ The second extreme baseline had a 1.3-second stall, so averaging those two basel
 node tests/crowd-browser-benchmark.cjs city ../apes-together-strong.html 150 500 80
 node --test tests/frame-scheduling.test.cjs tests/spatial-columns.test.cjs tests/world-query-cache.test.cjs tests/crowd-query.test.cjs tests/crowd-render.test.cjs tests/horde-commands.test.cjs
 ```
+
+## Regional growth and large recalls
+
+Under sustained crowd pressure, peaceful settlement work and idle guards
+share time across ticks. At 1,200 or more apes, quiet outer ranks more than
+280 paces from the King can spread movement across five ticks. At 1,500 apes
+this distance drops to 115 paces for quiet followers. Nearby separation checks
+reuse spatial cell lookups within the step. Actors retain
+elapsed time and the renderer interpolates positions. A charge, an explicit
+force order or a village attack wakes the corresponding workers. Projectile
+collision checks still run on every step. Chunk readiness keeps up to 128
+padded rectangles, invalidated on additions, removals and resets. Near rivers
+the movement check uses a conservative bound on the slope of both banks.
+Any uncertain crossing still runs the full terrain test.
+
+Run the portable regressions and the optional CPU benchmark from the game
+source directory. To compare with another revision, pass its source directory
+as the benchmark's first argument.
+
+```
+node --test tests/realm-scale.test.cjs
+node tests/realm-scale-bench.cjs
+```
+
+The test uses five settlements of 100 residents to unlock 2,000 places,
+then adds 1,500 residents or followers. In the second case it calls all 2,000
+into the field at once. The comparison allows the same actor count on the
+old revision by raising its ceiling in the isolated benchmark process.
+Both runs use the same seed and crowd pressure flag, simulate 150 ticks at
+1/30 second, and measure the final 125. One Node 24 run produced these CPU
+times in milliseconds per simulation tick.
+
+| Scenario | Previous mean | Updated mean | Previous p95 | Updated p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 2,000 residents across five cities | 31.64 | 18.53 | 42.85 | 28.66 |
+| Full recall of 2,000 | 56.60 | 48.61 | 79.04 | 82.59 |
+
+Timing varies with workload and machine. The full recall still exceeds the
+33.3 ms frame budget before drawing. This test excludes rendering, sound,
+UI updates and real phone hardware.

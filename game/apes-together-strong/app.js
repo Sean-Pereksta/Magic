@@ -1,14 +1,14 @@
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), SAVE='ats-crown-save-v1', LEGACY='ats-crown-legacy-v1', SETTINGS='ats-crown-settings-v1';
-const screens=['menu','guide','pause','settings','death','legacy','overview','build','coronation','bootError'];
+const screens=['menu','guide','pause','settings','death','legacy','overview','ruler','build','coronation','bootError'];
 let game=null, screen='menu', running=false, lastTime=0, accumulator=0, hudTimer=0, autosaveTimer=0, overviewTimer=0, deathShown=false, settingsReturn='pause', guideReturn='menu';
 let buildSettlementId=null, pendingMenuNotice=null, coronationTier=0;
 const attackInput=new ATSAttackCommandInput((kind,aim)=>nearestAttack(kind,aim));
 function cancelNearestKey(){attackInput.cancel();}
 function nearestAttack(kind,aim){if(screen!=='play'||!game||game.ended)return;pointer.aiming=false;pointer.active=false;army.cancel();game.command(kind,aim);}
 function updateNearestKey(now){attackInput.tick(now);}
-let settings={enabled:true,volume:.45,musicEnabled:true,musicVolume:.22,quality:'high',reducedMotion:false}, histories=[], saved=null, storageAvailable=true,saveWarned=false;
+let settings={enabled:true,volume:.45,musicEnabled:true,musicVolume:.22,quality:'high',reducedMotion:false}, histories=[], saved=null, loadingSave=false,saveWarned=false;
 let strikePointer=null;
 const keys=new Set(),pointer={x:innerWidth*.7,y:innerHeight*.5,active:false,aiming:false},touchMove={x:0,y:0},joy={id:null,x:0,y:0},fmt=n=>Math.floor(n||0).toLocaleString();
 const renderer=new ATSRenderer($('gameCanvas')), audio=new ATSAudio();window.ATS={renderer,audio,get game(){return game},get screen(){return screen},get performance(){return game?.performance.snapshot()},debugPerformance(enabled=true){debugPerf=enabled;if(game)game.performance.enabled=enabled;perfPanel.hidden=!enabled}};
@@ -24,7 +24,13 @@ const tribalUI=window.ATSTribalUI?.mount({getGame:()=>game,army,renderer,onBuild
 const mobileCommands=new ATSMobileCommands({canvas:$('gameCanvas'),hud:$('hud'),army,
  enabled:()=>screen==='play'&&game&&!game.ended,blocked:()=>joy.id!==null||strikePointer!==null,
  unlock:()=>{cancelNearestKey();audio.unlock()},
- quickCommand:issueHordeCommand,
+ quickCommand:cmd=>{
+  if(cmd==='recallField'&&ATSFieldArmies.active(game)){
+   if(game.command('recallScope'))mobileCommands.acknowledge('recallScope','Force recalled');
+   army.update(true);
+  }else issueHordeCommand(cmd);
+ },
+ scope:()=>game&&ATSFieldArmies.active(game),
  callHold:{press:token=>{cancelNearestKey();return hordeInput.press('q',token,performance.now())},release:token=>hordeInput.release(token,performance.now()),cancel:token=>hordeInput.cancel(token)},
  command:(cmd,point)=>{cancelNearestKey();pointer.x=point.clientX;pointer.y=point.clientY;pointer.aiming=false;army.cancel();game.command(cmd,currentAim());army.update(true)},
  tap:handleMobileTap,
@@ -33,15 +39,33 @@ const mobileCommands=new ATSMobileCommands({canvas:$('gameCanvas'),hud:$('hud'),
 });window.ATS.mobileCommands=mobileCommands;
 const fieldTools=window.ATS.fieldTools=ATSSquads.install({army,renderer,getGame:()=>game,playing:()=>screen==='play'&&game&&!game.ended,reset:()=>{mobileCommands.cancel();cancelNearestKey();pointer.active=false;pointer.aiming=false;audio.unlock()}});
 
+const scopeButton=document.createElement('button');
+scopeButton.id='rvScope';scopeButton.type='button';scopeButton.hidden=true;
+$('fieldTools').insertBefore(scopeButton,$('fieldTray'));
+const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false)});
 window.ATSVisualAssets?.onProgress(assets=>{const loading=assets.status==='loading';$('loadingScreen').hidden=!loading;$('artworkProgress').value=assets.progress;$('loadingPercent').textContent=Math.round(assets.progress*100)+'%';$('loadingDetail').textContent=assets.total?'Preparing the forest · '+assets.completed+' of '+assets.total:'Preparing the forest';$('menu').inert=loading;document.body.setAttribute('aria-busy',String(loading))});
 const championCouncil=window.ATSChampionsUI?.mount($('championCouncil'),{getGame:()=>game,mapCanvas:$('mapCanvas'),onChange:()=>{saveGame(false);updateOverview()}});
 const equipmentCouncil=window.ATSEquipmentUI?.mount($('equipmentCouncil'),{getGame:()=>game,onChange:()=>{saveGame(false);updateBuild()}});
 let debugPerf=new URLSearchParams(location.search).has('perf');const perfPanel=document.createElement('pre');perfPanel.id='performanceMonitor';perfPanel.hidden=!debugPerf;perfPanel.style.cssText='position:fixed;right:12px;bottom:12px;z-index:90;margin:0;padding:10px;background:rgba(4,16,22,.9);color:#b7dccb;border:1px solid #3b665c;pointer-events:none;font:11px/1.4 monospace';document.body.append(perfPanel);
 function read(key,fallback){try{let raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch{return fallback}}
-function write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{storageAvailable=false;return false}}
-settings={...settings,...read(SETTINGS,{})};settings.quality=window.ATSGraphics?.normalize(settings.quality)||settings.quality;histories=read(LEGACY,[]);if(!Array.isArray(histories))histories=[];saved=read(SAVE,null);if(saved?.ended||!saved?.king||saved.king.hp<=0)saved=null;
+const reignStore=ATSReignStorage.create(SAVE);
+function write(key,value){
+ if(key===SAVE)return reignStore.write(value);
+ try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}
+}
+settings={...settings,...read(SETTINGS,{})};settings.quality=window.ATSGraphics?.normalize(settings.quality)||settings.quality;histories=read(LEGACY,[]);if(!Array.isArray(histories))histories=[];saved=read(SAVE,null);
+if(saved?.largeReign===1){
+ loadingSave=true;
+ reignStore.read().then(data=>{validateSave(data);saved=data}).catch(()=>{
+  saved=null;menuFeedback('Could not load the saved kingdom. Check device storage or import an exported reign.','red');
+ }).finally(()=>{loadingSave=false;updateMenu()});
+}
+if(saved?.ended||!saved?.king||saved.king.hp<=0)saved=null;
 audio.setSettings(settings);audio.pause(true);renderer.quality=settings.quality;renderer.reducedMotion=settings.reducedMotion;document.body.classList.toggle('reduced-motion',settings.reducedMotion);
-function show(id){if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;hudTimer=1;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
+function show(id){
+ if(id==='ruler'&&!ruler.ready(game))id='overview';
+ if(screen==='ruler'&&id!=='ruler')ruler.close();
+ if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;hudTimer=1;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='ruler')ruler.open();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
 function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
@@ -51,14 +75,14 @@ function toast(text,color='gold',category='routine'){
  if(category!=='villageAttack')return;
  const area=$('toastArea'),el=document.createElement('div');el.className='toast';el.style.borderLeft='2px solid '+({red:'#e47c6b',green:'#83c8b3',gold:'#cfb46e'}[color]||color);el.textContent=text;area.append(el);while(area.children.length>4)area.firstChild.remove();setTimeout(()=>el.remove(),5500);
 }
-const hooks={toast,sound:(...args)=>audio.play(...args),death:g=>{deathShown=false;try{localStorage.removeItem(SAVE)}catch{}saved=null;recordLegacy(g)}};
-function updateMenu(){const loading=window.ATSVisualAssets?.status==='loading';$('newRun').disabled=loading;$('continueRun').disabled=!saved||loading;$('menuImportSave').disabled=loading;$('artworkStatus').hidden=!loading;$('highScore').textContent=fmt(Math.max(0,...histories.map(h=>h.score)))}
+const hooks={toast,sound:(...args)=>audio.play(...args),death:g=>{deathShown=false;reignStore.remove();saved=null;recordLegacy(g)}};
+function updateMenu(){const loading=loadingSave||window.ATSVisualAssets?.status==='loading';$('newRun').disabled=loading;$('continueRun').disabled=!saved||loading;$('menuImportSave').disabled=loading;$('artworkStatus').hidden=!loading;$('highScore').textContent=fmt(Math.max(0,...histories.map(h=>h.score)))}
 function startNew(){
  const seed=$('seedInput').value.trim().slice(0,50)||Math.random().toString(36).slice(2,10).toUpperCase();audio.unlock();
  try{game=new ATSGame(seed,$('difficultySelect').value,hooks);game.chooseTribe?.(tribalUI?.selected()||'ironback');renderer.camera.x=game.king.x;renderer.camera.y=game.king.y;renderer.camera.zoom=1;renderer.camera.armyFocus=null;renderer.findSettlements=false;$('findSettlementButton').setAttribute('aria-pressed','false');deathShown=false;$('toastArea').replaceChildren();show('play');saveGame(false)}catch(e){handleError(e)}
 }
 function loadGame(data=saved){audio.unlock();try{validateSave(data);game=ATSGame.fromJSON(data,hooks);renderer.camera.x=game.king.x;renderer.camera.y=game.king.y;deathShown=false;$('toastArea').replaceChildren();show('play');return true}catch(e){toast('Could not load this run: '+e.message,'red','menu');return false}}
-function validateSave(d){if(!d||d.version!==1||!d.king||!Number.isFinite(d.king.x)||!Number.isFinite(d.king.y)||!Number.isFinite(d.king.hp)||d.king.hp<=0||d.ended)throw new Error('The file does not contain a living run.');if(!Number.isFinite(d.time)||d.time<0||!Array.isArray(d.apes)||d.apes.length>3000||!Array.isArray(d.humans)||d.humans.length>3000||!Array.isArray(d.settlements)||!d.world)throw new Error('The save data is incomplete.');if(d.apes.filter(a=>a.hp>0).length>MAX_APE_POPULATION)throw new Error('The saved population exceeds '+MAX_APE_POPULATION.toLocaleString()+'.');for(const list of [d.apes,d.humans,d.settlements,d.vehicles||[],d.helis||[]])for(const a of list)if(!Number.isFinite(a.x)||!Number.isFinite(a.y))throw new Error('A saved position is invalid.')}
+function validateSave(d){if(!d||d.version!==1||!d.king||!Number.isFinite(d.king.x)||!Number.isFinite(d.king.y)||!Number.isFinite(d.king.hp)||d.king.hp<=0||d.ended)throw new Error('The file does not contain a living run.');if(!Number.isFinite(d.time)||d.time<0||!Array.isArray(d.apes)||d.apes.length>3000||!Array.isArray(d.humans)||d.humans.length>3000||!Array.isArray(d.settlements)||!d.world)throw new Error('The save data is incomplete.');if(d.apes.filter(a=>a.hp>0).length>ABSOLUTE_APE_CAP)throw new Error('The saved population exceeds '+ABSOLUTE_APE_CAP.toLocaleString()+'.');for(const list of [d.apes,d.humans,d.settlements,d.vehicles||[],d.helis||[]])for(const a of list)if(!Number.isFinite(a.x)||!Number.isFinite(a.y))throw new Error('A saved position is invalid.')}
 // Keep periodic serialization and synchronous storage out of the animation
 // callback. A manual save supersedes a queued one, including on tab hide.
 let pendingSave=null;
@@ -78,7 +102,28 @@ function scheduleAutosave(){
  if(window.requestIdleCallback)window.requestIdleCallback(flush,{timeout:1000});
  else setTimeout(flush,0);
 }
-function saveGame(announce=true){pendingSave=null;if(!game||game.ended)return false;try{const data=game.serialize();if(!write(SAVE,data)){if(announce||!saveWarned)toast('Device storage is unavailable. Export a save file from Pause.','red','menu');saveWarned=true;return false}saved=data;saveWarned=false;if(announce)toast('Your living run is saved on this device.','green','menu');updateMenu();return true}catch(e){if(announce)toast('Save failed. Export a save file to keep this run.','red','menu');return false}}
+function saveGame(announce=true){
+ pendingSave=null;
+ if(!game||game.ended)return false;
+ const owner=game;
+ const finish=ok=>{
+  if(game!==owner||owner.ended||ok===null)return false;
+  if(!ok){
+   if(announce||!saveWarned)toast('Save failed. Export this reign from Pause to keep your progress.','red','menu');
+   saveWarned=true;return false;
+  }
+  saveWarned=false;
+  if(announce)toast('Your living run is saved on this device.','green','menu');
+  return true;
+ };
+ try{
+  const data=game.serialize(),written=write(SAVE,data);
+  if(!written)return finish(false);
+  saved=data;updateMenu();
+  if(written.then){written.then(finish);return true}
+  return finish(true);
+ }catch{return finish(false)}
+}
 function recordLegacy(g){const h={score:g.score,title:g.title,seed:g.seed,difficulty:g.difficulty,time:g.time,stats:{...g.stats},date:new Date().toISOString()};histories.unshift(h);histories.sort((a,b)=>b.score-a.score);histories=histories.slice(0,12);write(LEGACY,histories);updateMenu()}
 function renderLegacy(){const list=$('legacyList');list.replaceChildren();if(!histories.length){list.textContent='Every kingdom begins with one ape. Your legacy awaits.';return}for(const h of histories){const row=document.createElement('div');row.className='legacy-row';const title=document.createElement('span');title.textContent=h.title;const score=document.createElement('strong');score.textContent=fmt(h.score);const details=document.createElement('small');details.textContent='Seed '+h.seed+' · '+Math.floor(h.time/60)+'m · '+h.stats.freed+' freed · '+h.difficulty;row.append(title,score,details);list.append(row)}}
 function deathScreen(){if(deathShown||!game)return;deathShown=true;show('death');$('legacyTitle').textContent=game.title;$('legacyScore').textContent=fmt(game.score);const stats=$('deathStats');stats.replaceChildren();const lines=[['Apes freed',game.stats.freed],['Apes born',game.stats.born],['Largest traveling horde',game.stats.largestHorde],['Settlements founded',game.stats.settlements],['Settlements surviving',game.settlements.filter(s=>s.population>0).length],['Humans defeated',game.stats.humans],['Bases liberated',game.stats.bases],['Structures destroyed',game.stats.structures],['Days survived',game.day],['Highest human threat',ATSTierNames[game.stats.highestThreat-1]],['Seed',game.seed]];for(const [label,value]of lines){const row=document.createElement('div');row.style.display='flex';row.style.justifyContent='space-between';row.style.gap='20px';const a=document.createElement('span');a.textContent=label;const b=document.createElement('strong');b.textContent=String(value);b.style.color='#cfb46e';row.append(a,b);stats.append(row)}}
@@ -88,13 +133,13 @@ function hudText(el,value){
 }
 function updateHud(){
  if(!game||$('hud').hidden)return;
- army.update();fieldTools.refresh();
+ army.update();fieldTools.refresh();ruler.updateHud(game);
  const hp=Math.max(0,game.king.hp),king=game.king;
  $('hpFill').style.width=(hp/king.maxHp*100)+'%';
  $('hpFill').style.background=hp<40?'#e37b6b':'';
  hudText($('hpText'),Math.ceil(hp)+' / '+king.maxHp);
  hudText($('hordeCount'),game.followers.length);
- hudText($('populationCount'),'Population '+fmt(game.population)+' / '+fmt(MAX_APE_POPULATION));
+ hudText($('populationCount'),'Population '+fmt(game.population)+' / '+fmt(game.populationLimit));
  hudText($('foodCount'),fmt(game.food));
  hudText($('threatText'),ATSTierNames[game.tier-1]);
  hudText($('dayText'),'NIGHT '+game.day+' · '+(window.ATSTribes?.[game.tribe?.id]?.name||'Balanced kingdom'));
@@ -152,7 +197,7 @@ function openCoronation(){
 }
 $('continueCoronation').addEventListener('click',()=>{if(screen!=='coronation'||!game)return;game.acknowledgeCoronation(coronationTier);saveGame(false);audio.unlock();show('play')});
 function updateOverview(){
- if(!game)return;renderer.drawMap(game,$('mapCanvas'));const site=game.colonies.evaluate(game.king.x,game.king.y);$('overviewStats').textContent='Population '+fmt(game.population)+' / '+fmt(MAX_APE_POPULATION)+' · Traveling '+game.followers.length+' · Legacy '+fmt(game.score)+' · Seed '+game.seed;
+ if(!game)return;ruler.overview(game);renderer.drawMap(game,$('mapCanvas'));const site=game.colonies.evaluate(game.king.x,game.king.y);$('overviewStats').textContent='Population '+fmt(game.population)+' / '+fmt(game.populationLimit)+' · Traveling '+game.followers.length+' · Legacy '+fmt(game.score)+' · Seed '+game.seed;
  $('siteAssessment').textContent=site.region+' · '+site.biome+' · '+site.berries+' food patches · '+site.wood+' trees · '+(site.water?'water nearby':'no nearby water')+' · '+(site.risk?'human activity nearby':'quiet surroundings')+' · natural capacity '+site.capacity;
  const list=$('settlementList');list.replaceChildren();for(const settlement of game.settlements){
   game.colonies.init(settlement);const s=settlement,row=document.createElement('div');row.className='settlement-row';const head=document.createElement('strong');head.textContent=(s.known?'✕ ':'')+s.name+' · Level '+s.level;head.style.color=s.known?'#e37b6b':'#cfb46e';
@@ -188,7 +233,7 @@ $('buildButton').addEventListener('click',openBuild);$('closeBuild').addEventLis
 function toggleSettlementFinder(){if(!game||screen!=='play')return;renderer.findSettlements=!renderer.findSettlements;$('findSettlementButton').setAttribute('aria-pressed',String(renderer.findSettlements));if(renderer.findSettlements)toast(game.settlements.length?'Edge arrows lead to every settlement.':'Found a settlement with Z; its arrow will appear here.')}
 $('findSettlementButton').addEventListener('click',toggleSettlementFinder);
 $('exportSave').addEventListener('click',()=>{if(!game||game.ended)return;const blob=new Blob([JSON.stringify(game.serialize())],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Apes_Together_Strong_'+game.seed.replace(/[^a-z0-9_-]/gi,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);toast('Save file exported.','green','menu')});
-for(const id of ['importSave','menuImportSave'])$(id).addEventListener('click',()=>$('importInput').click());$('importInput').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>20*1024*1024)throw new Error('This save file is too large.');const data=JSON.parse(await file.text());validateSave(data);if(loadGame(data))saveGame(false)}catch(err){toast('Import failed: '+err.message,'red','menu')}e.target.value=''});
+for(const id of ['importSave','menuImportSave'])$(id).addEventListener('click',()=>$('importInput').click());$('importInput').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>64*1024*1024)throw new Error('This save file is too large.');const data=JSON.parse(await file.text());validateSave(data);if(loadGame(data))saveGame(false)}catch(err){toast('Import failed: '+err.message,'red','menu')}e.target.value=''});
 $('commandToggle').addEventListener('click',()=>{$('commandPanel').hidden=!$('commandPanel').hidden;$('commandToggle').setAttribute('aria-expanded',String(!$('commandPanel').hidden))});document.querySelectorAll('[data-command]').forEach(btn=>btn.addEventListener('click',()=>{if(!game||screen!=='play')return;cancelNearestKey();const cmd=btn.dataset.command;if(['charge','spreadCharge','nearestTarget','nearestHuman'].includes(cmd)&&matchMedia('(pointer:coarse)').matches){pointer.aiming=cmd}else{pointer.aiming=false;game.command(cmd,currentAim())}$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false')}));
 // Pointer capture supports a stationary long press on both the desktop dock and
 // touch command palette. The synthetic click after pointerup is consumed.
@@ -214,7 +259,7 @@ function handleMobileTap(start,end){
  if(pointer.aiming){game.command(pointer.aiming,currentAim());pointer.aiming=false;return}
  const direction=mobileChargeAim(end);
  if((army.mode||!direction)&&army.down(start)){army.up(end);return}
- if(direction){game.command('nearestTarget',direction,{allField:true});army.update(true);return}
+ if(direction){game.command('nearestTarget',direction,{allField:!ATSFieldArmies.active(game),quick:true});army.update(true);return}
  game.aim=currentAim();game.attack(game.aim);
 }
 window.addEventListener('keydown',e=>{
@@ -228,6 +273,8 @@ window.addEventListener('keydown',e=>{
  if(screen==='play'&&e.ctrlKey&&!e.metaKey&&['control','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())){e.preventDefault();keys.add(e.key.toLowerCase());return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();if(key==='f3'){e.preventDefault();window.ATS.debugPerformance(!debugPerf);return}if(screen==='play'&&[' ','tab','arrowup','arrowdown','arrowleft','arrowright'].includes(key))e.preventDefault();if(e.repeat){if(screen==='play')keys.add(key);return}
+ if(key==='m'&&e.shiftKey&&game&&!game.ended&&['play','overview','ruler'].includes(screen)){show(screen==='ruler'?'play':'ruler');return}
+ if(screen==='ruler'){if(key==='escape')ruler.back();return}
  if(key==='escape'){if(screen==='play'){saveGame(false);show('pause')}else if(['pause','overview','build'].includes(screen))show('play');else if(screen==='settings')show(settingsReturn);else if(screen==='guide')show(guideReturn);else if(screen==='legacy')show('menu');return}
  if((key==='tab'||key==='m')&&game&&!game.ended&&['play','overview'].includes(screen)){show(screen==='play'?'overview':'play');return}
  if(screen!=='play'||!game)return;if(key==='v'){toggleSettlementFinder();return}if(key==='b'){openBuild();return}keys.add(key);const map={x:'spreadCharge',f:'hold',z:e.shiftKey?'settleAll':'settle',c:'patrol'};if(map[key]){cancelNearestKey();pointer.aiming=false;game.command(map[key],currentAim())}
@@ -267,7 +314,7 @@ function frame(timestamp){
  autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}if(game.ended&&game.deathTimer>2.4)deathScreen()}
  const renderStart=performance.now();
  if(screen==='build'&&game?.ended)deathScreen();
- if(screen==='bootError'){}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
+ if(screen==='bootError'||screen==='ruler'){lastScene=screen}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
    // The strategic map is opaque and paused menus only need occasional
    // refreshes for late artwork and settings. Resume immediately on close.
    const covered=screen==='play'&&$('fieldMap')?.hidden===false,scene=covered?'map':screen;

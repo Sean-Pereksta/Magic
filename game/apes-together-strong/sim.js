@@ -2,6 +2,12 @@
 'use strict';
 const TAU=Math.PI*2, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+// Count mature settlements at the same census. Recalling everyone to the
+// field must never remove earned capacity or invalidate the resulting save.
+function populationLimit(stats) {
+ const peak=Number.isSafeInteger(stats.peakCities)?stats.peakCities:0;
+ return Math.min(ABSOLUTE_APE_CAP,MAX_APE_POPULATION+250*Math.max(0,peak-1));
+}
 const FOLLOW=new Set(['follow','charge','hold']), tierNames=['Hunters','Containment','Military response','Regional suppression','Full military mobilization'];
 const APE_HP=120,SCOUT_HP=150,YOUNG_HP=60,GROW_UP=35;
 const PRIMATE_SPECIES=Object.freeze({
@@ -313,6 +319,7 @@ class Game{
  op.built=op.objects.length>0;if(op.built)op.phase='hold';return true;
  });
  }
+ get populationLimit(){return populationLimit(this.stats)}
  get population(){let count=0;for(const a of this.apes)if(a.hp>0)count++;return count}
  get score(){let s=this.stats;return Math.round(s.freed*250+s.born*300+s.largestHorde*90+s.largestSettlement*60+s.humans*40+s.structures*35+s.bases*1800+s.prisons*500+s.settlements*650+s.territory*15+this.time*2+this.settlements.filter(x=>x.population>0).length*400)}
  get title(){return this.score>90000?'The Unbroken Crown':this.score>45000?'Ape Warlord':this.score>22000?'Lord of the Forest':this.score>10000?'Tribal King':this.stats.freed>5?'Liberator':'Lonely Wanderer'}
@@ -380,7 +387,7 @@ class Game{
  }
  apeDamage(a,base){return base*(1+clamp(a.trainingLevel||0,0,3)*.08)}
  makeApe(x,y,state='free',settlementId=null,young=false){
- const livePopulation=this.population;if(livePopulation>=MAX_APE_POPULATION){if(this.time>=(this.nextPopulationWarn||0)){this.nextPopulationWarn=this.time+10;this.notify('Population limit reached — '+MAX_APE_POPULATION+' living apes.','gold')}return null}
+ const livePopulation=this.population;if(livePopulation>=this.populationLimit){if(this.time>=(this.nextPopulationWarn||0)){this.nextPopulationWarn=this.time+10;this.notify('Population limit reached — '+this.populationLimit+' living apes.','gold')}return null}
  ({x,y}=this.findOpen(x,y));
  const hp=young?YOUNG_HP:state==='scout'?SCOUT_HP:APE_HP;
  const p={id:'ape-'+this.nextId++,x,y,hp,maxHp:hp,dir:Math.random()*TAU,phase:Math.random()*TAU,fur:Math.random(),bodyScale:.88+Math.random()*.22,state:young?'young':state,settlementId,age:young?0:240,attackTimer:0,attackCD:Math.random()*.4,speed:young?67:84+Math.random()*18,moving:false,offsetX:(Math.random()-.5)*120,offsetY:(Math.random()-.5)*120,wander:Math.random()*TAU,nextThink:0};this.ensureApeAppearance(p);this.siege?.balance(p);this.apes.push(p);this.apesById.set(p.id,p);this.recordReignPopulation?.(livePopulation+1);return p;
@@ -422,9 +429,10 @@ class Game{
  // Local steps bypass route finding but retain wall, trunk and water clearance.
  const actors=this._separationActors||(this._separationActors=[]),neighbors=this._separationNeighbors||(this._separationNeighbors=[]),distances=this._separationDistances||(this._separationDistances=[]),stamp=this._separationStamp=(this._separationStamp||0)+1;actors.length=0;
  for(const a of this.apes){
+ if(a._simTier===2||(a._simTier===1||a._crowdActive)&&a._lodAt!==this.time)continue;
  if(a.hp<=0||this.blastActive(a)||a.wallClimb||a.onWallId||a.siegeTransition||a.palisadeClimb)continue;
  const st=a.settlementId?this.settlement(a.settlementId):null;
- if(a._simTier===2||(a._simTier===1||a._crowdActive)&&a._lodAt!==this.time||st&&dist(a,this.king)>1800&&!st.attack)continue;
+ if(st&&distance2(a,this.king)>1800**2&&!st.attack)continue;
  a._separationStamp=stamp;a._separationX=0;a._separationY=0;actors.push(a);
  }
  // Slow actors still participate as neighbors between their own updates.
@@ -484,33 +492,44 @@ class Game{
  if(this.blastActive(a)||a.wallClimb){a._crowdActive=false;a._lodInterval=0;a._simTier=0;a._lodElapsed=0;if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
  const tier=this.actorTier(a),previousTier=a._simTier;a._simTier=tier;
  a._navPriority=a.id==='king'?0:a.state==='combat'||a.attackTimer>0?1:a._nav?.stuck>.8?2:kind==='ape'?3:4;
- // On overloaded frames, distribute ordinary nearby followers over three ticks.
- // Keep them fully simulated, retaining elapsed time and interpolating their
- // display between updates. Immediate orders, wall transitions and the King
- // stay at the normal cadence. Projectile collisions still run every step.
- const stagger=tier===0&&kind==='ape'&&this.performance.crowdPressure&&this.apes.length>=120&&
-   a.state==='follow'&&!a.armyOrder&&!a.siegeTransition&&!a.onWallId&&!a.palisadeClimb;
+ // Spread quiet work over ticks during sustained load. A resident or a
+ // resting guard gets full cadence as soon as the village or actor is in
+ // danger. Orders, crossings and equipment actions retain their own clocks.
+ const crowded=kind==='ape'&&this.performance.crowdPressure&&this.apes.length>=120;
+ const ordinary=crowded&&!a.armyOrder&&!a.siegeTransition&&!a.onWallId&&!a.palisadeClimb&&
+   !a.divisionId&&!a._fieldArmyId&&!a._navCrossing&&!a.throwWindup&&!a.rallyCast;
+ const quiet=tier!==2&&ordinary&&this.apes.length>=500&&(a.state==='settled'||a.state==='young'||
+   a.state==='hold'||a.state==='follow')&&!a.kingdomMission&&!a.towerId&&this.time-(a.recallOrder?.issuedAt??-10)>.2&&
+   !a._tacticTarget&&!(a.attackTimer>0||a.hitTimer>0||this.time-(a.lastHit??-10)<2)&&
+   !(a.settlementId&&this.settlementsById.get(a.settlementId)?.attack);
+ const stagger=tier===0&&ordinary&&(a.state==='follow'||quiet);
  if(stagger){
-   if(!a._crowdActive){a._crowdActive=true;a._lodElapsed=0;a._crowdWait=ATSUtil.hash(a.id)%3}
+   // Keep the inner ring responsive on long marches. The outer ranks
+   // interpolate between staggered moves, each with normal collision checks.
+   const inner=this.apes.length>=1500&&a.state==='follow'?115:280;
+   const cadence=quiet&&this.apes.length>=1200&&distance2(a,this.king)>inner*inner?5:3;
+   if(!a._crowdActive){a._crowdActive=true;a._lodElapsed=0;a._crowdWait=ATSUtil.hash(a.id)%cadence}
+   else if(a._crowdWait>=cadence)a._crowdWait=cadence-1;
    a._lodElapsed+=dt;
    if(a._crowdWait-->0)return 0;
-   a._crowdWait=2;
+   a._crowdWait=cadence-1;
    const elapsed=a._lodElapsed;a._lodElapsed=0;
-   a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=3*dt;
+   a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=cadence*dt;
    this.performance.counters.simulatedApes++;return elapsed;
  }
  if(a._crowdActive){dt+=a._lodElapsed||0;a._lodElapsed=0;a._crowdActive=false;a._lodInterval=0}
  if(tier===0){a._lodInterval=0;a._lodElapsed=0;if(previousTier>0){a.perceptionTimer=0;a._sense=null}if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return dt}
  let interval=tier===1?1/15:(this.performance.qualityLevel>=5?.8:.5);
- if(tier===1&&a.divisionId&&this.companyInterval){
+ if(tier===1&&quiet)interval=.125;
+ if(tier===1&&(a.divisionId||a._fieldArmyId)&&this.companyInterval){
    interval=this.companyInterval(a);
-   // Respond promptly when a resting formation encounters opposition.
-   if(a._lodDue>this.time+interval)a._lodDue=this.time+interval;
  }
+ // Respond promptly when a resting formation encounters opposition.
+ if(tier===1&&a._lodDue>this.time+interval)a._lodDue=this.time+interval;
  if(a._lodElapsed===undefined)a._lodElapsed=0;
  if(previousTier!==tier||a._lodDue===undefined)a._lodDue=this.time+(ATSUtil.hash(a.id)%997)/997*interval;
  a._lodElapsed+=dt;if(this.time<(a._lodDue||0))return 0;
- const elapsedLimit=a.divisionId&&previousTier===1?Math.max(interval,a._lodInterval||0):interval;
+ const elapsedLimit=previousTier===1?Math.max(interval,a._lodInterval||0):interval;
  const elapsed=Math.min(a._lodElapsed,elapsedLimit+dt);a._lodElapsed=0;a._lodDue=this.time+interval;a._previousX=a.x;a._previousY=a.y;a._lodAt=this.time;a._lodInterval=interval;
  if(tier===2){this.abstractActor(a,elapsed,kind);if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'abstractApes':'abstractHumans']++;return 0}
  if(kind==='ape'||kind==='human')this.performance.counters[kind==='ape'?'simulatedApes':'simulatedHumans']++;return elapsed;
@@ -690,12 +709,12 @@ class Game{
  this.siege?.damagedObject(o);
  }
  releaseCaptives(o,announce=false){
- const remaining=Math.max(0,o.count??o.prisoners??0),num=Math.min(remaining,Math.max(0,MAX_APE_POPULATION-this.population));
+ const remaining=Math.max(0,o.count??o.prisoners??0),num=Math.min(remaining,Math.max(0,this.populationLimit-this.population));
  for(let i=0;i<num;i++)this.makeApe(o.x+(Math.random()-.5)*55,o.y+(Math.random()-.5)*55);
  o.count=o.prisoners=remaining-num;const site=this.world.sites.get(o.siteId);if(site){site.count=Math.max(0,(site.count||0)-num);site.rescued=site.count===0}
  if(num){this.rescueFocus.push({x:o.x,y:o.y,hp:1,until:this.time+15});this.stats.freed+=num;this.sound('rescue');this.addIntel(o.x,o.y,4)}
  if(!o.count&&!o.rescueCredited){o.rescueCredited=true;this.stats.prisons++}
- if(announce||num)this.notify(num+' apes join the tribe.'+(o.count?' Population limit reached — '+o.count+' captives remain.':this.population===MAX_APE_POPULATION?' Population limit reached — '+MAX_APE_POPULATION+' living apes.':' Roar [Q] to gather them.'),num?'green':'gold');
+ if(announce||num)this.notify(num+' apes join the tribe.'+(o.count?' Population limit reached — '+o.count+' captives remain.':this.population===this.populationLimit?' Population limit reached — '+this.populationLimit+' living apes.':' Roar [Q] to gather them.'),num?'green':'gold');
  return num;
  }
  checkSite(s){if(!s||s.cleared)return;let structural=s.objects.map(id=>this.world.objects.get(id)).filter(Boolean);if(!structural.some(o=>o.type==='cage'&&(!o.dead||o.rescueOpened&&(o.count||0)>0))&&!this.humans.some(h=>h.hp>0&&h.siteId===s.id)&&!(s.sleepingHumans||[]).some(h=>h.hp>0)&&(!structural.some(o=>o.type==='barracks'&&!o.dead)||s.strength<=0)){s.cleared=true;s.alarm=false;s.strength=0;this.stats.bases++;const supplies=s.tier>=3?([0,0,60,180,350,600][Math.min(5,s.tier)]):s.tier>=2?s.tier*30:0;s.conquestReward={food:supplies,claimedAt:this.time};if(s.tier>=3){const survivors=this.apes.filter(a=>a.hp>0&&dist(a,s)<(s.radius||300)+350).sort((a,b)=>dist(a,s)-dist(b,s));for(const a of survivors.slice(0,[0,0,0,4,8,12][Math.min(5,s.tier)]))this.applyTraining?.(a,Math.min(3,(a.trainingLevel||0)+1));if(survivors.length)this.notify(s.name+' conquered — nearby veterans gain combat training.','green')};this.food+=supplies;this.notify(s.name+' liberated.'+(supplies?' +'+supplies+' food seized.':' The forest grows quiet.'),'green')}}
@@ -920,10 +939,15 @@ class Game{
  refreshSettlements(){
  this.syncIndexes();this.humanGrid.rebuild(this.humans);
  for(const s of this.settlements){const old=s.population,list=this.settlementMembers.get(s.id)||[];s.population=list.length;s.scouts=0;s.children=0;for(const a of list){if(a.state==='scout')s.scouts++;else if(a.state==='young')s.children++}s.foragers=Math.max(0,Math.floor((s.population-s.scouts-s.children)*.4));s.radius=this.colonies.footprint?.(s)??85+Math.sqrt(s.population)*15;if(old>0&&s.population===0)this.notify(s.name+' is empty. Its shelters stand silent.','red')}
+ let cities=0;
+ for(const s of this.settlements)if(s.population>=100)cities++;
+ const oldLimit=this.populationLimit;
+ if(!Number.isSafeInteger(this.stats.peakCities)||cities>this.stats.peakCities)this.stats.peakCities=cities;
+ if(this.populationLimit>oldLimit)this.notify('Kingdom capacity expanded to '+this.populationLimit+' apes.','green');
  }
  tickColonies(){let ticks=0;for(const s of this.settlements){if(s._economyAt===undefined)s._economyAt=this.time+1+(ATSUtil.hash(s.id)%997)/997;if(this.time<s._economyAt||ticks>=2)continue;s._economyAt+=1;if(s._economyAt<this.time-1)s._economyAt=this.time+1;this.colonies.tick(s);ticks++}}
  tickSecond(simulating=false){
- for(const o of this.world.getObjects(this.king.x,this.king.y,350))if(o.type==='cage'&&o.rescueOpened&&o.count>0&&this.population<MAX_APE_POPULATION){this.releaseCaptives(o);this.checkSite(this.world.sites.get(o.siteId))}
+ for(const o of this.world.getObjects(this.king.x,this.king.y,350))if(o.type==='cage'&&o.rescueOpened&&o.count>0&&this.population<this.populationLimit){this.releaseCaptives(o);this.checkSite(this.world.sites.get(o.siteId))}
  this.world.reveal(this.king.x,this.king.y,this.viewRadius*.72);this.refreshSettlements();window.ATSRegionalForces?.tick(this,1);this.viewRadius=700+Math.min(200,this.followers.length*2);if(this.king.moving&&dist(this.king,this.trail[this.trail.length-1])>35){this.trail.push({x:this.king.x,y:this.king.y});if(this.trail.length>45)this.trail.shift()}
  if(!simulating)for(const s of this.settlements)this.colonies.tick(s);
  // Berries are gathered automatically. Travelling food feeds horde and can stock a new camp.
@@ -951,7 +975,7 @@ class Game{
  platoons:Array.from(this.forces.platoons?.values?.()||[],p=>this.savedActor(p)),engineerJobs:Array.from(this.forces.engineerJobs?.values?.()||[],j=>this.savedActor(j)),corpseVersion:1,corpses:this.corpses.map(c=>this.savedActor(c)),seed:this.seed,difficulty:this.difficulty,time:this.time,nextId:this.nextId,king:this.king,apes:this.apes.map(a=>this.savedActor(a)),humans:this.humans.map(a=>this.savedActor(a)),vehicles:this.vehicles.map(a=>this.savedActor(a)),helis:this.helis.map(a=>this.savedActor(a)),settlements:this.settlements.map(a=>this.savedActor(a)),food:this.food,tier:this.tier,stats:this.stats,world:this.world.serialize(),hazards:this.forces.hazards,heliTimer:this.heliTimer,events:this.events,messages:this.messages,ended:this.ended}}
  static fromJSON(d,hooks={}){
  if(!d||d.version!==1||!d.king||!Array.isArray(d.apes)||!d.world||!d.stats||d.ended||d.king.hp<=0)throw new Error('This is not a living Apes Together Strong run.');
- if(d.apes.filter(a=>a.hp>0).length>MAX_APE_POPULATION)throw new Error('This save exceeds the '+MAX_APE_POPULATION+'-ape population limit.');
+ if(d.apes.filter(a=>a.hp>0).length>populationLimit(d.stats))throw new Error('This save exceeds the '+populationLimit(d.stats)+'-ape population limit.');
  const g=new Game(d.seed,d.difficulty,hooks);for(const k of ['time','nextId','king','apes','humans','vehicles','helis','settlements','food','tier','stats','heliTimer','events','messages','responseStage','responsePeak','mobilized','warPhase','announcedWarIntensity','operationSerial','observedHorde','roadblockOperations','militaryOperations','nextConvoyAt','nextDirectorAt','nextInterceptAt','nextReconAt','pursuitOperation','nextReinforcementAt','nextFieldOperation','nextRegionalOperation','nextMajorOffensive'])if(d[k]!==undefined)g[k]=d[k];g.world=ATSWorld.fromJSON(d.world);if(!d.balanceVersion||d.balanceVersion<2)g.migrateBalance();g.navigation=new ATSNavigation(g.world);g.forces.hazards=Array.isArray(d.hazards)?d.hazards:[];
  g.corpses=Array.isArray(d.corpses)?d.corpses.filter(c=>c&&c.life>0).slice(-320):[];
  g.ensureApeAppearance(g.king);for(const a of g.apes)g.ensureApeAppearance(a);for(const a of g.corpses)if(a.type==='ape'||a.id==='king'||a.id?.startsWith('ape-'))g.ensureApeAppearance(a);

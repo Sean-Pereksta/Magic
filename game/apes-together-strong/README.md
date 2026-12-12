@@ -1,5 +1,27 @@
 # Apes Together Strong
 
+## Ruler View
+
+Grow a village to 100 residents, then tap the crown or press **Shift+M**.
+The map pauses the game while you plan. Drag to pan, pinch or scroll to zoom,
+and tap a marker to inspect it. Resume to put your orders into motion.
+
+- **Lands** shows explored territory, settlements and incoming threats.
+- **Build** lets you choose the location of a district, expand it in three
+  stages, repair it and assign defenders.
+- **Trade** links villages with recurring caravans. Set local reserves and
+  stock targets, then assign escorts to protect a route.
+- **Leaders** organizes villages into provinces under separate Arch Governors.
+- **Forces** lets you name, split, merge and command groups independently.
+  Choose a force before issuing an order or recalling it in the field.
+- **Threats** shows discovered human sites and lets you send a force to
+  a specific objective.
+
+Each additional village with 100 residents increases the population ceiling
+by 250, up to 2,000. Mobilizing residents preserves capacity. Large campaigns
+use IndexedDB when they outgrow browser local storage. See
+[FRAME-BUDGET.md](FRAME-BUDGET.md) for measured limits on large recalls.
+
 ## Command and connected-world upgrade
 
 Physical command standards, order-driven ape poses, obstacle-safe formations,
@@ -147,10 +169,10 @@ Visit a living main hut and press **B** (or Build) to commission expansion:
 - All affordable housing and facilities are available at every rank.
   Commissions have no building-count, queue, population or district-radius cap.
   Family huts, longhouses and canopy halls house 10, 24 and 40 residents.
-  The existing 1,000-living-ape population cap remains.
+  Additional mature settlements raise kingdom capacity up to 2,000 apes.
 - Nursery groves and rally groves add birth-rate bonuses; orchards produce
   food. Every completed building accelerates growth. Completed homes plus
-  the lodge's six places set local capacity; the shared 1,000-ape cap remains.
+  the lodge's six places set local capacity within the current kingdom limit.
 - Spear towers, rapid spear batteries and great spear ballistas require real
   adult crews. Shafts travel, collide and deal damage on impact. Human soldiers
   shoot the nearest visible ape, building or ape-owned palisade. Rifle shots
@@ -321,7 +343,7 @@ node game/apes-together-strong/tests/siege-browser.cjs
   available adults), with a birth every 30 units. Completed buildings and
   lodge upgrades increase that rate, as do nursery/rally and sanctuary bonuses.
   Terrain ratings, low supplies and recovering safety no longer pause births;
-  food still feeds and heals residents. Housing and the shared 1,000-ape cap
+  food still feeds and heals residents. Housing and the current kingdom limit
   bound births, and empty villages need residents before growth resumes. Young mature after 35 seconds, including while far from the king.
   Builders add persistent huts around the lodge, expanding the actual footprint.
   Each hut has 100 health and provides housing; human fire and explosives leave
@@ -643,9 +665,13 @@ of an unreliable universal wall-clock threshold.
 
 ## Relentless war and settlement expansion
 
-`MAX_APE_POPULATION` in `world.js` is the authoritative living population
-ceiling. Followers, residents, scouts and young all count. Opening a cage at
-985 with 40 captives recruits 15 and preserves the other 25 on the opened cage
+The kingdom starts with room for 1,000 living apes. Each additional settlement
+after the first with at least 100 residents adds 250 places, up to 2,000 with
+five mature settlements. The census counts towns that meet the threshold at
+the same time. The largest count persists in saves, so a recall or lost town
+preserves earned capacity. `game.populationLimit` includes followers,
+residents, scouts and young. With the initial limit, opening a cage at 985
+with 40 captives recruits 15 and preserves the other 25 on the opened cage
 and site, including across saves. Returning within 350 units when there is
 room recruits the remainder. Rescue statistics increase only for recruited
 apes. Families pause at capacity with at most one completed birth of progress;
@@ -896,7 +922,7 @@ travel and work resume when you close the overview.
 
 | Specialization | Practical effect |
 | --- | --- |
-| Sanctuary | Family progress is 35% faster; occupied huts provide two extra beds; ordinary healing and wounded elite recovery are twice as fast. Completed housing and the 1,000-ape cap constrain births. |
+| Sanctuary | Family progress is 35% faster; occupied huts provide two extra beds; ordinary healing and wounded elite recovery are twice as fast. Completed housing and the kingdom population limit constrain births. |
 | War camp | Completed training facilities work 60% faster. Up to three nearby residents also practice basic militia training each second, spending food when they earn a permanent level. More residents guard the village, and local incoming damage is reduced by 14%. |
 | Supply village | Food harvest/garden yields rise 35%; genuinely felled local trees supply 50% more timber. Its carriers move 25% faster and can transport up to 60 food instead of 40. |
 | Scout outpost | Reveals nearby map terrain and checks a wider area for approaching humans and vehicles every eight seconds, up to 1,200 world units. Warning messages are throttled. |
@@ -1046,7 +1072,7 @@ Lead survivors through a real opening and spend four safe seconds beyond the
 perimeter to secure each rescue. Keep an escort within 210 paces; isolated
 survivors exposed to guards for five seconds can be recaptured. Reopening their
 cell releases the same surviving individuals and champions. Individual actors
-count toward the 1,000-ape limit while escaping; rescue statistics, equipment
+count toward the kingdom limit while escaping. Rescue statistics, equipment
 and food rewards are credited once at safety. Escapes, casualties, wounds,
 recaptures, locks and reward ledgers persist through saves. Untouched saved
 high-level cells adopt the new composition once; partially opened cells preserve

@@ -29,7 +29,7 @@ K.modifiers=function(s){
  if(s.governorId!=null)m.construction*=1.1;
  return m;
 };
-K.available=function(s){return available.call(this,s).filter(a=>a.id!==s.governorId)};
+K.available=function(s){return available.call(this,s).filter(a=>a.id!==s.governorId&&a.id!==s.archDeputyId)};
 const focuses=new Set(['auto','growth','supply','defense','industry']);
 function governorStatus(g,s){
  const focus=focuses.has(s.governorFocus)?s.governorFocus:'auto';
@@ -82,7 +82,7 @@ function release(g,s){
 }
 function govern(g,s){
  if(s.governorId==null)return;
- if(!eligible(g,s).some(a=>a.id===s.governorId)){
+ if(!eligible(g,s).some(a=>a.id===s.governorId)&&!window.ATSRegions?.succeed?.(g,s)){
   release(g,s);
   g.kingdom.event(s,'vacancy','The governor’s seat is vacant.');return;
  }
@@ -115,6 +115,7 @@ function setFocus(g,s,id){
  return {ok:true,reason:s.governorId==null?'Priority saved for the next governor.':'Governor priority updated.'};
 }
 function trade(g,s){
+ if(window.ATSTrade)return ATSTrade.service(g,s);
  if(!s.routeTo)return;
  const dest=g.settlement(s.routeTo);
  if(!dest||!dest.population||dest===s){s.routeTo=null;s.routeStatus='Destination lost';return}

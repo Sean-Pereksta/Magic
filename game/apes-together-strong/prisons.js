@@ -63,7 +63,7 @@ class PrisonOperations {
  restore(){
   const g=this.g,legacy=[];this.reserved=0;
   for(const s of g.world.sites.values())if(s.prison){s.prison.cohorts=s.prison.cohorts||[];for(const o of this.objects(s))if(o.type==='cage')this.prepareCell(o,s);for(const c of s.prison.cohorts){const ids=[...new Set(c.memberIds||[])];c.memberIds=ids.filter(id=>g.apesById.has(id));s.prison.casualties=(s.prison.casualties||0)+ids.length-c.memberIds.length;c.count=Math.max(0,Math.floor(c.count||0));for(const key of Object.keys(c))if(key.startsWith('_')||key==='navCohort')delete c[key];if(c.count){this.reserved+=c.count;legacy.push([s,c])}}}
-  if(this.reserved+g.apes.filter(a=>a.hp>0).length>MAX_APE_POPULATION)throw new Error('Prison survivors exceed the population limit.');
+  if(this.reserved+g.apes.filter(a=>a.hp>0).length>g.populationLimit)throw new Error('Prison survivors exceed the population limit.');
   // Old saves contain a count-only crowd. Replace it once at its saved location,
   // retaining its finite captive stock and claimed reward instead of rerolling.
   for(const [s,c]of legacy)this.materialize(s,c);
@@ -104,7 +104,7 @@ class PrisonOperations {
   if(p.controlsDown||p.powerDown){const riot=g.world.objects.get(p.riotId);if(riot&&!riot.dead)g.siege?.openGate(riot)}
   for(const c of this.objects(s))if(c.type==='cage')c.prisonUnlocked=this.unlocked(c);
  }
- release(o){const g=this.g,s=this.site(o.siteId),p=s?.prison;if(!p||!this.unlocked(o)||g.time<(o.recapturedUntil||0))return 0;this.prepareCell(o);const num=Math.min(o.count||0,Math.max(0,MAX_APE_POPULATION-g.population));if(!num)return 0;
+ release(o){const g=this.g,s=this.site(o.siteId),p=s?.prison;if(!p||!this.unlocked(o)||g.time<(o.recapturedUntil||0))return 0;this.prepareCell(o);const num=Math.min(o.count||0,Math.max(0,g.populationLimit-g.population));if(!num)return 0;
   let c=p.cohorts.find(c=>c.cageId===o.id);if(!c){c={id:'prison-cohort-'+g.nextId++,version:2,siteId:s.id,cageId:o.id,x:o.x,y:o.y,count:0,memberIds:[],species:o.captiveSpecies||'chimpanzee',reward:highSecurity(p.kind,s.tier)?'reinforcements':o.prisonReward||'veteran',rewardClaimed:!!o.prisonRewardClaimed,roleGranted:!!o.prisonRewardClaimed,createdAt:g.time};p.cohorts.push(c)}
   let released=0;for(let i=0;i<num;i++){const saved=o.recapturedApes?.[0],champion=!saved&&!o.normalRemaining&&o.championRemaining>0,index=o.prisonReleased||0,a=this.survivor(s,c,o,index,champion,saved);if(!a)break;if(saved)o.recapturedApes.shift();else{if(champion)o.championRemaining--;else o.normalRemaining=Math.max(0,o.normalRemaining-1);o.prisonReleased=index+1}o.count=o.prisoners=Math.max(0,o.count-1);s.count=Math.max(0,(s.count||0)-1);released++}
   if(released){this.alarm(s,true);g.rescueFocus.push({x:o.x,y:o.y,hp:1,until:g.time+20});g.sound('rescue')}return released;
@@ -122,7 +122,7 @@ class PrisonOperations {
   const nearby=g.world.getSites(g.king.x,g.king.y,1500).filter(s=>s.prison).sort((a,b)=>distance(a,g.king)-distance(b,g.king)).slice(0,8);this.active=nearby;let cohortBudget=12,guardBudget=18;
   for(const s of nearby){const p=s.prison,objects=this.objects(s);if(distance(s,g.king)<(s.radius||420)+250)s.known=true;
    if(s.alarm&&!s.cleared){p.breachAt=p.breachAt??g.time;p.alarmLevel=Math.max(p.alarmLevel||0,1);const riot=g.world.objects.get(p.riotId);if(!p.powerDown&&!p.controlsDown&&riot&&!riot.dead&&riot.gateState==='open'&&(p.alarmLevel>=3||g.time-p.breachAt>6)){riot.gateState='closed';riot.solid=true;riot.forcedOpen=false;p.lockdown=true;p.alarmLevel=Math.max(2,p.alarmLevel);g.world.navigationChanged(riot);g.visibilityCache.clear()}this.response(s)}
-   for(const o of objects)if(o.type==='cage'&&o.rescueOpened&&o.count>0&&g.population<MAX_APE_POPULATION)this.release(o);
+   for(const o of objects)if(o.type==='cage'&&o.rescueOpened&&o.count>0&&g.population<g.populationLimit)this.release(o);
    if(s.alarm)for(const h of g.humans){if(guardBudget<=0)break;if(h.hp<=0||h.siteId!==s.id||h.elevation||h.siegeTransition)continue;guardBudget--;const reserve=p.reservePosts&&ATSUtil.hash(h.id)%3===0?p.reservePosts[ATSUtil.hash(h.id)%p.reservePosts.length]:null,target=reserve||p.cohorts.find(c=>c.memberIds.length&&distance(c,h)<280)||p.choke;h.prisonDuty={x:target.x,y:target.y,until:g.time+1};}
    for(const c of p.cohorts){if(!(c.memberIds.length||c.count)||cohortBudget--<=0)continue;if(c.count)this.materialize(s,c);const safe=[],captured=[],lost=[];
     for(const id of c.memberIds){const a=g.apesById.get(id);if(!a||a.hp<=0){lost.push(id);continue}const enemy=g.humanGrid.nearest(a.x,a.y,85,1,h=>h.hp>0),escort=distance(a,g.king)<210||g.apeGrid.nearest(a.x,a.y,210,1,q=>q.hp>0&&q.id!==a.id&&q.prisonCageId!==c.cageId&&(q.id==='king'||g.ownsApe?.(q)!==false)).length;

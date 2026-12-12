@@ -1,0 +1,30 @@
+name: Assemble Apes Together Strong Ruler View
+on:
+  push:
+    branches:
+      - game/apes-ruler-view
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: game/apes-together-strong
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assemble and verify the tested single-file game
+        run: |
+          node game/apes-together-strong/build.cjs
+          node game/apes-together-strong/build.cjs --check
+          test "$(git hash-object game/apes-together-strong.html)" = 8b0efa6ad861f4b922c5be19a268ab7224c8784d
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse -- game/apes-together-strong.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Build the playable game with Ruler View and regional commands"
+            git push origin HEAD:refs/heads/game/apes-ruler-view
+          fi

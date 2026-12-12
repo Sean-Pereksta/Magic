@@ -4,8 +4,8 @@
 const PRIMARY=[['nearestTarget','⚔️','All Charge'],['hold','✋','Hold Position'],['call','📣','Call Apes'],['recallField','↩️','Recall field'],['settlement','🏕️','Settlement']];
 const SCOPES=[['recallField','↩️','All field apes'],['recall','↩️','Nearby field'],['recallAll','🏘️','All incl. village']];
 class MobileCommands {
- constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold,quickCommand}) {
-  Object.assign(this,{canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold});
+ constructor({canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold,quickCommand,scope}) {
+  Object.assign(this,{canvas,hud,enabled,blocked,command,tap,drag,unlock,settlement,army,callHold,scope});
   this.pointers=new Map();this.gesture=null;this.timer=null;this.scopeTimer=null;
   this.quickButtons={call:document.getElementById('mobileCallButton'),recallField:document.getElementById('mobileRecallButton')};
   this.feedback=document.getElementById('mobileCommandFeedback');
@@ -62,6 +62,7 @@ class MobileCommands {
   if(type!=='pointerup'){this.cancelGesture();this.army.cancel();return}
   if(g?.id===e.pointerId){
    let action=null;if(g.open){g.x=e.clientX;g.y=e.clientY;this.select(g);if(g.selected>=0)action=g.items[g.selected][0];if(action==='nearestTarget'&&performance.now()-g.selectedAt>=280)action='nearestHuman'}
+   if(action==='recallField'&&g.items===PRIMARY&&this.scope?.())action='recallScope';
    const heldCall=action==='call'&&!!this.callHold;
    if(heldCall&&g.callToken&&this.enabled()&&!this.blocked()){this.callHold.release(g.callToken);delete g.callToken}
    this.cancelGesture();
@@ -87,13 +88,18 @@ class MobileCommands {
  }
  render(g){
   this.wheel.replaceChildren();const n=g.items.length,step=Math.PI*2/n,r=112;
+  const scope=this.scope?.();
   g.items.forEach(([id,icon,label],i)=>{
+   if(scope&&g.items===PRIMARY){
+    if(id==='nearestTarget')label='Charge';
+    if(id==='recallField')label='Recall force';
+   }
    const angle=g.offset+i*step,points=['50% 50%'];for(let a=angle-step/2+.025;a<=angle+step/2-.025;a+=.035)points.push((50+50*Math.cos(a))+'% '+(50+50*Math.sin(a))+'%');
    const sector=document.createElement('div');sector.className='mobile-wheel-sector'+(i===g.selected?' selected':'');sector.style.clipPath='polygon('+points.join(',')+')';sector.dataset.command=id;this.wheel.append(sector);
    const text=document.createElement('div');text.className='mobile-wheel-label'+(i===g.selected?' selected':'');text.style.left=(r+76*Math.cos(angle))+'px';text.style.top=(r+76*Math.sin(angle))+'px';const b=document.createElement('b');b.textContent=icon;text.append(b,document.createTextNode(label));this.wheel.append(text);
   });
   const center=document.createElement('div');center.className='mobile-wheel-center';center.textContent='Cancel';this.wheel.append(center);
-  const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?(id==='recallAll'?'Release to recall everyone and clear village duties':'Slide to choose who returns · release to recall'):id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recallField'?'Release for all field apes · linger for more options':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':'Slide to choose · release to command';this.wheel.append(hint);
+  const hint=document.createElement('div');hint.className='mobile-wheel-hint';const id=g.items[g.selected]?.[0];hint.textContent=g.items===SCOPES?(id==='recallAll'?'Release to recall everyone and clear village duties':'Slide to choose who returns · release to recall'):id==='call'?'Hold here to grow the call circle · 1.2s calls the entire horde':id==='recallField'?'Recall '+(scope?.name||'all field apes')+' · linger for more options':id==='nearestTarget'?'Release: E · hold 0.28s: troops & vehicles':(scope?.name||'All field apes')+' · slide to choose';this.wheel.append(hint);
  }
  acknowledge(cmd,text){
   this.clearAcknowledgement();
@@ -108,7 +114,7 @@ class MobileCommands {
  }
  openSettlement(){this.cancelGesture();this.panel.hidden=false;this.panel.querySelector('[data-mobile-action=build]').disabled=this.base.hidden}
  toggleArmy(open){this.panel.hidden=true;const wasOpen=this.army.root.classList.contains('mobile-open');this.army.root.classList.toggle('mobile-open',open);if(open||wasOpen)this.army.root.classList.toggle('expanded',open)}
- update({near,workshop,playing}){this.base.hidden=!playing||!near&&!workshop;this.base.textContent=near?'🏕️ Settlement':'🛠️ Workshop';if(!playing)this.cancel()}
+ update({near,workshop,playing}){this.base.hidden=!playing||!near&&!workshop;this.base.textContent=near?'Village':'Workshop';if(!playing)this.cancel()}
  cancelGesture(){clearTimeout(this.timer);clearTimeout(this.scopeTimer);if(this.gesture?.callToken)this.callHold?.cancel(this.gesture.callToken);this.gesture=null;this.wheel.hidden=true}
  cancel(){this.cancelGesture();this.pointers.clear();this.panel.hidden=true;this.toggleArmy(false)}
 }

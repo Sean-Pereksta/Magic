@@ -4,7 +4,8 @@
 'use strict';
 const $=id=>document.getElementById(id),num=x=>Math.floor(x||0).toLocaleString();
 function limits(g,s,t){
- return {food:Math.max(0,Math.min(s.specialization==='supply'?60:40,Math.floor(s.food-s.population*(s.realmReserve||1.5)))),wood:t?Math.max(0,Math.min(12,Math.floor(s.wood-20))):0,actors:g.kingdom.available(s).slice(0,3)};
+ const keep=window.ATSTrade?.reserves(g,s);
+ return {food:Math.max(0,Math.min(s.specialization==='supply'?60:40,Math.floor(s.food-(keep?.food??s.population*(s.realmReserve||1.5))))),wood:t?Math.max(0,Math.min(12,Math.floor(s.wood-(keep?.wood??20)))):0,actors:g.kingdom.available(s).slice(0,3)};
 }
 function send(g,s,id,food,wood){
  const t=id==='king'?null:g.settlement(id);
@@ -117,8 +118,8 @@ function trade(g,s,refresh){
  const status=el('div',notice,'vc-note');status.setAttribute('role','status');
  const submit=button('Send carriers',()=>{const r=send(g,s,destination,...fields.map(i=>Number(i.value)));if(!r.ok){status.textContent=r.reason;return}notice='Delivery queued for '+(t?.name||'the traveling army')+'. Resume play to move carriers.';refresh()});
  submit.classList.add('vc-go');submit.disabled=cap.actors.length<2||!(cap.food||cap.wood);
- root.append(el('h3','Send a delivery'),grid,el('p',(t?num(t.food)+' food and '+num(t.wood)+' timber at destination. ':'The traveling army accepts food only. ')+cap.actors.length+' carriers ready. Each trip needs two or three. Keep 1.5 food per resident and 20 timber at home.'),submit,status);
- for(const m of s.kingdomMissions.filter(m=>m.status==='traveling'&&m.kind==='supply'))root.append(el('p',m.returning?'Carriers returning home':num(m.cargo.food)+' food and '+num(m.cargo.wood)+' timber traveling to '+(g.settlement(m.targetId)?.name||'the King')));
+ root.append(el('h3','Send a delivery'),grid,el('p',(t?num(t.food)+' food and '+num(t.wood)+' timber at destination. ':'The traveling army accepts food only. ')+cap.actors.length+' carriers ready. Each trip needs two or three. Trade reserves stay at home.'),submit,status);
+ for(const m of s.kingdomMissions.filter(m=>m.status==='traveling'&&m.kind==='supply'))root.append(el('p',m.returning?'Carriers returning home':(m.manifest||(m.regaliaCargo?num(m.regaliaCargo.amount)+' '+m.regaliaCargo.material:num(m.cargo.food)+' food and '+num(m.cargo.wood)+' timber'))+' traveling to '+(g.settlement(m.targetId)?.name||'the King')));
  return root
 }
 function overview(g,refresh,open){
@@ -139,7 +140,7 @@ function overview(g,refresh,open){
   overviewTab=({Walls:'Defense',Build:'Orders'})[name]||name;
   notice='';refresh();revealSection(list);
  };
- choose.tabs=['Village','Governor','Frontier','Orders','Forge','Trade','Council','Defense'];
+ choose.tabs=['Village','Governor','Frontier','Districts','Orders','Forge','Trade','Council','Defense'];
  const nav=navigation(choose.tabs,overviewTab,choose);
  const top=el('section');if(g.settlements.length>1)top.append(pick);
  top.append(overviewTab==='Governor'?el('h3',s.name):header(g,s),nav);list.prepend(top);
@@ -149,6 +150,7 @@ function overview(g,refresh,open){
  const openGovernor=()=>choose('Governor');
  if(overviewTab==='Village')panels.Village.append(ATSGovernor.summary(g,s,openGovernor));
  if(overviewTab==='Governor')panels.Governor.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
+ if(overviewTab==='Districts')panels.Districts.append(ATSDistricts.panel(g,s,governorRefresh(list,refresh)));
  if(overviewTab==='Frontier')panels.Frontier.append(ATSFrontierUI.panel(g,s,governorRefresh(list,refresh),choose));
  if(s.governorId!=null){
   priority.querySelector('select').disabled=true;
@@ -164,7 +166,8 @@ function overview(g,refresh,open){
  }
  panels.Orders.append(links,el('p',s.projects?.length+' construction projects · '+(g.equipment.batches||[]).filter(b=>b.settlementId===s.id).length+' equipment batches'));
  if(overviewTab==='Forge'&&window.ATSRegalia)panels.Forge.append(window.ATSRegalia.panel(g,s,refresh));
- panels.Trade.append(trade(g,s,refresh),el('h3','Automatic trade'));
+ if(overviewTab==='Trade'&&window.ATSTrade)panels.Trade.append(ATSTrade.panel(g,s,governorRefresh(list,refresh)));
+ panels.Trade.append(trade(g,s,refresh),el('h3','Quick route'));
  const regular=[...council.querySelectorAll('label')].find(l=>l.textContent.startsWith('Regular deliveries'));
  if(regular)panels.Trade.append(regular,regular.nextElementSibling);
  const spec=kingdom.querySelector('label'),desc=kingdom.querySelector('.kingdom-detail');
@@ -346,10 +349,11 @@ function build(g,s,refresh){
   buildTab=({Defense:'Walls',Orders:'Build'})[name]||name;
   notice='';build(g,s,refresh);revealSection(resources);
  };
- choose.tabs=['Build','Governor','Frontier','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
+ choose.tabs=['Build','Governor','Districts','Frontier','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
  resources.append(navigation(choose.tabs,buildTab,choose));
  if(buildTab==='Build')resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
  if(buildTab==='Governor')resources.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
+ if(buildTab==='Districts')resources.append(ATSDistricts.panel(g,s,governorRefresh(resources,refresh)));
  if(buildTab==='Frontier')resources.append(ATSFrontierUI.panel(g,s,governorRefresh(resources,refresh),choose));
  const gathering=$('expeditionPriority');
  gathering.disabled=s.governorId!=null;
@@ -359,6 +363,7 @@ function build(g,s,refresh){
  if(buildTab==='Forge'&&window.ATSRegalia)resources.append(window.ATSRegalia.panel(g,s,refresh));
  if(buildTab==='Walls')resources.append(wallPanel(g,s,refresh,true));
  if(buildTab==='Trade'){
+  if(window.ATSTrade)resources.append(ATSTrade.panel(g,s,governorRefresh(resources,refresh)));
   resources.append(trade(g,s,refresh));
   const box=el('section',null,'vc-box'),label=el('label','Regular deliveries'),menu=el('select');
   for(const t of [null,...g.settlements.filter(t=>t!==s&&t.population)]){const o=el('option',t?.name||'Off');o.value=t?.id??'';o.selected=s.routeTo===t?.id;menu.append(o)}

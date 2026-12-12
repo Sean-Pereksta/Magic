@@ -100,7 +100,7 @@ function imports(g,s,plan){
       if(other===s||other.attack||!other.population||other.forge?.share===false||!other.forge?.stock[material])continue;
       if(survey(g.world,other.x,other.y).material!==material)continue;
       const f=other.forge,local=plans[f.order?.id||f.policy];
-      const spare=f.stock[material]-Math.max(3,(local?.cost[material]||0)*2);
+      const spare=f.stock[material]-Math.max(3,(local?.cost[material]||0)*2,other.tradeGoals?.[material]||0);
       const amount=Math.min(18,shortage,spare);
       if(amount<=0||best&&distance(other,s)>=distance(best,s))continue;
       if(g.kingdom.available(other).filter(a=>a.job!=='workshop'&&!a.towerId&&!a.expeditionCargo).length<2)continue;
@@ -339,6 +339,6 @@ function panel(g,s,refresh){
   if(f.notice)root.append(element('p',f.notice));
   return root;
 }
-window.ATSRegalia={survey,panel,send,deliver,plans,production,setPolicy};
+window.ATSRegalia={survey,panel,send,deliver,plans,production,setPolicy,forge};
 })();
 

@@ -76,3 +76,12 @@
  .gov-row img{width:36px;height:36px}
  .gov-order{padding:12px}
 }
+.province-council,.province-council :is(details,label,.gov-member,button,input,select){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.province-council :is(small,label,select,input){display:block}
+.province-council :is(input,select,button){width:100%;min-height:44px}
+.province-council :is(input,select){margin-top:4px}
+.province-council :is(small,label,button,details){margin:8px 0 0}
+.province-council summary{box-sizing:border-box;min-height:44px;padding:10px 0;cursor:pointer;border-top:1px solid #65968770;color:#ffe3a1;font-weight:600}
+.province-council .gov-error{color:#ffbc98}
+.province-council .gov-error:empty{display:none}
+.province-council button:disabled{opacity:.6;cursor:default}

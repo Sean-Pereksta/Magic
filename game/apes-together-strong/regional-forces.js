@@ -23,7 +23,7 @@ function threats(g,s){
 }
 function candidates(g,s,local){
  const score=a=>(a.job==='guardian'?20:0)+(a.veteran?6:0)+(a.trainingLevel||0)+(a.equipment?2:0);
- const pool=residents(g,s).filter(a=>a.id!==s.governorId&&a.id!==s.leadershipCourse?.id&&free(a)&&!a.champion&&
+ const pool=residents(g,s).filter(a=>a.id!==s.governorId&&a.id!==s.archDeputyId&&a.id!==s.leadershipCourse?.id&&free(a)&&!a.champion&&
   !['cook','caretaker','workshop','gardener'].includes(a.job)).sort((a,b)=>score(b)-score(a));
  if(local)return pool.slice(0,Math.ceil(pool.length*.55));
  // Leave at least half of the available standing guard in town.
@@ -33,7 +33,8 @@ function candidates(g,s,local){
  const absentGuards=activeAway.filter(a=>a.job==='guardian'||a.kingdomMission?.oldJob==='guardian').length;
  const minimum=Math.max(Math.ceil(standing/2),s.frontierGuardReserve||0);
  let guards=Math.max(0,standing-minimum-absentGuards);
- const available=Math.min(10,Math.floor((pool.length+activeAway.length)/4))-activeAway.length;
+ const cap=window.ATSRegions?.policy?.(g,s)==='defense'?16:10;
+ const available=Math.min(cap,Math.floor((pool.length+activeAway.length)/4))-activeAway.length;
  return pool.filter(a=>a.job!=='guardian'||guards-->0).slice(0,Math.max(0,available));
 }
 function reset(g,a){
@@ -61,7 +62,7 @@ function send(g,s,id){
  if(s.regionalExpedition)return {ok:false,reason:'Recall the current expedition first.'};
  const target=id==='king'?g.king:Array.from(g.world.sites.values()).find(t=>String(t.id)===String(id)&&t.known&&!t.cleared);
  if(!target)return {ok:false,reason:'Choose the King or a known uncleared outpost.'};
- if(region.some(t=>threats(g,t).weight))return {ok:false,reason:'Resolve the regional attack before departing.'};
+ if(region.some(t=>threats(g,t).weight||t.frontierAlarm?.until>g.time||t.regionalAlarm?.until>g.time))return {ok:false,reason:'Resolve the regional attack before departing.'};
  const parties=region.map(t=>[t,candidates(g,t,false)]);
  const count=parties.reduce((n,[,list])=>n+list.length,0);
  if(!count)return {ok:false,reason:'No spare escorts. Free more residents first.'};
@@ -106,9 +107,19 @@ function tick(g){
   }
  }
  for(const [seat,region] of regions){
-  const siege=region.filter(s=>alarms.has(s)&&(alarms.get(s).weight>=6||s.frontierAidRequested>g.time)).sort((a,b)=>alarms.get(b).weight-alarms.get(a).weight)[0];
-  if(!siege)continue;
-  for(const s of region)if(!alarms.has(s))support.set(s,{seat,siege});
+  // Split responses across simultaneous attacks. Keep each donor in one
+  // marching party, prioritizing explicit aid requests and nearby reserves.
+  const marshal=window.ATSRegions?.policy?.(g,seat)==='defense';
+  const fronts=region.filter(s=>alarms.has(s)&&(alarms.get(s).weight>=(marshal?3:6)||s.frontierAidRequested>g.time))
+   .sort((a,b)=>Number(b.frontierAidRequested>g.time)-Number(a.frontierAidRequested>g.time)||alarms.get(b).weight-alarms.get(a).weight);
+  if(!fronts.length)continue;
+  const donors=region.filter(s=>!alarms.has(s));
+  for(let i=0;donors.length;i++){
+   const siege=fronts[i%fronts.length];
+   const nearest=donors.reduce((best,s)=>distance(siege,s)<distance(siege,best)?s:best);
+   donors.splice(donors.indexOf(nearest),1);
+   support.set(nearest,{seat,siege,marshal});
+  }
  }
  for(const s of g.settlements){
   const e=s.regionalExpedition;if(!e)continue;
@@ -145,7 +156,7 @@ function tick(g){
   }
   if(!defend||s._regionalLevyAt>g.time)continue;
   s._regionalLevyAt=g.time+4;
-  const limit=local?Math.min(24,2+2*alarms.get(s).weight):Math.min(10,Math.ceil(alarms.get(defend).weight/2));
+  const limit=local?Math.min(24,2+2*alarms.get(s).weight):Math.min(aid.marshal?16:10,Math.ceil(alarms.get(defend).weight/2));
   const list=candidates(g,s,local).slice(0,Math.max(0,limit-posted));
   for(const [i,a] of list.entries()){
    deploy(g,s,a,seat,local?'local':'support',defend.id);

@@ -13,7 +13,7 @@
   const canonical = kind => aliases[kind] || kind;
   function orderFor(a, game, time = game?.time || 0) {
     if (!a || a.hp <= 0 || a.id === 'king' || a.captive || a.prisoner) return null;
-    const group = a.armyOrder && game?.siege?.groups?.[a.species];
+    const group = a.armyOrder && (game?.siege?.groupFor?.(a) || game?.siege?.groups?.[a.species]);
     if (group && group.id === a.armyOrder?.group) {
       const order = group.orders?.[a.armyOrder.index || 0];
       if (order) return canonical(order.type);

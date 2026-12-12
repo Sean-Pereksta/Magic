@@ -27,7 +27,7 @@ function trails(g){
 function encounter(g){
  const book=g.king.legendBook??={};
  for(const t of trails(g)){
-  if(book[t.archetype]||distance(g.king,t)>260||g.population>=MAX_APE_POPULATION)continue;
+  if(book[t.archetype]||distance(g.king,t)>260||g.population>=g.populationLimit)continue;
   const p=g.findOpen(g.king.x+32,g.king.y+18,16);
   if(g.world.blocked(p.x,p.y,14))continue;
   const a=g.makeApe(p.x,p.y,'follow');if(!a)continue;

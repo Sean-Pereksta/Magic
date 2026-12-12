@@ -48,7 +48,7 @@ function inventory(g,s,override) {
  const minReserve=Math.ceil(standing.length/2);
  const reserve=Math.max(minReserve,override??s.frontierGuardReserve??0);
  const spare=Math.max(0,guardsHome-reserve);
- const candidates=residents.filter(a=>free(a)&&a.id!==s.governorId&&a.id!==s.leadershipCourse?.id&&!a.champion&&
+ const candidates=residents.filter(a=>free(a)&&a.id!==s.governorId&&a.id!==s.archDeputyId&&a.id!==s.leadershipCourse?.id&&!a.champion&&
   !['cook','caretaker','gardener','workshop'].includes(a.job)&&!(a.job==='builder'&&s.projects?.some(p=>!p.done))&&
   distance(a,s)<(s.radius||100)+120).sort((a,b)=>Number(guarded(a))-Number(guarded(b))||
    (b.trainingLevel||0)-(a.trainingLevel||0)||String(a.id).localeCompare(String(b.id)));

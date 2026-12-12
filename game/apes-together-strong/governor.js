@@ -150,6 +150,131 @@ function orders(g,s,a,change,open){
  }),el('small','',s.routeStatus||'Regular deliveries send surplus supplies every 90 seconds when safe.'));
  return grid;
 }
+// Reuse the same charter editor in the village lodge and on the strategic map.
+function provincePanel(g,s,refresh,local=false,regions=ATSRegions.overview(g)){
+ const R=ATSRegions,F=ATSRegionalForces,seat=R.capital(g,s);
+ const root=el('div','province-council'),box=el('div',local?'':'rv-card');
+ const error=el('small','gov-error');
+ error.setAttribute('role','status');
+ const label=t=>t.name+' · '+t.population;
+ const note=text=>el('small','rv-note',text);
+ const describe=p=>p.name+' · '+p.policy;
+ function run(fn){
+  const result=fn();
+  if(!result.ok){error.textContent=result.reason;return}
+  refresh(result.reason);
+ }
+ function action(parent,title,fn,cls=''){
+  const b=button(title,()=>run(fn),cls);parent.append(b);return b;
+ }
+ function choice(parent,title,options,verb,fn){
+  if(!options.length)return;
+  const field=select(title,options,options[0][0],()=>{});
+  parent.append(field);
+  action(parent,verb,()=>fn(field.querySelector('select').value),'primary');
+ }
+ function group(parent,title){
+  const d=el('details');d.append(el('summary','',title));parent.append(d);return d;
+ }
+ function hallStatus(t){
+  const hall=R.hall(g,t);
+  if(hall.built){box.append(note('Government Hall complete'));return true}
+  if(hall.queued)box.append(note('Government Hall under construction'));
+  else{
+   const b=action(box,'Build Government Hall · 180 timber and 160 food',()=>R.build(g,t));
+   b.disabled=!hall.available;
+   if(hall.reason)box.append(note(hall.reason));
+  }
+  return false;
+ }
+ root.append(box,error);
+ if(!seat){
+  const chief=leader(g,s);
+  box.append(el('strong','',s.name+' · Independent'),
+   note('Each province needs a governor, a Government Hall and two villages of at least 100 residents each.'));
+  if(!local&&!chief){
+   const people=ATSCities.eligible(g,s);
+   if(people.length)choice(box,'Local governor',people.map(a=>[a.id,name(a)+' · '+rank(a)]),'Appoint governor',id=>ATSCities.appoint(g,s,id));
+   else if(s.leadershipCourse)box.append(note('Leadership training · '+Math.ceil(s.leadershipCourse.remaining)+'s remaining'));
+   else{
+    const residents=R.candidates(g,s);
+    if(residents.length)choice(box,'Train a governor · 90s',residents.map(a=>[a.id,name(a)]),
+     'Train · 150 timber and 200 food',id=>R.train(g,s,id));
+    else box.append(note('A qualified adult must be available at home.'));
+   }
+  }
+  if(chief)box.append(note('Governor '+name(chief)));
+  if(s.population<100)box.append(note(s.population+' / 100 residents'));
+  else{
+   if(hallStatus(s)&&chief){
+    const options=R.choices(g,s);
+    if(!options.length)box.append(note('A second independent village needs 100 residents to join.'));
+    choice(box,'First member village',options.map(t=>[t.id,label(t)]),'Promote to Arch Governor',id=>R.promote(g,s,id));
+   }
+   const choices=regions.filter(p=>R.ready(g,p.seat));
+   choice(box,'Existing province',choices.map(p=>[p.seat.id,describe(p)]),'Join province',
+    id=>R.attach(g,choices.find(p=>String(p.seat.id)===id).seat,s.id));
+  }
+  return root;
+ }
+ const p=regions.find(x=>x.seat===seat),role=R.mandate(seat);
+ const heading=el('strong','',p.name);
+ heading.style.color=p.color;
+ box.append(heading,note('Arch Governor '+(p.governor?name(p.governor):'unavailable')+' · '+seat.name),
+  note(p.status+' · '+p.active.length+' of '+p.members.length+' towns active'));
+ if(!p.active.length)box.append(note('Active provinces require a leader, a hall and two towns of 100 or more.'));
+ if(!R.standing(seat))hallStatus(seat);
+ box.append(select('Arch Governor role',Object.entries(R.policies).map(([id,v])=>[id,v.label]),role,
+  id=>run(()=>R.setPolicy(g,seat,id))),note(R.policies[role].detail),
+  note('Active towns also gain 20% faster production and construction.'));
+ const roster=group(box,'Member villages · '+p.members.length);
+ for(const town of p.members){
+  const row=el('div','gov-member');
+  row.append(el('span','',label(town)+(town===seat?' · Seat':'')+(p.active.includes(town)?'':' · Paused')));
+  if(town!==seat){
+   const others=regions.filter(q=>q!==p&&town.population>=100&&R.ready(g,q.seat));
+   choice(row,'Move '+town.name+' to',others.map(q=>[q.seat.id,describe(q)]),'Transfer village',id=>R.transfer(g,seat,town.id,id));
+   if(p.active.length===2&&p.active.includes(town))row.append(note('Removing this town pauses the province.'));
+   action(row,'Release '+town.name,()=>R.detach(g,seat,town.id));
+  }
+  roster.append(row);
+ }
+ choice(roster,'Independent village',R.choices(g,seat).map(t=>[t.id,label(t)]),'Add village',id=>R.attach(g,seat,id));
+ const charter=group(box,'Succession and charter'),people=R.deputies(g,seat);
+ const deputy=seat.archDeputyId;
+ const options=[['','No deputy'],...people.map(a=>[a.id,name(a)+' · '+rank(a)])];
+ if(deputy!=null&&!people.some(a=>a.id===deputy))options.push([deputy,'Deputy unavailable']);
+ charter.append(select('Deputy',options,deputy??'',id=>run(()=>R.nominate(g,seat,id))),
+  note('If the Arch Governor falls, an available deputy at home inherits the province. Otherwise the villages become independent.'));
+ const title=el('label','','Province name'),input=el('input');
+ input.type='text';input.maxLength=28;input.value=p.name;
+ title.append(input);charter.append(title);
+ action(charter,'Rename province',()=>R.rename(g,seat,input.value));
+ action(group(charter,'End regional rule'),'Confirm dissolution',()=>R.dissolve(g,seat));
+ if(!local){
+  const forces=group(box,'Regional expedition');
+  forces.append(note(F.status(g,seat)));
+  if(seat.regionalExpedition)action(forces,'Recall expedition',()=>F.recall(g,seat));
+  else if(p.active.length)choice(forces,'Destination',F.targets(g,seat).map(t=>[t.id,t.label]),'Send Arch Governor',id=>F.send(g,seat,id));
+ }
+ return root;
+}
+ATSRegions.panel=function(g,s,refresh,context={}){
+ const regions=ATSRegions.overview(g),root=provincePanel(g,s,refresh,false,regions),others=regions.filter(p=>p.seat!==s);
+ if(others.length&&context.seat){
+  const list=el('section','rv-list');
+  for(const p of others){
+   const b=button('',()=>context.seat(p.seat),'rv-entry');
+   const title=el('strong','',p.name+' · '+p.policy);
+   title.style.color=p.color;
+   const status=p.active.length?p.active.length+' active towns':p.status;
+   b.append(title,el('span','',p.seat.name+' · '+status));
+   list.append(b);
+  }
+  root.append(el('h4','','Regional seats'),list);
+ }
+ return root;
+};
 function leadership(g,s,change){
  const R=ATSRegions,F=ATSRegionalForces,seat=R.capital(g,s);
  const grid=el('div','gov-orders gov-leadership');
@@ -185,41 +310,7 @@ function leadership(g,s,change){
   choose(school,'Resident',people.map(p=>[p.id,name(p)+' · '+rank(p)]),'Start training',id=>R.train(g,s,id));
  }
  const council=section('Regional government','auto');
- const label=t=>t.name+' ('+t.population+')';
- if(!seat){
-  const hall=R.hall(g,s);
-  council.append(el('small','','At 100 residents, build a Government Hall and appoint a governor. Link a second village with at least 100 residents to promote your governor.'));
-  if(!hall.built){
-   council.append(el('strong','',hall.queued?'Government Hall under construction':Math.min(100,s.population)+' / 100 residents'),
-    el('small','',hall.reason||''));
-   if(!hall.queued)action(council,'Build Government Hall · 180 timber and 160 food',()=>R.build(g,s));
-  }else{
-   council.append(el('strong','','Government Hall complete'));
-   const options=R.choices(g,s);
-   if(!options.length)council.append(el('small','','No independent village qualifies yet.'));
-   else if(leader(g,s))choose(council,'First member village',options.map(t=>[t.id,label(t)]),'Promote to Arch Governor',id=>R.promote(g,s,id));
-  }
- }else{
-  const active=R.members(g,seat),linked=R.assigned(g,seat);
-  council.append(el('strong','',seat.name+' · '+active.length+' active of '+linked.length),
-   el('small','','Active villages gain 20% faster production and construction. A region needs its leader, hall and two villages of at least 100 residents each.'));
-  for(const town of linked){
-   const row=el('div','gov-member');
-   row.append(el('span','',label(town)+(town===seat?' · Seat':'')+(active.includes(town)?'':' · Paused')));
-   if(s===seat&&town!==seat)action(row,'Release '+town.name,()=>R.detach(g,s,town.id));
-   council.append(row);
-  }
-  if(s===seat){
-   const hall=R.hall(g,s);
-   if(!hall.built){
-    council.append(el('small','',hall.reason||'Restore the Government Hall to resume regional rule.'));
-    if(!hall.queued)action(council,'Rebuild Government Hall',()=>R.build(g,s));
-   }
-   choose(council,'Independent village',R.choices(g,s).map(t=>[t.id,label(t)]),'Add village',id=>R.attach(g,s,id));
-   const end=el('details');end.append(el('summary','','End regional rule'));
-   action(end,'Confirm dissolution',()=>R.dissolve(g,s));council.append(end);
-  }else council.append(el('small','','Manage villages and expeditions at '+seat.name+'.'));
- }
+ council.append(provincePanel(g,s,()=>change(),true));
  const command=section('Defense and expeditions','defense');
  command.append(el('small','','Governors rally defenders when attacked. Large attacks can draw reinforcements from active member villages.'),
   el('strong','',F.status(g,s)));
