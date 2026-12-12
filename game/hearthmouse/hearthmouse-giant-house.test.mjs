@@ -101,3 +101,51 @@ test("inflated pathfinding cells exactly match the flat list with open and close
   list.push({...door,active:true});
   assert.equal(I.lineClear(v(-1,0),v(1,0),.055,list,"mouse"),false);
 });
+
+test("both measuring boards are walkable in either direction across every layout",()=>{
+  for(const layout of PLANS.keys()) {
+    const e=player(), home=buildGiantHouse(e,I,layout);
+    for(const [name, north, south] of [["Tailor’s rule",.54,.46],["Pastry board",.86,.91]]) {
+      const c=home.raised.find(c=>c.name===name);
+      assert.ok(c && !c.catLanding);
+      for(const dir of [-1,1]){
+        const t=buildTraversal(e,I);
+        e.onGround=true; e.verticalVelocity=0;
+        e.playerPosition.set((c.minX+c.maxX)/2,.025,dir>0?c.minZ-.18:c.maxZ+.18);
+        t.elevation=dir>0?north:south;
+        for(let i=0;i<195 && (dir>0?e.playerPosition.z<c.maxZ+.13:e.playerPosition.z>c.minZ-.13);i++){
+          tick(e,t,0,dir);
+          assert.ok(t.elevation>.4,name+" fall");
+        }
+        assert.equal(t.elevation,dir>0?south:north,name+" layout "+layout+" dir "+dir);
+      }
+    }
+  }
+});
+
+test("gallery ladders, shelf returns and trellis have continuous, traversable surfaces",()=>{
+  for(const layout of PLANS.keys()){
+    const e=player(),home=buildGiantHouse(e,I,layout);
+    for(const label of ["Clock gallery","Orchid walk","Garden trellis"]){
+      const route=home.routes.find(r=>r.label===label&&r.collider.name===label&&r.kind!=="cord");
+      assert.ok(route);
+      const t=buildTraversal(e,I);t.elevation=route.base;
+      e.playerPosition.copy(route.start);e.onGround=true;
+      for(let i=0;i<160;i++){
+        tick(e,t,route.direction,route.dirZ);
+        if(!t.climb&&t.elevation===route.top.y)break;
+      }
+      assert.equal(t.elevation,route.top.y,label+" layout "+layout);
+    }
+    for(const c of home.raised.filter(c=>c.name==="Rafter return"||c.name==="Vine span")){
+      const t=buildTraversal(e,I);t.elevation=c.maxY;
+      const x=(c.minX+c.maxX)/2;
+      e.playerPosition.set(x,.025,c.minZ-.12);
+      e.onGround=true;
+      for(let i=0;i<340&&e.playerPosition.z<c.maxZ+.12;i++){
+        tick(e,t,0,1);assert.equal(t.elevation,c.maxY,c.name+" layout "+layout);
+      }
+      assert.ok(e.playerPosition.z>=c.maxZ+.12,c.name+" is blocked in layout "+layout);
+    }
+  }
+});

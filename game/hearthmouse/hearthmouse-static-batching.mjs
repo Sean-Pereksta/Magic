@@ -1,3 +1,4 @@
+import { installHouseOcclusion } from "./hearthmouse-house-occlusion.mjs";
 import { staticMaterialKey, createSceneryBatch, disposeSceneryBatch } from "./hearthmouse-scenery-palette.mjs";
 import { registerFrameVisualStage } from "./hearthmouse-performance-manager.mjs";
 
@@ -5,11 +6,21 @@ const STATIC_NAMES = /^(?:living-floor|kitchen-floor|north-wall|south-wall|west-
 const EXCLUDE = /door|nest|stockpile|mouse|cat|hole|tunnel|refuge|shelter|gap|night-|food|trap|vacuum|dog|lamp|light|curtain|climb|household/i;
 const stateByWorld = new WeakMap();
 
+// Only merge fixed trim, never route handles, trap mechanisms or tunnel
+// interiors (which can be enabled independently during transit).
+const TRIM = /^(?:mouse-hole-(?:recess|chipped-plaster|top|side|splinter|paper-clue|pipe|crumb|fabric-fringe)|mouse-vent-slat|mouse-tunnel-(?:floor|roof))-/;
+function staticDetail(node) {
+  return (node.parent?.name === "hearthmouse-living-house-night" && TRIM.test(node.name)) ||
+    (node.parent?.name === "hearthmouse-noisy-floor-details" && node.name.startsWith("noise-detail-"));
+}
+
 export function staticBatchEligible(node, root, dynamic = new Set()) {
   if (!node?.isMesh || node.isSkinnedMesh || node.morphTargetInfluences || Array.isArray(node.material) || dynamic.has(node)) return false;
   if (node.children?.length || node.material?.transparent || node.material?.opacity < 1 || node.material?.onBeforeCompile?.__custom) return false;
   if (!node.geometry?.attributes?.normal || !node.geometry.attributes.uv || node.userData?.__hearthmousePersistentStructure) return false;
-  if (EXCLUDE.test(node.name) || node.userData?.interactive || node.userData?.dynamic || node.userData?.__staticVisualBatch) return false;
+  if (node.userData?.interactive || node.userData?.dynamic || node.userData?.__mouseTunnelRoute || node.userData?.__staticVisualBatch) return false;
+  if (staticDetail(node)) return true;
+  if (EXCLUDE.test(node.name)) return false;
   if (node.parent === root) return STATIC_NAMES.test(node.name);
   // Only explicit construction-time marks qualify deeper room furniture/decor.
   return node.userData?.staticScenery === true;
@@ -20,6 +31,7 @@ export function batchStaticScenery(engine, I) {
   let state = stateByWorld.get(root);
   if (!state) {
     stateByWorld.set(root, state = { groups: new Map() });
+    installHouseOcclusion(engine);
     // Three propagates a forced matrix refresh from auto-updating parents even
     // to hidden children. Only the house and scene anchors are stationary.
     for (const anchor of [engine.scene, root]) {
@@ -35,9 +47,22 @@ export function batchStaticScenery(engine, I) {
   // layout without detaching each of its children from their old parents.
   const groups = new Map();
   root.traverse(node => {
+    // Nightly roots and carved passage transforms are fixed after placement.
+    // Let moving children (vacuum, trap bars) keep their own matrix updates.
+    if (node.matrixAutoUpdate && (node.name === "hearthmouse-living-house-night" ||
+        node.name === "hearthmouse-noisy-floor-details" || node.name.startsWith("mouse-tunnel-interior-") ||
+        node.parent?.name.startsWith("mouse-tunnel-interior-"))) {
+      node.updateMatrix();
+      node.matrixAutoUpdate = false;
+    }
     if (!staticBatchEligible(node, root, dynamic) || node.userData.__hearthmouseStructureRemoved) return;
     if (!node.visible && !node.userData.__staticBatched) return;
-    const key = `${node.parent.uuid}:${staticMaterialKey(node)}:${node.castShadow}:${node.receiveShadow}:${node.renderOrder}:${node.layers.mask}`;
+    const detail = staticDetail(node);
+    if (detail) node.userData.sceneryPalette = true;
+    // Keep trim batches local so that a doorway downstairs doesn't keep
+    // every other entrance throughout the house in the same draw.
+    const cell = detail ? Math.floor(node.position.x / 7) + "," + Math.floor(node.position.z / 7) : "";
+    const key = `${cell}:${node.parent.uuid}:${staticMaterialKey(node)}:${node.castShadow}:${node.receiveShadow}:${node.renderOrder}:${node.layers.mask}`;
     let group = groups.get(key);
     if (!group) groups.set(key, group = { nodes: [], signature: "" });
     group.nodes.push(node);
@@ -86,10 +111,10 @@ registerFrameVisualStage("bake-static-scenery", engine => {
   const state = stateByWorld.get(root);
   const revision = engine.__expansion?.routeRevision;
   const layout = engine.__giantHouse?.root;
-  if (state && state.layout === layout && state.night === engine.snapshot.night &&
+  if (state && state.nightRoot === engine.__livingHouse.root && state.layout === layout && state.night === engine.snapshot.night &&
       state.revision === revision && state.children === root.children.length) return;
   batchStaticScenery(engine, I);
   Object.assign(stateByWorld.get(root), {
-    layout, night: engine.snapshot.night, revision, children: root.children.length,
+    layout, nightRoot: engine.__livingHouse.root, night: engine.snapshot.night, revision, children: root.children.length,
   });
 });

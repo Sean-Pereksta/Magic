@@ -1,6 +1,7 @@
 import { foodLoad } from "./hearthmouse-survival-core.mjs";
 import { registerCharacterVisualStage, registerFrameVisualStage } from "./hearthmouse-performance-manager.mjs";
 import "./hearthmouse-cat-bite.mjs";
+import { groundCharacter, sculptCharacter, sculptPlayerPaws, useDistantMouse } from "./hearthmouse-character-sculpt.mjs";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -9,31 +10,14 @@ const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 export function prepareProceduralRig(actor) {
   const rig = actor?.rig;
   if (!rig?.root?.getObjectByName || !rig.body?.scale || !rig.headPivot || rig.__livingProcedural) return rig?.__livingProcedural;
-  if (actor.id === "pepper") {
-    rig.body.material.color.setHex(0xd7d2c8);
-    const stripe = rig.root.getObjectByName("cat-back-stripe");
-    stripe?.material?.color?.setHex(0x716f70);
-  }
-  const geometries = new Map();
-  const retired = new Set();
   let trianglesBefore = 0, trianglesAfter = 0;
-  rig.root.traverse((node) => {
-    if (!node.isMesh) return;
-    const geometry = node.geometry;
-    if (!geometry) return;
-    trianglesBefore += (geometry.index?.count ?? geometry.attributes?.position?.count ?? 0) / 3;
-    if (geometry.type === "SphereGeometry" && geometry.parameters?.radius === 1) {
-      // Smooth silhouettes at mouse scale, with one unit sphere for each detail tier.
-      const segments = /body|head|chest|rump/.test(node.name) ? 18 : 12;
-      if (!geometries.has(segments)) geometries.set(segments, new geometry.constructor(1, segments, Math.round(segments * 0.7)));
-      node.geometry = geometries.get(segments);
-      retired.add(geometry);
-    }
-    trianglesAfter += (node.geometry.index?.count ?? node.geometry.attributes?.position?.count ?? 0) / 3;
-    node.frustumCulled = true;
-    if (/whisker|glint|pupil|stripe|inner-ear/.test(node.name)) node.castShadow = false;
+  const triangles = node => node.isMesh ? (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3 : 0;
+  rig.root.traverse(node => { trianglesBefore += triangles(node); });
+  const sculpt = sculptCharacter(actor);
+  rig.root.traverse(node => {
+    if (node.visible) trianglesAfter += triangles(node);
+    if (node.isMesh) node.frustumCulled = true;
   });
-  for (const geometry of retired) geometry.dispose();
   const knees = [];
   for (const leg of rig.legs ?? []) {
     const knee = new rig.root.constructor();
@@ -45,12 +29,12 @@ export function prepareProceduralRig(actor) {
     }
     leg.add(knee); knees.push(knee);
   }
-  const state = { knees,
+  const state = { knees, sculpt,
     x: rig.root.position.x, z: rig.root.position.z, yaw: rig.root.rotation.y, speed: 0, stride: 0, turn: 0,
     baseScaleY: rig.body?.scale.y ?? 1,
     rump: rig.root.getObjectByName("cat-rump"),
-    bib: rig.root.getObjectByName("cat-bib"),
-    blink: 0, trianglesBefore, trianglesAfter,
+    offset: String(actor.member?.id || actor.id || "a").charCodeAt(0) * 0.79,
+    focus: 0.82, trianglesBefore, trianglesAfter,
   };
   rig.root.userData.characterSource = "procedural";
   rig.__livingProcedural = state;
@@ -66,6 +50,7 @@ export function updateProceduralActor(actor, context) {
   // Measure travel across scheduled samples; actor.speed is a maximum for mice.
   const speed = clamp(Math.hypot(rig.root.position.x - s.x, rig.root.position.z - s.z) / dt, 0, 5.5);
   s.x = rig.root.position.x; s.z = rig.root.position.z;
+  groundCharacter(actor, s, context.engine);
   const turn = clamp(angle(rig.root.rotation.y - s.yaw) / dt, -5, 5);
   const acceleration = clamp((speed - s.speed) / dt, -6, 6);
   s.turn += (turn - s.turn) * (1 - Math.exp(-9 * dt));
@@ -87,7 +72,6 @@ export function updateProceduralActor(actor, context) {
     rig.body.position.y = 0.28 - lower + bob;
     rig.chest.position.y = 0.29 - lower + bob;
     if (s.rump) s.rump.position.y = 0.29 - lower * 0.65 + bob;
-    if (s.bib) s.bib.position.y = 0.27 - lower + bob;
     rig.headPivot.parent.position.y = 0.39 - lower * 0.72;
     // The old rig update assigned y = crouch * .35, erasing the .25 hip height.
     for (let i = 0; i < rig.legs.length; i++) {
@@ -109,11 +93,15 @@ export function updateProceduralActor(actor, context) {
       ear.rotation.z = (i ? 1 : -1) * (crouch || windup ? 0.22 : 0.04);
       ear.rotation.y += Math.sin(time * 1.8 + i * 2) * 0.09;
     });
-    const blink = Math.sin(time * 0.72 + (actor.id?.length ?? 0)) > 0.997;
-    rig.eyes.forEach((eye) => { eye.scale.y = 0.047 * (blink ? 0.17 : 1); });
+    rig.tail[0].position.y = 0.34 - lower * 0.65 + bob;
     rig.tail.forEach((part, i) => { part.rotation.y += -s.turn * 0.014 + (crouch ? Math.sin(time * 4 - i * 0.5) * 0.025 : 0); });
   } else {
     const carrying = !!actor.carriedFood;
+    if (carrying) poseCarriedFood(actor.carriedFood, time, speed, false);
+    if (useDistantMouse(actor, s, context.engine.playerPosition, moving)) {
+      context.recordAnimationSample?.();
+      return;
+    }
     rig.headPivot.rotation.x = carrying ? -0.13 : Math.sin(time * 4.1) * 0.03;
     rig.headPivot.rotation.y *= actor.task === "escaping" ? 1.4 : 0.6;
     for (let i = 0; i < (rig.paws?.length ?? 0); i++) {
@@ -124,7 +112,30 @@ export function updateProceduralActor(actor, context) {
     const squeeze = actor.__tunnelSqueeze ?? 0;
     rig.body.scale.y *= 1 - squeeze * 0.28;
     rig.headPivot.position.y = 0.067 - squeeze * 0.015;
-    if (carrying) poseCarriedFood(actor.carriedFood, time, speed, false);
+  }
+  if (s.sculpt) {
+    const cat = context.kind === "cat";
+    const alert = actor.state === "chase" || actor.pouncePhase === "flight" || actor.task === "escaping";
+    const offset = s.offset;
+    const beat = Math.sin(time * 1.38 + offset);
+    const blink = alert ? 0 : clamp((beat - 0.99) * 100, 0, 1);
+    for (const eye of s.sculpt.eyes) eye.scale.y = 1 - 0.93 * blink;
+    if (cat) {
+      const focus = alert ? 1.75 : actor.state === "search" || actor.pouncePhase === "windup" ? 1.24 : 0.82;
+      const response = 1 - Math.exp(-9 * dt);
+      s.focus += (focus - s.focus) * response;
+      // Both irises share a material. Ease out of the behavior stage’s
+      // tell after the wind-up ends, including when a pounce is cancelled.
+      const iris = s.sculpt.eyes[0].material;
+      if (actor.pouncePhase !== "windup") iris.emissiveIntensity += ((alert ? 1.32 : 0.84) - iris.emissiveIntensity) * response;
+      for (const pupil of s.sculpt.pupils) pupil.scale.set(s.focus, 1, 1);
+    } else {
+      const sniff = Math.sin(time * 21 + offset) * (0.4 + 0.6 * Math.sin(time * 3.7 + offset));
+      s.sculpt.nose.position.y = -0.005 + sniff * 0.0018;
+      for (let i = 0; i < rig.ears.length; i++) {
+        rig.ears[i].rotation.y = (i ? -1 : 1) * (0.24 + 0.08 * sniff + 0.28 * moving);
+      }
+    }
   }
   context.recordAnimationSample?.();
 }
@@ -153,15 +164,12 @@ registerFrameVisualStage("living-player-carry", (engine) => {
     for(const piece of view.children){
       if(piece.name==="player-paw"){
         piece.position.set(Math.sign(piece.position.x)*.049,-.071,-.083);
-        piece.scale.multiplyScalar(.54);
       } else if(piece.name==="player-snout" || piece.name==="player-nose"){
         piece.position.set(0,-.076,piece.name==="player-nose"?-.097:-.076);
         piece.scale.multiplyScalar(.33);
-      } else if(piece.isLine) {
-        piece.scale.setScalar(.44);
-        piece.position.y=-.047;
       }
     }
+    sculptPlayerPaws(view);
   }
   if (view && !view.userData.carryPaws) view.userData.carryPaws = view.children.filter(p => p.name === "player-paw")
     .map(paw => ({ paw, rest: paw.position.clone(), roll: paw.rotation.z }));

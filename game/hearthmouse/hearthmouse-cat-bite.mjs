@@ -88,7 +88,7 @@ function prepareMouth(cat, I) {
   const head = rig?.headPivot;
   const muzzle = head?.getObjectByName("cat-muzzle");
   const sphere = muzzle?.geometry;
-  const Cone = rig?.ears?.[0]?.children[0]?.geometry?.constructor;
+  const Cone = rig?.__livingProcedural?.sculpt?.coneConstructor ?? rig?.ears?.[0]?.children[0]?.geometry?.constructor;
   if (!sphere || !Cone || !I?.Mesh) return null;
 
   // The original pivot also anchors cat vision. Pose only its visible parts.
@@ -200,7 +200,7 @@ export function installCatBiteAnimations(I = globalThis.window?.HearthmouseInter
     const wasAlive = mouse?.member?.alive;
     const result = mouseCaught.call(this, mouse, cat);
     if (cat && wasAlive && !mouse.member.alive) {
-      const coat = mouse.rig?.body?.material?.color?.getHex() ?? 0x82705f;
+      const coat = mouse.rig?.__livingProcedural?.sculpt?.coatHex ?? mouse.rig?.body?.material?.color?.getHex() ?? 0x82705f;
       bites.set(cat, { started: this.time, player: false, coat });
     }
     return result;

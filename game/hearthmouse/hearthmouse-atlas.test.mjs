@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { bundledRuntime } from "./hearthmouse-runtime-fixture.mjs";
+import { buildGiantHouse, PLANS } from "./hearthmouse-giant-house.mjs";
+import { ROOM_LAYOUTS, DOORWAY_CORRIDORS } from "./hearthmouse-circulation-layout.mjs";
+import { atlasSnapshot } from "./hearthmouse-atlas.mjs";
+
+const { I, world } = bundledRuntime();
+function engine(layout = 0) {
+  const engine = {
+    world: world(new I.Group()), snapshot: { night: 1 }, __expansion: {},
+    playerPosition: new I.Vector3(-6.8, .025, 3.75), playerElevation: 0, yaw: -Math.PI / 2,
+  };
+  buildGiantHouse(engine, I, layout);
+  return engine;
+}
+
+test("the house map reveals only open connections and follows temporary door events", () => {
+  const e = engine();
+  const first = atlasSnapshot(e);
+  assert.equal(first.room, "living");
+  assert.equal(first.player.degrees, 90);
+  assert.deepEqual(first.doors.map(d => d.id), ["garden-door", "main-shortcut"]);
+  e.__expansion.temporaryRoomId = "study";
+  const early = atlasSnapshot(e);
+  assert.equal(early.ground.find(room => room.id === "study").open, true);
+  assert.ok(early.doors.some(d => d.id === "study-door"));
+  assert.ok(!early.doors.some(d => d.id === "children-door"));
+  e.__expansion.temporaryRoomId = null;
+  assert.equal(atlasSnapshot(e).ground.find(room => room.id === "study").open, false);
+  e.snapshot.night = 11;
+  const late = atlasSnapshot(e);
+  assert.equal(late.ground.filter(r => r.open).length, ROOM_LAYOUTS.length);
+  assert.deepEqual(late.doors, DOORWAY_CORRIDORS);
+});
+
+test("the map follows all three stair flights and the built walls in every house", () => {
+  for (const layout of PLANS.keys()) {
+    const e = engine(layout);
+    const { stairs, furniture } = atlasSnapshot(e);
+    assert.deepEqual(stairs.map(s => [s.from, s.to]), [
+      ["living", "attic"], ["kitchen", "greenhouse"], ["backyard", "attic"],
+    ]);
+    const wall = furniture.filter(c => c.name === "timber-upper" && c.minX < 0 && c.maxX > 0);
+    for (const z of PLANS[layout].doors) assert.ok(!wall.some(c => c.minZ < z && c.maxZ > z));
+    assert.ok(wall.length);
+    for (const stair of stairs) {
+      e.playerPosition.copy(stair.bottom);
+      e.playerElevation = 0;
+      const start = atlasSnapshot(e);
+      assert.equal(start.upstairs, false);
+      assert.equal(start.room, stair.from);
+      e.playerPosition.copy(stair.top);
+      e.playerElevation = stair.top.y;
+      const end = atlasSnapshot(e);
+      assert.equal(end.upstairs, true);
+      assert.equal(end.room, stair.to);
+    }
+  }
+});
