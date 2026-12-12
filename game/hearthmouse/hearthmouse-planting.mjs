@@ -85,6 +85,7 @@ export function plantHouse(I,place,plan,layout) {
       for(let i=0;i<48;i++) {
         const x=i<24?-10+i*.408:i<36?-10.14:-.42;
         const z=i<24?13.45:7.05+(i%12)*.52;
+        if (x > -1 && Math.abs(z-10.62) < .72) continue;
         blooming(x,0,z,.48+rand()*.98,petals[(i+layout)%5]);
       }
       for(let i=0;i<168;i++){

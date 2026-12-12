@@ -1,3 +1,4 @@
+import { houseLamps } from "./hearthmouse-house-lamps.mjs";
 import { normalizeGraphicsQuality } from "./hearthmouse-graphics-quality-core.mjs";
 
 const GOVERNOR_KEY = "__hearthmousePerformanceGovernor";
@@ -153,7 +154,10 @@ export function applyActorShadowBudget(engine, quality) {
 function rememberLight(light) {
   let baseline = lightBaselines.get(light);
   if (!baseline) {
-    baseline = { visible: light.visible !== false, castShadow: !!light.castShadow };
+    baseline = {
+      visible: light.visible !== false, castShadow: !!light.castShadow,
+      shadowStrength: light.shadow?.intensity, shadowUpdates: light.shadow?.autoUpdate,
+    };
     lightBaselines.set(light, baseline);
   }
   return baseline;
@@ -214,9 +218,27 @@ export function applyLightBudget(engine, quality, cache = getSceneCache(engine))
   }
   shadowCandidates.sort((a, b) => a.roomDepth - b.roomDepth || a.distance - b.distance);
   const allowed = new Set(shadowCandidates.slice(0, budget.maxShadowedLights).map((entry) => entry.light));
-  for (const entry of shadowCandidates) {
-    const desired = allowed.has(entry.light);
-    if (entry.light.castShadow !== desired) entry.light.castShadow = desired;
+  // Three compiles a different material program for *each shadow type*
+  // whenever castShadow changes. The three permanent lights use the same
+  // shader layout on both sides of a doorway. An idle slot draws no
+  // shadow map, and its strength uniform is zero until the next handoff.
+  for (const {light} of shadowCandidates) {
+    const selected = allowed.has(light);
+    const baseline = rememberLight(light);
+    const shadow = light.shadow;
+    if (!shadow || baseline.shadowStrength == null || baseline.shadowUpdates == null) {
+      light.castShadow = selected;
+      continue;
+    }
+    light.castShadow = true;
+    const strength = selected ? baseline.shadowStrength : 0;
+    if (selected && shadow.intensity !== strength && engine.renderer?.shadowMap?.enabled) {
+      engine.renderer.shadowMap.needsUpdate = true;
+      shadow.needsUpdate = true;
+    }
+    shadow.intensity = strength;
+    shadow.autoUpdate = selected && baseline.shadowUpdates;
+    if (!selected) shadow.needsUpdate = false;
   }
   return { activeLights, activeShadowedLights: allowed.size };
 }
@@ -286,6 +308,7 @@ export class HearthmousePerformanceGovernor {
         console.warn("Hearthmouse could not update its graphics budget.", error);
       }
     };
+    houseLamps(engine);
     this.configureShadowRenderer();
     this.applyResolution(true);
     this.applyBudgets(true);

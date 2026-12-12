@@ -145,3 +145,49 @@ test("major living-house events cover lighting, guests, vacuum, dog, catnip, win
   assert.match(source, /secretEntranceSearch/);
 });
 
+
+test("both ends of every passage are reachable from the nest and have clear landings in all five houses", async () => {
+  const { bundledRuntime } = await import("./hearthmouse-runtime-fixture.mjs");
+  const { installExpansionSightGuard } = await import("./hearthmouse-expansion-startup-guard.mjs");
+  const { installEnginePatches } = await import("./hearthmouse-expansion-core.mjs");
+  const { installBackroomDecor } = await import("./hearthmouse-backroom-decor.mjs");
+  const { clearExpandedDoorwayFloorboards } = await import("./hearthmouse-doorway-baseboard-fix.mjs");
+  const { buildGiantHouse, PLANS } = await import("./hearthmouse-giant-house.mjs");
+  const { connectedByFloor } = await import("./hearthmouse-navigation.mjs");
+  const { openTunnelLinks } = await import("./hearthmouse-circulation-layout.mjs");
+  const { I, world } = bundledRuntime();
+  const oldWindow = globalThis.window;
+  globalThis.window = { HearthmouseInternals: I };
+  try {
+    const engine = Object.assign(Object.create(I.Engine.prototype), {
+      scene: new I.Group(), snapshot: { night: 12, population: 4 }, time: 1,
+      mice: [], cats: [], foods: [], playerPosition: new I.Vector3(-4, .025, 2),
+      playerView: new I.Group(), playerElevation: 0, isTouchOnlyDevice: () => false,
+    });
+    engine.world = world(engine.scene);
+    installExpansionSightGuard(engine, I);
+    installEnginePatches(I);
+    engine.chooseNightEvent(1);
+    engine.__expansion.campaignSeed = 1337;
+    engine.chooseNightEvent(12);
+    assert.ok(installBackroomDecor(engine, I));
+    clearExpandedDoorwayFloorboards(engine);
+    for (const layout of PLANS.keys()) {
+      buildGiantHouse(engine, I, layout);
+      const { colliders, giantSolids, nestDeposit } = engine.world;
+      const solid = giantSolids.filter(c => c.active !== false && (!c.catOnly || c.minY > .018) && c.minY < .11 && c.maxY > .018);
+      for (const { a, b } of openTunnelLinks(12)) {
+        for (const [source, target] of [[a, b], [b, a]]) {
+          const start = new I.Vector3(source.x, .025, source.z);
+          assert.ok(connectedByFloor(nestDeposit, start, .055, colliders, "mouse"), layout + " " + source.id);
+          const exit = tunnelTransitPoint(source, target, 1);
+          const mouth = new I.Vector3(target.x, .025, target.z);
+          const landing = new I.Vector3(exit.x, .025, exit.z);
+          assert.ok(I.lineClear(mouth, landing, .055, solid, "mouse"), layout + " " + target.id);
+        }
+      }
+    }
+  } finally {
+    globalThis.window = oldWindow;
+  }
+});

@@ -2,14 +2,14 @@ import { registerFrameVisualStage } from "./hearthmouse-performance-manager.mjs"
 
 export const CAT_DIFFICULTIES = Object.freeze({
   gentle: Object.freeze({
-    label: "Gentle", description: "Cats rely on direct pursuit and give you more time to dodge.",
+    label: "Gentle", description: "More time to dodge. Cats stick to direct pursuit.",
     detection: 0.78, ambushChance: 0, stalkChance: 0.12, interceptChance: 0.12,
     tacticCooldown: 14, stalkTime: 4, leadTime: 0, searches: 0, searchDistance: 0,
     habitRate: 0.65, watchTime: 0, distractionChance: 1.35,
     pounceRange: 1.35, pounceLead: 0.03, windupScale: 1.22, recovery: 0.83,
   }),
   standard: Object.freeze({
-    label: "Standard", description: "Cats stalk, cut off a visible escape and search where they last saw you.",
+    label: "Standard", description: "Cats cut off retreats. New hunters spread through the house each night.",
     detection: 1.08, ambushChance: 0.22, stalkChance: 0.51, interceptChance: 0.88,
     tacticCooldown: 10, stalkTime: 4.8, leadTime: 0.4, searches: 1, searchDistance: 0.85,
     habitRate: 1, watchTime: 4, distractionChance: 1,
@@ -50,8 +50,38 @@ export function applyCatDifficulty(engine) {
   engine.catDifficulty = selectedCatDifficulty(engine);
 }
 
+// Cat perception and tactics get more demanding as territory opens up.
+// Keep the original first night, Gentle behavior and readable attack windows.
+// Profiles are shared across all cats and never allocated in the frame loop.
+function laterNight(base, night) {
+  if (night === 1 || base === CAT_DIFFICULTIES.gentle) return base;
+  const pressure = Math.min(night - 1, 11) / 11 + Math.max(night - 12, 0) / 36;
+  return Object.freeze({
+    ...base,
+    detection: base.detection * (1 + .15 * pressure),
+    ambushChance: base.ambushChance + .10 * pressure,
+    interceptChance: Math.min(1, base.interceptChance + .1 * pressure),
+    tacticCooldown: base.tacticCooldown * (1 - .22 * pressure),
+    stalkTime: base.stalkTime * (1 - .15 * pressure),
+    leadTime: base.leadTime + .12 * pressure,
+    searches: Math.min(3, base.searches + (night >= 7 ? 1 : 0) + (night >= 15 ? 1 : 0)),
+    searchDistance: base.searchDistance + .25 * pressure,
+    watchTime: base.watchTime + 1.3 * pressure,
+    distractionChance: base.distractionChance * (1 - .2 * pressure),
+    pounceRange: base.pounceRange + .14 * pressure,
+    pounceLead: base.pounceLead + .035 * pressure,
+    windupScale: Math.max(.7, base.windupScale - .08 * pressure),
+    recovery: Math.max(.44, base.recovery - .07 * pressure),
+  });
+}
+
+const profiles = Object.fromEntries(Object.entries(CAT_DIFFICULTIES).map(([id, base]) =>
+  [id, Array.from({ length: 26 }, (_, i) => laterNight(base, i + 1))]));
+
 export function catDifficultyProfile(engine) {
-  return CAT_DIFFICULTIES[normalizeDifficulty(engine.catDifficulty)];
+  const id = normalizeDifficulty(engine.catDifficulty);
+  const night = Math.max(1, Math.min(26, engine.snapshot?.night | 0));
+  return profiles[id][night - 1];
 }
 
 function mountDifficultyControl(engine) {
@@ -63,7 +93,7 @@ function mountDifficultyControl(engine) {
   const title = document.createElement("span");
   const select = document.createElement("select");
   const description = document.createElement("small");
-  title.textContent = "Cat difficulty";
+  title.textContent = "Predator difficulty";
   label.className = "hearthmouse-cat-difficulty";
   select.setAttribute("aria-describedby", "hearthmouse-cat-difficulty-description");
   description.id = "hearthmouse-cat-difficulty-description";

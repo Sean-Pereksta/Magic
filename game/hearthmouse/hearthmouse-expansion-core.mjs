@@ -105,6 +105,7 @@ export class SpatialGrid {
 export class FoodCandidateCache {
   constructor() {
     this.entries = new Map();
+    this.blocked = new WeakMap();
     this.revision = 0;
     this.valid = false;
   }
@@ -135,6 +136,19 @@ export class FoodCandidateCache {
     this.valid = true;
     this.revision++;
     return this;
+  }
+
+  // Only share failures confirmed from the nest. A single mouse stuck
+  // behind a chair cannot blacklist a meal for the whole colony.
+  markUnreachable(food, routeRevision, now) {
+    const { x, z } = food.mesh.position;
+    this.blocked.set(food, { x, z, routeRevision, until: now + 1.2 });
+  }
+
+  unreachable(food, routeRevision, now) {
+    const last = this.blocked.get(food);
+    return !!last && last.routeRevision === routeRevision && now < last.until &&
+      food.mesh.position.x === last.x && food.mesh.position.z === last.z;
   }
 
   get(food) {
@@ -898,7 +912,18 @@ function ensureExpansion(engine) {
   return expansion;
 }
 
+// The base three-wide row advances through the nest wall at member 22.
+// Keep large families inside the woodwork and away from the deposit point.
+export function placeLargeColony(position, center, index, count) {
+  if (count <= 21) return;
+  const side = Math.ceil(Math.sqrt(count));
+  const dx = index % side / (side - 1), dz = Math.floor(index / side) / (side - 1);
+  position.x = center.x - .30 + .82 * dx;
+  position.z = center.z - .45 + .88 * dz;
+}
+
 function initializeMouse(engine, mouse, index, policy = "balanced", I = window.HearthmouseInternals) {
+  placeLargeColony(mouse.rig.root.position, engine.world.nestCenter, index, engine.mice.length);
   mouse.delay = Math.min(mouse.delay, initialForagerDelay(policy, index, Math.random()));
   mouse.aiDecisionTimer = 0.04 + (index % 8) * 0.027;
   mouse.safeTimer = 0;
@@ -1470,9 +1495,9 @@ function buildExpandedHouse(engine, expansion, I) {
   const roomOpenings = {
     hallway: { south: [{ center: -1.3, width: 1.4 }], east: [{ center: -8.9, width: 1.3 }], north: [{ center: -3, width: 1.05 }, { center: 0.45, width: 1.05 }], west: [{ center: -9, width: 0.72 }] },
     pantry: { south: [{ center: 4.5, width: 1.25 }], west: [{ center: -8.9, width: 1.3 }], east: [{ center: -8.9, width: 1.1 }] },
-    dining: { north: [{ center: 3.6, width: 1.4 }], south: [{ center: 3.6, width: 1.1 }] },
-    bathroom: { south: [{ center: -3, width: 1.05 }] },
-    bedroom: { south: [{ center: 0.45, width: 1.05 }] },
+    dining: { west: [{ center: 10.62, width: 1.1 }], north: [{ center: 3.6, width: 1.4 }], south: [{ center: 3.6, width: 1.1 }] },
+    bathroom: { east: [{ center: -12.56, width: 1.02 }], south: [{ center: -3, width: 1.05 }] },
+    bedroom: { west: [{ center: -12.56, width: 1.02 }], south: [{ center: 0.45, width: 1.05 }] },
     children: { south: [{ center: -7.7, width: 1.15 }] },
     utility: { west: [{ center: 4.05, width: 1.2 }], east: [{ center: 4, width: 1.2 }] },
     mudroom: { north: [{ center: 3.6, width: 1.1 }] },
@@ -1520,6 +1545,8 @@ function buildExpandedHouse(engine, expansion, I) {
   addDoor("hallway-door", "hallway", 2, -1.3, -6.33, 1.28, 0.16);
   addDoor("pantry-hall-door", "pantry", 4, 2.05, -8.9, 0.16, 1.18);
   addDoor("pantry-kitchen-door", "pantry", 4, 4.5, -6.33, 1.14, 0.16);
+  addDoor("patio-door", "dining", 5, 0.4, 10.62, 0.16, 1.1);
+  addDoor("suite-door", "bedroom", 7, -1.3, -12.56, 0.16, 1.02);
   addDoor("dining-door", "dining", 5, 3.6, 6.33, 1.28, 0.16);
   addDoor("bathroom-door", "bathroom", 6, -3, -11.75, 0.95, 0.16);
   addDoor("bedroom-door", "bedroom", 7, 0.45, -11.75, 0.95, 0.16);
@@ -1693,6 +1720,8 @@ function createNavigationEdges(I) {
   const V = I.Vector3;
   const edge = (a, b, x, z, options = {}) => ({ a, b, point: new V(x, 0.025, z), ...options });
   return [
+    edge("backyard", "dining", 0.18, 10.62, { doorId: "patio-door" }),
+    edge("bathroom", "bedroom", -1.3, -12.56, { doorId: "suite-door" }),
     edge("living", "backyard", -8.55, 6.38),
     edge("living", "kitchen", 0, 0, { dynamicProp: "main-shortcut" }),
     edge("living", "study", -7.65, -6.18, { unlockNight: 6 }),
@@ -1860,6 +1889,7 @@ function eventExtraSpawns(set, I, night) {
 
 function updateEnvironmentalWindow(engine, expansion, delta) {
   expansion.frame++;
+  expansion.foodRouteProbes = 0;
   expansion.playerRoom = roomForPosition(engine.playerPosition.x, engine.playerPosition.z);
   for (let index = expansion.dangerSignals.length - 1; index >= 0; index--) {
     const signal = expansion.dangerSignals[index];
@@ -1893,6 +1923,14 @@ function colonyShouldStop(engine) {
     delivered: engine.snapshot.deliveredTonight,
     nightlyRequirement: engine.snapshot.tonightRequirement,
   });
+}
+
+const MAX_FOOD_PROBES = 3;
+function deferFoodSearch(expansion, mouse) {
+  if (!(expansion.foodRouteProbes >= MAX_FOOD_PROBES)) return false;
+  // Stagger late arrivals, before sorting or hiding bait for the next mouse.
+  mouse.delay = .055 + .018 * (mouse.colonyIndex % 5);
+  return true;
 }
 
 function updateColonyMice(engine, expansion, I, delta) {
@@ -2006,7 +2044,7 @@ function updateColonyMice(engine, expansion, I, delta) {
 
     if (mouse.task === "waiting" && mouse.delay <= 0) {
       if (!stop && assignedForagers < maxForagers) {
-        if (!performanceManager.shouldRunActorWork(mouse, "food-choice")) {
+        if (deferFoodSearch(expansion, mouse) || !performanceManager.shouldRunActorWork(mouse, "food-choice")) {
           performanceManager.recordAiSkip(mouse);
         } else {
           performanceManager.recordAiDecision(mouse);
@@ -2043,7 +2081,7 @@ function updateColonyMice(engine, expansion, I, delta) {
       }
     } else if (mouse.task === "nesting") {
       if (!stop && assignedForagers < maxForagers && mouse.delay <= 0) {
-        if (performanceManager.shouldRunActorWork(mouse, "nest-food-choice")) {
+        if (!deferFoodSearch(expansion, mouse) && performanceManager.shouldRunActorWork(mouse, "nest-food-choice")) {
           performanceManager.recordAiDecision(mouse);
           engine.assignFood(mouse);
           if (mouse.task === "to-food") assignedForagers++;
@@ -2138,9 +2176,10 @@ function recoverMouseIfStalled(engine, expansion, I, mouse, delta) {
 
   mouse.stalledFor = 0;
   mouse.recoveryAttempts++;
-  expansion.routeRevision++;
-  expansion.routeCache.clear();
-  expansion.roomRouteCache.clear();
+  // A local stall doesn't change any door or wall. Invalidating the house
+  // here evicted every actor's route and forced a full render cache refresh.
+  mouse.__routeMemo = null;
+  if (mouse.task === "escaping") mouse.retryShelter = mouse.escapeGoal;
 
   if (mouse.task === "to-food" && mouse.recoveryAttempts >= 2) {
     abandonFoodAssignment(engine, mouse);
@@ -2315,26 +2354,33 @@ function sendMouseToBestShelter(engine, expansion, I, mouse, cat) {
   let bestCandidate = null;
   let bestRoute = null;
   let bestScore = Infinity;
+  const escapeSpeed = Math.max(0.4, mouse.speed * getPolicyProfile(engine.colonyPolicy).panicMultiplier);
+  const avoid = mouse.retryShelter;
+  mouse.retryShelter = null;
   const shortlistLength = Math.min(8, candidates.length);
   for (let index = 0; index < shortlistLength; index++) {
     const candidate = candidates[index];
+    if (avoid && candidate.shelter.position === avoid && index + 1 < shortlistLength) continue;
+    // Every legal route is at least as long as the straight line. Score
+    // that optimistic case before asking either animal to search the grid.
+    const catEta = candidate.catDistance / 3.62;
+    const estimate = {
+      pathDistance: candidate.direct, catDistance: candidate.catDistance,
+      mouseEta: candidate.direct / escapeSpeed, catEta, directionDot: candidate.directionDot,
+      caution: mouse.member.caution, catReachable: false,
+    };
+    if (scoreShelterEscape(estimate) >= bestScore) continue;
     const route = cachedSmartPath(engine, expansion, I, mouse.rig.root.position, candidate.shelter.position, "mouse", `shelter:${candidate.shelter.id}`);
     if (!route.reachedGoal) continue;
-    const catRoute = candidate.shelter.catProof
-      ? { reachedGoal: false }
-      : cachedSmartPath(engine, expansion, I, cat.rig.root.position, candidate.shelter.position, "cat", `cat-shelter:${cat.id}:${candidate.shelter.id}`);
-    const pathDistance = pathLength(mouse.rig.root.position, route.path);
-    const mouseEta = pathDistance / Math.max(0.4, mouse.speed * getPolicyProfile(engine.colonyPolicy).panicMultiplier);
-    const catEta = candidate.catDistance / 3.62;
-    const score = scoreShelterEscape({
-      pathDistance,
-      catDistance: candidate.catDistance,
-      mouseEta,
-      catEta,
-      directionDot: candidate.directionDot,
-      caution: mouse.member.caution,
-      catReachable: catRoute.reachedGoal,
-    });
+    estimate.pathDistance = pathLength(mousePosition, route.path);
+    estimate.mouseEta = estimate.pathDistance / escapeSpeed;
+    let score = scoreShelterEscape(estimate);
+    if (score >= bestScore) continue;
+    if (!candidate.shelter.catProof) {
+      estimate.catReachable = cachedSmartPath(engine, expansion, I, catPosition, candidate.shelter.position,
+        "cat", `cat-shelter:${cat.id}:${candidate.shelter.id}`).reachedGoal;
+      score = scoreShelterEscape(estimate);
+    }
     if (score < bestScore) {
       bestScore = score;
       bestCandidate = candidate;
@@ -2369,7 +2415,7 @@ function sendMouseToBestShelter(engine, expansion, I, mouse, cat) {
 }
 
 function assignLocalFood(engine, expansion, I, mouse) {
-  const committed = committedFoodValue(engine);
+  const committed = engine.colonyPolicy === "cautious" ? committedFoodValue(engine) : 0;
   if (shouldPauseNewAssignments({
     policy: engine.colonyPolicy,
     delivered: engine.snapshot.deliveredTonight,
@@ -2395,8 +2441,19 @@ function assignLocalFood(engine, expansion, I, mouse) {
   const shortlistLength = Math.min(12, candidates.length);
   for (let index = 0; index < shortlistLength; index++) {
     const candidate = candidates[index];
+    // Keep the frame available for player input and urgent escapes. A
+    // failed search yields to the next forager and cannot pin the queue.
+    if (deferFoodSearch(expansion, mouse)) return;
+    expansion.foodRouteProbes = (expansion.foodRouteProbes ?? 0) + 1;
     const route = cachedSmartPath(engine, expansion, I, mouse.rig.root.position, candidate.food.mesh.position, "mouse", `food:${candidate.food.id}`);
-    if (!route.reachedGoal) continue;
+    if (!route.reachedGoal) {
+      if (I.connectedByFloor && !I.connectedByFloor(engine.world.nestDeposit, candidate.food.mesh.position,
+          .055, engine.world.colliders, "mouse")) {
+        expansion.foodCandidateCache.markUnreachable(candidate.food, expansion.routeRevision, engine.time);
+      }
+      mouse.blockedFoodUntil.set(candidate.food.id, engine.time + 1.2);
+      continue;
+    }
     candidate.food.reservedBy = mouse.member.id;
     mouse.targetFood = candidate.food;
     mouse.task = "to-food";
@@ -2431,11 +2488,13 @@ function availableFood(engine, expansion, mouse, radius) {
     if (blockedUntil <= engine.time) mouse.blockedFoodUntil.delete(foodId);
   }
   if (!expansion.foodCandidateCache.valid) rebuildFoodIndexes(engine, expansion);
-  const objects = expansion.scratch.foodObjects;
+  // A whole-house query is a short list. Do not scan thousands of
+  // unoccupied grid cells to retrieve every member of that list.
+  const objects = Number.isFinite(radius)
+    ? expansion.spatial.food.queryRadius(engine.world.nestCenter.x, engine.world.nestCenter.z, radius, expansion.scratch.foodObjects)
+    : engine.foods;
   const candidates = expansion.scratch.foodCandidates;
   const records = expansion.scratch.foodCandidateRecords;
-  const spatialRadius = Number.isFinite(radius) ? radius : 64;
-  expansion.spatial.food.queryRadius(engine.world.nestCenter.x, engine.world.nestCenter.z, spatialRadius, objects);
   candidates.length = 0;
   for (let index = 0; index < objects.length; index++) {
     const food = objects[index];
@@ -2443,6 +2502,7 @@ function availableFood(engine, expansion, mouse, radius) {
     if (!metadata || food.deposited || food.carriedBy || food.reservedBy || !food.mesh.visible) continue;
     if (food.mesh.position.y > 0.14) continue; // Colony foragers walk on the ground.
     if (metadata.nestDistance > radius) continue;
+    if (expansion.foodCandidateCache.unreachable(food, expansion.routeRevision, engine.time)) continue;
     if ((mouse.blockedFoodUntil?.get(food.id) ?? 0) > engine.time) continue;
     if (!isRoomAccessible(engine, expansion, metadata.room)) continue;
     const dx = food.mesh.position.x - mouse.rig.root.position.x;
@@ -2676,9 +2736,13 @@ function planReusablePath(engine, expansion, I, actor, target, agent) {
 function cachedSmartPath(engine, expansion, I, start, target, agent, purpose) {
   const key = `${expansion.routeRevision}:${agent}:${purpose}:${Math.round(start.x * 2)}:${Math.round(start.z * 2)}`;
   const cached = expansion.routeCache.get(key);
-  if (cached) return cached;
+  // Adjacent grid positions can be on opposite sides of a thin wall.
+  // Recheck the first step and the destination (a meal may have moved).
+  if (cached && cached.path.length && cached.path.at(-1).distanceTo(target) < .03 &&
+      ILineClear(engine, expansion, start, cached.path[0], agent)) return cached;
   const result = buildSmartPath(engine, expansion, I, start, target, agent);
-  if (expansion.routeCache.size > 320) expansion.routeCache.clear();
+  if (!result.reachedGoal) return result;
+  if (expansion.routeCache.size >= 320) expansion.routeCache.delete(expansion.routeCache.keys().next().value);
   expansion.routeCache.set(key, result);
   return result;
 }
@@ -2757,6 +2821,7 @@ function isRoomAccessible(engine, expansion, roomId) {
 
 function roomForPosition(x, z) {
   if (x < 0 && z > 6.5 && z <= 13.8) return "backyard";
+  if (x >= 0 && x < .4 && Math.abs(z - 10.62) <= .55) return "dining";
   for (let index = 0; index < ROOM_DEFINITIONS.length; index++) {
     const room = ROOM_DEFINITIONS[index];
     if (x >= room.minX - 0.12 && x <= room.maxX + 0.12 && z >= room.minZ - 0.12 && z <= room.maxZ + 0.12) return room.id;

@@ -14,6 +14,7 @@ import {
   ensureCatVisionResult,
   forageTarget,
   initialForagerDelay,
+  placeLargeColony,
   nextColonyPolicy,
   roomUnlocked,
   scoreFoodCandidate,
@@ -257,4 +258,30 @@ test("night plans are deterministic, varied, and avoid an immediate repeat", () 
   assert.notEqual(selectNightPlan(seed, 7, first.event.id).event.id, first.event.id);
   const ids = new Set(Array.from({ length: 12 }, (_, index) => selectNightPlan(seed, index + 1).event.id));
   assert.ok(ids.size >= 6);
+});
+
+test("nest route failures expire and are discarded as soon as a door or meal moves", () => {
+  const cache = new FoodCandidateCache();
+  const food = { mesh: { position: { x: 3, z: 5 } } };
+  assert.equal(cache.unreachable(food, 12, 0), false);
+  cache.markUnreachable(food, 12, 1);
+  assert.equal(cache.unreachable(food, 12, 1.5), true);
+  assert.equal(cache.unreachable(food, 13, 1.5), false);
+  assert.equal(cache.unreachable(food, 12, 2.3), false);
+  food.mesh.position.x = 3.2;
+  assert.equal(cache.unreachable(food, 12, 1.5), false);
+});
+
+test("large colonies start clear of the nest walls with distinct departure positions", () => {
+  const center = { x: -6.78, z: 3.74 };
+  for (const count of [22, 30, 60, 100]) {
+    const points = new Set();
+    for (let i = 0; i < count; i++) {
+      const p = { ...center };
+      placeLargeColony(p, center, i, count);
+      assert.ok(p.x > -7.16 && p.x < -6.22 && p.z > 3.20 && p.z < 4.31);
+      points.add(p.x + "," + p.z);
+    }
+    assert.equal(points.size, count);
+  }
 });

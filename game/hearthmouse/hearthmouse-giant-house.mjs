@@ -1,5 +1,6 @@
 // The ground route planner is 2D. Keep upper floors out of that graph, but
 // include every surface in the 3D collision grid and sight index.
+import { houseLamps } from "./hearthmouse-house-lamps.mjs";
 import { dressFurnishings } from "./hearthmouse-furnishings.mjs";
 import { houseFinishes, finishInteriors } from "./hearthmouse-house-finishes.mjs";
 import { addGalleryRoutes } from "./hearthmouse-galleries.mjs";
@@ -127,9 +128,11 @@ export function buildGiantHouse(engine, I, layout = 0) {
   }
 
   // The view wraps around the two exposed sides of the house.
-  for(const [x,z,w,d] of [[-5.25,15.6,15,.09],[-11.65,10.6,.09,10],[1.15,11,.09,10]]){
+  for(const [x,z,w,d] of [[-5.25,15.6,15,.09],[-11.65,10.6,.09,10]]){
     finish(box("backyard",x,3.8,z,w,8.2,d,0x354969),d<1?"night":"horizon");
   }
+  // Keep the sky above the dining room so the patio has an open sightline.
+  finish(box("backyard",1.15,5.5,11,.09,4.8,10,0x354969),"horizon");
   finish(box("backyard",-5.25,7.87,10.6,15,.03,11,0x243443),"stars");
   const old = world.root.getObjectByName("ceiling");
   if (old) { old.visible = false; old.userData.__hearthmouseStructureRemoved = true; }
@@ -188,7 +191,15 @@ export function buildGiantHouse(engine, I, layout = 0) {
   place("living",giantModel(I,"nest",.27,.105,.25),-7.03,.005,3.39,false);
   // The jambs keep ground patrols and the dining room's locked gate intact.
   beam("backyard",-10.42,10.07,.14,7.52,0,1.72,0x533e2a);
-  beam("backyard",-.09,10.07,.18,7.52,0,1.72,0x533e2a);
+  for(const [a,b] of [[6.31,10.07],[11.17,13.83]]) {
+    beam("backyard",-.09,(a+b)/2,.18,b-a,0,1.72,0x533e2a);
+  }
+  for(const z of [10.01,11.23]) {
+    beam("backyard",.11,z,.58,.12,0,2.3,0x986741);
+    box("backyard",-.19,1.53,z,.09,.16,.09,0xd79b46);
+  }
+  beam("backyard",.11,10.62,.58,1.1,2.16,2.30,0x62442a);
+  box("backyard",.2,-.045,10.62,.4,.09,1.1,0xa48f78);
   beam("backyard",-5.25,13.76,10.5,.15,0,1.72,0x533e2a);
   finish(box("backyard",-5.25,-.055,10.06,10.5,.11,7.45,0x415434),"moss");
   for(let i=0;i<55;i++) {
@@ -307,13 +318,8 @@ export function buildGiantHouse(engine, I, layout = 0) {
   addGalleryRoutes({I,plan,layout,prop,add,bounds,climb,prize,box,finish,place});
   // A single shadow-free practical follows the occupied area. Its source
   // stays fixed to a pendant, skylight or garden lantern rather than the camera.
-  let template;
-  world.root.traverse(node=>{if(node.isPointLight&&!template)template=node;});
-  if(template){
-    const light=home.light=template.clone();
-    light.name="giant-practical"; light.castShadow=false; light.intensity=0;light.distance=7;
-    home.root.add(light);
-  }
+  home.light=houseLamps(engine)?.practical;
+  if(home.light) home.light.intensity=0;
   furnishPerimeter(world,home,layout,prop,climb,prize);
   home.root.traverse(node=>{node.updateMatrix();node.matrixAutoUpdate=false;});
   home.root.updateWorldMatrix(true,true);

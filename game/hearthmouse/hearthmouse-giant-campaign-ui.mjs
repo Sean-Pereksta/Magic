@@ -1,4 +1,6 @@
 import { HOUSES, MODES, ROLES, STRUCTURES, STORY_EVENTS, startingNight, newCampaign, purchase } from "./hearthmouse-giant-campaign-core.mjs";
+import { HUNTERS, hunterCatchMessage, hunterForRoom } from "./hearthmouse-regional-hunters.mjs";
+import { ROOM_LAYOUTS } from "./hearthmouse-circulation-layout.mjs";
 import { houseAtlas } from "./hearthmouse-atlas.mjs";
 
 const el = (tag, name, text) => {
@@ -110,9 +112,47 @@ function configure(engine, c, summaryButton) {
   update();
   section.append(custom,
     el("p","gj-detail","Push into a gold band to climb. Use Space or ↑ to jump. Hold forward to pull up or move back to let go. Find the attic behind the sofa, the greenhouse in the kitchen and the ivy ladder in the yard."),
-    el("p","gj-detail","Press M for the house map or tap your room name and choose Map."),
+    el("p","gj-detail","Press M for the map or tap your room name and choose Map. Select any room to see its tunnels and predators. The arrow on a warning points toward the hunter."),
     el("p","gj-detail","Complete a nightly task for three thread. At dawn, use thread to improve your nest and assign jobs to the colony."));
   journal(engine, "A House of Giants", section);
+}
+
+function fieldGuide(engine, c) {
+  const night = engine.snapshot.night;
+  const guide = el("details", "gj-guide");
+  guide.append(el("summary", "", "Predator guide · Night " + night));
+  const rooms = [...ROOM_LAYOUTS, { id: "attic", name: "Attic" }, { id: "greenhouse", name: "Greenhouse" }];
+  guide.append(el("p", "gj-detail", c.mode === "exploration" ? "Practice escaping here without being caught." :
+    "Cats can follow through doors. Only mice fit the tunnels. More rooms become hunting grounds as the nights pass."));
+  for (const [species, hunter] of Object.entries(HUNTERS)) {
+    const range = rooms.filter(r => hunterForRoom(r.id, night) === species);
+    if (!range.length) continue;
+    guide.append(el("strong", "", hunter.name + " · " + range.map(r => r.name).join(", ")),
+      el("p", "gj-detail", hunter.tip));
+  }
+  return guide;
+}
+
+const dodge = { spider: "Sidestep", ferret: "Dodge sideways", snake: "Jump", owl: "Turn or take cover" };
+const evade = { spider: "Keep moving", ferret: "Drop food", snake: "Creep quietly", owl: "Find cover" };
+const bearings = ["↑","↗","→","↘","↓","↙","←","↖"];
+
+// Reuse the journal button for warnings to leave tapping and aiming unobstructed.
+function updateBadge(engine, badge, c) {
+  const h = engine.__regionalHunters?.active;
+  const warning = h?.danger > 0;
+  const striking = warning && (h.phase === "windup" || h.phase === "strike");
+  let title = c.location, text = task(c);
+  if (warning) {
+    const p = engine.playerPosition;
+    const angle = Math.atan2(h.x - p.x, p.z - h.z) + engine.yaw;
+    title = bearings[Math.round(angle * 4 / Math.PI) & 7] + " " + HUNTERS[h.species].name;
+    text = striking ? dodge[h.species] + "!" : h.species === "ferret" && !engine.carriedFood ? "Break sight" : evade[h.species];
+  }
+  badge.classList.toggle("gj-alert", warning);
+  badge.classList.toggle("gj-strike", striking);
+  if (badge.firstChild.textContent !== title) badge.firstChild.textContent = title;
+  if (badge.lastChild.textContent !== text) badge.lastChild.textContent = text;
 }
 
 function viewNight(engine, c, storage, mapFirst = false) {
@@ -134,6 +174,7 @@ function viewNight(engine, c, storage, mapFirst = false) {
   if (!canBuild) {
     section.append(el("p", "gj-detail", "Finish for three thread. Earn more for feeding the family, storing surplus and sending weavers home with food. Build and assign roles at dawn."));
   }
+  section.append(fieldGuide(engine, c));
   const balance = el("h3");
   const upgrades = el("div", "gj-upgrades");
   const info = el("p", "gj-detail");
@@ -214,6 +255,11 @@ function mountMenus(engine, c, storage) {
     action.textContent = "START OVER";
     document.querySelector(".caught-screen .end-card p:not(.eyebrow)").textContent = "Your run ended on night " + engine.snapshot.night + ". Hardcore gives you one life.";
   }
+  if (phase === "caught") {
+    const reason = hunterCatchMessage(engine);
+    const hint = document.querySelector(".caught-screen .end-card p:not(.eyebrow)");
+    if (reason && hint) hint.textContent = reason;
+  }
   if (phase === "won" && c.mode === "builder") {
     document.querySelector(".end-card .eyebrow").textContent = "SIX NEST IMPROVEMENTS";
     document.querySelector(".end-card h2").textContent = "A HOME FOR EVERYONE";
@@ -278,9 +324,7 @@ export function refreshJournal(engine, c, storage) {
   badge.hidden = phase !== "foraging" || !c.mission;
   if (host.dataset.giantMode !== c.mode) host.dataset.giantMode = c.mode;
   if (phase === "foraging") {
-    const label = task(c);
-    if (badge.firstChild.textContent !== c.location) badge.firstChild.textContent = c.location;
-    if (badge.lastChild.textContent !== label) badge.lastChild.textContent = label;
+    updateBadge(engine, badge, c);
   } else if (phase !== "dying") {
     mountMenus(engine, c, storage);
     toggleDifficulty((engine.__giantNext ?? c).mode);

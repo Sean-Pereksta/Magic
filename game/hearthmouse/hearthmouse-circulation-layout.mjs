@@ -107,6 +107,8 @@ const doorway = (id, x, z, width, depth, travelAxis, rooms, extra = {}) => freez
 // depth is the entire protected entrance funnel, deliberately extending well
 // into both connected rooms instead of protecting only the door's center point.
 export const DOORWAY_CORRIDORS = freeze([
+  doorway("patio-door", 0.18, 10.62, 1.1, 2.16, "x", ["backyard", "dining"]),
+  doorway("suite-door", -1.3, -12.56, 1.02, 2.16, "x", ["bathroom", "bedroom"]),
   doorway("garden-door", -8.55, 6.38, 1.36, 2.2, "z", ["living", "backyard"]),
   doorway("main-shortcut", 0, 0, 1.65, 2.2, "x", ["living", "kitchen"]),
   doorway("study-door", -7.65, -6.33, 1.18, 2.2, "z", ["living", "study"]),
@@ -173,13 +175,16 @@ export const TUNNEL_FAMILY_PROFILES = freeze({
   furniture: freeze({ label: "furniture burrow", material: "fabric-frame", acoustic: "muffled", catAccess: false }),
 });
 
+const opening = (id, roomId, x, z, normalX, normalZ, style) =>
+  routeEntrance(id, roomId, x, z, 0.36, 0.36, { axis: normalX ? "x" : "z", normalX, normalZ, style });
+
 export const SECRET_ROUTE_ENTRANCES = freeze([
-  routeEntrance("study-hall-west", "study", -5.03, -9, 0.72, 0.86, { axis: "x", normalX: -1, normalZ: 0, style: "gnawed-wall" }),
+  routeEntrance("study-hall-west", "study", -5.195, -9, 0.72, 0.86, { axis: "x", normalX: -1, normalZ: 0, style: "gnawed-wall" }),
   routeEntrance("study-hall-east", "hallway", -4.72, -9, 0.72, 0.86, { axis: "x", normalX: 1, normalZ: 0, style: "gnawed-wall" }),
-  routeEntrance("bath-bedroom-west", "bathroom", -1.48, -13, 0.78, 0.72, { axis: "x", normalX: -1, normalZ: 0, style: "plumbing" }),
-  routeEntrance("bath-bedroom-east", "bedroom", -1.12, -13, 0.78, 0.72, { axis: "x", normalX: 1, normalZ: 0, style: "gnawed-wall" }),
-  routeEntrance("children-bath-west", "children", -5.18, -14.25, 0.78, 0.72, { axis: "x", normalX: -1, normalZ: 0, style: "gnawed-wall" }),
-  routeEntrance("children-bath-east", "bathroom", -4.53, -14.25, 0.78, 0.72, { axis: "x", normalX: 1, normalZ: 0, style: "plumbing" }),
+  opening("bath-riser", "bathroom", -3.25, -15.76, 0, 1, "pipe"),
+  opening("study-riser", "study", -5.64, -10.46, 0, 1, "pipe"),
+  routeEntrance("children-bath-west", "children", -5.22, -14.25, 0.78, 0.72, { axis: "x", normalX: -1, normalZ: 0, style: "gnawed-wall" }),
+  routeEntrance("children-bath-east", "bathroom", -4.51, -14.25, 0.78, 0.72, { axis: "x", normalX: 1, normalZ: 0, style: "plumbing" }),
   routeEntrance("pantry-cellar-west", "pantry", 7.02, -10.55, 0.72, 0.78, { axis: "x", normalX: -1, normalZ: 0, style: "cabinet" }),
   routeEntrance("pantry-cellar-east", "basement-access", 7.38, -10.55, 0.72, 0.78, { axis: "x", normalX: 1, normalZ: 0, style: "ventilation" }),
   routeEntrance("garage-utility-west", "utility", 18.62, 2.55, 0.72, 0.78, { axis: "x", normalX: -1, normalZ: 0, style: "ventilation" }),
@@ -190,12 +195,30 @@ export const SECRET_ROUTE_ENTRANCES = freeze([
   routeEntrance("bedroom-closet-gap", "bedroom", 1.86, -15.15, 0.42, 0.42, { axis: "x", normalX: -1, normalZ: 0, style: "furniture" }),
   routeEntrance("dining-sideboard-hole", "dining", 5.72, 9.38, 0.42, 0.42, { axis: "x", normalX: -1, normalZ: 0, style: "cabinet" }),
   routeEntrance("hall-console-hole", "hallway", -3.85, -8.12, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "gnawed-wall" }),
-  routeEntrance("refrigerator-gap", "kitchen", 7.28, 3.65, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "ventilation" }),
+  routeEntrance("refrigerator-gap", "kitchen", 7.33, 3.65, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "ventilation" }),
   routeEntrance("utility-vent-hole", "utility", 15.28, 5.25, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "ventilation" }),
-  routeEntrance("bathtub-gap", "bathroom", -1.9, -13.46, 0.42, 0.42, { axis: "z", normalX: 0, normalZ: 1, style: "plumbing" }),
+  routeEntrance("bathtub-gap", "bathroom", -1.9, -13.41, 0.42, 0.42, { axis: "z", normalX: 0, normalZ: 1, style: "plumbing" }),
   routeEntrance("bathroom-wall-hole", "bathroom", -4.43, -14.55, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "plumbing" }),
-  routeEntrance("couch-left-hole", "living", -5.18, 3.53, 0.42, 0.42, { axis: "x", normalX: 1, normalZ: 0, style: "furniture" }),
-  routeEntrance("couch-right-hole", "living", -2.25, 3.53, 0.42, 0.42, { axis: "x", normalX: -1, normalZ: 0, style: "furniture" }),
+  opening("couch-left-hole", "living", -4.95, 3.07, 0, -1, "furniture"),
+  opening("couch-right-hole", "living", -2.53, 3.07, 0, -1, "furniture"),
+  opening("partition-west", "living", -0.265, -3.19, -1, 0, "baseboard"),
+  opening("partition-east", "kitchen", 0.245, -3.19, 1, 0, "cabinet"),
+  opening("garden-grate", "backyard", -0.35, 7.35, -1, 0, "ventilation"),
+  opening("kitchen-grate", "kitchen", 0.61, 6.15, 0, -1, "ventilation"),
+  opening("dining-exhaust", "dining", 6.55, 8, -1, 0, "ventilation"),
+  opening("laundry-exhaust", "laundry", 12.81, 6.05, 0, -1, "ventilation"),
+  opening("bedroom-panel", "bedroom", 1.86, -12.47, -1, 0, "baseboard"),
+  opening("pantry-panel", "pantry", 2.36, -10.18, 1, 0, "cabinet"),
+  opening("toy-trim", "children", -5.27, -12.08, -1, 0, "baseboard"),
+  opening("hall-trim", "hallway", -4.45, -11.1, 1, 0, "baseboard"),
+  opening("garden-drain", "backyard", -0.33, 13.03, -1, 0, "pipe"),
+  opening("mudroom-drain", "mudroom", 0.64, 13.03, 1, 0, "pipe"),
+  opening("stairwell-pipe", "basement-access", 12.15, -11.08, -1, 0, "pipe"),
+  opening("utility-pipe", "utility", 18.15, 2.07, 0, 1, "pipe"),
+  opening("garage-grate", "garage", 19.04, 6.84, 1, 0, "ventilation"),
+  opening("mudroom-grate", "mudroom", 6.56, 13.5, -1, 0, "ventilation"),
+  opening("cellar-sump", "basement", 12.21, -13.64, -1, 0, "pipe"),
+  opening("garage-sump", "garage", 19.04, 1.49, 1, 0, "pipe"),
 ]);
 
 const secretRoute = (id, label, a, b, discoveryNight, family, options = {}) => freeze({
@@ -222,12 +245,34 @@ export const SECRET_ROUTES = freeze([
   secretRoute("bathtub-wall-run", "bathtub pipe run", "bathtub-gap", "bathroom-wall-hole", 6, "plumbing", { noise: 0.08, speed: 0.92, duration: 1.42 }),
   secretRoute("study-wall-gap", "study baseboard passage", "study-hall-west", "study-hall-east", 6, "gnawed-wall", { noise: 0.08, speed: 1, duration: 1.18, alcove: { side: 1, kind: "paper-nest" } }),
   secretRoute("bedroom-closet-run", "closet-wall burrow", "bedroom-baseboard-hole", "bedroom-closet-gap", 7, "furniture", { noise: 0.06, speed: 0.94, duration: 1.48, alcove: { side: -1, kind: "button-cache" } }),
-  secretRoute("bathroom-pipe-gap", "bathroom-bedroom pipe gap", "bath-bedroom-west", "bath-bedroom-east", 7, "plumbing", { noise: 0.12, speed: 0.88, duration: 1.32 }),
+  secretRoute("bathroom-pipe-gap", "study radiator pipe", "bath-riser", "study-riser", 6, "plumbing", { noise: 0.21, speed: 0.88, duration: 1.85 }),
   secretRoute("refrigerator-utility-run", "refrigerator service chase", "refrigerator-gap", "utility-vent-hole", 8, "ventilation", { noise: 0.16, speed: 0.84, duration: 2.45 }),
   secretRoute("toy-baseboard-hole", "toy-room wall tunnel", "children-bath-west", "children-bath-east", 8, "gnawed-wall", { noise: 0.34, speed: 0.82, duration: 1.72, alcove: { side: 1, kind: "tiny-lookout" } }),
   secretRoute("pantry-cellar-chute", "pantry cellar service chute", "pantry-cellar-west", "pantry-cellar-east", 10, "cabinet", { noise: 0.45, speed: 0.76, duration: 1.55 }),
   secretRoute("garage-utility-vent", "garage utility ventilation duct", "garage-utility-west", "garage-utility-east", 11, "ventilation", { noise: 0.6, speed: 0.72, duration: 1.68, width: 0.32 }),
+  secretRoute("partition-gap", "kitchen baseboard gap", "partition-west", "partition-east", 1, "gnawed-wall", { noise: 0.1, duration: 1.15 }),
+  secretRoute("garden-grate", "kitchen garden vent", "garden-grate", "kitchen-grate", 1, "ventilation", { noise: 0.22, duration: 1.4 }),
+  secretRoute("dryer-duct", "dryer duct", "dining-exhaust", "laundry-exhaust", 5, "ventilation", { noise: 0.32, duration: 1.85 }),
+  secretRoute("pantry-panel", "pantry panel crawl", "bedroom-panel", "pantry-panel", 7, "cabinet", { noise: 0.16, duration: 1.65 }),
+  secretRoute("toy-trim", "playroom trim passage", "toy-trim", "hall-trim", 8, "gnawed-wall", { noise: 0.19, duration: 1.4 }),
+  secretRoute("garden-drain", "garden drain", "garden-drain", "mudroom-drain", 9, "plumbing", { noise: 0.3, duration: 1.35 }),
+  secretRoute("stairwell-pipe", "stairwell water main", "stairwell-pipe", "utility-pipe", 10, "plumbing", { noise: 0.41, duration: 2.45 }),
+  secretRoute("garage-grate", "garage air return", "garage-grate", "mudroom-grate", 11, "ventilation", { noise: 0.54, duration: 2.6 }),
+  secretRoute("cellar-sump", "cellar sump pipe", "cellar-sump", "garage-sump", 11, "plumbing", { noise: 0.6, duration: 2.75 }),
 ]);
+
+const entrances = new Map(SECRET_ROUTE_ENTRANCES.map(e => [e.id, e]));
+const tunnelLinks = SECRET_ROUTES.map(route => {
+  const a = entrances.get(route.a), b = entrances.get(route.b);
+  return freeze({ route, a, b, opens: Math.max(route.discoveryNight,
+    ROOM_LAYOUT_BY_ID.get(a.roomId).unlockNight, ROOM_LAYOUT_BY_ID.get(b.roomId).unlockNight) });
+});
+
+// Build once per night for both the map and the simulation. An event may
+// temporarily open a room without unlocking its permanent shortcuts.
+export function openTunnelLinks(night) {
+  return tunnelLinks.filter(link => link.opens <= night);
+}
 
 const anchor = (id, roomId, x, z, type, minNight, weight = 1) => freeze({ id, roomId, x, z, type, minNight, weight, w: 0.34, d: 0.3 });
 
@@ -240,7 +285,7 @@ export const TRAP_ANCHORS = freeze([
   anchor("pantry-east-clutter", "pantry", 6.08, -10.96, "hidden-clutter", 4, 1.5),
   anchor("pantry-south-wire", "pantry", 2.52, -7.08, "thin-wire", 4, 1.1),
   anchor("dining-sideboard-snap", "dining", 6.12, 10.72, "traditional", 5, 0.8),
-  anchor("dining-west-wire", "dining", 0.88, 10.55, "thin-wire", 5, 0.65),
+  anchor("dining-west-wire", "dining", 0.88, 7.61, "thin-wire", 5, 0.65),
   anchor("children-toy-box", "children", -9.28, -12.05, "hidden-clutter", 8, 0.8),
   anchor("children-back-wire", "children", -6.02, -15.15, "thin-wire", 8, 0.55),
   anchor("utility-paint-clutter", "utility", 16.05, 5.62, "hidden-clutter", 8, 0.7),
@@ -252,6 +297,8 @@ export const TRAP_ANCHORS = freeze([
 ]);
 
 export function roomForPoint(x, z) {
+  // The short flagstone threshold spans the gap between garden and house.
+  if (x >= 0 && x < .4 && Math.abs(z - 10.62) <= .55) return "dining";
   for (const definition of ROOM_LAYOUTS) {
     if (x >= definition.minX - 0.12 && x <= definition.maxX + 0.12 && z >= definition.minZ - 0.12 && z <= definition.maxZ + 0.12) return definition.id;
   }
