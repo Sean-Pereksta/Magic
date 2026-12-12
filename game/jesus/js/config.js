@@ -44,10 +44,16 @@ export const COLORS = {
 };
 
 export const POWER_LABELS = {
-  sandals: "Sandals",
+  sandals: "Sandals of Swiftness",
+  waterWalk: "Water Walking",
+  riverGrace: "River’s Grace",
+  lantern: "Lantern of Revelation",
+  shepherd: "Shepherd’s Call",
+  peace: "Divine Peace",
+  finalGrace: "Glory of Heaven",
   wings: "Angel Wings",
-  shield: "Shield",
-  bread: "Bread",
+  shield: "Shield of Faith",
+  bread: "Bread of Life",
   holyLight: "Holy Light",
   fireRain: "Fire Rain",
 };

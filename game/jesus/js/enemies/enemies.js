@@ -1,3 +1,4 @@
+import { chapterVolley } from "./chapter-enemies.js";
 import { clamp, overlaps } from "../common.js";
 import { damagePlayer, surfaceY } from "../physics.js";
 import { SPECIALISTS, planVolley } from "./specialists.js";
@@ -222,18 +223,22 @@ function beginTell(enemy, player, world) {
   enemy.originX = enemy.x; enemy.originY = enemy.y;
   enemy.vx = 0; enemy.vy = d.flying ? 0 : enemy.vy;
   enemy.attackCount++; enemy.hitPlayer = false;
-  setState(enemy, "tell", d.tell); enemy.tellDuration = d.tell;
+  const regional=chapterVolley(enemy,player);
+  enemy.regionalCast=Boolean(regional);
+  enemy.tellDuration=regional ? Math.max(d.tell,enemy.miniGuardian ? 1.15 : .86) : d.tell;
+  setState(enemy, "tell", enemy.tellDuration);
   const extent = d.style === "slam" ? d.range * 2 : d.range;
   enemy.telegraph = { x: d.style === "slam" ? cx(enemy) - extent / 2 : enemy.facing > 0 ? enemy.x + enemy.w : enemy.x - extent, y: enemy.y + enemy.h - 30, w: extent, h: 30, progress: 0 };
   if (["dive", "phase", "pounce", "ambush", "bound"].includes(d.style)) enemy.telegraph = { x: enemy.targetX - 28, y: enemy.targetY - 28, w: 56, h: 56, progress: 0 };
-  if (d.style === "volley") enemy.telegraph.volley = planVolley(enemy, player);
-  emitCombatEffect(world, d.style === "ranged" ? "fx-radial-orb" : "fx-blessing-attack-arc", cx(enemy), cy(enemy), { duration: d.tell, scale: .4, facing: enemy.facing });
+  if (regional) enemy.telegraph.volley = regional;
+  else if (d.style === "volley") enemy.telegraph.volley = planVolley(enemy, player);
+  emitCombatEffect(world, d.style === "ranged" ? "fx-radial-orb" : "fx-blessing-attack-arc", cx(enemy), cy(enemy), { duration: enemy.tellDuration, scale: .4, facing: enemy.facing });
 }
 function startAttack(enemy, world) {
   const d = ENEMY_TYPES[enemy.type];
   const volley = enemy.telegraph?.volley;
   enemy.telegraph = null; enemy.attackElapsed = 0;
-  setState(enemy, "attack", d.style === "combo" ? .95 : d.style === "dive" ? (enemy.type === "vulture" ? .9 : .64) : .48);
+  setState(enemy, "attack", volley ? .48 : d.style === "combo" ? .95 : d.style === "dive" ? (enemy.type === "vulture" ? .9 : .64) : .48);
   if (volley) {
     for (const shot of volley) spawnCombatProjectile(world, { ...shot, owner: enemy.id });
   } else if (d.style === "ranged") {
@@ -278,17 +283,17 @@ export function updateEnemies(world, player, dt) {
       if (enemy.stateTime <= 0) startAttack(enemy, world);
     } else if (enemy.aiState === "attack") {
       enemy.attackElapsed += dt;
-      if (["leaping-scorpion", "zealot"].includes(enemy.type) && enemy.attackElapsed >= .24 && !enemy.stingFired) {
+      if (!enemy.regionalCast && ["leaping-scorpion", "zealot"].includes(enemy.type) && enemy.attackElapsed >= .24 && !enemy.stingFired) {
         enemy.stingFired = true;
         spawnCombatProjectile(world, { type: "thorn", x: cx(enemy), y: cy(enemy), vx: enemy.facing * 230, life: 1.25, owner: enemy.id, terrain: true });
       }
-      if (d.style === "combo" && enemy.attackElapsed >= .48 && !enemy.comboFired) {
+      if (!enemy.regionalCast && d.style === "combo" && enemy.attackElapsed >= .48 && !enemy.comboFired) {
         enemy.comboFired = true; enemy.vx = 0;
         spawnCombatProjectile(world, { type: "light", x: cx(enemy), y: cy(enemy), vx: enemy.facing * 310, life: .9, owner: enemy.id });
         emitCombatEffect(world, "fx-blessing-attack-arc", cx(enemy), cy(enemy), { facing: enemy.facing });
       }
       if (enemy.stateTime <= 0) {
-        if (enemy.type === "brim-hound") {
+        if (!enemy.regionalCast && enemy.type === "brim-hound") {
           emitCombatEffect(world, "fx-fire-eruption", enemy.originX + enemy.w / 2, enemy.originY + enemy.h, { scale: .65, duration: .7 });
           spawnCombatProjectile(world, { type: "eruption", x: enemy.originX, y: enemy.originY + enemy.h - 20, w: enemy.w, h: 20, warning: .3, life: .65, owner: enemy.id });
         }
@@ -306,7 +311,9 @@ export function updateEnemies(world, player, dt) {
       const rangedRetreat = d.style === "ranged" && distance < 175;
       enemy.vx = direction * d.speed * (rangedRetreat ? -.9 : 1) * (enemy.elite ? 1.12 : 1);
       if (!chasing && Math.abs(enemy.x - enemy.homeX) > 140) { enemy.patrol *= -1; enemy.homeX = enemy.x - enemy.patrol * 125; }
-      const inRange = Math.abs(dx) < d.range && (d.flying || Math.abs(dy) < 95);
+      const preparingCast = enemy.lineage && enemy.attackCount%2===0;
+      const inRange = Math.abs(dx) < (preparingCast ? Math.max(d.range,235) : d.range)
+        && (d.flying || Math.abs(dy) < (preparingCast?165:95));
       if (detected && inRange && enemy.cooldown <= 0) beginTell(enemy, player, world);
       if (d.flying && enemy.aiState !== "tell") {
         const targetY = chasing ? player.y - (d.style === "dive" ? 125 : 65) : enemy.homeY;
@@ -328,7 +335,7 @@ export function updateEnemies(world, player, dt) {
       world?.deadEnemyIds?.add?.(enemy.id);world?.persistent?.dead?.add?.(enemy.id);world?._state?.dead?.add?.(enemy.id);
       continue;
     }
-    if (!overlaps(enemy, player) && !(d.style !== "volley" && enemy.aiState === "attack" && overlaps(attackHitbox(enemy), player))) continue;
+    if (!overlaps(enemy, player) && !(!enemy.regionalCast && d.style !== "volley" && enemy.aiState === "attack" && overlaps(attackHitbox(enemy), player))) continue;
     const stomp = player.vy > 100 && player.y + player.h < enemy.y + enemy.h * .62;
     if (stomp) {
       if (damageEnemy(enemy, 1, { type: "stomp", x: cx(player) }, world)) player.vy = -610;

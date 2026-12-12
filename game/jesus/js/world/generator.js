@@ -9,8 +9,12 @@ import { surfaceY, syncMovers, syncHazards } from "../physics.js";
 import { routeProofKey } from "./route-proof-key.js";
 import { ROUTE_PROOFS } from "./route-proofs.js";
 import { explorationRoomsFor } from "./exploration-rooms.js";
+import { JOURNEY_BY_ID } from "./journey.js";
+import { chapterRoomFor } from "./chapter-rooms.js";
+import { planChapter, dressChapterChunk, plannedCollectibles } from "./chapter-paths.js";
+import { dressChapterEnemies, chapterSprites } from "../enemies/chapter-enemies.js";
 
-export const LAYOUT_VERSION=4;
+export const LAYOUT_VERSION=5;
 
 // Shuffle encounters between checkpoints. Keep a moving crossing and a
 // precision trial in each full stretch, even when a gate takes another slot.
@@ -57,7 +61,7 @@ function validationFor(template,abilities) {
   if(!validationCache.has(key))validationCache.set(key,ROUTE_PROOFS[key]||validateRoom(template,PHYSICS,{dash:false,wallJump:false,wings:false,sandals:false}));
   return validationCache.get(key);
 }
-const stateFields=["platforms","movers","hazards","enemies","pickups","props","scenery","switches"];
+const stateFields=["platforms","movers","hazards","enemies","pickups","props","scenery","switches","vines"];
 export function isSecretPickup(pickup) { return Boolean(pickup.secret||["scroll","relic","chest","secret"].includes(pickup.type)); }
 const GROUNDED_PICKUPS=new Set(["bread","fish","chest"]);
 function supportingSurface(platforms,x,minimumY=-Infinity) {
@@ -99,10 +103,14 @@ export function finalTemplate(template) {
   return result;
 }
 
-export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode="journey",abilities={},chunkCount=null,layoutVersion=LAYOUT_VERSION}={}) {
-  biome=normalizeBiome(biome||region);const definition=REGIONS[biome],runSeed=numericSeed(seed);
+// A biome-only caller is a layout 4 client. Explicit old checkpoints always
+// use their original generator, including when resumed via the chapter map.
+export function createLevel({biome,chapter,region="countryside",seed=1,difficulty=JOURNEY_BY_ID[chapter]?.difficulty||1,mode="journey",
+  abilities={},chunkCount=null,peaceful=false,layoutVersion=chapter?LAYOUT_VERSION:4}={}) {
+  const node=layoutVersion>=5?JOURNEY_BY_ID[chapter]:null;
+  biome=normalizeBiome(node?.region||biome||region);const definition=REGIONS[biome],runSeed=numericSeed(seed);
   const legacy=layoutVersion===1,oldLayout=layoutVersion<=2;
-  const count=Math.max(3,Math.min(112,Math.floor(chunkCount||(legacy?definition.legacyChunks:oldLayout?(definition.previousChunks||definition.chunks):definition.chunks))));
+  const count=Math.max(3,Math.min(112,Math.floor(chunkCount||node?.chunks||(legacy?definition.legacyChunks:oldLayout?(definition.previousChunks||definition.chunks):definition.chunks))));
   const width=count*CHUNK_WIDTH;
   const world={
     id:`${biome}-${runSeed}`,layoutVersion,name:definition.name,regionName:definition.name,biome,region:biome,seed:runSeed,
@@ -110,11 +118,16 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
     bounds:{left:0,right:width,top:-700,bottom:1000},deathY:1000,
     spawn:{x:80,y:VIEW.floorY-PHYSICS.playerHeight},exit:{x:width-170,y:VIEW.floorY-92,w:110,h:92},
     enemyPool:[...definition.enemyPool],bossId:definition.bossId,hazardTypes:[...definition.hazardTypes],weather:{...definition.weather},
-    platforms:[],movers:[],hazards:[],enemies:[],pickups:[],props:[],scenery:[],switches:[],bossHazards:[],effects:[],enemyProjectiles:[],
+    platforms:[],movers:[],hazards:[],enemies:[],pickups:[],props:[],scenery:[],switches:[],vines:[],bossHazards:[],effects:[],enemyProjectiles:[],
     chunks:[],chunkPlan:[],checkpoints:[],residentLimit:4,furthestX:0,time:0,totalSecrets:0,
     abilities:{dash:true,wallJump:true,wings:false,sandals:false,...abilities},
     _resident:new Map(),_state:{collected:new Set(),dead:new Set(),activated:new Set(),dynamics:new Map()},_streamStart:-1,
   };
+  if(node)Object.assign(world,{
+    id:chapter+"-"+runSeed,chapter,name:node.name,regionName:node.name,bossId:node.bossId,totalCollectibles:0,
+    enemyPool:[...new Set([...world.enemyPool,...chapterSprites(chapter)])],
+    hazardTypes:[...new Set([...world.hazardTypes,"water","wind"])],
+  });
   const random=seededRandom(runSeed),used=new Map(),checked=new Map();let previous="";
   const gateIndices=new Set();
   if(!oldLayout)for(const fraction of count>=8?[.3,.68]:[.5]) {
@@ -123,52 +136,57 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
     gateIndices.add(index);
   }
   const plan=layoutVersion>=4?encounterPlan(count,gateIndices,random):null;
+  const itinerary=node?planChapter(world,node,gateIndices,plan):null;
   const proof=template=>{if(!checked.has(template))checked.set(template,validationFor(template,world.abilities));return checked.get(template);};
   for(let index=0;index<count;index++) {
     const progress=index/(count-1);
     const effectiveTier=Math.max(2,Math.min(6,world.tier+Math.floor(progress*2)));
-    let candidates=roomsFor(biome,effectiveTier,{legacy}).filter(r=>r.id!==previous&&proof(layoutTemplate(r,world.layoutVersion)).valid);
     const beat=index%5;
     const moving=plan?plan.get(index)==="moving":beat===1||beat===3;
     const trial=plan?.get(index)==="trial";
     const gateEncounter=gateIndices.has(index);
     const rest=!gateEncounter&&index%(legacy?8:5)===0;
-    if(!legacy){
-      const dynamic=candidates.filter(r=>r.requiresDynamic);
-      const staticRooms=candidates.filter(r=>!r.requiresDynamic);
-      if(index===count-1)candidates=staticRooms;
-      else if(moving)candidates=dynamic.length?dynamic:staticRooms;
-      else candidates=staticRooms.length?staticRooms:candidates;
+    const stage=itinerary?.[index];
+    let chosen=stage?.room;
+    if(!chosen){
+      let candidates=roomsFor(biome,effectiveTier,{legacy}).filter(r=>r.id!==previous&&proof(layoutTemplate(r,world.layoutVersion)).valid);
+      if(!legacy){
+        const dynamic=candidates.filter(r=>r.requiresDynamic);
+        const staticRooms=candidates.filter(r=>!r.requiresDynamic);
+        if(index===count-1)candidates=staticRooms;
+        else if(moving)candidates=dynamic.length?dynamic:staticRooms;
+        else candidates=staticRooms.length?staticRooms:candidates;
+      }
+      // Keep the first checkpoint clear, but let each region open on a different
+      // easy route. Sloped crests would overlap the starting supply.
+      if(index===0){
+        const easy=r=>r.difficulty<=2&&!r.tags.includes("slope")&&proof(r).valid;
+        const local=candidates.filter(easy);
+        candidates=!plan?[SAFE_FALLBACK_ROOM]:local.length?local:ROOM_LIBRARY.filter(easy);
+      }
+      // Teach local mechanisms first. Once those crossings have appeared,
+      // borrow unused routes and dress them with this region's terrain and foes.
+      if(plan&&moving&&!candidates.some(r=>!used.has(r.id))){
+        candidates=DYNAMIC_ROOM_LIBRARY.filter(r=>r.id!==previous&&r.difficulty<=effectiveTier&&proof(layoutTemplate(r,layoutVersion)).valid);
+      }
+      if(trial){
+        const grade=Math.min(6,2+Math.floor((world.tier-1)*.52+progress*2.55));
+        const eligible=TRIAL_ROOMS.filter(r=>r.id!==previous&&r.difficulty<=grade&&proof(r).valid);
+        const fresh=eligible.filter(r=>!used.has(r.id)&&r.difficulty>=grade-1);
+        const pool=fresh.length?fresh:eligible;
+        const highest=Math.max(...pool.map(r=>r.difficulty));
+        candidates=pool.filter(r=>r.difficulty===highest);
+      }
+      if(gateEncounter)candidates=explorationRoomsFor(biome).filter(r=>r.id!==previous&&proof(r).valid);
+      if(gateEncounter&&!candidates.length)throw new Error("No physically validated exploration chamber is available");
+      if(!candidates.length)candidates=[SAFE_FALLBACK_ROOM];
+      // Select among least-used eligible modules, then shuffle ties deterministically.
+      const least=Math.min(...candidates.map(r=>used.get(r.id)||0));
+      const pool=candidates.filter(r=>(used.get(r.id)||0)<=least);
+      chosen=pool[Math.floor(random()*pool.length)];used.set(chosen.id,(used.get(chosen.id)||0)+1);previous=chosen.id;
     }
-    // Keep the first checkpoint clear, but let each region open on a different
-    // easy route. Sloped crests would overlap the starting supply.
-    if(index===0){
-      const easy=r=>r.difficulty<=2&&!r.tags.includes("slope")&&proof(r).valid;
-      const local=candidates.filter(easy);
-      candidates=!plan?[SAFE_FALLBACK_ROOM]:local.length?local:ROOM_LIBRARY.filter(easy);
-    }
-    // Teach local mechanisms first. Once those crossings have appeared,
-    // borrow unused routes and dress them with this region's terrain and foes.
-    if(plan&&moving&&!candidates.some(r=>!used.has(r.id))){
-      candidates=DYNAMIC_ROOM_LIBRARY.filter(r=>r.id!==previous&&r.difficulty<=effectiveTier&&proof(layoutTemplate(r,layoutVersion)).valid);
-    }
-    if(trial){
-      const grade=Math.min(6,2+Math.floor((world.tier-1)*.52+progress*2.55));
-      const eligible=TRIAL_ROOMS.filter(r=>r.id!==previous&&r.difficulty<=grade&&proof(r).valid);
-      const fresh=eligible.filter(r=>!used.has(r.id)&&r.difficulty>=grade-1);
-      const pool=fresh.length?fresh:eligible;
-      const highest=Math.max(...pool.map(r=>r.difficulty));
-      candidates=pool.filter(r=>r.difficulty===highest);
-    }
-    if(gateEncounter)candidates=explorationRoomsFor(biome).filter(r=>r.id!==previous&&proof(r).valid);
-    if(gateEncounter&&!candidates.length)throw new Error("No physically validated exploration chamber is available");
-    if(!candidates.length)candidates=[SAFE_FALLBACK_ROOM];
-    // Select among least-used eligible modules, then shuffle ties deterministically.
-    const least=Math.min(...candidates.map(r=>used.get(r.id)||0));
-    const pool=candidates.filter(r=>(used.get(r.id)||0)<=least);
-    const chosen=pool[Math.floor(random()*pool.length)];used.set(chosen.id,(used.get(chosen.id)||0)+1);previous=chosen.id;
     const actualTemplate=index===count-1?finalTemplate(chosen):layoutTemplate(chosen,world.layoutVersion);
-    const secretCount=actualTemplate.pickupSpawns.filter(isSecretPickup).length;
+    const secretCount=actualTemplate.pickupSpawns.filter(isSecretPickup).length+(stage?.sunken?1:0)+(stage?.extraSecrets||0);
     world.totalSecrets+=secretCount;
     world.chunkPlan.push({index,x:index*CHUNK_WIDTH,width:CHUNK_WIDTH,moduleId:chosen.id,name:chosen.name,tags:[...actualTemplate.tags],rest,final:index===count-1,
       tier:effectiveTier,seed:numericSeed(runSeed+Math.imul(index+1,2654435761)),entryY:VIEW.floorY,exitY:VIEW.floorY,
@@ -177,8 +195,33 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
       secretCount,validation:proof(actualTemplate),...(!oldLayout?{gateEncounter,chamberStyle:actualTemplate.chamberStyle,
         guardian:gateEncounter&&actualTemplate.guardianEligible!==false&&(numericSeed(runSeed+index*1367)%10<6),
         requiredGuardian:gateEncounter&&actualTemplate.guardianEligible!==false&&(numericSeed(runSeed+index*1367)%10<6)&&(numericSeed(runSeed+index*1367)%3===0)}:{})});
-    if(rest)world.checkpoints.push({id:`${world.id}:checkpoint:${index}`,x:index*CHUNK_WIDTH+100,y:VIEW.floorY-PHYSICS.playerHeight,
+    if(stage){
+      const descriptor=world.chunkPlan.at(-1);
+      if(stage.eventId){
+        descriptor.eventId=stage.eventId;
+        descriptor.expedition=stage.expedition;
+        descriptor.tags.push(...stage.eventTags);
+      }
+      Object.assign(descriptor,{
+        district:stage.district,event:stage.event,signature:stage.signature,miniGuardian:stage.miniGuardian,
+        supplies:stage.supplies,sunken:stage.sunken,guardian:gateEncounter,
+        requiredGuardian:gateEncounter&&!peaceful&&stage.miniGuardian===3,
+        rhythm:stage.signature?"signature":gateEncounter?"chamber":rest?"breather":
+          chosen.tags.includes("precision")?"precision":chosen.requiresDynamic?"challenge":"flow",
+      });
+      descriptor.collectibleCount=plannedCollectibles(descriptor,actualTemplate);
+      world.totalCollectibles+=descriptor.collectibleCount;
+    }
+    if(rest||node&&peaceful&&index%2===0)world.checkpoints.push({id:`${world.id}:checkpoint:${index}`,x:index*CHUNK_WIDTH+100,y:VIEW.floorY-PHYSICS.playerHeight,
       w:48,h:68,floorY:VIEW.floorY,chunkIndex:index,rest:true,activated:false});
+    if(stage){
+      // A lower path earns a healing spring on its third stable ledge.
+      // Optional checkpoints must be visited directly, never from above.
+      const spring=actualTemplate.platforms.filter(p=>p.trail&&p.branch==="secret")[2];
+      if(spring)world.checkpoints.push({id:world.id+":checkpoint:"+index+":spring",
+        x:index*CHUNK_WIDTH+spring.x+33,y:spring.y-PHYSICS.playerHeight,w:48,h:68,
+        floorY:spring.y,chunkIndex:index,rest:true,optional:true,activated:false});
+    }
   }
   const arenaLeft=width-1540;
   world.arena={left:arenaLeft,right:width,top:-220,bottom:1000,floorY:VIEW.floorY,entranceX:arenaLeft+70};
@@ -190,10 +233,10 @@ export function createLevel({biome,region="countryside",seed=1,difficulty=1,mode
 }
 
 function stampChunk(world,descriptor) {
-  const source=roomForId(descriptor.moduleId)||SAFE_FALLBACK_ROOM;
+  const source=chapterRoomFor(descriptor.moduleId)||roomForId(descriptor.moduleId)||SAFE_FALLBACK_ROOM;
   const template=clone(descriptor.final?finalTemplate(source):layoutTemplate(source,world.layoutVersion)),random=seededRandom(descriptor.seed);
   const offset=descriptor.x,prefix=`${world.id}:chunk:${descriptor.index}`;
-  const chunk={...descriptor,platforms:[],movers:[],hazards:[],enemies:[],pickups:[],props:[],scenery:[],switches:[],tags:[...template.tags]};
+  const chunk={...descriptor,platforms:[],movers:[],hazards:[],enemies:[],pickups:[],props:[],scenery:[],switches:[],vines:[],tags:[...template.tags]};
   const assign=(items,type)=>items.map((item,index)=>({...item,id:`${prefix}:${type}:${index}`,x:item.x+offset,chunkIndex:descriptor.index}));
   chunk.platforms=assign(template.platforms,"platform");chunk.movers=assign(template.movers,"mover");
   chunk.hazards=assign(template.hazards||[],"hazard");
@@ -234,15 +277,16 @@ function stampChunk(world,descriptor) {
   const routes=chunk.platforms.filter(p=>p.route&&!p.temporary);
   const movementSurface=descriptor.index===0?chunk.platforms[0]:routes[0];
   const supply=(type,p,x)=>{if(p)chunk.pickups.push({id:`${prefix}:supply:${type}`,chunkIndex:descriptor.index,x,y:surfaceY(p,x+14)-48,w:28,h:28,type,collected:false});};
-  supply(descriptor.index%2===0?'water':'wind',movementSurface,descriptor.index===0?offset+245:(movementSurface?.x||offset)+20);
+  const waterGift=world.chapter?descriptor.index%8===3:descriptor.index%2===0;
+  if(!world.chapter||descriptor.index%4===3)supply(waterGift?'water':'wind',movementSurface,descriptor.index===0?offset+245:(movementSurface?.x||offset)+20);
   const fireSurface=routes[Math.min(3,routes.length-1)];
-  supply('fireRain',fireSurface,(fireSurface?.x||offset)+25);
+  if(!world.chapter||descriptor.index%4===2)supply('fireRain',fireSurface,(fireSurface?.x||offset)+25);
   for(const pickup of chunk.pickups)groundPickup(pickup,chunk.platforms);
   // Preserve the hazard phases of saved seeds (the old scenery consumed 30 draws).
   for(let i=0;i<30;i++)random();
-  if(!descriptor.rest&&!descriptor.final&&!template.requiresDynamic&&!template.authoredHazards){
+  if(!descriptor.eventId&&!descriptor.rest&&!descriptor.final&&!template.requiresDynamic&&!template.authoredHazards){
     const tags=new Set(template.tags);
-    if(tags.has("river"))chunk.hazards.push({id:`${prefix}:hazard:water`,type:"water",x:offset+305,y:790,w:2550,h:110,active:true});
+    if(!world.chapter&&tags.has("river"))chunk.hazards.push({id:`${prefix}:hazard:water`,type:"water",x:offset+305,y:790,w:2550,h:110,active:true});
     if(tags.has("wind"))chunk.hazards.push({id:`${prefix}:hazard:wind`,type:"wind",x:offset+550,y:-170,w:1850,h:760,force:100+world.tier*10,phase:random()*6});
     const type=tags.has("lightning")?"lightning":tags.has("rockfall")?"fallingRock":world.hazardTypes[(descriptor.index+1)%world.hazardTypes.length];
     if(type!=="water"&&type!=="wind") {
@@ -255,6 +299,10 @@ function stampChunk(world,descriptor) {
     }
     if(tags.has("chase"))chunk.hazards.push({id:`${prefix}:hazard:chase`,type:"chase",x:offset-180,y:-300,w:100,h:1050,
       triggerX:offset+500,endX:offset+2760,speed:315+world.tier*4,active:false,triggered:false});
+  }
+  if(world.chapter){
+    dressChapterChunk(world,chunk,prefix);
+    dressChapterEnemies(world,descriptor,chunk.enemies);
   }
   for(const checkpoint of world.checkpoints.filter(c=>c.chunkIndex===descriptor.index)){
     checkpoint.activated=world._state.activated.has(checkpoint.id)||checkpoint.activated;
@@ -321,12 +369,13 @@ export function updateWorldStreaming(world,playerX=0,cameraX=playerX) {
 export function persistWorldState(world) {
   if(!world._state)return null;
   for(const chunk of world._resident.values())captureChunk(world,chunk);
-  return{version:2,layoutVersion:world.layoutVersion,seed:world.seed,biome:world.biome,time:world.time||0,collected:[...world._state.collected].sort(),dead:[...world._state.dead].sort(),activated:[...world._state.activated].sort(),dynamics:[...world._state.dynamics.entries()].sort(([a],[b])=>a.localeCompare(b)),furthestX:world.furthestX||0};
+  return{version:2,layoutVersion:world.layoutVersion,seed:world.seed,biome:world.biome,...(world.chapter?{chapter:world.chapter}:{}),time:world.time||0,collected:[...world._state.collected].sort(),dead:[...world._state.dead].sort(),activated:[...world._state.activated].sort(),dynamics:[...world._state.dynamics.entries()].sort(([a],[b])=>a.localeCompare(b)),furthestX:world.furthestX||0};
 }
 export function restoreWorldState(world,snapshot,playerX=world.spawn.x) {
   if(!snapshot||!world._resident)return world;
   if(snapshot.seed!=null&&snapshot.seed!==world.seed)return world;
   if(snapshot.biome!=null&&snapshot.biome!==world.biome)return world;
+  if(snapshot.chapter!=null&&snapshot.chapter!==world.chapter)return world;
   world.time=snapshot.time||0;
   world._state={collected:new Set(snapshot.collected||[]),dead:new Set(snapshot.dead||[]),activated:new Set(snapshot.activated||[]),dynamics:new Map(snapshot.dynamics||[])};
   world.furthestX=snapshot.furthestX||0;

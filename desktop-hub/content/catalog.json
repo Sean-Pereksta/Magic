@@ -1747,7 +1747,7 @@
     },
     {
       "id": "jesusjumper",
-      "title": "Jesus Run",
+      "title": "Jesus Runner",
       "emoji": "✝️🦘",
       "route": "/game/jesus/",
       "category": "Faith",
@@ -1755,7 +1755,7 @@
         "single"
       ],
       "featured": false,
-      "description": "Choose a branching Journey or test an endless, escalating platforming run.",
+      "description": "Explore 12 regions, combine miracles and face each guardian, or take on Endless Adventure.",
       "tier": "built-out",
       "actions": [
         {

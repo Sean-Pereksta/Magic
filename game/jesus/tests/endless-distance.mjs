@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
-import {createEndlessRun,beginEndlessSegment,advanceEndlessRun,recordEndlessDefeats,endlessMeters,formatMeters} from '../js/world/endless-run.js';
+import {createEndlessRun,beginEndlessSegment,advanceEndlessRun,recordEndlessDefeats,endlessMeters,formatMeters,endlessChapter,draftUpgrades,ENDLESS_ORDER,ENDLESS_UPGRADES} from '../js/world/endless-run.js';
 import {GameStorage} from '../js/save/storage.js';
-import {createJourneySave} from '../js/world/journey.js';
+import {createJourneySave,JOURNEY_NODES,JOURNEY_BY_ID} from '../js/world/journey.js';
 import {JesusRunGame} from '../js/game.js';
 import {HUD} from '../js/render/hud.js';
 
+assert.deepEqual(new Set(ENDLESS_ORDER),new Set(JOURNEY_NODES.map(n=>n.id)));
+assert.deepEqual(ENDLESS_ORDER.slice(0,4),["countryside","sea","jordan","cedar"]);
+const maxed=Object.fromEntries(Object.keys(ENDLESS_UPGRADES).filter(id=>!ENDLESS_UPGRADES[id].instant).map(id=>[id,true]));
+const late=draftUpgrades(maxed,()=>.2);
+assert.equal(new Set(late).size,3);
+assert.ok(late.every(id=>ENDLESS_UPGRADES[id].instant.length));
 const values=new Map();
 globalThis.localStorage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)};
 const storage=new GameStorage(),save=createJourneySave();
@@ -49,10 +55,22 @@ const game=Object.create(JesusRunGame.prototype);
 Object.assign(game,{storage,journeySave:save,loadGeneration:0,assets:{loadLevel:async()=>{},ensure:async()=>{},ensurePlayerPower:async()=>{}},
   camera:{focusArena(){},reset(){}},hud:{showBanner(){}},bossController:{boss:null,arena:null,start(kind,difficulty,world,player){this.boss={definition:{name:'Guardian'},health:10,maxHealth:10};Object.assign(world,{width:1500,platforms:[],pickups:[],hazards:[],enemies:[],effects:[],bossArena:true});player.x=160;player.y=406;}},
   setScreen(screen){this.screen=screen;},loadingTitle(){},configureUIArt(){}});
+const drafts=[];
+game.chooseUpgrade=(choices,proceed)=>{
+  assert.equal(choices.length,3);
+  assert.equal(new Set(choices).size,3);
+  assert.ok(choices.every(key=>!game.endlessRun.upgrades[key]));
+  drafts.push(choices[0]);
+  game.setScreen("choices");
+  return proceed(choices[0]);
+};
 await game.startEndless();assert.equal(game.screen,'playing');assert.equal(endlessMeters(game.endlessRun),0);
 let distance=0;
-for(let depth=0;depth<6;depth++){
-  assert.equal(game.world.biome,['countryside','desert','city','mountains','ruins','storm'][depth]);
+for(let depth=0;depth<12;depth++){
+  assert.equal(game.world.chapter,endlessChapter(depth));
+  assert.equal(game.world.biome,JOURNEY_BY_ID[endlessChapter(depth)].region);
+  assert.equal(game.world.endingBoss!==null,depth%3===2);
+  assert.deepEqual(Object.keys(game.player.upgrades),drafts);
   const previous=endlessMeters(game.endlessRun);assert.equal(previous,distance);
   advanceEndlessRun(game.endlessRun,game.player.x+1000,game.world);distance+=100;
   if(depth===2){
@@ -62,14 +80,16 @@ for(let depth=0;depth<6;depth++){
   }
   await game.completeLevel();assert.equal(endlessMeters(game.endlessRun),distance,'completeLevel keeps cumulative distance');
 }
-assert.equal(game.endlessRun.regionsReached,7);assert.equal(distance,630);
+assert.equal(drafts.length,4);
+assert.equal(game.world.chapter,'countryside');
+assert.equal(game.endlessRun.regionsReached,13);assert.equal(distance,1230);
 game.runStats.collectibles=33;game.endlessRun.enemiesDefeated=9;game.handleDeath();
-assert.equal(element('deathDetail').textContent.startsWith('630 m'),true);
-assert.equal(element('resultRegions').textContent,7);assert.equal(element('resultEnemies').textContent,9);assert.equal(element('resultCollectibles').textContent,33);
+assert.equal(element('deathDetail').textContent.startsWith('1,230 m'),true);
+assert.equal(element('resultRegions').textContent,13);assert.equal(element('resultEnemies').textContent,9);assert.equal(element('resultCollectibles').textContent,33);
 assert.equal(element('resultPreviousBest').textContent,'1,245 m');assert.equal(element('endlessPersonalBest').hidden,true);
-const hud=new HUD({getURL:()=>''});hud.update(game,.1);assert.equal(element('endlessMeters').textContent,'630 m');assert.equal(element('endlessDistance').hidden,false);
+const hud=new HUD({getURL:()=>''});hud.update(game,.1);assert.equal(element('endlessMeters').textContent,'1,230 m');assert.equal(element('endlessDistance').hidden,false);
 game.mode='journey';hud.update(game,.1);assert.equal(element('endlessDistance').hidden,true);
-await game.startEndless();assert.equal(endlessMeters(game.endlessRun),0,'retry starts at zero with records preserved');
+await game.startEndless();assert.deepEqual(game.player.upgrades,{});assert.equal(endlessMeters(game.endlessRun),0,'retry starts at zero with records preserved');
 advanceEndlessRun(game.endlessRun,80+20000,{width:30000});game.handleDeath();assert.equal(element('endlessPersonalBest').hidden,false);
 assert.equal(storage.endlessBest(storage.loadJourney()),2000);
 const normalLoad=game.assets.loadLevel;

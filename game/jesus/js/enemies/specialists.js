@@ -56,7 +56,7 @@ function jewel(ctx, x, y, r) {
   ctx.fillStyle="#fff9db";ctx.fillRect(x-1,y-r*.55,2,r*.8);
 }
 export function drawEnemyAccent(ctx, enemy, point, time) {
-  const d = SPECIALISTS[enemy.type];
+  const d = enemy.lineage || SPECIALISTS[enemy.type];
   const warning = enemy.telegraph;
   if (enemy.dead || (!d && !warning)) return;
   const progress = warning?.progress || 0;
@@ -71,6 +71,23 @@ export function drawEnemyAccent(ctx, enemy, point, time) {
     ctx.restore();return;
   }
   ctx.lineWidth=2;ctx.strokeStyle="#2b2233";ctx.shadowColor=d.color;ctx.shadowBlur=5+progress*9;
+  if (enemy.lineage) {
+    // The crest warms as a champion enters its second attack pattern.
+    const width=enemy.w*.56, feet=point.y+enemy.h;
+    ctx.shadowBlur=0;
+    ctx.strokeStyle=enemy.miniGuardian && enemy.hp<=enemy.maxHp/2?"#ff9559":d.color;
+    ctx.beginPath();ctx.ellipse(x,feet,width,4+progress*3,0,0,2*Math.PI);ctx.stroke();
+    if (enemy.miniGuardian && warning) {
+      ctx.font="bold 12px Georgia,serif";ctx.textAlign="center";
+      ctx.lineWidth=3;ctx.strokeStyle="#1e1d2a";ctx.fillStyle="#fff1c9";
+      ctx.strokeText(d.name,x,y-16);ctx.fillText(d.name,x,y-16);
+    }
+    ctx.strokeStyle="#2b2233";ctx.lineWidth=2;
+    // Idle, windup, recovery and hurt have separate crest gestures in
+    // addition to the inherited body animation.
+    if (enemy.aiState==="recover" || enemy.aiState==="hurt") ctx.globalAlpha=.38;
+    ctx.shadowBlur=5+progress*8;
+  }
   const angle = time*2, sway = Math.sin(angle)*3;
   const crests = {
     "briar-sower":[[-10,2,3],[0,-4,6],[10,2,3]],
@@ -80,7 +97,11 @@ export function drawEnemyAccent(ctx, enemy, point, time) {
     "echo-priest":[[Math.cos(angle)*12,sway,4],[-Math.cos(angle)*12,-sway,4],[0,0,5]],
     "storm-oracle":[[-11,-6,3],[0,2+sway,6],[11,-6,3]],
   };
-  for (const [dx,dy,r] of crests[enemy.type]) {
+  const chapterCrest=enemy.miniGuardian===1 ? [[-9,sway,4],[0,-6,5],[9,sway,4]]
+    :enemy.miniGuardian===2 ? [[-8-sway,-4,5],[8+sway,4,5]]
+    :enemy.miniGuardian===3 ? [[-9,3,3],[0,-6-sway,6],[9,3,3]]
+    :[[0,sway,5]];
+  for (const [dx,dy,r] of enemy.miniGuardian ? chapterCrest : (crests[enemy.type] || chapterCrest)) {
     ctx.fillStyle=d.color; jewel(ctx,x+dx,y+dy,r+progress*2);
   }
   if (warning?.volley) {

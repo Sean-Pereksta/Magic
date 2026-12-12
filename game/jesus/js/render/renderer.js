@@ -1,3 +1,8 @@
+import { Vista, drawOverlook } from './vistas.js';
+import { PALETTES } from './landmarks.js';
+import { drawVehicle, drawVine, drawPool, drawSupports, dressSurface, drawUpdraft, drawWaterfall, drawPursuer, drawSpring } from './journey-terrain.js';
+import { drawGift, drawHints, drawMiracles, drawPlayerLight } from './miracle-art.js';
+import { drawGuardianArena, drawGuardianBody, drawGuardianAura, drawGuardianCurtain } from '../bosses/guardian-art.js';
 import { VIEW } from '../config.js';
 import { TRIAL_TYPES } from '../world/trial-hazards.js';
 import { drawTrialHazard } from './trial-hazards.js';
@@ -75,42 +80,101 @@ export class Renderer {
     const started=performance.now(),ctx=this.ctx,world=game.world,time=world.time??game.time??0;
     alpha=clamp(alpha,0,1);this.missingAssets.clear();this.drawnSprites=0;
     const biome=biomeKey(world.biome||world.region),camera=game.camera||{x:0,y:0},cam=position(camera,alpha),view={x:cam.x,y:cam.y,w:VIEW.width,h:VIEW.height};
-    if(this.lastWorld!==world||this.lastAssetRevision!==this.assets.revision){this.clearCache();this.lastWorld=world;this.lastAssetRevision=this.assets.revision;}
+    // Power and next-region prefetch revisions do not invalidate the current
+    // terrain tiles. Only the optional bridge sheet changes an existing tile.
+    if(this.lastWorld!==world)this.transition=null;
+    const bridge=this.assets.get('platform-unstable-bridge');
+    if(this.lastWorld!==world||this.lastBridge!==bridge){
+      this.clearCache();this.lastWorld=world;this.lastBridge=bridge;
+    }
     ctx.setTransform(this.canvas.width/VIEW.width,0,0,this.canvas.height/VIEW.height,0,0);
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,VIEW.width,VIEW.height);
-    this._background(biome,cam);
-    ctx.save();const shake=camera.shake||0;ctx.translate(-cam.x+Math.sin(time*117)*shake*.4,-cam.y+Math.sin(time*93)*shake*.25);
+    const menu=game.screen==='menu'||game.screen==='worlds'||game.screen==='info'&&game.infoReturn==='menu';
+    this.reducedMotion=Boolean(game.settings?.reducedMotion);
+    const forced={low:.45,medium:.7,high:1}[game.settings?.graphics];
+    if(forced)this.quality=forced;
+    this.chapter=menu?'countryside':Object.hasOwn(PALETTES,world.chapter)?world.chapter:null;
+    const motion=this.reducedMotion?0:menu?started/1000:time;
+    if(this.chapter){
+      if(this.vista?.id!==this.chapter)this.vista=new Vista(this.chapter);
+      const landscape=menu?{x:motion*6,y:0,w:view.w,h:view.h}:view;
+      this.vista.draw(ctx,landscape,menu?{}:world,motion,this.quality,menu,
+        (layer,opacity)=>this._background(menu?'countryside':biome,landscape,layer,opacity,!menu));
+      if(!menu&&world.mode==='endless'&&!world.endingBoss&&Object.hasOwn(PALETTES,world.nextChapter)){
+        const remaining=world.width-view.w-view.x;
+        if(remaining<world.chunkWidth){
+          // Keep only a flattened portrait of the next horizon during the last
+          // section. This also works when device settings disable prefetch.
+          if(!this.transition||this.transition.width!==view.w||this.transition.height!==view.h){
+            const plate=document.createElement('canvas');plate.width=view.w;plate.height=view.h;
+            const next=new Vista(world.nextChapter);
+            next.draw(plate.getContext('2d'),{...view,x:0},{width:world.width},0,.7,false,()=>{});
+            this.transition=plate;
+          }
+          const a=clamp(1-remaining/world.chunkWidth,0,1);
+          ctx.save();ctx.globalAlpha=a*a*(3-2*a)*.86;ctx.drawImage(this.transition,0,0);ctx.restore();
+        }
+      }
+      if(menu){
+        drawOverlook(ctx,view.w,view.h,motion,actor=>this._sprite('player.jesus.idle',actor,motion));
+        this.vista.weather(ctx,landscape,{},motion,this.quality,true);
+        return {missingAssets:[...this.missingAssets],sprites:this.drawnSprites,quality:this.quality};
+      }
+    }else this._background(biome,cam);
+    ctx.save();const shake=this.reducedMotion?0:camera.shake||0;ctx.translate(-cam.x+Math.sin(time*117)*shake*.4,-cam.y+Math.sin(time*93)*shake*.25);
     for(const e of world.props||[])if(e.kind==='chamberBackdrop'&&visible(e,view,100))this._chamber(e,biome,view,time);
+    if(this.chapter)drawSupports(ctx,world,view);
+    for(const v of world.vines||[])if(visible(v,view,25))drawVine(ctx,v,motion);
+    for(const h of world.hazards||[])if(h.waterfall&&!h.dead&&visible(h,view,25))drawWaterfall(ctx,h,view,motion,this.quality);
+    for(const h of world.hazards||[])if(h.swim&&!h.dead&&visible(h,view,25))drawPool(ctx,h,view,motion,game.player);
     this._terrain(world,biome,view);
-    for(const e of world.scenery||[])if(visible(e,view,220))this._decoration(e,biome,time,true);
+    for(const e of world.scenery||[])if(visible(e,view,220))this._decoration(e,biome,motion,true);
     for(const p of world.platforms||[])if(p.kind==='gate'&&p.mandatory&&visible(p,view,100))this._gate(p,biome,view,time,world);
     for(const p of world.platforms||[])if(['collapsing','collapse'].includes(p.kind)&&visible(p,view))this._dynamicPlatform(p,biome,time,alpha);
     for(const p of world.movers||[])if(!p.dead&&visible(p,view))this._dynamicPlatform(p,biome,time,alpha,true);
-    for(const e of world.props||[])if(e.kind!=='chamberBackdrop'&&!e.dead&&visible(e,view,180))this._decoration(e,biome,time,false);
+    for(const e of world.props||[])if(e.kind!=='chamberBackdrop'&&!e.dead&&visible(e,view,180))this._decoration(e,biome,motion,false);
     for(const e of world.switches||[])if(visible(e,view,60))this._switch(e,time,world);
+    if(world.bossArena)drawGuardianArena(ctx,game,time,view);
+    drawMiracles(ctx,world,view,motion,this.quality);
     drawFooting(ctx,world,game.player,position(game.player,alpha),alpha);
-    for(const e of world.hazards||[])if(!e.dead&&visible(e,view,180))this._hazard(e,time,alpha);
+    for(const e of world.hazards||[])if(!e.dead&&!e.swim&&visible(e,view,180)){
+      if(e.creature){drawPursuer(ctx,e,motion);continue;}
+      if(e.waterfall)continue;
+      this._hazard(e,time,alpha);
+      if(e.updraft)drawUpdraft(ctx,e,view,motion);
+    }
     this._checkpoints(game,view,time);this._telegraphs(game,view,time);this._navigation(game,view,time);
-    for(const p of world.pickups||[])if(!p.collected&&visible(p,view,50))this._pickup(p,time,world);
+    for(const p of world.pickups||[])if(!p.collected&&visible(p,view,50))this._pickup(p,motion,world);
+    drawHints(ctx,world,game.player,view,motion);
     for(const e of world.enemies||[])if(visible(e,view,560)&&(!e.dead||(e.fade??1)>0))this._enemy(e,time,alpha);
     const boss=game.bossController?.boss;if(boss&&visible(boss,view,300))this._boss(boss,time,alpha);
     for(const e of [...(world.enemyProjectiles||[]),...(world.bossHazards||[])])if(visible(e,view,160))this._projectile(e,time,alpha);
     this._player(game.player,time,alpha);this._effects(world.effects||[],view);this._exit(game,view);
-    ctx.restore();this._weather(biome,cam,time,world.weather);
+    ctx.restore();
+    if(!this.reducedMotion&&(!this.chapter||this.chapter===biome))this._weather(biome,cam,time,world.weather);
+    if(this.chapter)this.vista.weather(ctx,view,world,motion,this.reducedMotion?.45:this.quality,false);
+    if(world.bossArena)drawGuardianCurtain(ctx,game,time,view);
     if(game.debug)this.drawDebug(game);
     this.frameCost=this.frameCost*.94+(performance.now()-started)*.06;
-    if(this.frameCost>13)this.quality=Math.max(.45,this.quality-.015);else if(this.frameCost<7)this.quality=Math.min(1,this.quality+.004);
+    if(!forced){
+      if(this.frameCost>13)this.quality=Math.max(.45,this.quality-.015);
+      else if(this.frameCost<7)this.quality=Math.min(1,this.quality+.004);
+    }
     return {missingAssets:[...this.missingAssets],sprites:this.drawnSprites,quality:this.quality};
   }
-  _background(biome,camera) {
-    for(const layer of ['sky','far','near']) {
-      const entry=this._asset(`${biome}-background-${layer}`);if(!entry)continue;
+  _background(biome,camera,only=null,opacity=1,required=true) {
+    for(const layer of only?[only]:['sky','far','near']) {
+      const entry=this._asset(`${biome}-background-${layer}`,required);if(!entry)continue;
       const {image,meta}=entry,p=meta.parallax,h=layer==='sky'?VIEW.height:VIEW.height+80,scale=h/meta.height;
-      const width=meta.width*scale,step=width-(p.overlapPixels||0)*scale,offset=camera.x*p.speed,first=Math.floor(offset/step)-1;
+      // Translucent mirrored paintings meet at one edge. A wide overlap
+      // composites the sky twice and creates a conspicuous vertical stripe.
+      const width=meta.width*scale,step=width-(opacity<1&&p.alternateMirrorX?.5:(p.overlapPixels||0)*scale);
+      const offset=camera.x*p.speed,first=Math.floor(offset/step)-1;
       const y=layer==='sky'?0:Math.max(VIEW.height-h,Math.max(VIEW.floorY+88,VIEW.height+48)-h-camera.y*p.speed);
       for(let i=first;i<first+4;i++) {
         const x=i*step-offset,mirror=p.alternateMirrorX&&Math.abs(i%2)===1;
-        this.ctx.save();this.ctx.translate(x+(mirror?width:0),y);this.ctx.scale(mirror?-1:1,1);
+        if(x>VIEW.width||x+width<0)continue;
+        this.ctx.save();this.ctx.globalAlpha=opacity;this.ctx.translate(x+(mirror?width:0),y);this.ctx.scale(mirror?-1:1,1);
         imageRect(this.ctx,image,meta.frames[0].rect,0,0,width,h);this.ctx.restore();
       }
     }
@@ -125,7 +189,15 @@ export class Renderer {
       if(!cell) {
         const canvas=document.createElement('canvas');canvas.width=CELL;canvas.height=CELL;
         const local=canvas.getContext('2d');local.translate(-x,-y);const original=this.ctx;this.ctx=local;
-        for(const p of parts)this._staticPlatform(p,biome,{x,y,w:CELL,h:CELL});
+        const bounds={x,y,w:CELL,h:CELL};
+        for(const p of parts){
+          local.save();
+          if(p.secret)local.globalAlpha=.52;
+          if(p.vehicle)drawVehicle(local,p,p,0);
+          else this._staticPlatform(p,biome,bounds);
+          dressSurface(local,p,this.chapter,bounds);
+          local.restore();
+        }
         this.ctx=original;cell={canvas,lastUsed:0};if(!this.missingAssets.size)this.terrainCache.set(key,cell);
       }
       cell.lastUsed=performance.now();this.ctx.drawImage(cell.canvas,x,y);
@@ -330,6 +402,9 @@ export class Renderer {
     ctx.stroke();ctx.restore();
   }
   _dynamicPlatform(p,biome,time,alpha,moving=false) {
+    if(p.vehicle&&!p.dead&&p.motion!=='pivot'){
+      drawVehicle(this.ctx,p,position(p,alpha),this.reducedMotion?0:time);this.drawnSprites++;return;
+    }
     if(this._upgradePlatform(p,biome,time,alpha,moving))return;
     if(p.dead)return;
     const entry=this._asset(`${biome}-structures`);if(!entry)return;
@@ -502,6 +577,7 @@ export class Renderer {
     }
   }
   _pickup(p,time,world=null) {
+    if(drawGift(this.ctx,p,time)){this.drawnSprites++;return;}
     if(p.type==='gateKey'||p.type==='gateRelic') {
       const ctx=this.ctx,x=p.x+(p.w||28)/2,y=p.y+(p.h||28)/2+Math.sin(time*3+p.x*.02)*4;
       const gate=world?.platforms?.find(g=>g.id===p.gateId),palette=GATE_PALETTES[biomeKey(world?.biome||'ruins')]||GATE_PALETTES.ruins;
@@ -564,6 +640,7 @@ export class Renderer {
       const frame=namedFrame(entry.meta,'checkpoint-shrine'),size=112,floor=c.floorY??c.y+game.player.h,x=c.x+(c.w||34)/2;
       const at=groundedArtPlacement(entry.meta,frame,x,floor,size);
       this.ctx.save();this.ctx.globalAlpha=c.activated||c.active?1:.72;imageRect(this.ctx,entry.image,at.source,at.x,at.y,at.w,at.h);this.ctx.restore();
+      if(c.optional)drawSpring(this.ctx,x,floor,this.reducedMotion?0:time);
       if(c.activated||c.active)this._effect({type:'fx-checkpoint-activation',x,y:floor,time:time%1.2,scale:.55},false);
     }
   }
@@ -576,8 +653,41 @@ export class Renderer {
   _player(p,time,alpha) {
     const state=p.state||(p.onGround?(Math.abs(p.vx)>20?'run':'idle'):(p.vy<0?'jump':'fall'));
     const alias={doubleJump:'double-jump',wallJump:'wall-jump',wallSlide:'wall-slide',holyLight:'holy-light',fireRain:'fire-rain',landing:'land',running:'run',falling:'fall',jumping:'jump',dead:'death'};
-    this._sprite(`player.jesus.${alias[state]||state}`,p,p.animTime??p.stateTime??time,alpha,(p.invulnerable||0)>0&&Math.floor(time*16)%2?.45:1);
-    if(p.dashTimer>0)this._effect({type:'fx-dash-trail',x:p.x+p.w/2-p.facing*24,y:p.y+p.h,time:p.animTime||0,scale:.36,facing:p.facing},false);
+    const point=position(p,alpha),ctx=this.ctx,motion=this.reducedMotion?0:time;
+    drawPlayerLight(ctx,p,point,motion,this.quality,this.chapter);
+    const moving=state!=='hurt'&&state!=='death'&&!p.attackTimer;
+    let action=alias[state]||state;
+    if(moving){
+      if(p.vine)action='wall-slide';
+      else if(p.ledgeTimer)action='recover';
+      else if(p.swimming)action='jump';
+    }
+    if(action==='glide'&&!this.assets.get('player.jesus.glide'))action='fall';
+    ctx.save();
+    let poseTime=p.animTime??p.stateTime??time;
+    if(p.sliding&&moving){
+      // Hold the crouched frames at full body scale. Their painted height is
+      // already 34–38px. Scaling to the short collider would halve it again.
+      poseTime=Math.min(poseTime,.14);
+      const x=point.x+p.w/2,y=point.y+p.h;
+      ctx.translate(x,y);ctx.scale(1.79,1.68);ctx.translate(-x,-y);
+    }else if(p.wallRunTimer&&moving){
+      const x=point.x+p.w/2,y=point.y+p.h*.5;
+      action='run';poseTime=(.29-p.wallRunTimer)*1.55;
+      ctx.translate(x,y);ctx.rotate(-(p.wall||p.facing)*.49);ctx.translate(-x,-y);
+    }else if(p.ledgeTimer&&moving){
+      poseTime=(.14-p.ledgeTimer)*3.42;
+    }else if(p.swimming&&moving){
+      const x=point.x+p.w/2,y=point.y+p.h*.55;
+      ctx.translate(x,y);ctx.rotate((p.facing||1)*(.47+.08*Math.sin(motion*6)));ctx.translate(-x,-y);
+    }
+    if(this.chapter&&this.quality>.46){
+      ctx.shadowColor='#162227b8';ctx.shadowBlur=4;ctx.shadowOffsetY=2;
+    }
+    const opacity=p.invulnerable>0?(this.reducedMotion?.8:Math.floor(time*16)%2?.55:1):1;
+    this._sprite(`player.jesus.${action}`,p,poseTime,alpha,opacity);
+    ctx.restore();
+    if(p.dashTimer>0&&!p.wallRunTimer)this._effect({type:'fx-dash-trail',x:p.x+p.w/2-p.facing*24,y:p.y+p.h,time:p.animTime||0,scale:.36,facing:p.facing},false);
     if(p.boosts?.wind>0&&Math.abs(p.vx)>100)this._effect({type:'fx-sandals-speed-trail',x:p.x+p.w/2-p.facing*20,y:p.y+p.h,time:time%.6,scale:.26,facing:p.facing},false);
     if(p.powers?.shield&&p.shieldActive>0)this._effect({type:'fx-shield-pulse',x:p.x+p.w/2,y:p.y+p.h,time,scale:.46},false);
     if(p.state==='glide')this._effect({type:'fx-wings-flight-aura',x:p.x+p.w/2,y:p.y+p.h,time,scale:.4},false);
@@ -597,7 +707,9 @@ export class Renderer {
   }
   _boss(b,time,alpha) {
     const state=b.animState||({INTRO:'idle',IDLE:'idle',TELL:'attack',ACTIVE:'attack2',RECOVER:'idle',VULNERABLE:'hurt',HURT:'hurt',DEFEATED:'death'}[b.state]||'idle');
-    this._sprite(`enemy-${b.spriteType||b.definition?.id||b.kind||b.id}-${state}`,b,b.animTime??b.stateTime??time,alpha,b.state==='DEFEATED'?clamp(b.fade??1,0,1):1);
+    if(!drawGuardianBody(this.ctx,b,this.reducedMotion?0:time,position(b,alpha)))
+      this._sprite(`enemy-${b.spriteType||b.definition?.id||b.kind||b.id}-${state}`,b,b.animTime??b.stateTime??time,alpha,b.state==='DEFEATED'?clamp(b.fade??1,0,1):1);
+    drawGuardianAura(this.ctx,b,this.reducedMotion?0:time,position(b,alpha));
   }
   _projectile(p,time,alpha) {
     if(p.active===false)return;const id=p.artId||(p.type==='fire'&&p.h>70?'fx-fire-eruption':PROJECTILE_ART[p.type]);if(!id)return;

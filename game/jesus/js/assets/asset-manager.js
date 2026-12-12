@@ -1,5 +1,6 @@
 import { ASSET_BASE_URL, ASSET_CATALOG as LEGACY_ASSET_CATALOG } from './catalog.js';
 import { DYNAMIC_ASSET_CATALOG, DYNAMIC_HAZARD_ART } from './dynamic-catalog.js';
+import { chapterSprites } from '../enemies/chapter-enemies.js';
 import { TRIAL_TYPES } from '../world/trial-hazards.js';
 
 export const ASSET_CATALOG = {...LEGACY_ASSET_CATALOG,...DYNAMIC_ASSET_CATALOG};
@@ -21,6 +22,8 @@ const CORE_FX = ['jump-dust','landing-dust','dash-trail','blessing-attack-arc','
 const ENEMY_STATES = ['idle','move','attack','hurt','death'];
 const BOSS_STATES = [...ENEMY_STATES,'attack2'];
 const POWER_ART = {
+  seraphim:['player.jesus.glide','fx-wings-flight-aura'], angels:['player.jesus.shield','fx-shield-pulse'],
+  sprint:['fx-sandals-speed-trail'], ascent:['player.jesus.glide','fx-wings-flight-aura'],
   water:['fx-water-splash','fx-wings-flight-aura'], wind:['fx-sandals-speed-trail'],
   sandals:['fx-sandals-speed-trail'], wings:['player.jesus.glide','fx-wings-flight-aura'],
   shield:['player.jesus.shield','fx-shield-pulse'], bread:['player.jesus.heal','fx-bread-healing-aura','fx-heal-recovery'],
@@ -83,8 +86,14 @@ export class AssetManager {
     const biome=biomeKey(world.biome || world.region);
     const ids=[`${biome}-background-sky`,`${biome}-background-far`,`${biome}-background-near`,`${biome}-terrain`,`${biome}-blocks`,`${biome}-structures`,'collectibles-atlas'];
     ids.push(...PLAYER_CORE.map(s=>`player.jesus.${s}`), ...CORE_FX.map(s=>`fx-${s}`));
+    if(world.chapter) {
+      // Regional encounters can enter residency well beyond the initial four chunks.
+      ids.push('projectile-stone','projectile-lightning','projectile-thorn','player.jesus.glide','fx-wings-flight-aura');
+      if(world.bossArena)ids.push('fx-platform-activation','fx-fire-eruption','fx-holy-light-judgment');
+      else ids.push('fx-ground-shockwave');
+    }
     const pool=world.enemyPool || [...new Set((world.enemies || []).map(e=>e.spriteType || e.type))];
-    for(const item of pool) {
+    for(const item of new Set([...pool,...(world.bossArena ? [] : chapterSprites(world.chapter))])) {
       const type=typeof item==='string'?item:item.spriteType||item.type;
       ids.push(...ENEMY_STATES.map(s=>`enemy-${type}-${s}`),...(ENEMY_FX[type] || []));
     }

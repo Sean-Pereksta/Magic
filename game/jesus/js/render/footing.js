@@ -4,7 +4,7 @@ import {surfaceY} from '../physics.js';
 // project onto empty space, disabled platforms, or the far side of a gap.
 export function footing(world, x, feet, alpha = 1) {
   let nearest = null;
-  for (const group of [world.platforms, world.movers]) {
+  for (const group of [world.platforms, world.movers, world.lightBridges]) {
     for (const p of group || []) {
       if (p.dead || p.hidden || p.open || p.solid === false ||
           ['wall','gate','ceiling'].includes(p.kind)) continue;
