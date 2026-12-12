@@ -1,4 +1,4 @@
-import { ROOM_LAYOUTS, DOORWAY_CORRIDORS, roomForPoint } from "./hearthmouse-circulation-layout.mjs";
+import { ROOM_LAYOUTS, DOORWAY_CORRIDORS, openTunnelLinks, roomForPoint } from "./hearthmouse-circulation-layout.mjs";
 import { roomUnlocked } from "./hearthmouse-expansion-core.mjs";
 import { HOUSES } from "./hearthmouse-giant-campaign-core.mjs";
 
@@ -11,12 +11,16 @@ export function atlasSnapshot(engine) {
   }));
   const open = new Set(ground.filter(r => r.open).map(r => r.id));
   const blocked = new Set();
+  for (const door of engine.__expansion?.roomDoors ?? []) {
+    if (door.collider?.active) blocked.add(door.id);
+  }
   for (const edge of engine.__expansion?.navEdges ?? []) {
     if (edge.doorId && edge.dynamicProp && engine.__expansion.dynamicProps?.get(edge.dynamicProp)?.collider?.active) {
       blocked.add(edge.doorId);
     }
   }
   const doors = DOORWAY_CORRIDORS.filter(d => !blocked.has(d.id) && d.rooms.every(id => open.has(id)));
+  const tunnels = openTunnelLinks(snapshot.night).filter(({ a, b }) => open.has(a.roomId) && open.has(b.roomId));
   const solids = world.giantSolids.filter(c => c.active !== false);
   const boards = solids.filter(c => c.name?.startsWith("loft-board-"));
   const deck = boards[0].maxY;
@@ -27,6 +31,9 @@ export function atlasSnapshot(engine) {
     { ...top, id: "attic", name: "Attic", minX: Math.min(...boards.map(c => c.minX)), maxX: 0 },
     { ...top, id: "greenhouse", name: "Greenhouse", minX: 0, maxX: Math.max(...boards.map(c => c.maxX)) },
   ];
+  for (const room of [...ground, ...upper]) {
+    if (room.open) room.hunter = engine.regionalHint?.(room.id);
+  }
   const stairs = world.giantRoutes.filter(r => boards.includes(r.collider)).map(end => {
     const first = world.giantRoutes.find(r => r.room === end.room && r.label === end.label && r.base === 0);
     return { from: end.room, to: end.top.x < 0 ? "attic" : "greenhouse", bottom: first?.start ?? end.start, top: end.top };
@@ -35,7 +42,7 @@ export function atlasSnapshot(engine) {
   const upstairs = playerElevation >= deck && z >= top.minZ - .02 && z <= top.maxZ + .02;
   const room = upstairs ? (x < 0 ? "attic" : "greenhouse") : z > 6.4 && x < 0 ? "backyard" : roomForPoint(x, z);
   return {
-    ground, upper, doors, stairs, upstairs, room,
+    ground, upper, doors, tunnels, stairs, upstairs, room,
     furniture: solids.filter(c => c.minY >= deck && c.maxY > deck && !(c.name === "timber-upper" && c.minY > deck)),
     landmarks: solids.filter(c => c.maxY > .24 && (c.minY ?? 0) < 1 && c.maxX - c.minX > .48 && c.maxZ - c.minZ > .4 &&
       open.has(roomForPoint((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2))),
@@ -72,6 +79,7 @@ function drawFloor(map, upstairs, data, info) {
   map.replaceChildren();
   const pins = data.stairs.map(s => upstairs ? s.top : s.bottom);
   const labels = [];
+  const markers = [];
   let selected;
   for (const room of rooms) {
     const bounds = rect(room);
@@ -85,10 +93,18 @@ function drawFloor(map, upstairs, data, info) {
       area.setAttribute("data-selected", "true");
       const exits = data.stairs.filter(s => upstairs ? s.to === room.id : s.from === room.id);
       const others = exits.map(s => nameOf(upstairs ? s.from : s.to)).join(" and ");
-      const hint = !room.open ? "Opens on night " + room.unlockNight + "." :
-        exits.length ? (upstairs ? "Descend to " : "Climb to ") + others + "." :
-        "Open · " + room.surface + " floor.";
-      info.textContent = room.name + " · " + hint;
+      const destinations = [];
+      for (const { group, a, b } of markers) {
+        const linked = a.roomId === room.id || b.roomId === room.id;
+        group.setAttribute("data-linked", String(linked));
+        if (!linked) continue;
+        const id = a.roomId === room.id ? b.roomId : a.roomId;
+        if (id !== room.id) destinations.push(names[id] ?? nameOf(id));
+      }
+      const surface = exits.length ? (upstairs ? "↓ " : "↑ ") + others : room.surface + " floor";
+      info.textContent = room.name + " · " + (room.open ? surface : "Opens on night " + room.unlockNight);
+      if (destinations.length) html(info, "span", "◆ " + destinations.join(", "));
+      if (room.hunter) html(info, "em", room.hunter);
     };
     group.addEventListener("click", inspect);
     group.addEventListener("keydown", event => {
@@ -124,6 +140,16 @@ function drawFloor(map, upstairs, data, info) {
     for (const { bottom, top } of data.stairs) {
       svg(ink, "line", { x1: bottom.x, y1: bottom.z, x2: top.x, y2: top.z,
         stroke: "#f4c97f", "stroke-width": .52, "stroke-dasharray": ".12 .16" });
+    }
+    // Always show the openings, but ink only the inspected room's routes.
+    // This keeps long pipe runs from crisscrossing every room label.
+    for (const { a, b } of data.tunnels) {
+      const group = svg(ink, "g", { class: "gj-tunnel" });
+      svg(group, "line", { x1: a.x, y1: a.z, x2: b.x, y2: b.z });
+      for (const end of [a, b]) {
+        svg(group, "path", { d: "M0 -.38 .38 0 0 .38 -.38 0Z", transform: `translate(${end.x} ${end.z})` });
+      }
+      markers.push({ group, a, b });
     }
     const { x, z } = data.nest;
     svg(ink, "path", { d: "M-1 0 0 -1 1 0 .78 0 .78 .82H-.78V0Z", fill: "#ffe0b7", stroke: "#272327", "stroke-width": .15, transform: "translate(" + x + " " + z + ")" });
@@ -164,7 +190,7 @@ export function houseAtlas(engine) {
     info.textContent = current + " · Select a room for details.";
     const locked = !upstairs && data.ground.some(r => !r.open);
     legend.textContent = (upstairs === data.upstairs ? "▲ You   ·   " : "") +
-      (upstairs ? "↓ Descend" : "⌂ Nest   ·   ↑ Climb") + (locked ? "\nN = opening night" : "");
+      (upstairs ? "↓ Descend" : "⌂ Nest   ·   ↑ Climb\n◆ Tunnel entrances") + (locked ? "\nN = opening night" : "");
     drawFloor(map, upstairs, data, info);
   };
   ground.onclick = () => select(false);

@@ -77,7 +77,7 @@ export const BACKROOM_DECORATIONS = Object.freeze([
     [-4.65, 10.51], [-3.78, 10.36], [-2.92, 10.25], [-2.07, 10.38]].map(([x, z], i) =>
     D("slate", `garden-slate-${i}`, "backyard", x, z, 0.64, 0.53, 0.008, [0x80918c, 0x77766a, 0x727f84][i % 3], { collide: false })),
   ...[[-10.13, 8.7], [-10.13, 11.7], [-9.35, 13.36], [-7.97, 13.36],
-    [-5.74, 13.33], [-4.48, 13.28], [-1.87, 13.35], [-0.43, 11.83]].map(([x, z], i) =>
+    [-5.74, 13.33], [-4.48, 13.28], [-1.87, 13.35], [-0.43, 12.1]].map(([x, z], i) =>
     D("foxglove", `garden-foxglove-${i}`, "backyard", x, z, 0.4, 0.4, 0.58 + (i % 3) * 0.13, [0xac6482, 0x9f89bb, 0xe8be92][i % 3], { collide: false })),
   ...[-8.7, -3.1].map((x, i) => D("lantern", `garden-lantern-${i}`, "backyard", x, 13.48, 0.31, 0.22, 1.32, 0x3e3430, { collide: false, landmark: true })),
 
@@ -107,18 +107,18 @@ export const BACKROOM_DECORATIONS = Object.freeze([
   D("prop", "pantry-jars-and-cans", "pantry", 2.95, -10.78, 0.92, 0.28, 0.3, 0xa68a62, { collide: false }),
   D("stack", "pantry-paper-bags", "pantry", 6.45, -7.15, 0.58, 0.48, 0.62, 0x9b805a),
   D("prop", "pantry-small-containers", "pantry", 2.6, -7.05, 0.72, 0.22, 0.22, 0x9a744d, { collide: false }),
-  D("table", "dining-table", "dining", 1.68, 8.75, 1.42, 2.12, 0.78, 0x5b3b2e, { catOnly: true }),
-  D("chair", "dining-chair-north", "dining", 1.68, 7.34, 0.6, 0.6, 0.9, 0x53392d),
-  D("chair", "dining-chair-south", "dining", 1.68, 10.16, 0.6, 0.6, 0.9, 0x53392d),
-  D("chair", "dining-chair-west", "dining", 0.78, 8.75, 0.52, 0.58, 0.88, 0x53392d),
+  D("table", "dining-table", "dining", 2.08, 8.75, 1.42, 2.12, 0.78, 0x5b3b2e, { catOnly: true }),
+  D("chair", "dining-chair-north", "dining", 1.94, 7.34, 0.6, 0.6, 0.9, 0x53392d),
+  D("chair", "dining-chair-south", "dining", 2.08, 10.16, 0.6, 0.6, 0.9, 0x53392d),
+  D("chair", "dining-chair-west", "dining", 1.18, 8.75, 0.52, 0.58, 0.88, 0x53392d),
   D("sideboard", "dining-tunnel-sideboard", "dining", 5.98, 9.38, 0.72, 1.5, 1.02, 0x4b3025, { catOnly: true, tunnelFurniture: true, landmark: true }),
-  D("hanging-light", "dining-pendant", "dining", 1.68, 8.75, 0.62, 0.62, 2.48, 0xc18d55, { collide: false, landmark: true }),
+  D("hanging-light", "dining-pendant", "dining", 2.08, 8.75, 0.62, 0.62, 2.48, 0xc18d55, { collide: false, landmark: true }),
   D("rug", "dining-rug", "dining", 3.2, 9.0, 3.0, 1.55, 0.018, 0x6f4c43),
   D("prop", "dining-dropped-food", "dining", 5.68, 7.05, 0.38, 0.26, 0.06, 0xb28b52, { collide: false }),
 
   // Bathroom / bedroom.
   D("shelf", "bath-linen-shelf", "bathroom", -4.34, -12.76, 0.42, 0.96, 1.52, 0x718486),
-  D("tub", "bath-claw-foot-tub", "bathroom", -1.72, -14.35, 0.68, 2.22, 0.76, 0xc9d8d4, { catOnly: true, tunnelFurniture: true, shelter: true, landmark: true }),
+  D("tub", "bath-claw-foot-tub", "bathroom", -1.72, -14.78, 0.68, 2.22, 0.76, 0xc9d8d4, { catOnly: true, tunnelFurniture: true, shelter: true, landmark: true }),
   D("toilet", "bath-toilet", "bathroom", -4.25, -13.35, 0.56, 0.72, 0.86, 0xd7dfda, { collide: true }),
   D("vanity", "bath-vanity", "bathroom", -4.25, -15.58, 0.62, 0.52, 0.82, 0x5d7774, { collide: true, shelter: true }),
   D("pipe", "bath-exposed-plumbing", "bathroom", -4.47, -15.58, 0.08, 0.44, 0.7, 0x9d795b, { collide: false }),
@@ -129,7 +129,7 @@ export const BACKROOM_DECORATIONS = Object.freeze([
   D("shelf", "bedroom-wardrobe", "bedroom", -0.95, -14.45, 0.58, 0.9, 1.72, 0x513b37),
   D("bed", "bedroom-shelter-bed", "bedroom", 1.42, -14.38, 0.9, 2.32, 0.82, 0x69505a, { catOnly: true, tunnelFurniture: true, shelter: true, landmark: true }),
   D("lamp", "bedroom-bedside-lamp", "bedroom", -0.86, -15.55, 0.16, 0.16, 1.02, 0xd2a06c, { collide: false }),
-  D("fabric", "bedroom-floor-laundry", "bedroom", -0.76, -13.25, 0.52, 0.34, 0.16, 0x897079, { collide: false }),
+  D("fabric", "bedroom-floor-laundry", "bedroom", -0.48, -13.88, 0.52, 0.34, 0.16, 0x897079, { collide: false }),
   D("rug", "bedroom-rug", "bedroom", 0.35, -14.45, 1.45, 1.28, 0.018, 0x80646f),
   D("prop", "bedroom-shoes", "bedroom", 1.62, -15.7, 0.38, 0.28, 0.16, 0x3f342e, { collide: false }),
 

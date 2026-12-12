@@ -96,6 +96,13 @@
   dominant-baseline:central; text-anchor:middle; font-weight:600; font-family:system-ui,sans-serif;
   paint-order:stroke; stroke:#211913; stroke-linejoin:round;
 }
+.gj-atlas .gj-tunnel { fill:#82eace; stroke:#152827; stroke-width:.11; }
+.gj-atlas .gj-tunnel line { display:none; }
+.gj-atlas .gj-tunnel[data-linked=true] line { display:block; stroke:#9bffdf; stroke-width:.17; stroke-dasharray:.4 .24; }
+.gj-atlas .gj-tunnel[data-linked=true] path { fill:white; stroke:#56c9a6; stroke-width:.19; }
+.gj-atlas .gj-tunnel[data-linked=false] { opacity:.48; }
+.gj-atlas p span,.gj-atlas p em { display:block; margin-top:4px; color:#a7e1cf; }
+.gj-atlas p em { color:#ffc493; font-style:normal; }
 .gj-atlas h3 { margin:0 0 10px; }
 .gj-atlas aside div { display:flex; gap:6px; }
 .gj-atlas button { flex:1; }
@@ -115,4 +122,14 @@
 }
 @media (max-height:540px) and (orientation:landscape) {
   .gj-atlas svg { height:calc(94dvh - 80px); }
+  .gj-atlas p,.gj-atlas small { font-size:12px; line-height:1.3; }
+  .gj-atlas h3,.gj-atlas p { margin:4px 0; }
 }
+
+.gj-guide { margin:12px 0; font-size:13px; }
+.gj-guide summary { cursor:pointer; color:#ffda93; padding:7px 0; font-weight:bold; }
+.gj-guide strong { color:#edc681; }
+.gj-badge.gj-alert { background:#47280bf2; border-color:#e6a44b; }
+.gj-badge.gj-strike { background:#7b231ced; border-color:#ffbb85; }
+.gj-badge.gj-alert strong::before { content:""; }
+.gj-badge.gj-strike strong { color:#fff1d6; }

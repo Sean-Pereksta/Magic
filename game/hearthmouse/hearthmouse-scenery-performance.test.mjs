@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { bundledRuntime } from "./hearthmouse-runtime-fixture.mjs";
 import { SpatialGrid } from "./hearthmouse-expansion-core.mjs";
 import { installBackroomDecor } from "./hearthmouse-backroom-decor.mjs";
-import { batchStaticScenery } from "./hearthmouse-static-batching.mjs";
+import { batchStaticScenery, syncHouseBatches } from "./hearthmouse-static-batching.mjs";
 import { extractPersistentRoomStructures, batchPersistentStructures } from "./hearthmouse-render-stability.mjs";
 import { rebuildOccluderSpatialIndex, occluderCandidatesForSight } from "./hearthmouse-sight-index.mjs";
 
@@ -199,4 +199,20 @@ test("looking straight up still spends sight rays and a shelf blocks the mouse",
     if (oldWindow === undefined) delete globalThis.window;
     else globalThis.window = oldWindow;
   }
+});
+
+test("door changes and moving actors do not trigger a house rebake", () => {
+  const engine = fixture();
+  engine.__livingHouse = { root: new I.Group() };
+  engine.__giantHouse = { root: new I.Group() };
+  assert.equal(syncHouseBatches(engine, I), true);
+  engine.__expansion.routeRevision = 7;
+  engine.world.root.add(new I.Group());
+  assert.equal(syncHouseBatches(engine, I), false);
+  engine.__livingHouse.root = new I.Group();
+  assert.equal(syncHouseBatches(engine, I), true);
+  engine.__giantHouse.root = new I.Group();
+  assert.equal(syncHouseBatches(engine, I), true);
+  engine.snapshot.night++;
+  assert.equal(syncHouseBatches(engine, I), true);
 });

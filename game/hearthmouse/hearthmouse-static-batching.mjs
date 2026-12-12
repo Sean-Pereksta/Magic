@@ -104,17 +104,20 @@ export function batchStaticScenery(engine, I) {
   return next.size;
 }
 
-registerFrameVisualStage("bake-static-scenery", engine => {
-  const I = globalThis.window?.HearthmouseInternals;
+// Dynamic food, dropped items, agents and event doors are ineligible for
+// static baking. Changing their count or route state must not re-walk the
+// thousands of meshes in the house during play.
+export function syncHouseBatches(engine, I) {
   if (!I || !engine.__livingHouse?.root) return;
   const root = engine.world.root;
   const state = stateByWorld.get(root);
-  const revision = engine.__expansion?.routeRevision;
   const layout = engine.__giantHouse?.root;
-  if (state && state.nightRoot === engine.__livingHouse.root && state.layout === layout && state.night === engine.snapshot.night &&
-      state.revision === revision && state.children === root.children.length) return;
+  if (state && state.nightRoot === engine.__livingHouse.root && state.layout === layout && state.night === engine.snapshot.night) return false;
   batchStaticScenery(engine, I);
   Object.assign(stateByWorld.get(root), {
-    layout, nightRoot: engine.__livingHouse.root, night: engine.snapshot.night, revision, children: root.children.length,
+    layout, nightRoot: engine.__livingHouse.root, night: engine.snapshot.night,
   });
-});
+  return true;
+}
+
+registerFrameVisualStage("bake-static-scenery", engine => syncHouseBatches(engine, globalThis.window?.HearthmouseInternals));

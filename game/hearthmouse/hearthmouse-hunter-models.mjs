@@ -1,0 +1,448 @@
+// The feet are the origin. AI owns position, elevation and facing (+Z).
+// Dimensions below are millimetres. A single indexed skin per moving part
+// keeps markings, pupils and claws out of the per-frame object graph.
+const { PI, sin, cos, hypot, min, max } = Math;
+const sides = [-1, 1], ink=0x17132a, ivory=0xfff2cc, glint=0xffffef;
+const pigments=new Map();
+function linear(x) {
+  const c=(x&255)/255;
+  return c<.04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
+}
+
+class Skin {
+  p=[]; c=[]; ix=[];
+  point(x,y,z,hex,light=1) {
+    if(!pigments.has(hex))pigments.set(hex,[linear(hex>>16),linear(hex>>8),linear(hex)]);
+    const rgb=pigments.get(hex);
+    this.p.push(x*.001,y*.001,z*.001);
+    this.c.push(rgb[0]*light,rgb[1]*light,rgb[2]*light);
+  }
+  // Shape a closed volume from consecutive rings. The first and last
+  // rows taper to poles. Keep just one triangle per segment at each cap.
+  rings(n,steps,emit) {
+    const base=this.p.length/3;
+    for(let j=0;j<=steps;j++)for(let i=0;i<n;i++){
+      const a=i*2*PI/n;
+      emit(j,sin(a),cos(a),i);
+      if(!j)continue;
+      const p=base+n*(j-1)+i,q=base+n*(j-1)+(i+1)%n;
+      if(j!==1)this.ix.push(p,p+n,q);
+      if(j!==steps)this.ix.push(q,p+n,q+n);
+    }
+  }
+  oval(color,x,y,z,w,h,d,n=9,steps=5,roll=0) {
+    const s=sin(roll), c=cos(roll);
+    this.rings(n,steps,(j,u,v)=>{
+      const t=PI*j/steps,r=sin(t),a=u*r*w,b=v*r*h;
+      this.point(x+a*c-b*s,y+a*s+b*c,z-d*cos(t),color,.93+.11*v*r);
+    });
+  }
+  // Each row supplies a centre, half width, colour and optional second
+  // radius. A reference axis keeps flattened feathers and lips oriented.
+  sweep(rows,n=7,alongZ=false) {
+    const last=rows.length-1;
+    for(let j=0;j<=last;j++){
+      const a=rows[max(0,j-1)],b=rows[min(last,j+1)];
+      let x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2];
+      const length=hypot(x,y,z);
+      x/=length;y/=length;z/=length;
+      const r=rows[j];
+      const side=alongZ?[z,0,-x]:[-y,x,0];
+      const len=hypot(...side);
+      const dx=side[0]/len,dy=side[1]/len,dz=side[2]/len;
+      r.push([dx,dy,dz,y*dz-z*dy,z*dx-x*dz,x*dy-y*dx]);
+    }
+    this.rings(n,last,(j,u,v)=>{
+      const row=rows[j], [x,y,z,w,c]=row,h=row.length===7?row[5]:w;
+      const [a,b,d,e,f,g]=row[row.length-1];
+      this.point(x+u*w*a+v*h*e,y+u*w*b+v*h*f,z+u*w*d+v*h*g,c,.91+.12*(u*b+v*f));
+    });
+  }
+}
+
+function workshop(I,species) {
+  const root=new I.Group();
+  root.name="regional-"+species;
+  const sample=new I.BoxGeometry();
+  const Geometry=Object.getPrototypeOf(I.BoxGeometry.prototype).constructor;
+  const Attribute=sample.attributes.position.constructor;
+  sample.dispose();
+  const finish=()=>new I.MeshStandardMaterial({vertexColors:true,roughness:.78});
+  const mat=finish(),eyes=finish(),shade=finish();
+  eyes.roughness=.34;eyes.emissive.setHex(0xff792d);
+  shade.transparent=true;shade.depthWrite=false;
+  const geometry=new Set();
+  function part(label,surface,parent=root,x=0,y=0,z=0,paint=mat) {
+    const g=new Geometry();
+    g.setAttribute("position",new Attribute(new Float32Array(surface.p),3));
+    g.setAttribute("color",new Attribute(new Float32Array(surface.c),paint===shade?4:3));
+    g.setIndex(surface.ix); g.computeVertexNormals();g.computeBoundingSphere();
+    geometry.add(g);
+    const mesh=new I.Mesh(g,paint);
+    mesh.name=species+"-"+label;
+    mesh.position.set(x*.001,y*.001,z*.001);
+    parent.add(mesh);
+    return mesh;
+  }
+  function pair(label,skin,parent,x,y,z) {
+    const a=part(label+"-right",skin,parent,x,y,z);
+    const b=new I.Mesh(a.geometry,a.material);
+    b.name=species+"-"+label+"-left";
+    b.position.copy(a.position);b.position.x*=-1;
+    b.scale.x=-1;
+    parent.add(b);
+    return [b,a];
+  }
+  function contact(w,d,z){
+    const s=new Skin();
+    // Fan from a shared centre to a transparent rim.
+    for(let j=0;j<3;j++)for(let i=0;i<16;i++){
+      const t=i*PI/8,r=[0,.53,1][j];
+      s.point(w*r*sin(t),0,d*r*cos(t),0x190f17);
+      s.c.push([.49,.31,0][j]);
+      if(!j)continue;
+      const p=(j-1)*16+i,q=(j-1)*16+(i+1)%16;
+      if(j>1)s.ix.push(p,p+16,q);
+      s.ix.push(q,p+16,q+16);
+    }
+    return part("contact",s,root,0,2,z,shade);
+  }
+  function dispose(){
+    root.removeFromParent();
+    if(!geometry.size)return;
+    for(const g of geometry)g.dispose();
+    geometry.clear();mat.dispose();eyes.dispose();shade.dispose();
+  }
+  return {root,part,pair,eyes,contact,dispose};
+}
+
+const ease=t=>t*t*(3-2*t);
+function glance(kit,surface,parent,y,z) {
+  return kit.part("eyes",surface,parent,0,y,z,kit.eyes);
+}
+
+function owl(kit){
+  const {root,part,pair}=kit;
+  const umber=0x633d31,brown=0xab5d32,oak=0xcd8044,gold=0xffb037,flax=0xffd799,cream=0xfff1cb;
+  const breast=new Skin();
+  breast.oval(umber,0,0,-26,121,139,104,16,10);
+  breast.oval(cream,0,-10,12,104,134,96,16,10);
+  for(const side of sides){
+    for(let j=0;j<3;j++)for(let i=0;i<2;i++){
+      const x=side*(19+42*i),y=-26-32*j;
+      const z=12+96*Math.sqrt(1-(x/104)**2-((y+10)/134)**2);
+      breast.oval(j%2?oak:brown,x,y,z,6.3,11.6,4.5,6,4,side*.47);
+    }
+  }
+  for(let i=-2;i<=2;i++){
+    const x=i*21;
+    breast.sweep([[x,-26,-74,0,umber],[x,-48,-132,17,brown,23],
+      [x,-83,-180,13,umber,25],[x,-88,-194,12,flax,22],[x,-99,-218+5*Math.abs(i),0,umber]],7,true);
+  }
+  const torso=part("breast",breast,root,0,186,0);
+
+  const mask=new Skin();
+  mask.oval(brown,0,0,0,136,114,114,18,12);
+  for(const a of sides){
+    // Heart-shaped facial discs, ear tufts and a raised eyebrow.
+    mask.oval(umber,a*48,0,60,82,103,58,13,8,-a*.36);
+    mask.oval(cream,a*47,-2,67,76,97,59,14,8,-a*.36);
+    mask.sweep([[a*45,48,9,0,brown],[a*79,67,10,40,brown,49],
+      [a*103,98,0,23,umber,25],[a*123,139,-9,0,umber]],8);
+    mask.oval(umber,a*54,0,108,48,51,20,12,7);
+    mask.sweep([[a*10,30,130,0,brown],[a*49,42,125,13,brown],
+      [a*89,50,111,11,oak],[a*119,70,77,0,flax]],7);
+    mask.oval(flax,a*32,88,57,8,22,14,6,4,-a*.33);
+  }
+  mask.sweep([[0,-71,152,0,umber],[0,-38,147,19,0xd46e22,15],
+    [0,-17,130,25,gold,25],[0,6,106,0,flax]],9);
+  const head=part("mask",mask,torso,0,145,2);
+  const gaze=new Skin();
+  for(const a of sides){
+    gaze.oval(gold,a*54,0,0,41,42,19,12,7);
+    gaze.oval(ink,a*52,1,10,28,33,17,12,7);
+    gaze.oval(glint,a*52-10,15,24,8,8,4,7,4);
+    gaze.oval(flax,a*52+10,-8,25,3,3,3,6,3);
+  }
+  const eyes=glance(kit,gaze,head,0,122);
+
+  const feather=new Skin();
+  feather.sweep([[0,0,-12,0,umber],[71,24,-8,57,brown,86],
+    [165,47,-9,48,brown,75],[254,22,-26,29,umber,60],[306,0,-36,0,umber]],10);
+  for(let j=0;j<8;j++){
+    const length=441-16*j-1.8*j*j,z=38-36*j;
+    // Banded primaries flare towards the wingtips.
+    feather.sweep([[63,13,0,0,umber],[length*.54,32-3*j,z*.44,17,brown,35],
+      [length*.71,24-6*j,z*.69,13,flax,31],[length*.76,21-6*j,z*.75,13,umber,29],
+      [length*.90,4-7*j,z*.94,9,umber,25],[length,-25-7*j,z,0,ink]],6);
+    if(j<5)feather.oval(flax,125+j*30,43-j*3,60-j*6,10,8,10,6,4);
+  }
+  const wings=pair("wing",feather,torso,86,48,0);
+  const hooks=new Skin();
+  for(const a of sides){
+    hooks.oval(umber,a*49,53,-8,39,50,36);
+    hooks.oval(gold,a*49,20,11,33,17,41);
+    for(let j=-1;j<=1;j++){
+      const x=a*49+j*19;
+      hooks.sweep([[x,15,10,0,oak],[x,14,36,9,gold],
+        [x+3*j,15,56,7,umber],[x+7*j,0,64,0,ink]],5,true);
+    }
+  }
+  const feet=part("talons",hooks,root);
+  return (time,warn,charge,attack,move,blink)=>{
+    const beat=sin(time*6.4)*(.68+.32*move);
+    torso.position.y=.186-.034*charge+.013*attack;
+    torso.rotation.x=.08+.63*attack;
+    head.rotation.y=.29*sin(time*1.7)*(1-warn);
+    head.rotation.x=.18*warn-.13*charge-.43*attack;
+    eyes.scale.y=blink;
+    for(let j=0;j<2;j++){
+      const a=sides[j],wing=wings[j];
+      wing.rotation.z=a*((.13+.45*beat)*(1-charge)*(1-attack)+charge*1.04-.35*attack);
+      wing.rotation.y=a*(.25+.38*attack-.2*charge);
+    }
+    feet.position.set(0,.009*charge+.062*attack,.1*attack);
+    feet.rotation.x=-.39*attack;
+  };
+}
+
+const speciesTypes={
+  owl:[owl,197,172,-11],
+  snake:[snake,144,238,-99],
+  ferret:[ferret,133,311,-31],
+  spider:[spider,156,176,-10],
+};
+
+export function makeHunter(I,species){
+  if(!Object.hasOwn(speciesTypes,species))throw new RangeError("Unknown Hearthmouse hunter "+species);
+  const kit=workshop(I,species);
+  const [build,x,z,shift]=speciesTypes[species];
+  const pose=build(kit);
+  const shadow=kit.contact(x,z,shift);
+  const animate=(time,phase,progress=0,speed=0)=>{
+    const u=min(1,max(0,progress));
+    const charge=phase==="windup"?ease(u):phase==="strike"?1-ease(min(1,u*5)):0;
+    const attack=phase==="strike"?ease(min(1,u*5))*(1-.35*u):phase==="recover"?.65*(1-ease(min(1,2*u))):0;
+    const warn=phase==="alert"?ease(u):phase==="windup"||phase==="strike"?1:0;
+    const blink=warn||attack?1:min(1,.064+Math.abs((time+.6)%3.9-1.95)*14);
+    kit.eyes.emissiveIntensity=.042+.083*warn+charge*(.17+.067*sin(31*time))+.15*attack;
+    pose(time,warn,charge,attack,min(1,max(0,speed)),blink);
+  };
+  animate(0,"patrol");
+  return {root:kit.root,shadow,animate,dispose:kit.dispose};
+}
+
+// One continuous strip follows a short articulated spine. Only the paired
+// position/normal buffers change. Angles and radial distances are shared by
+// every frame, including the tight coil just before the snake springs.
+function snake(kit){
+  const {root,part}=kit;
+  const pine=0x114649,jade=0x338967,mint=0x72c479,brass=0xe8ba44,black=0x192734,belly=0xffdb88;
+  const n=10,steps=38,neck=12,strip=new Skin(),radii=new Float32Array(steps+1);
+  for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    radii[j]=j===0||j===steps?0:.036*(.73+.27*sin(t*PI*1.4))*min(1,(steps-j)/8);
+  }
+  const u=new Float32Array(n),v=new Float32Array(n);
+  strip.rings(n,steps,(j,s,c,i)=>{
+    u[i]=s;v[i]=c;
+    const k=(j+Math.round(2*c))%8;
+    const pigment=c<-.32?belly:k===1||k===5?brass:k===2||k===4?black:k===3?jade:c>0?mint:pine;
+    strip.point(radii[j]*1000*s,radii[j]*1000*c,j*20,pigment);
+  });
+  const body=part("coil",strip);
+  const g=body.geometry, p=g.attributes.position, normal=g.attributes.normal;
+  const xs=new Float32Array(steps+1),ys=xs.slice(),zs=xs.slice();
+  // Bounds enclose both the relaxed and coiled spine for room occlusion.
+  g.computeBoundingBox();
+  g.boundingBox.min.set(-.58,0,-.68);
+  g.boundingBox.max.set(.58,.32,.19);
+  g.boundingSphere.center.set(0,.11,-.22);
+  g.boundingSphere.radius=.88;
+  p.setUsage(35048);normal.setUsage(35048);
+
+  const skull=new Skin();
+  skull.sweep([[0,-6,-51,0,pine],[0,1,-29,55,pine,36],[0,7,-10,60,jade,41],
+    [0,2,36,47,jade,30],[0,2,56,30,mint,19],[0,1,62,0,mint]],14,true);
+  skull.oval(belly,0,-22,12,50,16,47,13,7);
+  const gaze=new Skin();
+  for(const a of sides){
+    skull.sweep([[a*15,33,29,0,brass],[a*32,34,20,7,brass],[a*55,23,-15,8,pine],
+      [a*40,10,-38,0,pine]],6,true);
+    skull.oval(black,a*13,10,55,4,2.5,3,7,4);
+    skull.sweep([[a*25,-11,38,0,ivory],[a*25,-20,47,7,ivory],[a*23,-46,50,0,ivory]],7);
+    gaze.oval(black,a*43,0,0,18,19,18,10,6);
+    gaze.oval(0xffad24,a*45,0,4,16,16,16,10,6);
+    gaze.oval(ink,a*46,0,18,4,14,3,8,5);
+    gaze.oval(glint,a*46-4,6,19,3,3,2,6,4);
+  }
+  const head=part("head",skull);
+  const eyes=glance(kit,gaze,head,15,22);
+  const jowl=new Skin();
+  jowl.oval(belly,0,-4,26,43,11,44,12,6);
+  jowl.oval(0xcb534a,0,2,29,38,7,41,10,4);
+  const jaw=part("jaw",jowl,head,0,-24,-13);
+  const pink=0xef4058,taste=new Skin();
+  taste.sweep([[0,0,-3,0,pink],[0,0,8,3.5,pink],[0,0,38,2.6,pink],[0,0,43,0,pink]],5,true);
+  for(const a of sides)taste.sweep([[0,0,32,0,pink],[0,0,38,2.5,pink],[a*12,4,68,0,pink]],5,true);
+  const tongue=part("tongue",taste,head,0,-16,53);
+  return (time,warn,charge,attack,move)=>{
+    const coil=.10+.15*warn+.75*charge;
+    const lift=.075+.045*warn+.085*charge-.052*attack+.005*sin(time*3);
+    const reach=.058-.055*charge+.029*attack;
+    for(let j=0;j<=neck;j++){
+      const t=j/neck;
+      xs[j]=.015*sin(time*3+t*PI)*(1-attack);
+      ys[j]=.036+lift*(1-t*t*(3-2*t));
+      zs[j]=reach-(.215-.117*charge)*t;
+    }
+    for(let j=neck+1;j<=steps;j++){
+      const angle=(j-neck)*.191*coil+(.54+.38*move)*(1-coil)*sin(.37*j-4.5*time);
+      xs[j]=xs[j-1]+.018*sin(angle);
+      zs[j]=zs[j-1]-.018*cos(angle);
+      ys[j]=.004+radii[j];
+    }
+    for(let j=0;j<=steps;j++){
+      const a=max(0,j-1),b=min(steps,j+1);
+      const dx=xs[b]-xs[a],dy=ys[b]-ys[a],dz=zs[b]-zs[a];
+      const planar=Math.sqrt(dx*dx+dz*dz),len=Math.sqrt(planar*planar+dy*dy);
+      const rightX=dz/planar,rightZ=-dx/planar,upX=rightZ*dy/len,upY=planar/len,upZ=-rightX*dy/len;
+      for(let i=0;i<n;i++){
+        const x=u[i]*rightX+v[i]*upX,y=v[i]*upY,z=u[i]*rightZ+v[i]*upZ;
+        normal.setXYZ(j*n+i,x,y,z);
+        p.setXYZ(j*n+i,xs[j]+x*radii[j],ys[j]+y*radii[j],zs[j]+z*radii[j]);
+      }
+    }
+    p.needsUpdate=normal.needsUpdate=true;
+    head.position.set(xs[0],ys[0],zs[0]);
+    head.rotation.set(.12+.26*charge-.08*attack,.23*sin(3*time)*(1-warn),.06*sin(2*time));
+    eyes.scale.y=1+.05*charge;
+    jaw.rotation.x=.04+.48*charge+.44*attack;
+    tongue.scale.z=.02+(1-attack)*max(0,sin(time*7))**3;
+    tongue.rotation.x=.14+.16*sin(time*32);
+  };
+}
+
+function ferret(kit){
+  const {root,part,pair}=kit;
+  const mink=0x543337,cocoa=0x392134,sable=0xa6623b,fawn=0xdba56b,white=0xffebcd,rose=0xdd8266;
+  const pelt=new Skin();
+  // The long stooped back and short shoulders are visible even head-on.
+  pelt.sweep([[0,0,-262,0,mink],[0,4,-231,60,mink,56],[0,11,-161,84,sable,79],
+    [0,13,-66,78,fawn,72],[0,2,20,72,sable,65],[0,0,96,76,sable,63],
+    [0,7,139,63,mink,61],[0,13,181,0,fawn]],14,true);
+  pelt.oval(white,0,-21,111,54,46,62,10,6);
+  const body=part("back",pelt,root,0,120,0);
+  const plume=new Skin();
+  plume.sweep([[0,0,23,0,mink],[0,0,-24,31,sable],[9,5,-87,36,mink],
+    [24,23,-148,36,cocoa],[35,43,-208,28,cocoa],[48,59,-247,17,white],[48,68,-271,0,white]],10,true);
+  const tail=part("brush",plume,body,0,0,-226);
+  const skull=new Skin(),gaze=new Skin();
+  skull.oval(white,0,0,0,79,68,70,16,10);
+  for(const a of sides){
+    skull.oval(sable,a*61,46,-8,30,31,14,10,6);
+    skull.oval(white,a*61,47,-2,25,26,12,9,5);
+    skull.oval(rose,a*61,47,4,18,19,12,8,5);
+    skull.oval(cocoa,a*37,8,46,43,26,23,11,6,a*.17);
+    skull.oval(mink,a*63,7,18,17,23,29,8,5);
+    skull.oval(white,a*19,-21,64,29,22,27,10,6);
+    skull.oval(mink,a*39,33,48,20,6,9,8,4,a*.32);
+    for(let j=-1;j<=1;j++){
+      skull.sweep([[a*29,-23+5*j,81,0,white],[a*52,-25+8*j,91,1,white],
+        [a*88,-27+14*j,99,.75,fawn],[a*125,-32+18*j,88,0,fawn]],3);
+    }
+    gaze.oval(0xb97939,a*36,0,0,17,17,12,10,6);
+    gaze.oval(ink,a*36,1,4,14,15,12,10,6);
+    gaze.oval(glint,a*36-4,7,14,4,4,2.7,7,4);
+    gaze.oval(white,a*36+5,-5,14,2,2,2,6,3);
+  }
+  skull.oval(cocoa,0,-8,85,18,13,12,9,5);
+  skull.oval(rose,0,-5,87,16,10,12,9,5);
+  skull.oval(white,-5,0,96,4,2,2,6,3);
+  const head=part("mask",skull,body,0,26,162);
+  const eyes=glance(kit,gaze,head,11,62);
+  const chin=new Skin();
+  chin.oval(white,0,-7,24,30,12,30);
+  chin.oval(0x9c373a,0,-2,27,24,8,30);
+  const jaw=part("jaw",chin,head,0,-33,28);
+  const limbs=[];
+  for(const front of [true,false]){
+    const limb=new Skin(),knee=front?-8:12;
+    limb.sweep([[0,40,-3,0,mink],[0,14,0,front?30:39,mink,39],
+      [0,-27,knee,27,cocoa,25],[0,-64,0,19,cocoa,18],[0,-78,14,0,cocoa]],9);
+    limb.oval(cocoa,0,-73,15,22,14,31,9,5);
+    for(let i=-1;i<=1;i++)limb.oval(mink,12*i,-79,38,7,8,12,6,4);
+    limbs.push(...pair(front?"foreleg":"hindleg",limb,root,51,87,front?96:-162));
+  }
+  return (time,warn,charge,attack,move,blink)=>{
+    const stride=sin(time*20)*move, sway=sin(time*10);
+    body.position.y=.120-.026*charge-.012*attack+.006*move*sway;
+    body.rotation.y=.052*sway*move;
+    body.rotation.x=.045*stride+.11*charge-.042*warn;
+    head.position.y=.026+.019*warn-.019*attack;
+    head.rotation.set(.085+.14*charge-.039*attack,.19*sin(time*2.4)*(1-warn),.04*sway);
+    eyes.scale.y=blink*(1-.38*charge);
+    jaw.rotation.x=.02+.32*charge+.4*attack;
+    tail.rotation.x=-.24+.21*sin(time*4.6)+.66*charge;
+    tail.rotation.y=.43*sin(time*4.2)+.19*charge;
+    for(let i=0;i<4;i++){
+      const limb=limbs[i], k=(i===1||i===2)?-1:1;
+      const swing=.58*stride*k+(i<2?-1:1)*(.28*attack-.18*charge);
+      limb.rotation.x=swing;
+      // Keep the lower paw on the floor through the weight-bearing stroke.
+      const support=swing>0?.041:-.003;
+      limb.position.y=.087*cos(swing)+support*sin(swing)+.019*move*max(0,cos(time*20)*k);
+    }
+  };
+}
+
+function spider(kit){
+  const {root,part,pair}=kit;
+  const plum=0x443361,dusk=0x281e44,coal=0x17152e,red=0xe2393e,orange=0xff853d;
+  const core=new Skin();
+  core.oval(dusk,0,5,-63,80,70,91,15,10);
+  core.oval(plum,0,-5,32,72,57,66,15,9);
+  for(const a of sides){
+    core.oval(red,a*21,70,-65,14,6,32,9,5,-a*.21);
+    core.oval(orange,a*18,61,-24,9,6,18,8,4,-a*.27);
+    core.oval(dusk,a*26,-24,91,21,17,24,8,5);
+    core.sweep([[a*27,-21,98,0,coal],[a*26,-36,111,8,0xe0ba9d],
+      [a*21,-48,118,5,ivory],[a*14,-57,115,0,ivory]],6);
+  }
+  const body=part("carapace",core,root,0,82,0);
+  const gaze=new Skin();
+  for(const a of sides){
+    for(const [x,y,z,r] of [[20,0,0,18],[48,-4,-16,12],[34,18,-15,8],[60,11,-34,7]]){
+      gaze.oval(coal,x*a,y,z,r*1.24,r*1.27,r*1.22,9,5);
+      gaze.oval(red,x*a,y,z+r*.47,r,r,r,9,5);
+      gaze.oval(glint,x*a-r*.28,y+r*.35,z+1.34*r,r*.26,r*.26,r*.24,6,3);
+    }
+  }
+  const eyes=glance(kit,gaze,body,8,91);
+  const legs=[];
+  for(let i=0;i<4;i++){
+    const z=59-i*33, toeZ=(1.5-i)*69, kneeZ=toeZ*.59;
+    const w=i===0||i===3?133:171;
+    const leg=new Skin();
+    leg.sweep([[0,0,0,0,dusk],[28,9,kneeZ*.28,15,plum],
+      [w*.41,35,kneeZ*.68,12,coal],[w*.50,47,kneeZ*.86,12,orange],
+      [w*.59,56,kneeZ,15,red],[w*.67,41,kneeZ*1.14,14,coal],
+      [w*.8,-6,toeZ*.84,11,plum],[w*.86,-22,toeZ*.90,9,orange],
+      [w*.91,-40,toeZ*.93,8,dusk],[w*.95,-65,toeZ,6,coal],[w,-80,toeZ,0,ink]],7);
+    legs.push(...pair("leg-"+i,leg,root,41,80,z));
+  }
+  return (time,warn,charge,attack,move,blink)=>{
+    const step=time*14;
+    body.rotation.x=-.18*warn+.3*attack;
+    body.position.y=.082+.004*sin(2*time)+.004*charge+.021*attack;
+    eyes.scale.y=blink;
+    // The two tetrapods alternate. Only the leading pair lifts clear of
+    // the ground for the threat display, then sweeps in on the pounce.
+    for(let i=0;i<legs.length;i++){
+      const leg=legs[i], a=sides[i%2],sign=a*(i%4<2?1:-1);
+      const reach=i<2?charge*.76+attack*.14:0;
+      leg.rotation.y=a*sign*move*.137*sin(step)+a*attack*(i<4?-.34:.24);
+      leg.rotation.z=a*(max(0,sign*cos(step))*.17*move+reach);
+    }
+  };
+}

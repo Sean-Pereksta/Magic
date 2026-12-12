@@ -11,6 +11,8 @@ import {
   TRAP_ANCHORS,
   TRAVEL_LANES,
   doorwayProtectedBounds,
+  openTunnelLinks,
+  roomForPoint,
   validateCirculationPlacement,
   validateTrapAnchors,
 } from "./hearthmouse-circulation-layout.mjs";
@@ -26,7 +28,9 @@ test("all authored decor, trap anchors, and event props pass the shared circulat
 });
 
 test("every doorway protects its whole opening plus a deep cat turning funnel", () => {
-  assert.equal(DOORWAY_CORRIDORS.length, 16);
+  assert.equal(DOORWAY_CORRIDORS.length, 18);
+  assert.deepEqual(DOORWAY_CORRIDORS.find(d => d.id === "patio-door")?.rooms, ["backyard", "dining"]);
+  assert.deepEqual(DOORWAY_CORRIDORS.find(d => d.id === "suite-door")?.rooms, ["bathroom", "bedroom"]);
   assert.deepEqual(DOORWAY_CORRIDORS.find(door => door.id === "garden-door")?.rooms, ["living", "backyard"]);
   assert.ok(AGENT_CLEARANCES.cat > AGENT_CLEARANCES.mouse);
   for (const doorway of DOORWAY_CORRIDORS) {
@@ -55,8 +59,8 @@ test("traps cannot overlap doorways, stairs, lanes, or secret entrances", () => 
     const failures = validateCirculationPlacement(trap, { padding: 0.1 });
     assert.equal(failures.length, 0, `${trap.id}: ${JSON.stringify(failures)}`);
   }
-  assert.equal(SECRET_ROUTE_ENTRANCES.length, 22);
-  assert.equal(SECRET_ROUTES.length, 11);
+  assert.equal(SECRET_ROUTE_ENTRANCES.length, SECRET_ROUTES.length * 2);
+  assert.equal(SECRET_ROUTES.length, 20);
   for (const entrance of SECRET_ROUTE_ENTRANCES) {
     assert.ok(["x", "z"].includes(entrance.axis), entrance.id);
     assert.ok(Math.hypot(entrance.normalX, entrance.normalZ) > 0.99, entrance.id);
@@ -87,4 +91,30 @@ test("the cat-accessible doorway graph connects every authored room", () => {
     }
   }
   assert.deepEqual([...ROOM_LAYOUTS.map((room) => room.id).filter((id) => !connected.has(id))], []);
+});
+
+test("every room has two distinct ways out once all shortcuts are unlocked", () => {
+  const links = openTunnelLinks(11);
+  assert.equal(links.length, SECRET_ROUTES.length);
+  const used = new Set();
+  for (const { route, a, b, opens } of links) {
+    assert.equal(route.oneWay, false);
+    assert.ok(!openTunnelLinks(opens - 1).some(link => link.route === route));
+    assert.ok(openTunnelLinks(opens).some(link => link.route === route));
+    for (const end of [a, b]) {
+      assert.ok(!used.has(end.id), end.id);
+      used.add(end.id);
+      assert.equal(roomForPoint(end.x + end.normalX * .12, end.z + end.normalZ * .12), end.roomId, end.id);
+    }
+  }
+  const connections = links.map(({ a, b }) => [a.roomId, b.roomId]);
+  for (const { id } of ROOM_LAYOUTS) {
+    const tunnels = connections.filter(pair => pair.includes(id)).flat().filter(room => room !== id);
+    assert.ok(tunnels.length, id);
+    const destinations = new Set(tunnels);
+    for (const { rooms } of DOORWAY_CORRIDORS) {
+      if (rooms.includes(id)) for (const room of rooms) if (room !== id) destinations.add(room);
+    }
+    assert.ok(destinations.size >= 2, id);
+  }
 });

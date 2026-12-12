@@ -5,7 +5,7 @@ export const MODES = {
   classic: ["Classic", "Feed the colony and store eight food per mouse before the twelfth dawn."],
   endless: ["Endless", "Survive successive years. Each winter consumes eight stored food per mouse."],
   exploration: ["Exploration", "All rooms open. No clock or catches. Rest at home to change the night."],
-  hardcore: ["Hardcore", "Nightmare cats, shorter nights and one life. A catch ends the run."],
+  hardcore: ["Hardcore", "Nightmare predators, shorter nights and one life. A catch ends the run."],
   builder: ["Colony Builder", "Earn double thread. Build six nest improvements and feed the family to win."],
   custom: ["Custom", "Choose your first night, event and clock. Survive until winter."],
 };

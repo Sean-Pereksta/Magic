@@ -1,3 +1,5 @@
+import { installFloorNavigation } from "./hearthmouse-navigation.mjs";
+
 export const CAT_AGENT_RADIUS = 0.205;
 export const DOORWAY_CLEARANCE_RADIUS = 1.05;
 export const STATIC_DOORWAY_CLEARANCE_RADIUS = CAT_AGENT_RADIUS + 0.1;
@@ -150,6 +152,7 @@ function clearStaticCollidersFromDoorways(engine, expansion, radius = STATIC_DOO
 function pathReached(I, engine, from, to) {
   if (!I?.pathfind || !from || !to) return false;
   if (planarDistance(from, to) < 0.25) return true;
+  if (I.connectedByFloor && engine.world?.colliders) return I.connectedByFloor(from, to, CAT_AGENT_RADIUS, engine.world.colliders, "cat");
   return !!I.pathfind(from, to, CAT_AGENT_RADIUS, engine.world?.colliders ?? [], "cat")?.reachedGoal;
 }
 
@@ -297,6 +300,7 @@ export function installRoomSafetyGuard(I = globalThis.window?.HearthmouseInterna
   if (proto.__roomSafetyGuardInstalled) return true;
   if (typeof proto.createCats !== "function" || typeof proto.updateCatPatrol !== "function") return false;
 
+  installFloorNavigation(I);
   Object.defineProperty(proto, "__roomSafetyGuardInstalled", { value: true });
   const baseCreateCats = proto.createCats;
   const baseUpdateCatPatrol = proto.updateCatPatrol;

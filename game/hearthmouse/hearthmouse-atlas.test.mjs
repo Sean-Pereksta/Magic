@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { bundledRuntime } from "./hearthmouse-runtime-fixture.mjs";
 import { buildGiantHouse, PLANS } from "./hearthmouse-giant-house.mjs";
-import { ROOM_LAYOUTS, DOORWAY_CORRIDORS } from "./hearthmouse-circulation-layout.mjs";
+import { ROOM_LAYOUTS, DOORWAY_CORRIDORS, SECRET_ROUTES } from "./hearthmouse-circulation-layout.mjs";
 import { atlasSnapshot } from "./hearthmouse-atlas.mjs";
 
 const { I, world } = bundledRuntime();
@@ -70,4 +70,24 @@ test("closing the pantry shortcut only removes that opening from the map", () =>
   assert.ok(openDoors().includes("pantry-kitchen-door"));
   collider.active=false;
   assert.ok(openDoors().includes("pantry-hall-door"));
+});
+
+test("the atlas reveals hunters and tunnel endpoints only in accessible rooms", () => {
+  const e = engine();
+  e.regionalHint = id => "Hunter in " + id;
+  e.__expansion.temporaryRoomId = "study";
+  const first = atlasSnapshot(e);
+  assert.deepEqual(first.tunnels.map(({ route }) => route.id), ["couch-burrow", "partition-gap", "garden-grate"]);
+  assert.ok(!first.tunnels.some(({ a, b }) => a.roomId === "study" || b.roomId === "study"));
+  for (const room of [...first.ground, ...first.upper]) {
+    assert.equal(room.hunter, room.open ? "Hunter in " + room.id : undefined);
+  }
+  e.snapshot.night = 11;
+  e.__expansion.roomDoors = [{ id: "suite-door", collider: { active: true } }];
+  const late = atlasSnapshot(e);
+  assert.equal(late.tunnels.length, SECRET_ROUTES.length);
+  assert.ok(late.doors.some(d => d.id === "patio-door"));
+  assert.ok(!late.doors.some(d => d.id === "suite-door"));
+  e.__expansion.roomDoors[0].collider.active = false;
+  assert.ok(atlasSnapshot(e).doors.some(d => d.id === "suite-door"));
 });

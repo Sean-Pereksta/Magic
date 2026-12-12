@@ -1,3 +1,4 @@
+import { houseLamps } from "./hearthmouse-house-lamps.mjs";
 import { ROOM_LAYOUT_BY_ID, roomForPoint } from "./hearthmouse-circulation-layout.mjs";
 import { stableHash } from "./hearthmouse-performance-manager.mjs";
 import { rebuildFoodIndexes, rebuildStaticSpatialIndexes, setWorldObjectActive } from "./hearthmouse-expansion-core.mjs";
@@ -54,12 +55,13 @@ function releaseEvent(engine, state) {
   const e = state.event;
   if (e?.door && e.closed) { setWorldObjectActive(engine.__expansion, e.door, false); invalidateNavigation(engine); }
   state.lightExposure = 1;
-  if (state.eventLight) state.eventLight.visible = false;
+  if (state.eventLight) state.eventLight.intensity = 0;
   if (state.eventProp) state.eventProp.visible = false;
   state.event = null;
 }
 export function resetHouseholdEvents(engine, state) {
   releaseEvent(engine, state);
+  state.eventLight = houseLamps(engine)?.event;
   state.nextPulse = 0;
 }
 function eventPosition(engine, I, roomId) {
@@ -95,16 +97,11 @@ function showEventProp(engine, state, I, position, type) {
   state.eventProp.position.y = shoe ? 0.075 : 0.12;
 }
 function showRoomLight(engine, state, position) {
-  if (!state.eventLight) {
-    let template;
-    engine.scene?.traverse?.(node => { if (!template && node.isPointLight) template = node; });
-    if (template) {
-      state.eventLight = template.clone(); state.eventLight.name = "household-temporary-light";
-      state.eventLight.castShadow = false; state.eventLight.distance = 7; state.eventLight.decay = 2;
-      engine.scene.add(state.eventLight);
-    }
+  state.eventLight ??= houseLamps(engine)?.event;
+  if (state.eventLight) {
+    state.eventLight.position.set(position.x, 1.6, position.z);
+    state.eventLight.intensity = 3;
   }
-  if (state.eventLight) { state.eventLight.visible = true; state.eventLight.position.set(position.x, 1.6, position.z); state.eventLight.intensity = 3; }
 }
 function humanReaction(engine, position) {
   for (const cat of engine.cats) {

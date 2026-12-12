@@ -4,6 +4,7 @@ import { triggerHouseholdEvent, resetHouseholdEvents } from "./hearthmouse-survi
 import { mergeBoxes } from "./hearthmouse-habitat.mjs";
 import { newCampaign, planSeason, makeMission, recordDelivery, trackExploration, settleDawn,
   STRUCTURES, ROLES, startingNight } from "./hearthmouse-giant-campaign-core.mjs";
+import { installRegionalHunters, HUNTERS, hunterForRoom } from "./hearthmouse-regional-hunters.mjs";
 import { refreshJournal, closeJournal } from "./hearthmouse-giant-campaign-ui.mjs";
 
 const SAVE = "hearthmouse.house-of-giants.dawn.v1";
@@ -226,6 +227,10 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
     "depositPlayerFood", "playerCaught", "mouseCaught", "followMousePath", "dispose", "start"];
   const base = Object.fromEntries(bindings.map(key => [key, p[key]]));
 
+  p.regionalHint = function (room) {
+    const hunter = HUNTERS[hunterForRoom(room, this.snapshot.night)];
+    return hunter ? hunter.name + " · " + hunter.tip : "";
+  };
   p.applyGiantNightPlan = function (plan, night) {
     const c = campaignFor(this);
     if (c.recovered && this.__livingHouse) {
@@ -331,8 +336,9 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
 function ready() {
   if (typeof window === "undefined") return;
   if (!installGiantCampaign()) return window.setTimeout(ready, 24);
+  installRegionalHunters(window.HearthmouseInternals);
   registerFrameVisualStage("giant-journal", engine => {
     refreshJournal(engine, campaignFor(engine), { readDawn, saveDawn });
-  }, 0.14);
+  }, 0.05);
 }
 ready();

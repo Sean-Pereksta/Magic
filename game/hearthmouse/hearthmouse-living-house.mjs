@@ -2,8 +2,7 @@ import { foodLoad } from "./hearthmouse-survival-core.mjs";
 import { carveMouseOpening } from "./hearthmouse-habitat.mjs";
 import {
   ROOM_LAYOUT_BY_ID,
-  SECRET_ROUTE_ENTRANCES,
-  SECRET_ROUTES,
+  openTunnelLinks,
   TUNNEL_FAMILY_PROFILES,
   TRAP_ANCHORS,
   isCirculationPlacementSafe,
@@ -28,7 +27,6 @@ export const CAT_TERRITORY_PROFILES = Object.freeze({
   }),
 });
 
-const ENTRANCE_BY_ID = new Map(SECRET_ROUTE_ENTRANCES.map((entrance) => [entrance.id, entrance]));
 const MOVEMENT_KEYS = Object.freeze([
   "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
   "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "KeyC", "Space",
@@ -37,6 +35,9 @@ const MOVEMENT_KEY_SET = new Set(MOVEMENT_KEYS);
 const PLAYER_TARGET_ID = "player";
 const TUNNEL_ENTRY_RADIUS = 0.18;
 const TUNNEL_EXIT_OFFSET = 0.24;
+// Route interiors pass under the floor to avoid crossing solid furniture,
+// walls and other rooms while the mouse squeezes through a long run.
+const TUNNEL_FLOOR = -0.8;
 const TUNNEL_CAT_WAIT_OFFSET = 0.5;
 
 export const TUNNEL_INTERIOR_PROFILES = Object.freeze({
@@ -254,8 +255,10 @@ function ensureLivingState(engine, I) {
     baselineExposure: engine.renderer?.toneMappingExposure,
     baselineFogDensity: engine.scene?.fog?.density,
     catnipCatId: null,
-    basePlanMousePath: null,
-    routeCandidates: [],
+    linksByEntrance: new Map(),
+    linksByRoom: new Map(),
+    boxMaterials: new Map(),
+    boxGeometry: null,
     trapCandidates: [],
     vacuumCandidates: [],
   };
@@ -282,11 +285,24 @@ function restoreLighting(engine, state) {
   if (Number.isFinite(state.baselineFogDensity) && engine.scene?.fog) engine.scene.fog.density = state.baselineFogDensity;
 }
 
-function cleanupNight(engine, state) {
-  restoreLighting(engine, state);
+function clearNightFeatures(state) {
   disposeRoot(state.root);
   state.root = null;
+  state.boxMaterials.clear();
+  state.boxGeometry = null;
+  state.linksByEntrance.clear();
+  state.linksByRoom.clear();
   state.traps.length = 0;
+  state.tunnelInteriors.clear();
+  state.activeTunnelRouteId = null;
+  state.vacuum = null;
+  state.dog = null;
+  state.openWindow = null;
+}
+
+function cleanupNight(engine, state) {
+  restoreLighting(engine, state);
+  clearNightFeatures(state);
   state.playerTrap = null;
   state.releaseBlockedKeys.clear();
   state.routeCooldowns.clear();
@@ -296,17 +312,12 @@ function cleanupNight(engine, state) {
     if (transit.mouse) transit.mouse.__tunnelTransit = null;
   }
   state.mouseTunnelTransits.clear();
-  state.tunnelInteriors.clear();
-  state.activeTunnelRouteId = null;
   if (state.tunnelVeil) state.tunnelVeil.style.opacity = "0";
   for (const cat of engine.cats ?? []) {
     cat.__tunnelStalk = null;
     cat.__secretEntranceWaitUntil = 0;
     if (cat.leisureMode === "tunnel-stalk") cat.leisureMode = null;
   }
-  state.vacuum = null;
-  state.dog = null;
-  state.openWindow = null;
   state.lastNoise = null;
   state.eventClock = 0;
   state.noiseClock = 0;
@@ -323,16 +334,18 @@ function makeNightRoot(engine, state) {
 }
 
 function addBox(engine, state, spec, parent = null) {
-  const mesh = new state.I.Mesh(
-    new state.I.BoxGeometry(spec.w, spec.h, spec.d),
-    new state.I.MeshStandardMaterial({
-      color: spec.color ?? 0x695645,
-      roughness: spec.roughness ?? 0.88,
-      metalness: spec.metalness ?? 0,
-      emissive: spec.emissive ?? 0x000000,
-      emissiveIntensity: spec.emissiveIntensity ?? 0,
-    }),
-  );
+  // Nightly scenery shares a unit box and a small material palette. Both
+  // live under the same root and are disposed once when that night ends.
+  const { color = 0x695645, roughness = 0.88, metalness = 0, emissive = 0, emissiveIntensity = 0 } = spec;
+  const key = `${color}:${roughness}:${metalness}:${emissive}:${emissiveIntensity}`;
+  let material = state.boxMaterials.get(key);
+  if (!material) {
+    material = new state.I.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+    state.boxMaterials.set(key, material);
+  }
+  state.boxGeometry ??= new state.I.BoxGeometry(1, 1, 1);
+  const mesh = new state.I.Mesh(state.boxGeometry, material);
+  mesh.scale.set(spec.w, spec.h, spec.d);
   mesh.name = spec.name;
   mesh.position.set(spec.x ?? 0, spec.y ?? spec.h / 2, spec.z ?? 0);
   mesh.rotation.y = spec.rotationY ?? 0;
@@ -461,6 +474,15 @@ function createTunnelEntranceVisual(engine, state, route, entrance, discovered) 
   });
   opening.userData.__mouseTunnelRoute = route.id;
   opening.userData.__mouseTunnelEntrance = entrance.id;
+
+  // The same teal diamond marks the exact entrance on the house map.
+  const marker = addBox(engine, state, {
+    name: `mouse-hole-top-marker-${entrance.id}`,
+    x: frontX + entrance.normalX * 0.03, y: 0.215, z: frontZ + entrance.normalZ * 0.03,
+    w: axisX ? 0.022 : 0.057, h: 0.057, d: axisX ? 0.057 : 0.022,
+    color: 0x7feaca, emissive: 0x58e7bd, emissiveIntensity: 0.85,
+  });
+  marker.rotation[axisX ? "x" : "z"] = Math.PI / 4;
 
   addBox(engine, state, {
     name: `mouse-hole-top-${entrance.id}`,
@@ -623,7 +645,7 @@ function createTunnelInterior(engine, state, route, source, target) {
   const height = Math.max(0.21, Math.min(0.3, Number(route.crawlHeight) || 0.24));
   const group = new state.I.Group();
   group.name = `mouse-tunnel-interior-${route.id}`;
-  group.position.set((sourceInsideX + targetInsideX) / 2, 0, (sourceInsideZ + targetInsideZ) / 2);
+  group.position.set((sourceInsideX + targetInsideX) / 2, TUNNEL_FLOOR, (sourceInsideZ + targetInsideZ) / 2);
   group.rotation.y = Math.atan2(dx, dz);
   group.visible = false;
   group.userData.routeId = route.id;
@@ -706,6 +728,10 @@ function createTunnelInterior(engine, state, route, source, target) {
   }
 
   for (const direction of [-1, 1]) localBox({
+    name: `${route.id}-end-${direction}`, x: 0, y: height / 2, z: direction * (length / 2 + 0.08),
+    w: width, h: height, d: 0.018, color: profile.wall, roughness: 0.98, metalness: profile.metalness,
+  });
+  for (const direction of [-1, 1]) localBox({
     name: `${route.id}-exit-light-${direction}`,
     x: 0,
     y: height * 0.55,
@@ -739,23 +765,19 @@ function ensureTunnelVeil(state) {
 }
 
 function createSecretRouteVisuals(engine, state) {
-  const night = engine.snapshot?.night ?? 1;
-  const rendered = new Set();
-  for (const route of SECRET_ROUTES) {
-    if (route.discoveryNight > night) continue;
+  const addDirection = (route, source, target) => {
+    const link = { route, source, target };
+    state.linksByEntrance.set(source.id, link);
+    if (!state.linksByRoom.has(source.roomId)) state.linksByRoom.set(source.roomId, []);
+    state.linksByRoom.get(source.roomId).push(link);
+  };
+  for (const { route, a, b } of openTunnelLinks(engine.snapshot?.night ?? 1)) {
+    addDirection(route, a, b);
+    if (!route.oneWay) addDirection(route, b, a);
     const discovered = state.discoveredRoutes.has(route.id);
-    const routeSource = ENTRANCE_BY_ID.get(route.a);
-    const routeTarget = ENTRANCE_BY_ID.get(route.b);
-    for (const entranceId of [route.a, route.b]) {
-      if (rendered.has(entranceId)) continue;
-      const entrance = ENTRANCE_BY_ID.get(entranceId);
-      if (!entrance || !unlockedRoom(entrance.roomId, night)) continue;
-      rendered.add(entranceId);
-      createTunnelEntranceVisual(engine, state, route, entrance, discovered);
-    }
-    if (routeSource && routeTarget && unlockedRoom(routeSource.roomId, night) && unlockedRoom(routeTarget.roomId, night)) {
-      createTunnelInterior(engine, state, route, routeSource, routeTarget);
-    }
+    createTunnelEntranceVisual(engine, state, route, a, discovered);
+    createTunnelEntranceVisual(engine, state, route, b, discovered);
+    createTunnelInterior(engine, state, route, a, b);
   }
   ensureTunnelVeil(state);
 }
@@ -818,12 +840,7 @@ function applyLighting(engine, state, event) {
 }
 
 function buildNightFeatures(engine, state) {
-  disposeRoot(state.root);
-  state.root = null;
-  state.traps.length = 0;
-  state.vacuum = null;
-  state.dog = null;
-  state.openWindow = null;
+  clearNightFeatures(state);
   const event = engine.__expansion?.currentPlan?.event ?? null;
   makeNightRoot(engine, state);
   applyLighting(engine, state, event);
@@ -1013,14 +1030,20 @@ function mouseMovementTarget(engine, mouse) {
   return mouse.targetFood?.mesh?.position ?? engine.world.nestCenter;
 }
 
-function planKnownSecretRoute(engine, state, I, mouse, basePlan) {
+function fitsInTunnel(route, load) {
+  return load.bulk <= (route.family === "furniture" ? 0.24 : 0.17);
+}
+
+function planKnownSecretRoute(engine, state, I, mouse) {
+  mouse.__secretRoutePlan = null;
   if ((mouse.__secretPlanCooldownUntil ?? 0) > (engine.time ?? 0)) return false;
   const target = mouseMovementTarget(engine, mouse);
   const start = mouse.rig?.root?.position;
   if (!target || !start) return false;
-  const startRoom = roomForPoint(start.x, start.z);
+  const links = state.linksByRoom.get(roomForPoint(start.x, start.z));
+  if (!links) return false;
   const targetRoom = roomForPoint(target.x, target.z);
-  const night = engine.snapshot?.night ?? 1;
+  const load = foodLoad(mouse.carriedFood);
   const directGoalDistance = planarDistance(start, target);
   const nearestCatDistance = (point) => {
     let distance = 12;
@@ -1033,25 +1056,13 @@ function planKnownSecretRoute(engine, state, I, mouse, basePlan) {
   const startCatDistance = nearestCatDistance(start);
   const urgent = mouse.task === "escaping" || (mouse.lastThreatScore ?? 0) >= 0.5 || startCatDistance < 2.8;
   let best = null;
-  for (const route of SECRET_ROUTES) {
-    // Colony mice know the hidden house even before the player personally uses
-    // a passage. Their first escape can therefore teach the player the route.
-    if (route.discoveryNight > night) continue;
-    const a = ENTRANCE_BY_ID.get(route.a);
-    const b = ENTRANCE_BY_ID.get(route.b);
-    if (!a || !b) continue;
-    let source = null;
-    let exit = null;
-    if (a.roomId === startRoom) { source = a; exit = b; }
-    else if (b.roomId === startRoom && !route.oneWay) { source = b; exit = a; }
-    if (!source || !exit) continue;
-    if (!unlockedRoom(source.roomId, night) || !unlockedRoom(exit.roomId, night)) continue;
+  // Choose by distance and danger first. A mouse needs at most one route
+  // to an entrance, even in a room with many ways out.
+  for (const { route, source, target: exit } of links) {
+    if (!fitsInTunnel(route, load)) continue;
     const entranceDistance = planarDistance(start, source);
     const exitGoalDistance = planarDistance(exit, target);
     if (!urgent && exit.roomId !== targetRoom && exitGoalDistance + 0.55 >= directGoalDistance) continue;
-    const entrance = new I.Vector3(source.x, start.y, source.z);
-    const result = I.pathfind(start, entrance, 0.055, engine.world.colliders, "mouse");
-    if (!result?.reachedGoal || !result.path?.length) continue;
     const score = secretRouteSafetyScore({
       entranceDistance,
       directGoalDistance,
@@ -1061,20 +1072,19 @@ function planKnownSecretRoute(engine, state, I, mouse, basePlan) {
       noise: route.noise,
       urgent,
     }) + (exit.roomId === targetRoom ? 1.35 : 0) + (state.discoveredRoutes.has(route.id) ? 0.18 : 0);
-    if (!best || score > best.score) best = { route, source, result, score };
+    if (!best || score > best.score) best = { route, source, score };
   }
   if (!best || best.score < (urgent ? -1.25 : 0.3)) return false;
-  mouse.path = best.result.path;
+  const entrance = new I.Vector3(best.source.x, start.y, best.source.z);
+  const result = I.pathfind(start, entrance, 0.055, engine.world.colliders, "mouse");
+  if (!result?.reachedGoal || !result.path?.length) {
+    mouse.__secretPlanCooldownUntil = (engine.time ?? 0) + 0.72;
+    return false;
+  }
+  mouse.path = result.path;
   mouse.pathIndex = 0;
   mouse.__secretRoutePlan = { routeId: best.route.id, sourceId: best.source.id };
-  state.basePlanMousePath = basePlan;
   return true;
-}
-
-function routePair(route, sourceId) {
-  if (route.a === sourceId) return [ENTRANCE_BY_ID.get(route.a), ENTRANCE_BY_ID.get(route.b)];
-  if (!route.oneWay && route.b === sourceId) return [ENTRANCE_BY_ID.get(route.b), ENTRANCE_BY_ID.get(route.a)];
-  return [null, null];
 }
 
 function tunnelWaitPosition(I, entrance, offset = TUNNEL_CAT_WAIT_OFFSET) {
@@ -1165,7 +1175,7 @@ function beginTunnelTransit(engine, state, route, source, target, position, acto
   if (actorId === PLAYER_TARGET_ID ? state.playerTunnelTransit : state.mouseTunnelTransits.has(actorId)) return false;
 
   const load = foodLoad(mouse?.carriedFood ?? (actorId === PLAYER_TARGET_ID ? engine.carriedFood : null));
-  if (load.bulk > (route.family === "furniture" ? 0.24 : 0.17)) {
+  if (!fitsInTunnel(route, load)) {
     if (!mouse && now >= (state.nextBurdenHint ?? 0)) { engine.showMessage?.("That food will not fit. Drop it with F / the drop button.", 2); state.nextBurdenHint = now + 4; }
     if (mouse) { mouse.__secretPlanCooldownUntil = now + 3; mouse.__secretRoutePlan = null; }
     return false;
@@ -1276,33 +1286,31 @@ function advanceTunnelTransit(engine, state, transit) {
 
 function updateSecretRoutes(engine, state) {
   if (engine.snapshot?.phase !== "foraging") return;
-  const night = engine.snapshot?.night ?? 1;
   for (const transit of state.mouseTunnelTransits.values()) advanceTunnelTransit(engine, state, transit);
 
-  for (const route of SECRET_ROUTES) {
-    if (route.discoveryNight > night) continue;
-    for (const sourceId of [route.a, route.oneWay ? null : route.b]) {
-      if (!sourceId) continue;
-      const [source, target] = routePair(route, sourceId);
-      if (!source || !target || !unlockedRoom(source.roomId, night) || !unlockedRoom(target.roomId, night)) continue;
-      const playerSpeed = engine.playerVelocity?.length?.() ?? 0;
-      if (!state.playerTunnelTransit && playerSpeed > 0.035 && planarDistance(engine.playerPosition, source) < TUNNEL_ENTRY_RADIUS) {
-        beginTunnelTransit(engine, state, route, source, target, engine.playerPosition, PLAYER_TARGET_ID);
-      }
-      const nearbyMice = engine.__expansion?.spatial?.mice?.queryRadius(
-        source.x,
-        source.z,
-        TUNNEL_ENTRY_RADIUS + 0.04,
-        state.routeCandidates,
-      ) ?? engine.mice ?? [];
-      for (const mouse of nearbyMice) {
-        if (!mouse?.member?.id || !mouse?.member?.alive || !mouse?.rig?.root?.position || mouse.task === "dead" || mouse.task === "tunneling") continue;
-        const actorId = `mouse:${mouse.member.id}`;
-        const plannedEntry = mouse.__secretRoutePlan?.routeId === route.id && mouse.__secretRoutePlan?.sourceId === source.id;
-        if ((plannedEntry || mouse.task !== "waiting") && planarDistance(mouse.rig.root.position, source) < 0.13) {
-          beginTunnelTransit(engine, state, route, source, target, mouse.rig.root.position, actorId, mouse);
-        }
-      }
+  const player = engine.playerPosition;
+  if (!state.playerTunnelTransit && (engine.playerVelocity?.length?.() ?? 0) > 0.035 && (engine.playerElevation ?? 0) <= 0.12) {
+    const links = state.linksByRoom.get(roomForPoint(player.x, player.z));
+    if (links) for (const { route, source, target } of links) {
+      if (planarDistance(player, source) >= TUNNEL_ENTRY_RADIUS) continue;
+      // Passing alongside an opening should never pull the player into it.
+      const velocity = engine.playerVelocity;
+      if (velocity.x * source.normalX + velocity.z * source.normalZ >= -0.02) continue;
+      beginTunnelTransit(engine, state, route, source, target, player, PLAYER_TARGET_ID);
+      break;
+    }
+  }
+
+  // One lookup per travelling mouse replaces a spatial query per entrance
+  // per tick. Mice running past a vent keep their current destination.
+  for (const mouse of engine.mice ?? []) {
+    const plan = mouse.__secretRoutePlan;
+    if (!plan || !mouse.member?.alive || mouse.task === "dead" || mouse.task === "tunneling") continue;
+    const link = state.linksByEntrance.get(plan.sourceId);
+    if (link?.route.id !== plan.routeId) continue;
+    const position = mouse.rig?.root?.position;
+    if (position && planarDistance(position, link.source) < 0.13) {
+      beginTunnelTransit(engine, state, link.route, link.source, link.target, position, `mouse:${mouse.member.id}`, mouse);
     }
   }
 }
@@ -1529,6 +1537,9 @@ export function installLivingHouse(I = globalThis.window?.HearthmouseInternals) 
         veil.style.opacity = String(Math.pow(Math.sin(progress * Math.PI), 0.7) * 0.34);
       }
       this.updateCamera?.(0.18, false);
+      if (progress >= 0.14 && progress <= 0.84 && this.camera?.position) {
+        this.camera.position.y = TUNNEL_FLOOR + this.playerEyeY;
+      }
       return;
     }
     const trap = state.playerTrap;
@@ -1602,8 +1613,7 @@ export function installLivingHouse(I = globalThis.window?.HearthmouseInternals) 
 
   proto.planMousePath = function learnedMouseRoutes(mouse) {
     const state = ensureLivingState(this, I);
-    state.basePlanMousePath = base.planMousePath;
-    if (planKnownSecretRoute(this, state, I, mouse, base.planMousePath)) {
+    if (planKnownSecretRoute(this, state, I, mouse)) {
       applyKnownTrapDetours(this, state, I, mouse);
       return;
     }

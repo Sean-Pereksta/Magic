@@ -23,6 +23,31 @@ beds. The bookcases now link the clock gallery and orchid walk to the
 rafters. On a phone, tap your location and choose Map to see both floors,
 stair connections, your heading and when locked rooms will open.
 
+Routes and hunters
+------------------
+Select a room on the map to see its tunnel destinations and hunting risks.
+Teal diamonds mark the ends of twenty two-way mouse passages. Move into an
+opening at floor level. Cats can follow you through the patio gate between
+yard and dining room (night five) and the bathroom door to the bedroom
+(night seven). They cannot follow down a mouse tunnel.
+
+The journal lists tonight's hunters. The arrow on the warning points toward
+the attacker. Listen for its cue and change direction as it commits.
+
+* Barn owl (yard, night one) dives from above. Break its line under cover
+  or turn sharply on the dive.
+* Jumping spider (attic, night two) can spring onto low shelves. Sidestep
+  the jump and use its recovery time.
+* Rat snake (greenhouse, night three) reacts to footsteps. Creep by or
+  jump over the strike.
+* Ferret (laundry, night five) smells a carried meal even around a corner.
+  Drop the food and break sight. From night eight expect a second lunge.
+
+By night twelve, hunters patrol sixteen regions. Cats search more exits and
+predict where you are running. Endless keeps raising the pressure through
+night 26. Predator difficulty applies to both cats and regional hunters.
+Practice in Exploration without losing the run.
+
 Controls
 --------
 WASD / Arrow Keys  Move (W always follows facing direction)
@@ -35,7 +60,7 @@ Ctrl or C          Creep quietly
 Space              Jump or pull up at a ledge
 Push toward gold   Climb or pull up. Back away to let go.
 F                  Drop a bulky meal before climbing a narrow cord
-J                  Night task, house, season, roles and nest upgrades
+J                  Night task, predator guide, roles and nest upgrades
 Run over food      Pick it up automatically
 E                  Settle in for dawn while inside the nest
 1 / 2 / 3          Choose Cautious / Balanced / Desperate while in the nest
@@ -43,10 +68,11 @@ Escape             Release the mouse cursor
 
 Mobile
 ------
-Left stick         Move; pull gently to creep, farther to walk, fully to run
+Left stick         Move gently to creep, farther to walk, fully to run
 Right stick        Control facing direction and look
 Up arrow           Jump or pull up
-Journal            Tap the task to see tonight’s objective and event
+Drop               Drop a carried meal
+Journal            Tap the task to see the map and predator guide
 Rest Until Dawn    Appears at the bottom center while safely inside the nest
 Colony Risk        Tap the small top-left policy button while inside the nest
 
