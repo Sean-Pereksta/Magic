@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
     args: ['--no-sandbox', '--disable-dev-shm-usage']
   });
   const errors = [];
-  const url = pathToFileURL(path.resolve(__dirname, '../../apes-together-strong.html')).href;
+  const url = process.env.ATS_GAME_URL || pathToFileURL(path.resolve(__dirname, '../../apes-together-strong.html')).href;
   const watch = page => {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -66,11 +66,21 @@ const { chromium } = require('playwright');
     assert.deepEqual(hidden, { renders: 0, unchanged: true, pausedAudio: true }, 'hidden tab skips rendering, simulation and audio');
     await page.locator('#resumeRun').click();
     const catchup = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
-      const time = ATS.game.time, start = performance.now();
+      const time = ATS.game.time, start = performance.now(), ticks = [], update = ATS.game.update;
+      ATS.game.update = function (dt, input) { ticks.push(dt); return update.call(this, dt, input); };
       while (performance.now() - start < 250) {} // A real main-thread stall.
-      requestAnimationFrame(() => resolve(ATS.game.time - time));
+      requestAnimationFrame(() => {
+        ATS.game.update = update;
+        resolve({ elapsed: ATS.game.time - time, ticks });
+      });
     })));
-    assert.ok(catchup <= .05 + 1e-8, 'long browser frame performs at most three fixed simulation ticks');
+    assert.ok(catchup.ticks.length > 0 && catchup.ticks.length <= 3, 'a long frame runs at most three simulation ticks');
+    const step = catchup.ticks[0];
+    assert.ok((step === 1/60 || step === 1/30) && catchup.ticks.every(dt => dt === step));
+    // The slow clock can carry half of a 30 Hz tick into the next frame.
+    // Check the measured step count and the total time advanced separately.
+    assert.ok(catchup.ticks.length <= Math.ceil(.05 / step));
+    assert.ok(Math.abs(catchup.elapsed - step * catchup.ticks.length) < 1e-8);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => ATS.screen), 'pause');
 

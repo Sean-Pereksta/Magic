@@ -15,7 +15,7 @@ for(const [key,d] of Object.entries(districts))for(const kind of d.kinds)distric
 // Visit precisely the original ring slots, starting nearest the quarter and
 // alternating sides. The survey still owns clearing, lane gaps and retries.
 function plotAngle(s,kind,search,slots,seed){
- const district=districts[districtOf.get(kind)];
+ const district=Number.isFinite(search.bearing)?{angle:search.bearing}:districts[districtOf.get(kind)];
  if(!district)return;
  const first=seed%997/997*Math.PI*2,step=Math.PI*2/slots;
  const center=Math.round((district.angle-first)/step);
@@ -27,10 +27,16 @@ const complete=o=>o.hp>0&&!o.dead&&(o.stage??4)>=4;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const tile=24,span=10;
 function plan(s){
- const groups=new Map(),seen=new Set();
+ const groups=new Map(),seen=new Set(),quarters=new Map();
  for(const list of [s.huts,s.structures,s.facilities]){
   for(const o of list||[]){
    if(!complete(o)||seen.has(o.id))continue;
+   if(o.districtId){
+    if(!quarters.has(o.districtId))quarters.set(o.districtId,[]);
+    quarters.get(o.districtId).push(o);
+    seen.add(o.id);
+    continue;
+   }
    const key=districtOf.get(o.kind||'hut');
    if(!key)continue;
    seen.add(o.id);
@@ -72,6 +78,17 @@ function plan(s){
    courtyard(o,o===hub&&level>=2?2:1,districts[key].stone);
   }
  }
+ // Connect each new quarter once to the lodge. Extend a local avenue
+ // through its buildings instead of crisscrossing the older quarters.
+ for(const buildings of quarters.values()){
+  buildings.sort((a,b)=>distance(s,a)-distance(s,b));
+  let last=s;
+  for(const o of buildings){
+   street(last,o,last===s&&level>=2);
+   courtyard(o,o.districtHub?2:1,o.districtStone??2);
+   last=o;
+  }
+ }
  for(const gate of s.barriers||[])if(gate.gate&&complete(gate))street(s,gate,level>=2);
  return {level,groups,blocks};
 }
@@ -83,7 +100,7 @@ function layout(s,time){
  if(old&&time>=old.time&&time<old.time+3)return old;
  const signature=[tier(s)];
  for(const list of [s.huts,s.structures,s.facilities,s.barriers]){
-  for(const o of list||[])if(complete(o)&&(o.gate||districtOf.has(o.kind)||!o.kind))signature.push(o.id,o.x,o.y);
+  for(const o of list||[])if(complete(o)&&(o.gate||o.districtId||districtOf.has(o.kind)||!o.kind))signature.push(o.id,o.x,o.y);
  }
  const key=signature.join('|');
  if(!old||old.key!==key){
@@ -143,7 +160,7 @@ R.drawSettlementGround=function(g,view){
  let budget=2;
  c.save();c.globalAlpha*=.87;
  for(const s of g.settlements||[]){
-  if(distance(g.king,s)>view+(s.radius||300)+180||!tier(s))continue;
+  if(distance(g.king,s)>view+(s.radius||300)+180||!tier(s)&&!s.districts?.length)continue;
   for(const block of layout(s,g.time).blocks.values()){
    const x=s.x+(block.bx*span-.5)*tile,y=s.y+(block.by*span-.5)*tile;
    const p=this.project(x,y);

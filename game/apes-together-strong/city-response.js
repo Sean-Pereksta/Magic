@@ -113,26 +113,30 @@ function tick(g){
  g._cityAlert=null;
  for(const s of g._cityIndex.list){
   if(!s.spawned||s.cleared){if(s.cityResponse){s.cityResponse.stage=0;s.cityResponse.active=s.cityResponse.teams=0}continue}
-  const d=distance(g.king,s),near=d<s.radius+1050;
-  if(!near&&!s.cityResponse?.stage)continue;
+  const d=distance(g.king,s),near=d<s.radius+1050,reinforced=g._regionalSites?.has(s)||g._armySites?.has(s);
+  if(!near&&!reinforced&&!s.cityResponse?.stage)continue;
   const r=state(s),posts=s.districts?.length?s.districts:s.entries?.length?s.entries:[s];
   const people=g.humans.filter(h=>h.siteId===s.id&&local(h));
   organize(g,s,people,posts);
   const inside=a=>!s.cityFortressVersion||window.ATSHumanCities.inFootprint(s,a.x-s.x,a.y-s.y);
-  const visitor=near&&(d<=s.radius&&g.king.hp>0&&inside(g.king)?g.king:g.apeGrid.nearest(s.x,s.y,s.radius,1,
+  const visitor=(near||reinforced)&&(d<=s.radius&&g.king.hp>0&&inside(g.king)?g.king:g.apeGrid.nearest(s.x,s.y,s.radius,1,
    a=>a.hp>0&&!a.captive&&!['free','settled','young'].includes(a.state)&&inside(a))[0]);
   let standDown=false;
   if(visitor){
-   if(!r.stage){r.started=g.time;r.nextWave=g.time+3;s.known=true}
+   if(!r.stage){r.started=g.time;r.nextWave=g.time+(s.alarmDown?10:3);s.known=true}
    r.lastContact=g.time;
    // Send a district report, not a continuous exact target lock.
    const district=nearest(posts,visitor);r.contact=point(district);r.district=district.name||'City center';
-   const elapsed=g.time-r.started,stage=elapsed>=22?3:elapsed>=8?2:1;
+   // A disabled district can still defend itself but cannot draw a citywide
+   // response. Existing squads stay in the world when coordination is lost.
+   const elapsed=g.time-r.started-(s.alarmDown?12:0);
+   const dark=window.ATSHumanFronts&&!window.ATSHumanFronts.online(g,s,'generator');
+   const stage=dark?1:elapsed>=22?3:elapsed>=8?2:1;
    if(stage!==r.stage){
     r.stage=stage;r.nextOrders=0;
     g.notify(s.name+' · '+labels[stage]+' · '+r.district,'red');g.sound('alarm',.45,s.x);
    }
-   s.alarm=true;s.alarmUntil=g.time+12;
+   s.alarm=!s.alarmDown;s.alarmUntil=s.alarm?g.time+12:0;
    dispatch(g,s,r,people,posts);
   }else if(r.stage&&g.time-r.lastContact>=12){
    r.stage=0;standDown=true;s.alarm=false;s.alarmUntil=0;
@@ -161,10 +165,18 @@ const R=ATSRenderer.prototype,draw=R.draw;
 R.draw=function(g,...args){
  const out=draw.call(this,g,...args),s=g._cityAlert,r=s?.cityResponse;
  if(!r?.stage||s.cleared)return out;
- const c=this.ctx,w=Math.min(this.w-24,302),x=(this.w-w)/2,y=this.w<650?132:12;
+ const c=this.ctx,w=Math.min(this.w-24,302),x=(this.w-w)/2,y=12;
  c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);
+ const color=['','#eec16d','#ff995a','#ff6860'][r.stage];
+ if(this.w<880||this.h<500){
+  const short=this.w<340,width=short?40:68,left=this.w-width-10;
+  c.fillStyle='#171f24ed';c.fillRect(left,60,width,23);
+  c.fillStyle=color;c.font='bold 11px system-ui';c.textAlign='center';c.textBaseline='middle';
+  c.fillText((short?'! ':'Alert ')+r.stage,left+width/2,72);
+  c.restore();return out;
+ }
  c.fillStyle='#171f24ed';c.fillRect(x,y,w,48);
- c.fillStyle=['','#eec16d','#ff995a','#ff6860'][r.stage];c.fillRect(x,y,4,48);
+ c.fillStyle=color;c.fillRect(x,y,4,48);
  c.textAlign='left';c.textBaseline='middle';c.font='bold 14px system-ui';
  c.fillText(labels[r.stage]+' · '+s.name,x+12,y+15,w-20);
  c.fillStyle='#f2e9cc';c.font='12px system-ui';

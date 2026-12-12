@@ -18,17 +18,25 @@
   }
 
   function survey(g, state) {
+    g._armySites?.clear();
     state.refresh = g.time + .25;
     state.fronts.clear();
     state.quiet.clear();
     const examined = new Map();
-    for (const division of Object.values(g._champions?.divisions || {})) {
+    const divisions = Object.values(g._champions?.divisions || {});
+    if (g.fieldArmies?.forces.length) {
+      window.ATSFieldArmies.prune(g);
+      for (const force of g.fieldArmies.forces) divisions.push(force);
+    }
+    for (const division of divisions) {
       if (division.suspended) continue;
       let safe = !division.target && !division.fallingBack;
       for (const id of division.memberIds) {
         const a = g.apesById.get(id);
         if (!a || a.hp <= 0 || (a.x - g.king.x) ** 2 + (a.y - g.king.y) ** 2 < 900 ** 2) continue;
         const key = cellKey(a.x, a.y);
+        // One readiness check per occupied cell, even for an entire column.
+        if (a._fieldArmyId && (a.nearestOrder || a._navCrossing || a.siegeTransition)) safe = false;
         if (!examined.has(key)) {
           const x = Math.floor(a.x / cell), y = Math.floor(a.y / cell);
           // Wake existing opponents across the entire formation, including stragglers.
@@ -36,6 +44,7 @@
             for (let j = y - 2; j <= y + 2; j++) state.fronts.add(i + ',' + j);
           }
           const cx = (x + .5) * cell, cy = (y + .5) * cell;
+          window.ATSHumanFronts?.visitCell?.(g,cx,cy);
           examined.set(key, g.humanGrid.any(cx, cy, 1024, alive) ||
             g.vehicleGrid.any(cx, cy, 1024, alive) || g.focusGrid.any(cx, cy, 800));
         }
@@ -48,15 +57,16 @@
   const tier = game.actorTier;
   game.actorTier = function (a) {
     const original = tier.call(this, a);
-    if (original !== 2 || a.species) return original;
+    if (original !== 2) return original;
+    if (a.species) return a._fieldArmyId ? 1 : original;
     const fronts = fields.get(this)?.fronts;
     return fronts?.size && fronts.has(cellKey(a.x, a.y)) ? 1 : original;
   };
 
   game.companyInterval = function (a) {
     const division = this._champions?.divisions[a.divisionId];
-    if (!division || division.suspended || division.target || division.fallingBack ||
-        !fields.get(this)?.quiet.has(division.id) || a.attackTimer > 0 || a.hitTimer > 0 ||
+    if ((!division && !a._fieldArmyId) || division?.suspended || division?.target || division?.fallingBack ||
+        !fields.get(this)?.quiet.has(division?.id || a._fieldArmyId) || a.attackTimer > 0 || a.hitTimer > 0 ||
         a.wallClimb || a.palisadeClimb || a.siegeTransition || a.onWallId || a.throwWindup ||
         a.rallyCast || a.blastReaction || this.time - (a.lastHit ?? -10) < 2) return 1 / 15;
     return a.moving ? .125 : .25;
@@ -158,6 +168,14 @@
       for (let i = 24; i < division.memberIds.length && bearers.length < 4; i += 24) {
         show(g.apesById.get(division.memberIds[i]), false);
       }
+    }
+    // One color-matched flag per independent field force, bounded in crowds.
+    let flags = 0;
+    for (const f of g.fieldArmies?.forces || []) {
+      const lead = g.apesById.get(f.memberIds[0]);
+      if (!lead || lead._fieldArmyId !== f.id || Math.hypot(lead.x - king.x, lead.y - king.y) > view + 95) continue;
+      standard(this, lead, f.color, true);
+      if (++flags >= 12) break;
     }
     return atmosphere.call(this, c, king, view, g);
   };

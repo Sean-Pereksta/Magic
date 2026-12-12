@@ -2,13 +2,13 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {loadEngine}=require('./performance-harness.cjs');
-function setup(){
+function setup(names=['Oak','Ash','Elm']){
  const c=loadEngine();
  c.ATSRenderer=class{};c.ATSKingdomUI={};
  for(const file of ['cities','regions'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file+'.js'),'utf8'),c);
  const g=new c.ATSGame('REGION');
  Object.assign(g.world,{getSites:()=>[],getObjects:()=>[],terrain:()=>({biome:'forest',water:false}),blocked:()=>false,lineClear:()=>true,settlementPlot:()=>({valid:true,trees:[],blocked:[]})});
- const towns=['Oak','Ash','Elm'].map((name,i)=>({name,id:name,x:i*900,y:0,level:8,radius:300,food:900,wood:400,livingFounding:true}));
+ const towns=names.map((name,i)=>({name,id:name,x:i*900,y:0,level:8,radius:300,food:900,wood:400,livingFounding:true}));
  g.settlements.push(...towns);
  for(const s of towns)for(let i=0;i<100;i++)g.makeApe(s.x,s.y,'settled',s.id);
  g.syncIndexes();g.refreshSettlements();
@@ -73,4 +73,93 @@ test('a deployed Arch Governor retains office and both village contingents acros
  assert.ok(game.apesById.get(a.id).kingdomMission.returning);
  c.ATSCities.appoint(game,seat,null);
  assert.equal(R.capital(game,game.settlement(t.id)),null);
+});
+
+function provinces(){
+ const env=setup(['Birch','Maple','Pine','Willow','Alder','Spruce']);
+ const {g,c,R}=env;
+ vm.runInContext(fs.readFileSync(require.resolve('../regional-forces.js'),'utf8'),c);
+ const [west,low,east,high]=g.settlements;
+ for(const [seat,town] of [[west,low],[east,high]]){
+  const [a,b]=g.settlementMembers.get(seat.id);
+  g.applyTraining(a,2);g.applyTraining(b,2);
+  assert.ok(c.ATSCities.appoint(g,seat,a.id).ok);
+  seat.facilities.push({id:seat.id+'-hall',kind:'governmentHall',hp:500,stage:4,x:seat.x,y:seat.y+45});
+  assert.ok(R.promote(g,seat,town.id).ok);
+ }
+ return {...env,west,east,low,high};
+}
+
+test('independent mandates, village transfers and suspended provinces survive saving',()=>{
+ const {g,c,R,west,low,east,high}=provinces();
+ const [first,second]=R.overview(g);
+ assert.notEqual(first.color,second.color);
+ assert.equal(first.governor.id,west.governorId);
+ assert.equal(first.members.length,2);
+ assert.equal(R.attach(g,west,high.id).ok,false);
+ assert.equal(R.transfer(g,west,west.id,east.id).ok,false);
+ assert.equal(R.setPolicy(g,low,'trade').ok,false);
+ assert.equal(R.setPolicy(g,west,'__proto__').ok,false);
+ assert.ok(R.setPolicy(g,west,'build').ok);
+ assert.ok(R.setPolicy(g,east,'harvest').ok);
+ assert.equal(g.kingdom.modifiers(low).construction,1.5);
+ assert.equal(g.kingdom.modifiers(low).workshop,1.5);
+ assert.equal(g.kingdom.modifiers(high).workshop,1.2);
+ assert.equal(g.kingdom.modifiers(high).food,1.5);
+ assert.ok(R.rename(g,east,'  Star   Valley ').ok);
+ assert.ok(R.transfer(g,west,low.id,east.id).ok);
+ assert.equal(R.policy(g,west),null);
+ assert.equal(g.kingdom.modifiers(low).construction,1.2);
+ assert.equal(g.kingdom.modifiers(low).food,1.5);
+ const loaded=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize())));
+ const [w,e]=R.overview(loaded);
+ assert.equal(w.active.length,0);assert.equal(e.active.length,3);
+ assert.equal(e.name,'Star Valley');assert.equal(e.color,second.color);
+ assert.equal(e.policy,'Grower');
+ assert.equal(R.capital(loaded,loaded.settlement(low.id)),e.seat);
+ e.seat.facilities.find(f=>f.kind==='governmentHall').hp=0;
+ assert.equal(R.policy(loaded,loaded.settlement(low.id)),null);
+ assert.equal(R.transfer(loaded,e.seat,low.id,w.seat.id).ok,true);
+ assert.equal(R.policy(loaded,w.seat),'build');
+});
+
+test('deputies stay home, inherit a lost seat and never override a deliberate dismissal',()=>{
+ const {g,c,R,west,low,east,high}=provinces();
+ const [deputy]=R.deputies(g,west);
+ assert.equal(R.nominate(g,east,deputy.id).ok,false);
+ assert.ok(R.nominate(g,west,deputy.id).ok);
+ assert.ok(R.setPolicy(g,west,'scout').ok);
+ assert.equal(g.kingdom.modifiers(low).scout,1.35);
+ assert.equal(g.kingdom.available(west).includes(deputy),false);
+ assert.ok(c.ATSRegionalForces.send(g,west,'king').ok);
+ assert.equal(deputy.kingdomMission,undefined);
+ const loaded=c.ATSGame.fromJSON(JSON.parse(JSON.stringify(g.serialize())));
+ const home=loaded.settlement(west.id);
+ loaded.apesById.get(home.archGovernorId).hp=0;
+ c.ATSCities.govern(loaded,home);
+ assert.equal(home.archGovernorId,deputy.id);
+ assert.equal(home.governorId,deputy.id);
+ assert.equal(home.archDeputyId,undefined);
+ assert.equal(home.regionalExpedition,undefined);
+ assert.equal(R.policy(loaded,loaded.settlement(low.id)),'scout');
+ assert.equal(R.policy(loaded,loaded.settlement(east.id)),'balanced');
+ assert.ok(R.nominate(g,east,R.deputies(g,east)[0].id).ok);
+ c.ATSCities.appoint(g,east,null);
+ assert.equal(R.capital(g,high),null);
+ assert.equal(east.archDeputyId,undefined);
+});
+
+test('Marshal splits real aid across threatened towns without drafting neighboring provinces',()=>{
+ const {g,c,R,west,east,low,high}=provinces();
+ const [,,,,a,b]=g.settlements;
+ for(const s of [a,b])assert.ok(R.attach(g,west,s.id).ok);
+ assert.ok(R.setPolicy(g,west,'defense').ok);
+ assert.equal(g.kingdom.modifiers(low).defense,.88);
+ for(const s of [low,a,high])s.frontierAlarm={x:s.x,y:s.y,until:g.time+20,weight:3};
+ assert.equal(c.ATSRegionalForces.send(g,west,'king').ok,false);
+ c.ATSRegionalForces.tick(g);
+ const deployed=g.apes.filter(a=>a.kingdomMission?.role==='support');
+ assert.deepEqual(new Set(deployed.map(a=>a.kingdomMission.targetId)),new Set([low.id,a.id]));
+ assert.ok(deployed.every(a=>a.kingdomMission.capitalId===west.id));
+ assert.ok(!g.settlementMembers.get(east.id).some(a=>a.kingdomMission));
 });

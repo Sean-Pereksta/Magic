@@ -3,6 +3,17 @@
 (()=>{
 'use strict';
 const minimum=100,kind='governmentHall';
+const colors=['#ffd27d','#83e2be','#95c8ff','#e8a4db','#ceeb88','#f99c83','#c5adfe','#9eeaf1'];
+// Charters survive a temporary population dip or a damaged Government Hall.
+// A mandate augments the village's own orders, which never get overwritten.
+const policies={
+ balanced:{label:'Steward',detail:'Residents recover 20% faster. Families grow 10% faster.',recovery:1.2,growth:1.1},
+ harvest:{label:'Grower',detail:'Harvests produce an extra 25% food.',food:1.25},
+ build:{label:'Builder',detail:'Projects and workshop production run an extra 25% faster.',construction:1.25,workshop:1.25},
+ defense:{label:'Marshal',detail:'Residents take 12% less damage at home. Allies respond to smaller raids and can send up to 16 defenders each.',defense:.88},
+ trade:{label:'Merchant',detail:'Route loads grow by 25% and departure intervals shrink by 25%.'},
+ scout:{label:'Pathfinder',detail:'Scouts see 35% farther. Training grounds work 20% faster.',scout:1.35,training:1.2}
+};
 const fail=reason=>({ok:false,reason}),ok=reason=>({ok:true,reason});
 const match=(a,b)=>a!=null&&b!=null&&String(a)===String(b);
 const report=(g,s,reason)=>{
@@ -29,8 +40,12 @@ function train(g,s,id){
  return report(g,s,'Leadership training started. Lessons pause during attacks and while the student is away.');
 }
 function tick(g,s){
- if(s.archGovernorId!=null&&(s.archGovernorId!==s.governorId||!(leader(g,s)?.hp>0)))dissolve(g,s);
+ if(s.archGovernorId!=null&&(s.archGovernorId!==s.governorId||!(leader(g,s)?.hp>0))&&!succeed(g,s))dissolve(g,s);
  if(s.regionSeatId!=null&&!capital(g,s))delete s.regionSeatId;
+ if(s.archDeputyId!=null){
+  const a=g.apesById.get(s.archDeputyId);
+  if(!(a?.hp>0)||a.settlementId!==s.id||s.archGovernorId==null)delete s.archDeputyId;
+ }
  const course=s.leadershipCourse;
  if(!course)return;
  const a=g.apesById.get(course.id),elapsed=Math.max(0,g.time-course.last);
@@ -63,16 +78,74 @@ function assigned(g,s){
 function ready(g,s){
  return large(s)&&s.archGovernorId!=null&&s.archGovernorId===s.governorId&&leader(g,s)?.hp>0&&standing(s);
 }
-function members(g,s){
+function members(g,s,towns){
  if(!ready(g,s))return [];
- const active=assigned(g,s).filter(large);
+ const active=(towns||assigned(g,s)).filter(large);
  return active.length>=2?active:[];
 }
-function bonus(g,s){
+function activeSeat(g,s){
  const seat=capital(g,s);
- if(!seat||!large(s)||!ready(g,seat))return 1;
+ if(!seat||!large(s)||!ready(g,seat))return null;
  // A linked town already proves the two-town minimum.
- return seat!==s||g.settlements.some(t=>t.regionSeatId===seat.id&&large(t))?1.2:1;
+ return seat!==s||g.settlements.some(t=>t.regionSeatId===seat.id&&large(t))?seat:null;
+}
+const mandate=seat=>Object.hasOwn(policies,seat.regionPolicy)?seat.regionPolicy:'balanced';
+function policy(g,s){
+ const seat=activeSeat(g,s);
+ return seat?mandate(seat):null;
+}
+function bonus(g,s){
+ const p=policy(g,s);
+ return p?1.2*(policies[p].workshop||1):1;
+}
+function setPolicy(g,s,id){
+ if(s.archGovernorId==null||!Object.hasOwn(policies,id))return fail('Choose an Arch Governor and a regional role.');
+ s.regionPolicy=id;
+ return report(g,s,regionName(s)+' now follows the '+policies[id].label+' mandate.');
+}
+const regionName=s=>typeof s.regionName==='string'&&s.regionName.trim()?s.regionName.slice(0,28):s.name+' Province';
+function rename(g,s,value){
+ const name=typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
+ if(s.archGovernorId==null||!name||name.length>28)return fail('Name the province in 1 to 28 characters.');
+ s.regionName=name;
+ return report(g,s,'Province renamed to '+name+'.');
+}
+function overview(g){
+ return g.settlements.filter(s=>s.archGovernorId!=null).map((seat,i)=>{
+  const towns=assigned(g,seat),active=members(g,seat,towns);
+  const status=active.length?'Active':!standing(seat)?'Rebuild the Government Hall':
+   !large(seat)?'Seat needs 100 residents':!ready(g,seat)?'Leader unavailable':'Link a second town with 100 residents';
+  return {seat,members:towns,active,name:regionName(seat),governor:leader(g,seat),
+   color:colors.includes(seat.regionColor)?seat.regionColor:colors[i%colors.length],
+   policy:policies[mandate(seat)].label,status};
+ });
+}
+function deputies(g,s){
+ return window.ATSCities.eligible(g,s).filter(a=>a.id!==s.governorId&&a.state==='settled'&&
+  !a.kingdomMission&&!a.armyOrder&&!a.captive&&!a.recoveryRemaining&&a.id!==s.leadershipCourse?.id);
+}
+function nominate(g,s,id){
+ if(s.archGovernorId==null)return fail('Only an Arch Governor can name a deputy.');
+ if(id==null||id===''){
+  delete s.archDeputyId;
+  return report(g,s,'The province will dissolve on loss of the Arch Governor.');
+ }
+ const a=deputies(g,s).find(a=>match(a.id,id));
+ if(!a)return fail('Choose a qualified resident at home.');
+ s.archDeputyId=a.id;
+ return report(g,s,'Deputy appointed. They inherit office if available when the Arch Governor falls.');
+}
+function succeed(g,s){
+ // Manual dismissal or replacement always takes precedence over succession.
+ if(s.archDeputyId==null||s.archGovernorId!==s.governorId||leader(g,s)?.hp>0)return false;
+ const a=deputies(g,s).find(a=>a.id===s.archDeputyId);
+ if(!a||a.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(a,'heavyArmor'))return false;
+ if(s.regionalExpedition)window.ATSRegionalForces?.recall(g,s);
+ s.archGovernorId=s.governorId=a.id;
+ delete s.archDeputyId;
+ s._jobsAt=s._staffAt=0;
+ g.kingdom.event(s,'succession','The deputy has taken office as Arch Governor of '+regionName(s)+'.');
+ return true;
 }
 function choices(g,s){
  return g.settlements.filter(t=>t!==s&&large(t)&&!capital(g,t));
@@ -85,6 +158,8 @@ function promote(g,s,id){
  const other=choices(g,s).find(t=>match(t.id,id));
  if(!other)return fail('Choose another independent village with at least 100 residents.');
  if(a.outfit?.body!=='heavyArmor'&&!g.equipment.fitItem(a,'heavyArmor'))return fail('The governor could not receive heavy armor.');
+ const provinces=overview(g),used=new Set(provinces.map(p=>p.color));
+ s.regionColor=colors.find(color=>!used.has(color))||colors[provinces.length%colors.length];
  s.archGovernorId=a.id;
  other.regionSeatId=s.id;
  return report(g,s,'Arch Governor promoted. '+other.name+' joined the region.');
@@ -102,16 +177,32 @@ function detach(g,s,id){
  delete other.regionSeatId;
  return report(g,s,other.name+' left the region.');
 }
+function transfer(g,s,id,targetId){
+ const town=assigned(g,s).find(t=>t!==s&&match(t.id,id));
+ const target=g.settlements.find(t=>t!==s&&match(t.id,targetId));
+ if(!town||!large(town)||!target||!ready(g,target))return fail('Choose a linked town of 100 residents and another working seat.');
+ town.regionSeatId=target.id;
+ return report(g,target,town.name+' now belongs to '+regionName(target)+'.');
+}
 function dissolve(g,s){
  if(s.archGovernorId==null)return fail('No region is seated here.');
+ if(s.regionalExpedition)window.ATSRegionalForces?.recall(g,s);
  for(const t of assigned(g,s))delete t.regionSeatId;
  delete s.archGovernorId;
+ delete s.archDeputyId;
+ delete s.regionName;
+ delete s.regionPolicy;
+ delete s.regionColor;
  return report(g,s,'Regional command ended. Villages retain their local orders.');
 }
 const base=ATSKingdom.prototype.modifiers;
 ATSKingdom.prototype.modifiers=function(s){
- const m=base.call(this,s),factor=bonus(this.game,s);
- return factor===1?m:{...m,food:m.food*factor,construction:m.construction*factor,workshop:factor};
+ const m=base.call(this,s),p=policies[policy(this.game,s)];
+ if(!p)return m;
+ return {...m,food:m.food*1.2*(p.food||1),construction:m.construction*1.2*(p.construction||1),
+  workshop:1.2*(p.workshop||1),defense:m.defense*(p.defense||1),training:m.training*(p.training||1),
+  scout:m.scout*(p.scout||1),growth:m.growth*(p.growth||1),recovery:m.recovery*(p.recovery||1)};
 };
-window.ATSRegions={hall,build,candidates,train,tick,capital,assigned,members,bonus,choices,promote,attach,detach,dissolve};
+window.ATSRegions={hall,build,candidates,train,tick,capital,assigned,members,bonus,choices,promote,attach,detach,dissolve,
+ policies,policy,setPolicy,mandate,ready,standing,overview,rename,deputies,nominate,succeed,transfer};
 })();

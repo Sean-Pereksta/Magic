@@ -36,7 +36,7 @@ for(const [key,factors] of [['directorInterval',[1,.9,.82]],['reinforcementInter
 const save=P.serialize,restore=ATSGame.fromJSON;
 P.serialize=function(){this.checkProgression();const d=save.call(this);d.progression={...this.progression};return d};
 ATSGame.fromJSON=function(d,hooks){const g=restore.call(this,d,hooks),p=d.progression;
- if(p?.version===1){const tier=Math.max(0,Math.min(2,Math.floor(Number(p.tier)||0)));g._progression={version:1,tier,acknowledged:Math.max(0,Math.min(tier,Math.floor(Number(p.acknowledged)||0))),peak:Math.max(0,Math.min(1000,Number(p.peak)||0))}}
+ if(p?.version===1){const tier=Math.max(0,Math.min(2,Math.floor(Number(p.tier)||0)));g._progression={version:1,tier,acknowledged:Math.max(0,Math.min(tier,Math.floor(Number(p.acknowledged)||0))),peak:Math.max(0,Math.min(ABSOLUTE_APE_CAP,Number(p.peak)||0))}}
  // Old living kingdoms receive their milestone ceremonies on first resume.
  g.checkProgression();return g;
 };

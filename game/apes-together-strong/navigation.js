@@ -74,15 +74,22 @@ class Navigation {
  const steps=Math.ceil(d/28);for(let i=0;i<=steps;i++)if(this.terrainCost(ax+(bx-ax)*i/steps,ay+(by-ay)*i/steps,profile)>1.5)return false;
  return true;
  }
- beginSeparation(){this.separationCells||(this.separationCells=new Map());this.separationCells.clear()}
+ beginSeparation(){this.lastSeparationCell=null;this.separationCells||(this.separationCells=new Map());this.separationCells.clear()}
  separationClear(a,b){
  // Gather geometry and prove dry, streamed terrain once per crowd cell.
  // Objects remain live references: destroying a wall changes the next pair.
  // A pair may be 42 units apart, so the envelope covers the full 48-unit query.
  if(!this.world._queryCollision)return this.clearSegment(a.x,a.y,b.x,b.y,0);
- const cells=this.separationCells||(this.separationCells=new Map()),x=Math.floor(a.x/64),y=Math.floor(a.y/64),key=x+','+y;
- let cell=cells.get(key);
- if(!cell){const objects=[],minX=x*64-48,minY=y*64-48,maxX=(x+1)*64+48,maxY=(y+1)*64+48;this.world._queryCollision(minX,minY,maxX,maxY,o=>{if(!o.solid||o.dead||o.hp<=0)return;const radius=o._collision?.radius??o.moveRadius??o.r??15,hx=o.collision==='rect'?(o._collision?.hx??(o.w||o.r*2)/2):radius,hy=o.collision==='rect'?(o._collision?.hy??(o.h||o.r*2)/2):radius;if(o.x+hx>=minX&&o.x-hx<=maxX&&o.y+hy>=minY&&o.y-hy<=maxY)objects.push(o)});cell={objects,ready:!this.world.boundsReady||this.world.boundsReady(minX,minY,maxX,maxY),dry:!!this.world.waterFreeBounds?.(minX,minY,maxX,maxY)};cells.set(key,cell)}
+ const x=Math.floor(a.x/64),y=Math.floor(a.y/64);
+ // Neighbors of the current actor reuse the same clearance envelope. The
+ // cache is frame-local so a new pass always sees new or repaired walls.
+ let cell=this.lastSeparationCell;
+ if(!cell||cell.x!==x||cell.y!==y){
+ const cells=this.separationCells||(this.separationCells=new Map()),key=x+','+y;
+ cell=cells.get(key);
+ if(!cell){const objects=[],minX=x*64-48,minY=y*64-48,maxX=(x+1)*64+48,maxY=(y+1)*64+48;this.world._queryCollision(minX,minY,maxX,maxY,o=>{if(!o.solid||o.dead||o.hp<=0)return;const radius=o._collision?.radius??o.moveRadius??o.r??15,hx=o.collision==='rect'?(o._collision?.hx??(o.w||o.r*2)/2):radius,hy=o.collision==='rect'?(o._collision?.hy??(o.h||o.r*2)/2):radius;if(o.x+hx>=minX&&o.x-hx<=maxX&&o.y+hy>=minY&&o.y-hy<=maxY)objects.push(o)});cell={x,y,objects,ready:!this.world.boundsReady||this.world.boundsReady(minX,minY,maxX,maxY),dry:!!this.world.waterFreeBounds?.(minX,minY,maxX,maxY)};cells.set(key,cell)}
+ this.lastSeparationCell=cell;
+ }
  if(!cell.ready)return false;
  // Most forest crowd pairs need no terrain sampling, allocation or generic
  // swept-circle work. Keep exact live intersections for trunks and thin walls.
@@ -94,7 +101,13 @@ class Navigation {
  if(Math.abs(dx)<1e-9){if(a.x<o.x-hx||a.x>o.x+hx)continue}else{let t1=(o.x-hx-a.x)/dx,t2=(o.x+hx-a.x)/dx;if(t1>t2){const swap=t1;t1=t2;t2=swap}lo=Math.max(lo,t1);hi=Math.min(hi,t2);if(lo>hi)continue}
  if(Math.abs(dy)<1e-9){if(a.y<o.y-hy||a.y>o.y+hy)continue}else{let t1=(o.y-hy-a.y)/dy,t2=(o.y+hy-a.y)/dy;if(t1>t2){const swap=t1;t1=t2;t2=swap}lo=Math.max(lo,t1);hi=Math.min(hi,t2);if(lo>hi)continue}
  if(hi>=0&&lo<=1)return false;
- }else{const r=o._collision?.radius??o.moveRadius??o.r??15,t=length2?Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/length2)):0;if((a.x+dx*t-o.x)**2+(a.y+dy*t-o.y)**2<r*r)return false}
+ }else{
+   const r=o._collision?.radius??o.moveRadius??o.r??15;
+   if(o.x+r<a.x&&o.x+r<b.x||o.x-r>a.x&&o.x-r>b.x||
+      o.y+r<a.y&&o.y+r<b.y||o.y-r>a.y&&o.y-r>b.y)continue;
+   const t=length2?Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/length2)):0;
+   if((a.x+dx*t-o.x)**2+(a.y+dy*t-o.y)**2<r*r)return false;
+  }
  }
  this.stats.separationFastHits++;return true;
  }

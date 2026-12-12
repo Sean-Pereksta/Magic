@@ -11,15 +11,18 @@ C.planGarrison=function(s){
  const threats=humans.concat(vehicles),interior=threats.filter(h=>dist(h,s)<Math.max(80,s.radius*.55));
  const breached=(s.barriers||[]).filter(o=>o.hp<=0),gates=(s.entrances?.length?s.entrances:[s]).slice(0,12);
  const guards=members.filter(a=>a.job==='guardian'||a.towerId),counts={tower:0,gate:0,wall:0,reserve:0,emergency:0};
+ const focus=window.ATSDistricts?.reservePost(g,s);
  const direction=threats[0]||{x:s.x+1,y:s.y};
  const walls=(s.barriers||[]).filter(o=>o.hp>0).sort((a,b)=>dist(a,direction)-dist(b,direction)),fieldCount=guards.filter(a=>!a.towerId).length;let index=0;
  for(const a of guards){
   if(a.towerId){a.garrisonPost={role:'tower',id:a.towerId};counts.tower++;continue}
   const slot=index++,fraction=slot/Math.max(1,fieldCount);
   let role=fraction<.32?'gate':fraction<.54?'wall':fraction<.82?'reserve':'emergency',post;
+  // Even a small watch can honor the chosen post before an invasion.
+  if(focus&&fieldCount<3&&slot===0)role='reserve';
   if(role==='gate')post=gates[slot%gates.length];
   else if(role==='wall'){post=walls[slot%Math.max(1,Math.min(8,walls.length))]||gates[0];if(post!==s){const angle=Math.atan2(post.y-s.y,post.x-s.x);post={x:post.x-Math.cos(angle)*35,y:post.y-Math.sin(angle)*35}}}
-  else if(role==='reserve')post=interior[0]||breached.find(b=>threats.some(h=>dist(h,b)<200))||threats.find(h=>dist(h,s)<s.radius+55)||s;
+  else if(role==='reserve')post=interior[0]||breached.find(b=>threats.some(h=>dist(h,b)<200))||threats.find(h=>dist(h,s)<s.radius+55)||focus||s;
   else post=interior[0]||{x:s.x+(slot%3-1)*35,y:s.y+45};
   if(s.holdfast&&interior.length&&role==='wall'){role='reserve';post=interior[0]}
   const radius=role==='reserve'?150:role==='emergency'?90:95;

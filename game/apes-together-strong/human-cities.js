@@ -156,16 +156,20 @@ W._buildSite=function(chunk,plan){
   }
  }
  put('house',0,-62,-62,{height:105,hp:520,civilian:true,combatTarget:false},'plaza');
- put('barracks',4,-210,220,{hp:350},'gate');
- put('radio',9,-310,65,{height:104,radioRange:2100},'signal');
- put('depot',5,210,210,{},'depot');
- put('generator',7,310,310,{},'works');
+ put('barracks',4,-210,220,{hp:280+45*s.tier},'gate');
+ put('radio',9,-310,65,{height:104,radioRange:2100,hp:180+35*s.tier},'signal');
+ put('depot',5,210,210,{hp:220+50*s.tier},'depot');
+ put('generator',7,310,310,{hp:250+45*s.tier},'works');
  put('alarm',8,-310,310,{alarmRange:1500,lightRange:155,active:false,height:86});
  for(const [dx,dy] of [[-185,65],[65,185],[-185,-185]])put('cage',null,dx,dy,{w:64,h:51,r:29,height:45,hp:115,count:s.count/3,prisoners:s.count/3});
  if(s.frontierKey){
   if(!s.gateFronts?.length)put('gate',11,-210,210,{w:72,h:43,r:30,height:64,hp:270,climbable:false},'gate');
   if(s.frontierSize==='capital')put('house',0,-310,-310,{height:135,hp:680,civilian:true,combatTarget:false},'landmark');
  }
+ // The command court occupies a reserved dry block. Losing it ends the
+ // city's field campaigns. Civilian buildings retain their original protection.
+ const court=put('commandHouse',0,-310,-185,{height:128,hp:270+s.tier*85,commandCenter:true,combatTarget:true},'plaza');
+ if(court)s.commandCourtId=court;
  put('house',6,-310,-185);
  put('house',11,310,62);
  put('house',14,185,-185);
@@ -269,6 +273,24 @@ R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
     if(!free&&u>=0&&v<0)c.drawImage(paving,4,516,504,504,left+8,top+8,width-16,height-16);
     c.fillStyle='rgba(28,31,26,.22)';c.fillRect(left,top,width,height);
    }else c.drawImage(im,...frames.stone.rect,left,top,width,height);
+   // Painted market walks narrow at the intersections and widen around
+   // the plaza. Bake trim, crossing stones and district color into the cache.
+   if(decoration>1){
+    const t=window.ATSFrontierLand?.themes?.[city.frontierKey];
+    c.fillStyle='#ead2a76b';
+    for(let q=2;q<18;q+=4){
+     c.fillRect(x+q,y+17,2,8);c.fillRect(x+17,y+q,8,2);
+     c.fillRect(x+step-q-2,y+17,2,8);c.fillRect(x+17,y+step-q-2,8,2);
+    }
+    if(u===0||v===0||u===-1||v===-1){
+     c.fillStyle=t?t.tint+'99':'#ca976688';
+     c.fillRect(x+23,y+21,78,3);c.fillRect(x+21,y+23,3,78);
+     c.fillStyle='#e9daab80';
+     for(let k=0;k<4;k++){
+      c.fillRect(x+25+k*22,y+21,3,3);c.fillRect(x+21,y+25+k*22,3,3);
+     }
+    }
+   }
    if(free){
     c.drawImage(im,...frames.meadow.rect,a+ox-width/2+4,b+oy-height/2+4,width-8,height-8);
     ornaments.push([a+ox,b+oy, n<.55?13:n<.77?12:14,65]);
@@ -293,13 +315,41 @@ R.drawGroundChunk=function(c,w,bx,by,size,tiles,decoration){
  }
 };
 R.drawObject=function(c,o){
- if(o.dead||!Number.isInteger(o.cityArt))return object.call(this,c,o);
+ if(o.dead)return object.call(this,c,o);
+ if(!Number.isInteger(o.cityArt)){
+  const result=object.call(this,c,o);
+  if((o.commandCenter||o.repairBay)&&o.siteId&&this.camera.zoom>.48){
+   const site=this._structureWorld?.sites.get(o.siteId);
+   const cloth=window.ATSCityArt?.cloth;
+   if(cloth&&site&&!site.cleared){
+    const color=site.alarm?'#c54332':'#884130';
+    cloth(c,-(o.w||80)*.62,-12,o.commandCenter?1.2:.78,color,this.reducedMotion?0:this.time*3);
+   }
+  }
+  return result;
+ }
  const tall=[0,1,8,9].includes(o.cityArt),w=tall?153:139,h=tall?184:128;
  c.save();
  const k=this._urbanKing;
  if(k){const dx=o.x-k.x,dy=o.y-k.y;if(Math.abs((dx-dy)*.8)<w*.55&&(dx+dy)>0&&(dx+dy)*.42<h)c.globalAlpha*=.43}
- const done=window.ATSCityArt?.draw(c,o.cityArt,0,32,w,h);
- if(done&&o.frontierBannerKey)window.ATSFrontierLand?.drawBanner(c,o.frontierBannerKey,w*.24,11,.85);
+ const art=window.ATSCityArt;
+ const theme=window.ATSFrontierLand?.themes?.[o.frontierBannerKey];
+ const done=o.commandCenter&&art?.court?.(c,theme)||art?.draw(c,o.cityArt,0,32,w,h);
+ if(done&&o.commandCenter){
+  const site=this._structureWorld?.sites.get(o.siteId),wave=this.reducedMotion?0:this.time*3;
+  if(!site?.cleared){
+   art.cloth(c,-57,-62,.95,'#a23825',wave);
+   if(site?.frontierCampaign)art.cloth(c,50,-62,.95,theme?.tint||'#a23825',wave+1);
+  }
+ }else if(done&&o.frontierBannerKey)window.ATSFrontierLand?.drawBanner(c,o.frontierBannerKey,w*.24,11,.85);
+ if(done&&this.detailLevel<3&&!this.reducedMotion&&this.camera.zoom>.6){
+  if(o.type==='generator'&&!(o.disabledUntil>this.time)){
+   art.steam(c,-11,-90,this.time);art.steam(c,3,-85,this.time+1.3);
+  }else if(o.type==='radio'&&!(o.disabledUntil>this.time)){
+   const pulse=.55+.4*Math.sin(this.time*4);
+   this.glow(c,-8,-111,10,'255,99,62',pulse);
+  }
+ }
  c.restore();
  if(!done)return object.call(this,c,o);
  if(o.hp>0&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-h+28,30,'#e39771');

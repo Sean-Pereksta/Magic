@@ -1,0 +1,178 @@
+/* The map gets all remaining space. A destination pick hides the inspector. */
+#ruler {
+ --atlas-edge:#314d47;
+ --atlas-gold:#ebce88;
+ --atlas-muted:#a0bdb2;
+ --atlas-shadow:#07191b;
+ display:grid;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ grid-template-columns:minmax(0,1fr) clamp(320px,32vw,398px);
+ grid-template-rows:auto minmax(0,1fr);
+ align-items:stretch;
+ overflow:hidden;
+ background:var(--atlas-shadow);
+ backdrop-filter:none;
+ font:13px/1.45 system-ui,sans-serif;
+ color:#eee9d3;
+}
+#ruler button, #ruler input, #ruler select {
+ min-height:44px;
+ max-width:100%;
+ min-width:0;
+ padding:7px 10px;
+ border-radius:7px;
+ border:1px solid #435e52;
+ background:#142f2b;
+ color:#e0eddd;
+ font:600 12px system-ui,sans-serif;
+}
+#ruler input:not([type=range],[type=checkbox]),#ruler select {width:100%;background:#0a201f}
+#ruler button:hover,#ruler button:focus-visible,#ruler button[aria-pressed=true]{color:#ffe5ab;border-color:#c6a96c;background:#29483b}
+#ruler button.primary {background:#dfc582;color:#152722;border-color:#f2db9c}
+#ruler button.primary:hover {background:#fbe4aa}
+#ruler .rv-header {
+ grid-column:1/-1;
+ display:flex;align-items:center;justify-content:space-between;gap:6px;
+ padding:10px 16px;
+ background:linear-gradient(110deg,#183b32,#0c2221 65%);
+ border-bottom:1px solid #817449;
+}
+#ruler h2{font:normal 26px/1.05 Georgia,serif;letter-spacing:-.02em;margin:0;color:var(--atlas-gold)}
+#rvCensus{color:#b8d4be;font-size:11px;margin-top:4px}
+.rv-head-actions{display:flex;gap:6px}
+#rvStage{position:relative;min-height:0;overflow:hidden}
+#rvMap{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#rvMap:active{cursor:grabbing}
+#rvMap:focus-visible{outline:2px solid var(--atlas-gold);outline-offset:-3px}
+#rvZoom{position:absolute;right:10px;top:10px;display:grid;gap:3px}
+#rvZoom button{width:44px;padding:0;background:#0b2222ee;box-shadow:0 1px 7px #03100f61}
+#rvZoom button:not(#rvFit){font-size:20px}
+#rvOrder,#rvNotice{
+ position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:9px 13px;
+ background:#09201ef5;color:#ffdf97;box-shadow:0 4px 18px #02101299;border:1px solid #b7a469;border-radius:9px;
+ display:flex;align-items:center;gap:10px;font-weight:600;
+}
+#rvOrder{bottom:12px}
+#rvNotice{bottom:48px;pointer-events:none;color:#e2f5de;border-color:#67967f}
+#ruler.rv-picking #rvNotice{bottom:100px}
+#rvKey{position:absolute;bottom:10px;right:10px;display:flex;gap:12px;font-size:10px;background:#061918df;border-radius:7px;padding:7px 12px;pointer-events:none}
+#rvKey span:before{display:inline-block;content:'';margin-right:5px;width:7px;height:7px;background:#ffd68a;border-radius:50%}
+#rvKey span:nth-child(2):before{background:#9ae7c1}
+#rvKey span:nth-child(3):before{background:#fe9483}
+#rvKey span:nth-child(4):before{background:#85ddeb}
+#rvDesk{display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid #415c4e;box-shadow:-6px 0 22px #030a102e}
+#rvNav{display:grid;grid-template-columns:repeat(6,1fr);border-bottom:1px solid var(--atlas-edge);background:#102925}
+#rvNav button{
+ padding:8px 0 6px;display:grid;justify-items:center;gap:3px;
+ border:none;border-radius:0;color:#afc8b9;font-size:11px;background:none;
+}
+#rvNav button[aria-pressed=true]{color:var(--atlas-gold);box-shadow:inset 0 -2px #e8cb82;background:#203a2e}
+#rvNav svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#rvPanel{
+ overflow:auto;overscroll-behavior:contain;scrollbar-color:#496452 transparent;
+ padding:12px 12px 22px;min-width:0;overflow-wrap:anywhere;
+}
+#rvPanel h3{margin:0 0 7px;font:normal 21px/1.2 Georgia,serif;color:#f3d697}
+#rvPanel h4{margin:12px 0 8px;text-transform:uppercase;font:bold 11px/1.35 system-ui,sans-serif;letter-spacing:.1em;color:#cfbb84}
+#rvPanel p{margin:5px 0 8px;font:inherit}
+#rvPanel .rv-card{
+ margin:0 0 9px;padding:12px;
+ background:linear-gradient(128deg,#15312c,#102623);border:1px solid var(--atlas-edge);border-radius:10px;
+}
+#rvPanel .rv-card>:first-child{margin-top:0}
+#rvPanel .rv-card>:last-child{margin-bottom:0}
+#rvPanel .rv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#rvPanel .rv-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+#rvPanel .rv-row>button{flex:auto}
+#rvPanel .rv-note{color:var(--atlas-muted);font-size:12px}
+#rvPanel .rv-card>button,#rvPanel .rv-card>input,#rvPanel .rv-card>select{margin-top:6px;width:100%}
+#rvPanel .rv-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin:0 0 10px}
+#rvPanel .rv-choice select{color:var(--atlas-gold);font-size:14px}
+#rvPanel details summary{cursor:pointer;padding:10px 0;font-weight:600;color:#e1cf9e}
+#rvPanel label{display:block;font-size:12px;margin-top:7px}
+#rvPanel canvas{max-width:100%}
+#rvPanel .rv-entry{
+ display:grid;gap:2px;align-content:center;text-align:left;width:100%;padding:7px 10px;
+ color:#f5da9e;border:1px solid transparent;border-left:3px solid #d7b76a;background:#20392e;
+}
+#rvPanel .rv-entry strong{font:normal 18px/1.3 Georgia,serif}
+#rvPanel .rv-entry span{font:normal 11px/1.4 system-ui;color:#bdd7bd}
+#rvPanel .rv-entry.danger{background:#442927;color:#ffd1b1;border-left-color:#ff9482;margin-bottom:7px}
+#rvPanel .rv-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 16px}
+#rvPanel .rv-summary button{display:grid;color:#a9ceb8;font:11px system-ui;padding:8px}
+#rvPanel .rv-summary strong{color:var(--atlas-gold);font:24px Georgia}
+#ruler.rv-picking #rvDesk,#ruler.rv-picking #rvKey{display:none}
+#ruler.rv-picking #rvStage{grid-column:1/-1;grid-row:2/-1}
+#ruler.rv-picking #rvMap{cursor:crosshair}
+#rvEnter {margin-bottom:16px}
+#rvEnter:disabled{opacity:.8;background:#183635;color:#c4d6c4}
+#rvCrown {display:flex;flex-direction:column;color:#fae1a5;font:600 10px system-ui;gap:1px;min-width:44px;min-height:44px}
+#rvCrown[data-unlocked=false]{display:none}
+#rvCrown[data-unlocked=true]{border-color:#b99f62;background:linear-gradient(#324c3b,#11281f)}
+.rv-warning{position:relative}
+.rv-warning:after{position:absolute;content:'';right:3px;top:3px;width:8px;height:8px;border-radius:50%;background:#ff8d72;box-shadow:0 0 0 2px #2d201c}
+#hud #fieldTools #rvScope{max-width:145px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}
+#hud #fieldTools>button{vertical-align:middle}
+#hud:has(#fieldMap:not([hidden])) #rvScope{display:none}
+@media (max-width:680px) and (orientation:portrait), (max-width:540px) {
+ #ruler{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(145px,41%) minmax(0,1fr)}
+ #rvDesk{border-left:0;border-top:1px solid #9e8c5b}
+ #ruler .rv-header{padding:7px 10px}
+ #ruler h2{font-size:21px}
+ #rvCensus{font-size:10px;margin-top:2px}
+ #rvNav button{padding:6px 0;font-size:10px}
+ #rvPanel{padding:9px 10px 32px}
+ #rvKey{gap:7px;padding:5px 6px;right:5px;bottom:5px;font-size:9px}
+ #rvZoom{top:5px;right:5px}
+ #rvZoom button{min-height:44px}
+ #rvPanel input:not([type=range],[type=checkbox]),#rvPanel select{font-size:16px}
+ #rvNotice{bottom:34px;font-size:12px}
+}
+@media(max-height:480px) and (min-width:541px){
+ #ruler {grid-template-columns:minmax(0,1fr) min(46vw,340px)}
+ #ruler .rv-header{padding:4px 9px}
+ #ruler h2{font-size:19px}
+ #rvNav button{padding:4px 0;font-size:10px}
+ #rvPanel{padding:7px}
+}
+@media(max-width:680px){#rvKey{display:none}}
+@media (pointer:coarse),(max-width:800px){
+ #hud .hud-top{top:max(6px,env(safe-area-inset-top));left:max(7px,env(safe-area-inset-left));right:max(7px,env(safe-area-inset-right));gap:5px;align-items:center}
+ #hud #rvCrown{display:flex}
+ #hud .hud-cluster{gap:9px;padding:6px 9px}
+ #hud .hud-divider{display:none}
+ #hud .hud-stat{min-width:26px}
+ #hud .hud-stat strong{margin-top:2px;font-size:16px}
+ #hud .king-status,#hud .hp-track{min-width:0;width:clamp(95px,27vw,152px)}
+ #hud .king-status .hud-label {font-size:9px;margin-bottom:4px;letter-spacing:0;align-items:center}
+ #hud .hud-label{font-size:8px;letter-spacing:.09em}
+ #hud #hpText{white-space:nowrap}
+ #hud .hud-right{gap:5px}
+ #hud .icon-button{width:44px;height:44px}
+ #hud .hud-bottom{top:calc(max(6px,env(safe-area-inset-top)) + 51px);left:max(7px,env(safe-area-inset-left));bottom:auto}
+ #hud .exposure-panel{width:126px;padding:5px 8px;background:#05161bc9}
+ #hud .exposure-title{gap:4px;white-space:nowrap;margin:0 0 3px;font-size:8px;letter-spacing:.04em}
+ #hud .exposure-title>span:first-child{display:none}
+ #hud #regionText{display:none}
+ #hud #populationCount{top:calc(max(6px,env(safe-area-inset-top)) + 55px);left:calc(max(7px,env(safe-area-inset-left)) + 132px);font:10px system-ui;padding:4px 6px;letter-spacing:0;background:#061b1cce;border-radius:5px}
+ #hud #fieldTools{top:calc(max(6px,env(safe-area-inset-top)) + 84px);left:max(7px,env(safe-area-inset-left))}
+ #hud #fieldTools>button{background:#0a2420de;padding:5px 9px;border-color:#76927888}
+ #hud #fieldTray,#hud #realmPanel{max-height:calc(100dvh - 154px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ #hud #selectedCommandState{top:calc(max(6px,env(safe-area-inset-top)) + 84px);max-width:100px;right:8px}
+ #hud #mobileSettlementButton:not([hidden]) {padding:5px 11px;bottom:calc(max(26px,env(safe-area-inset-bottom)) + 86px);border-radius:8px;font:600 12px system-ui}
+ #hud #toastArea{top:calc(max(6px,env(safe-area-inset-top)) + 135px);max-width:65vw}
+}
+@media(max-width:610px){
+ #hud .hud-cluster.time-cluster{display:none}
+ #hud .hud-top>.hud-cluster{flex:1;justify-content:space-between}
+ #hud .king-status,#hud .hp-track{width:clamp(92px,32vw,152px)}
+}
+@media(max-width:365px){
+ #hud #reignLabel{display:none}
+ #hud .king-status,#hud .hp-track{width:64px}
+ #hud #fieldTools #rvScope{max-width:110px}
+ #hud #mobileQuickCommands{bottom:max(16px,env(safe-area-inset-bottom));left:53%;gap:5px}
+ #hud #joystick{width:90px;height:90px;left:max(6px,env(safe-area-inset-left))}
+ #hud #joystickKnob{left:23px;top:23px}
+ #hud #attackButton{right:max(6px,env(safe-area-inset-right));height:72px;width:72px}
+}

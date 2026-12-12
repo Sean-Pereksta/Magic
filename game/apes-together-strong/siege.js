@@ -5,6 +5,7 @@ const SPECIES=['gorilla','orangutan','chimpanzee','gibbon','capuchin','mandrill'
 const HP={gorilla:260,orangutan:205,chimpanzee:120,gibbon:95,capuchin:90,mandrill:140};
 const SPEED={gorilla:76,orangutan:88,chimpanzee:96,gibbon:112,capuchin:105,mandrill:96};
 const LIGHT=new Set(['gibbon','capuchin','chimpanzee']),FOLLOW=new Set(['follow','charge','hold']);
+const areaSightings=new WeakMap();
 const TYPES=new Set(['move','attack','sabotage','climb','charge','shield','hold','defend','follow','regroup','retreat','rally','assault','attackArea']);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const point=p=>({x:p.x,y:p.y}),finite=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -96,7 +97,7 @@ class Siege {
   if(g.navigation.blocked(q.x,q.y,10,'ape')){this.status='No reachable staging point';return null}
   return{id:'order-'+ ++this.serial,type:kind||'move',...point(q)};
  }
- center(species=this.selected){const list=this.members(species.length?species:SPECIES).filter(a=>!this.unitIds||this.unitIds.includes(a.id));return list.length?{x:list.reduce((n,a)=>n+a.x,0)/list.length,y:list.reduce((n,a)=>n+a.y,0)/list.length}:point(this.g.king)}
+ center(species=this.selected){const ids=this.unitIds&&new Set(this.unitIds),list=this.members(species.length?species:SPECIES).filter(a=>!ids||ids.has(a.id));return list.length?{x:list.reduce((n,a)=>n+a.x,0)/list.length,y:list.reduce((n,a)=>n+a.y,0)/list.length}:point(this.g.king)}
  draft(p,kind){const order=this.makeOrder(p,kind);if(!order)return false;if(order.type==='climb'&&!this.selectClimbers())return false;const ids=this.selected.length?this.selected:SPECIES;if(ids.some(s=>(this.drafts[s]?.length||0)+(this.groups[s]?.orders.length||0)>=16)){this.status='Route full (16)';return false}for(const s of ids)(this.drafts[s]||(this.drafts[s]=[])).push({...order});return true}
  dispatch(append=false){let count=0;const ids=this.selected.length?this.selected:SPECIES,shield=ids.flatMap(s=>this.drafts[s]||[]).find(o=>o.type==='shield');for(const s of ids){const orders=this.drafts[s]||[];if(!orders.length)continue;if(this.issue([s],orders,append)){count++;this.drafts[s]=[]}}if(shield)this.formation(ids,shield);return count>0}
  issue(species,orders,append=false){
@@ -106,8 +107,8 @@ class Siege {
   if(append&&species.some(id=>this.groups[id]?.orders.some(o=>o.type==='attackArea'))){this.status='Final attack already set; Go starts a new route';return false}
   if(this.g.ended||!orders.length||orders.some(o=>!TYPES.has(o.type)||!finite(o)))return false;
   for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s];if((append?old?.orders.length||0:0)+orders.length>16){this.status='Route full (16)';return false}}
-  let commanded=0;
-  for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s],list=append&&old&&!this.unitIds?old.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)):this.members([s]).filter(a=>!this.unitIds||this.unitIds.includes(a.id));if(!list.length)continue;commanded+=list.length;
+  let commanded=0;const selectedIds=this.unitIds&&new Set(this.unitIds);
+  for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s],list=append&&old&&!this.unitIds?old.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)):this.members([s]).filter(a=>!selectedIds||selectedIds.has(a.id));if(!list.length)continue;commanded+=list.length;
    if(append&&old?.orders.length){
     if(this.unitIds){
      // Split partial selections without changing the route of unselected siblings.
@@ -122,7 +123,7 @@ class Siege {
        const id='army-'+ ++this.serial;
        target=this.groups[id]={...src,id,species:s,members:actors.map(a=>a.id),orders:(src?.orders||[]).map(o=>({...o})),started:this.g.time};
        actors.forEach((a,i)=>{if(!src){this.g.tactics?.clearOrder(a);this.clearActor(a);a.state='hold';a.armyOrder={index:0,slot:i};a.target=point(a)}a.armyOrder.group=id});
-       if(src)src.members=src.members.filter(id=>!target.members.includes(id));
+       if(src){const moved=new Set(target.members);src.members=src.members.filter(id=>!moved.has(id))}
       }
       target.orders.push(...orders.map(o=>({...o})));
      }
@@ -237,6 +238,24 @@ class Siege {
   const key='wall:'+start.id+':'+end.id+':'+g.world.navRevision;let path=this.pathCache.get(key);if(!path){const queue=[[start]],seen=new Set([start.id]);path=[];while(queue.length&&seen.size<=256){const route=queue.shift(),w=route.at(-1);if(w.id===end.id){path=route.map(w=>w.id);break}for(const n of this.wallNeighbors(w,site))if(!seen.has(n.id)){seen.add(n.id);queue.push([...route,n])}}this.pathCache.set(key,path);if(this.pathCache.size>256)this.pathCache.delete(this.pathCache.keys().next().value)}if(!path.length)return false;const next=path.length>1?g.world.objects.get(path[1]):target,d=dist(a,next),step=Math.min(d,a.speed*.6*dt);if(d>1){a.x+=(next.x-a.x)/d*step;a.y+=(next.y-a.y)/d*step;a.dir=Math.atan2(next.y-a.y,next.x-a.x);a.moving=true}if(d<3&&path.length>1){a.onWallId=next.id;a.wallNode=next.id}return true;
  }
  followRoute(a,o,dt){
+  if(o.checkDestination){
+   const g=this.g;
+   if(o.checkedAt!==g.time){
+    o.checkedAt=g.time;
+    if(g.world.boundsReady(o.x-10,o.y-10,o.x+10,o.y+10)){
+     const actual=g.findOpen(o.x,o.y);
+     if(g.navigation.blocked(actual.x,actual.y,10,'ape')){
+      this.groupFor(a).blocked='route';o.failedAt=g.time;
+     }else{
+      delete o.checkDestination;delete o.checkedAt;delete o.failedAt;
+      if(o.x!==actual.x||o.y!==actual.y){
+       o.x=actual.x;o.y=actual.y;o.id='order-'+ ++this.serial;
+      }
+     }
+    }
+   }
+   if(o.failedAt===g.time)return false;
+  }
   if(o.type==='charge'&&a.armyOrder.fanTarget)o={...o,id:o.id+':fan:'+a.id,...point(a.armyOrder.fanTarget)};
   const g=this.g,orderKey=o.id+':'+g.world.navRevision+(o.targetKind&&o.targetKind!=='object'?':'+Math.floor(o.x/32)+','+Math.floor(o.y/32):'');if(!a.siegeRoute||a.siegeRoute.key!==orderKey){const key=a.species+':'+Math.floor(a.x/140)+','+Math.floor(a.y/140)+':'+orderKey;let path=this.pathCache.get(key);if(!path){path=this.routeFor(a,o);this.pathCache.set(key,path);if(this.pathCache.size>256)this.pathCache.delete(this.pathCache.keys().next().value)}a.siegeRoute={key:orderKey,steps:path.map(p=>({...p})),index:0}}
   const route=a.siegeRoute,p=route.steps[route.index];if(!p)return true;
@@ -244,7 +263,7 @@ class Siege {
   if(p.blocked){this.groupFor(a).blocked='route';return false}
   if(p.action&&!LIGHT.has(a.species)){this.groupFor(a).blocked='climber required';return false}if(p.action){const wall=g.world.objects.get(p.wallId);if(!wall||wall.dead||wall.hp<=0){route.index++;return false}if(dist(a,wall)<Math.max(wall.w||20,wall.h||20)/2+42){if(this.startTransition(a,wall,p,p.action==='climb'))route.index++;else if(this.status==='Climb exit blocked')this.groupFor(a).blocked='climb exit';return false}}
   const last=route.index===route.steps.length-1,slot=a.armyOrder.slot,side=(slot%9-Math.min(8,(this.groupFor(a)?.members.length||1)-1)/2)*34,row=Math.floor(slot/9);
-  let goal=point(p);if(last&&!o.targetId&&!a.armyOrder.fanTarget){const angle=a.armyOrder.heading??(a.armyOrder.heading=Math.atan2(o.y-a.y,o.x-a.x));goal={x:p.x-Math.sin(angle)*side-Math.cos(angle)*row*32,y:p.y+Math.cos(angle)*side-Math.sin(angle)*row*32};const offset=a.armyOrder.offset;if(offset&&o.type==='move'){goal={x:p.x+offset.x,y:p.y+offset.y}}
+  let goal=point(p);if(last&&!o.targetId&&!a.armyOrder.fanTarget){const angle=a.armyOrder.heading??(a.armyOrder.heading=Math.atan2(o.y-a.y,o.x-a.x));goal={x:p.x-Math.sin(angle)*side-Math.cos(angle)*row*32,y:p.y+Math.cos(angle)*side-Math.sin(angle)*row*32};const offset=o.type==='move'?a.armyOrder.offset:o.type==='attackArea'||o.type==='defend'?a.armyOrder.post:null;if(offset){goal={x:p.x+offset.x,y:p.y+offset.y}}
    const b=p.formationBounds;if(b){goal.x=clamp(goal.x,b.x-b.ex,b.x+b.ex);goal.y=clamp(goal.y,b.y-b.ey,b.y+b.ey)}if(g.navigation.blocked(goal.x,goal.y,10,'ape')){const desired=goal;goal=point(p);if(offset)for(const f of [.8,.6,.4,.2]){const x=p.x+(desired.x-p.x)*f,y=p.y+(desired.y-p.y)*f;if(!g.navigation.blocked(x,y,10,'ape')){goal={x,y};break}}}}
   if(o.type==='shield'&&a.armyOrder.formation&&last){const f=a.armyOrder.formation;goal={x:p.x-Math.sin(f.heading)*f.side-Math.cos(f.heading)*f.back,y:p.y+Math.cos(f.heading)*f.side-Math.sin(f.heading)*f.back};if(g.navigation.blocked(goal.x,goal.y,10,'ape'))goal=point(p)}
   const d=dist(a,goal),arrived=last&&o.targetId?g.objectDistance(a,this.resolve(o)||o)<29:d<(last?26:6);if(arrived){route.index++;delete a._orderStall;return route.index>=route.steps.length}
@@ -263,10 +282,27 @@ class Siege {
  }
  attackArea(a,o,dt){
   const g=this.g;if(!a.armyOrder.areaArrived){if(this.followRoute(a,o,dt)){a.armyOrder.areaArrived=true;delete a.siegeRoute}return true}
-  if(g.time>=(a._areaThink||0)){a._areaThink=g.time+.35;let target=g.humanGrid.nearest(o.x,o.y,190,8,h=>h.hp>0&&this.visibleTarget(h))[0],kind='human';
-   if(!target){target=g.vehicleGrid.nearest(o.x,o.y,190,4,v=>v.hp>0&&this.visibleTarget(v))[0];kind='vehicle'}
-   if(!target){target=g.world.getObjects(o.x,o.y,190).filter(t=>!t.dead&&t.hp>0&&!t.civilian&&t.combatTarget!==false&&this.known(t)&&!['tree','rock','berry','stairs','apeBuilding'].includes(t.type)&&t.type!=='gateControl'&&!(t.type==='gate'&&!t.solid)&&dist(t,o)<190).sort((x,y)=>dist(a,x)-dist(a,y))[0];kind='object'}
-   a.areaTarget=target?{id:target.id,kind}:null;
+  if(g.time>=(a._areaThink||0)){
+   a._areaThink=g.time+.35;
+   // One shared objective scan per group, then individual nearest objects.
+   // Keep references out of save data and recheck health after every hit.
+   let seen=areaSightings.get(o);
+   if(!seen||g.time>=seen.until){
+    const human=g.humanGrid.nearest(o.x,o.y,190,8,h=>h.hp>0&&this.visibleTarget(h))[0];
+    const vehicle=!human&&g.vehicleGrid.nearest(o.x,o.y,190,4,v=>v.hp>0&&this.visibleTarget(v))[0];
+    const objects=human||vehicle?[]:g.world.getObjects(o.x,o.y,190).filter(t=>!t.dead&&t.hp>0&&
+     !t.civilian&&t.combatTarget!==false&&!t.settlementId&&t.team!=='ape'&&t.owner!=='ape'&&t.faction!=='ape'&&
+     this.known(t)&&!['tree','rock','berry','stairs','apeBuilding','gateControl'].includes(t.type)&&!(t.type==='gate'&&!t.solid)&&dist(t,o)<190);
+    seen={human,vehicle,objects,until:g.time+.12};areaSightings.set(o,seen);
+   }
+   let target=seen.human||seen.vehicle,kind=seen.human?'human':seen.vehicle?'vehicle':'object';
+   let nearest=Infinity;
+   for(const t of seen.objects){
+    if(t.dead||t.hp<=0||t.type==='gate'&&!t.solid)continue;
+    const d=(a.x-t.x)**2+(a.y-t.y)**2;
+    if(d<nearest){target=t;nearest=d}
+   }
+   a.areaTarget=target?.hp>0?{id:target.id,kind}:null;
   }
   const ref=a.areaTarget,target=ref?this.resolve({targetId:ref.id,targetKind:ref.kind}):null;
   if(target?.hp>0&&dist(target,o)<=210){if(!this.attack(a,target,ref.kind,dt))this.followRoute(a,{id:o.id+':'+target.id,type:'attack',targetId:target.id,targetKind:ref.kind,...point(target)},dt)}

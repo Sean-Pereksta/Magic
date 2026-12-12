@@ -43,6 +43,8 @@ function tick(g){
   // getSites queries only already-loaded chunks around the camera's field
   // army. A distant city never forces chunk generation to update its guns.
   const nearby=g.world.getSites(g.king.x,g.king.y,1000);
+  // The same defenses face a dispatched field army while the King stays home.
+  for(const group of [g._regionalSites,g._armySites])if(group)for(const site of group)if(site.city&&!nearby.includes(site))nearby.push(site);
   for(const s of nearby){
     if(!s.city||!s.spawned||s.cleared||!s.turretIds?.length)continue;
     for(const id of s.turretIds){

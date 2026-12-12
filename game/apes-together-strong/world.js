@@ -1,8 +1,9 @@
 (function () {
   'use strict';
 
-  // Shared by rescues, families, saves and the population display.
+  // A new reign starts at the historic limit. Regional growth can double it.
   window.MAX_APE_POPULATION = 1000;
+  window.ABSOLUTE_APE_CAP = 2000;
 
   const TAU = Math.PI * 2;
   function hash(value) {
@@ -72,9 +73,9 @@
   // Keep the public string keys and save format. Invalidate even on a direct
   // map mutation, including eviction followed by replacement at the same size.
   class LoadedChunks extends Map {
-    set(key, value) { this.lastBounds = null; return super.set(key, value); }
-    delete(key) { this.lastBounds = null; return super.delete(key); }
-    clear() { this.lastBounds = null; super.clear(); }
+    set(key, value) { this.boundsCache = null; return super.set(key, value); }
+    delete(key) { this.boundsCache = null; return super.delete(key); }
+    clear() { this.boundsCache = null; super.clear(); }
   }
 
   class ATSWorld {
@@ -366,7 +367,13 @@
       const pad = 384;
       const x0 = Math.floor((minX - pad) / CHUNK), x1 = Math.floor((maxX + pad) / CHUNK);
       const y0 = Math.floor((minY - pad) / CHUNK), y1 = Math.floor((maxY + pad) / CHUNK);
-      const chunks = this.chunks, cached = chunks.lastBounds;
+      // A large march spans many chunks. Keep a small direct-mapped table
+      // instead of repeatedly testing the same neighboring chunk rectangles.
+      // Index collisions only evict a slot, never alias its true coordinates.
+      const chunks = this.chunks;
+      const table = chunks instanceof LoadedChunks ? (chunks.boundsCache ??= []) : null;
+      const slot = (x0 * 31 + y0 * 17 + (x1 - x0) * 41 + (y1 - y0) * 59) & 127;
+      const cached = table?.[slot];
       if (cached && cached.x0 === x0 && cached.x1 === x1 && cached.y0 === y0 && cached.y1 === y1) {
         return cached.ready && (!cached.unloadedWards || this._clearOfWards(cached.unloadedWards, minX, minY, maxX, maxY));
       }
@@ -377,8 +384,8 @@
         }
       }
       const unloadedWards = ready && this._unloadedWards ? this._unloadedWards(x0, y0, x1, y1, pad) : null;
-      if (chunks instanceof LoadedChunks) {
-        const entry = cached || (chunks.lastBounds = {});
+      if (table) {
+        const entry = cached || (table[slot] = {});
         entry.x0 = x0; entry.x1 = x1; entry.y0 = y0; entry.y1 = y1; entry.ready = ready;
         entry.unloadedWards = unloadedWards;
       }
@@ -477,7 +484,15 @@
       if (this.terrain !== ATSWorld.prototype.terrain || this._riverInfo !== ATSWorld.prototype._riverInfo
         || this._waterAt !== ATSWorld.prototype._waterAt || this.waterBlocked !== ATSWorld.prototype.waterBlocked) return false;
       const first = Math.ceil((minY - 220 - 1320) / 2304) * 2304 + 1320;
-      return first - 220 > maxY;
+      if (first - 220 > maxY) return true;
+      // Tighten the envelope near a single river. Both banks change by at
+      // most (110/560 + 65/1370 + 8/370) < .27 units per horizontal unit.
+      // Only reject water when the entire query lies outside that bound.
+      if (first + 2304 - 220 <= maxY || maxX - minX > 768) return false;
+      const midX = (minX + maxX) * .5;
+      const river = this._riverInfo(midX, first);
+      const extent = river.width + (maxX - minX) * .135 + 1e-6;
+      return minY > river.centerY + extent || maxY < river.centerY - extent;
     }
 
     vehicleRadius(profile) { return VEHICLE_CLEARANCE[profile] || 21; }
