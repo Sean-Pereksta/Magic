@@ -17,10 +17,17 @@ outside, with a ground-level entrance past the nest. Give yourself room to
 sprint before jumping between the salvaged pieces in the attic. Listen for
 the cat landing behind you. A high ledge is no guarantee of safety.
 
+Look for the tailor’s rule between the sofa and the coffee table, the
+pastry board beside the island, and the trellis connecting both raised
+beds. The bookcases now link the clock gallery and orchid walk to the
+rafters. On a phone, tap your location and choose Map to see both floors,
+stair connections, your heading and when locked rooms will open.
+
 Controls
 --------
 WASD / Arrow Keys  Move (W always follows facing direction)
 Mouse              Face and look
+M                  Open the house map
 Hold left mouse    Drag-to-look fallback
 Q / R              Turn left / right fallback
 Shift              Sprint

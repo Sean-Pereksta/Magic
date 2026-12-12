@@ -68,3 +68,51 @@
   .game-shell .end-card { padding:10px; }
   .gj-controls { margin:4px 0; }
 }
+
+/* The map is a static page in the modal journal, only drawn while paused. */
+.giant-journal .gj-switch { margin-left:auto; }
+.giant-journal.gj-map-open { width:min(740px,94vw); max-height:94dvh; }
+.giant-journal .gj-atlas:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) 205px; gap:14px; padding:14px;
+  align-items:center; font:500 13px/1.45 system-ui,sans-serif;
+}
+.gj-atlas svg {
+  display:block; width:100%; height:min(450px,94dvh - 103px); min-height:180px; border-radius:8px;
+  background:radial-gradient(ellipse at center,#31322f,#12191d 80%);
+  border:1px solid #b69f6b66; touch-action:manipulation;
+}
+.gj-atlas g[role="button"] { cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; }
+.gj-atlas g[role="button"] rect { fill:#634c39; stroke:#d8b079; stroke-width:.09; }
+.gj-atlas .open rect:is([data-surface="greenhouse"],[data-surface="tile"]) { fill:#405254; }
+.gj-atlas .open rect[data-surface="carpet"] { fill:#624445; }
+.gj-atlas .open rect[data-surface="metal"] { fill:#414653; }
+.gj-atlas .open rect[data-surface="garden"] { fill:#485333; }
+.gj-atlas g.here rect { fill:#326356; stroke:#9ceacc; }
+.gj-atlas g.locked rect { fill:#25272a; stroke:#766e60; stroke-dasharray:.3 .2; }
+.gj-atlas g[role="button"]:is(:focus,:hover) rect,.gj-atlas rect[data-selected] {
+  stroke:#fff2c9; stroke-width:.2; stroke-dasharray:none;
+}
+.gj-atlas text {
+  dominant-baseline:central; text-anchor:middle; font-weight:600; font-family:system-ui,sans-serif;
+  paint-order:stroke; stroke:#211913; stroke-linejoin:round;
+}
+.gj-atlas h3 { margin:0 0 10px; }
+.gj-atlas aside div { display:flex; gap:6px; }
+.gj-atlas button { flex:1; }
+.gj-atlas button[aria-pressed=true] { background:#513d29; border-color:#ffd484; color:#ffd484; }
+.gj-atlas p { min-height:3em; color:#eddfc5; margin:10px 0; }
+.gj-atlas small { display:block; white-space:pre-line; color:#a7e1cf; font:500 12px/1.5 system-ui,sans-serif; }
+@media (max-width:610px) and (orientation:portrait) {
+  .giant-journal .gj-atlas:not([hidden]) { grid-template-columns:1fr; gap:8px; }
+  .gj-atlas svg { height:min(78vw,94dvh - 244px); }
+  .gj-atlas p { min-height:1.5em; margin:6px 0; }
+}
+@media (max-width:460px),(max-height:540px) {
+  .giant-journal header { gap:5px; padding:7px 9px; }
+  .giant-journal header button { padding:9px 7px; }
+  .giant-journal h2 { font-size:18px; }
+  .giant-journal .gj-atlas:not([hidden]) { padding:9px; gap:9px; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .gj-atlas svg { height:calc(94dvh - 80px); }
+}

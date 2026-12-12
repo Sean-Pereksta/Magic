@@ -1,5 +1,8 @@
 // The ground route planner is 2D. Keep upper floors out of that graph, but
 // include every surface in the 3D collision grid and sight index.
+import { dressFurnishings } from "./hearthmouse-furnishings.mjs";
+import { houseFinishes, finishInteriors } from "./hearthmouse-house-finishes.mjs";
+import { addGalleryRoutes } from "./hearthmouse-galleries.mjs";
 import { installBackroomDecor } from "./hearthmouse-backroom-decor.mjs";
 import { giantModel } from "./hearthmouse-giant-models.mjs";
 import { SpatialGrid, rebuildStaticSpatialIndexes, rebuildFoodIndexes, roomUnlocked } from "./hearthmouse-expansion-core.mjs";
@@ -44,6 +47,7 @@ function bounds(name,x,z,w,d,base,top,surface,catLanding) {
 
 export function buildGiantHouse(engine, I, layout = 0) {
   const world = engine.world, plan = PLANS[layout] ?? PLANS[0];
+  const { finish } = houseFinishes(world,I);
   const home = { layout, routes:[], food:[], ground:[], raised:[], occluders:[], groups:new Map(), root:new I.Group() };
   home.root.name = "house-of-giants";
   world.root.add(home.root);
@@ -122,29 +126,18 @@ export function buildGiantHouse(engine, I, layout = 0) {
     return route;
   }
 
-  // A moon over the fence, distant lit windows and tree silhouettes.
-  // The backdrop sits beyond the playable boundary and shares the yard batch.
-  box("backyard",-5.4,4.7,17.1,20,9.6,.09,0x254669);
-  for(let i=0;i<15;i++){
-    const x=-13.7+i*1.2, y=1.8+.8*Math.sin(i*4.2);
-    box("backyard",x,y/2,16.7,1.16,y,.73,0x152733);
-    for(let j=0;j<3;j++) box("backyard",x-.36+j*.36,y-.28,16.3,.14,.22,.05,(j+i)%3?0x294654:0xffd382);
-    if(i%3===1){
-      for(let k=0;k<7;k++)box("backyard",x,1.6+k*.27,15.4,1.64-k*.22,.41,.74,k%2?0x203d37:0x163033);
-    }
+  // The view wraps around the two exposed sides of the house.
+  for(const [x,z,w,d] of [[-5.25,15.6,15,.09],[-11.65,10.6,.09,10],[1.15,11,.09,10]]){
+    finish(box("backyard",x,3.8,z,w,8.2,d,0x354969),d<1?"night":"horizon");
   }
-  for(let i=0;i<17;i++){
-    const a=(i-8)/8.5;
-    box("backyard",-4.8,4.55+a*.84,16.92,Math.sqrt(1-a*a)*1.68,.105,.02,0xffd382);
-  }
-  for(let i=0;i<72;i++)box("backyard",-13.5+(i*1.74)%17,3.65+(i*1.113)%4.35,16.95,.023,.023,.014,0xffd382);
+  finish(box("backyard",-5.25,7.87,10.6,15,.03,11,0x243443),"stars");
   const old = world.root.getObjectByName("ceiling");
   if (old) { old.visible = false; old.userData.__hearthmouseStructureRemoved = true; }
   const panels = floorPanels().map(([a,b,u,v],i)=>{
     const x=(a+b)/2,z=(u+v)/2;
     const board=box("deck",x,DECK-.06,z,b-a,.12,v-u,i<4?0xdda572:0xc1ddc9,true);
-    const source=world.root.getObjectByName(i<4?"living-floor-slab":"kitchen-floor-slab");
-    board.material.map=source?.material?.map??null;
+    finish(board,i<4?"oak":"tile");
+    box("deck",x,DECK-.124,z,b-a,.008,v-u,i<4?0xd4ae86:0xe2d8bc);
     return add(bounds("loft-board-"+i,x,z,b-a,v-u,DECK-.12,DECK,"wood",true));
   });
   for (const [i,f] of flights.entries()) {
@@ -197,12 +190,11 @@ export function buildGiantHouse(engine, I, layout = 0) {
   beam("backyard",-10.42,10.07,.14,7.52,0,1.72,0x533e2a);
   beam("backyard",-.09,10.07,.18,7.52,0,1.72,0x533e2a);
   beam("backyard",-5.25,13.76,10.5,.15,0,1.72,0x533e2a);
-  box("backyard",-5.25,-.055,10.06,10.5,.11,7.45,0x415434);
+  finish(box("backyard",-5.25,-.055,10.06,10.5,.11,7.45,0x415434),"moss");
   for(let i=0;i<55;i++) {
     const x=-10.32+i*.188;
     box("backyard",x,.91,13.65,.159,1.82+.09*Math.cos(i),.085,[0x986741,0xa47954,0x775138][i%3]);
-    const z=7.2+((i*1.731)%5.94);
-    for (let j=0;j<3;j++) box("backyard",x+j*.046,.044,z,.022,.11+.04*Math.sin(i+j),.019,0x839444).rotation.z=j*.41-.41;
+
   }
   for (const x of [-9.25,-7.84]) box("backyard",x,1.18,6.51,.095,2.36,.17,0xa97647);
   beam("backyard",-8.55,6.49,1.52,.17,2.30,3.08,0x58382a);
@@ -224,12 +216,13 @@ export function buildGiantHouse(engine, I, layout = 0) {
   for(const [a,b] of [[-10.5,-2.22],[-.88,10.5]]) beam(upper,(a+b)/2,6.35,b-a,.12,DECK,5.8,0x67533d);
   beam(upper,-1.55,6.35,1.34,.12,4.4,5.8,0x69462d);
   box(upper,-5.25,5.81,0,10.5,.14,12.8,0x482a22);
-  box(upper,5.25,5.81,0,10.5,.14,12.8,0x54788b);
+  finish(box(upper,5.25,5.81,0,10.5,.14,12.8,0x54788b),"stars");
+  finish(box(upper,10.334,4.49,0,.016,2.22,12.74,0x254352),"horizon");
   for(let i=-6;i<=6;i++) {
     box(upper,-5.23,5.66,i,10.5,.23,.11,0x8c542e);
     box(upper,5.23,5.68,i,10.5,.13,.078,0x284333);
     box(upper,10.34,4.43,i,.1,2.71,.085,0x284333);
-    if (i<6) box(upper,10.335,4.56,i+.5,.022,1.94,.89,0x5f91a0);
+
   }
   let prev=-6.35;
   for(const end of [...plan.doors.map(d=>d-.65),6.35]) {
@@ -246,12 +239,11 @@ export function buildGiantHouse(engine, I, layout = 0) {
     box(upper,x,4.45,z,.32,.044,.32,0x573627);
     for(const side of [-1,1]) box(upper,x+.13*side,4.59,z,.02,.27,.28,0x573627);
   }
-  for(let i=-4;i<=4;i++) {
-    const x=-5.2+i*.54;
-    box(upper,x,4.61,-6.268,.49,1.43,.04,0x5f91a0);
-    box(upper,x,4.62,-6.238,.53,.046,.036,0xe1ac68);
-  }
+  finish(box(upper,-5.2,4.61,-6.268,5,1.59,.04,0x5f91a0),"night");
+  for(let i=-4;i<=4;i++)box(upper,-5.2+i*.61,4.61,-6.235,.05,1.59,.048,0xb58045);
+  for(let i=-1;i<=1;i++)box(upper,-5.2,4.61+i*.78,-6.216,5.05,.06,.062,0x976039);
   box(upper,-5.2,3.86,-6.2,5,.08,.19,0x995c37);
+  finish(box(upper,-5.2,4.88,-6.10,1.41,1.41,.18,0x91552a),"clock");
   for(const z of plan.doors){
     box(upper,0,DECK+.003,z,4.98,.006,.91,plan.accent);
     for(const sign of [-1,1]) {
@@ -311,12 +303,8 @@ export function buildGiantHouse(engine, I, layout = 0) {
     box(upper,10.09,3.29,z,.34,.42,.43,0xa95839);
     box(upper,10.09,3.49,z,.39,.08,.49,0xdd8951);
     add(bounds("terracotta",10.09,z,.39,.49,DECK,3.53,"tile",false));
-    for (let k=0;k<8;k++){
-      const a=2.4*k;
-      const leaf=box(upper,10.09+.13*Math.cos(a),3.71+.07*Math.sin(i+k),z+.13*Math.sin(a),.15,.58,.045,k%2?0x659453:0xa4bd6f);
-      leaf.rotation.set(.54*Math.sin(a),a,-.61*Math.cos(a));
-    }
   }
+  addGalleryRoutes({I,plan,layout,prop,add,bounds,climb,prize,box,finish,place});
   // A single shadow-free practical follows the occupied area. Its source
   // stays fixed to a pendant, skylight or garden lantern rather than the camera.
   let template;
@@ -368,7 +356,7 @@ function removeHouse(world,home) {
   }
   const resources=new Set();
   home.root.traverse(m=>{
-    if(m.isMesh&&!m.userData.giantDesign&&!m.userData.__staticVisualBatch){resources.add(m.geometry);resources.add(m.material);}
+    if(m.isMesh&&!m.userData.giantDesign&&!m.userData.__staticVisualBatch){resources.add(m.geometry);if(!m.material.userData?.houseFinish) resources.add(m.material);}
   });
   for(const res of resources) res.dispose();
 }
@@ -400,12 +388,18 @@ export function placeCaches(engine,I) {
 export function installGiantHouse(I) {
   const p=I.Engine.prototype;
   if(p.prepareGiantHouse) return;
-  const spawn=p.spawnFood, inside=p.insideNest;
+  const spawn=p.spawnFood, inside=p.insideNest, dispose=p.dispose;
+  p.dispose=function(){
+    if(this.world?.__houseFinished)houseFinishes(this.world,I).dispose();
+    return dispose.call(this);
+  };
   p.insideNest=function(){return (this.playerElevation??0)<.12 && inside.call(this);};
   p.prepareGiantHouse=function() {
     const layout=this.__giantCampaign?.layout ?? 0;
     if(this.__giantHouse?.layout===layout) return;
     if(this.__giantHouse) removeHouse(this.world,this.__giantHouse);
+    finishInteriors(this,I);
+    dressFurnishings(this,I);
     installBackroomDecor(this,I);
     this.__giantHouse=buildGiantHouse(this,I,layout);
     this.__survival?.traversal?.group.removeFromParent();

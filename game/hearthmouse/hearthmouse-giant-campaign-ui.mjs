@@ -1,4 +1,5 @@
 import { HOUSES, MODES, ROLES, STRUCTURES, STORY_EVENTS, startingNight, newCampaign, purchase } from "./hearthmouse-giant-campaign-core.mjs";
+import { houseAtlas } from "./hearthmouse-atlas.mjs";
 
 const el = (tag, name, text) => {
   const node = document.createElement(tag);
@@ -32,7 +33,7 @@ function task(c) {
   return (completed ? "✓ " : "") + m.title + (m.count > 1 ? "  " + Math.min(m.progress, m.count) + "/" + m.count : "");
 }
 
-function journal(engine, heading, section) {
+function journal(engine, heading, section, mapFirst = false) {
   const dialog = engine.__giantJournal;
   if (!dialog || dialog.open) return;
   const resume = engine.snapshot.phase === "foraging";
@@ -46,8 +47,27 @@ function journal(engine, heading, section) {
     if (locked) document.exitPointerLock?.();
   }
   const title = el("header");
-  title.append(el("h2", "", heading), button(resume ? "Resume" : "Done", () => dialog.close(), "gj-close"));
+  const label = el("h2", "", heading);
+  title.append(label);
+  dialog.classList.remove("gj-map-open");
   dialog.replaceChildren(title, section);
+  if (resume) {
+    let atlas;
+    const toggle = button("", () => showPage(!dialog.classList.contains("gj-map-open")), "gj-switch");
+    function showPage(showMap) {
+      if (showMap) atlas ??= houseAtlas(engine);
+      dialog.classList.toggle("gj-map-open", showMap);
+      label.textContent = showMap ? "House map" : heading;
+      toggle.textContent = showMap ? "Journal · J" : "Map · M";
+      if (atlas) atlas.hidden = !showMap;
+      section.hidden = showMap;
+      if (atlas && !atlas.parentNode) dialog.append(atlas);
+      dialog.scrollTop = 0;
+    }
+    title.append(toggle);
+    showPage(mapFirst);
+  }
+  title.append(button(resume ? "Resume" : "Done", () => dialog.close(), "gj-close"));
   dialog.onclose = () => {
     if (!resume || engine.disposed || !dialog.isConnected) return;
     // The base engine increments its wall clock even during a pointer unlock.
@@ -88,11 +108,14 @@ function configure(engine, c, summaryButton) {
     hint,
   );
   update();
-  section.append(custom, el("p","gj-detail","Push into a gold band to climb. Use Space or ↑ to jump. Hold forward to pull up or move back to let go. Find the attic behind the sofa, the greenhouse in the kitchen and the ivy ladder in the yard."), el("p", "gj-detail", "Complete a nightly task for three thread. At dawn, use thread to improve your nest and assign jobs to the colony."));
+  section.append(custom,
+    el("p","gj-detail","Push into a gold band to climb. Use Space or ↑ to jump. Hold forward to pull up or move back to let go. Find the attic behind the sofa, the greenhouse in the kitchen and the ivy ladder in the yard."),
+    el("p","gj-detail","Press M for the house map or tap your room name and choose Map."),
+    el("p","gj-detail","Complete a nightly task for three thread. At dawn, use thread to improve your nest and assign jobs to the colony."));
   journal(engine, "A House of Giants", section);
 }
 
-function viewNight(engine, c, storage) {
+function viewNight(engine, c, storage, mapFirst = false) {
   const section = el("section");
   const phase = engine.snapshot.phase;
   const canBuild = phase === "summary";
@@ -152,7 +175,7 @@ function viewNight(engine, c, storage) {
       }), label);
     }
   }
-  journal(engine, canBuild ? "Build & assign" : "Night journal", section);
+  journal(engine, canBuild ? "Build & assign" : "Night journal", section, mapFirst);
 }
 
 function toggleDifficulty(mode) {
@@ -226,18 +249,22 @@ export function refreshJournal(engine, c, storage) {
     dialog.addEventListener("keydown", e => e.stopPropagation());
     document.body.append(dialog);
     engine.__giantJournal = dialog;
-    const open = () => {
+    const open = (mapFirst) => {
       const campaign = engine.__giantCampaign;
-      if (campaign?.mission && engine.snapshot.phase === "foraging") viewNight(engine, campaign, storage);
+      if (campaign?.mission && engine.snapshot.phase === "foraging") viewNight(engine, campaign, storage, mapFirst);
     };
-    const badge = button("", open, "gj-badge");
-    badge.title = "Night journal (J)";
+    const badge = button("", () => open(false), "gj-badge");
+    badge.title = "Night journal (J) · House map (M)";
     badge.append(el("strong", "", "Nest"), el("span", "", ""));
     engine.__journalButton = badge;
     engine.__journalKey = e => {
-      if (e.code !== "KeyJ" || e.repeat || e.altKey || e.metaKey || e.ctrlKey || engine.snapshot.phase !== "foraging") return;
-      if (dialog.open) dialog.close();
-      else open();
+      if ((e.code !== "KeyJ" && e.code !== "KeyM") || e.repeat || e.altKey || e.metaKey || e.ctrlKey || engine.snapshot.phase !== "foraging") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const map = e.code === "KeyM";
+      if (!dialog.open) open(map);
+      else if (map === dialog.classList.contains("gj-map-open")) dialog.close();
+      else dialog.querySelector(".gj-switch")?.click();
     };
     document.addEventListener("keydown", engine.__journalKey, true);
     host.append(badge);

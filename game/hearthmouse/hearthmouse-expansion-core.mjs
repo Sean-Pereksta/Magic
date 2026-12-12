@@ -1599,7 +1599,8 @@ function buildExpandedHouse(engine, expansion, I) {
     }
     return addBox({ ...options, roomId: circulationGate ? false : options.roomId, dynamicId: id, active: options.active ?? false });
   };
-  dynamic("moved-chair", { name: "night-moved-chair", x: -3.2, y: 0.38, z: 4.9, w: 0.72, h: 0.76, d: 0.72, color: 0x493329, collide: true });
+  // Leave the staggered book stairs and their approaches open on moving nights.
+  dynamic("moved-chair", { name: "night-moved-chair", x: -8.91, y: 0.38, z: 2.8, w: 0.72, h: 0.76, d: 0.72, color: 0x493329, collide: true });
   dynamic("cardboard-cover", { name: "night-cardboard-box", x: -3.25, y: 0.17, z: 1.45, w: 1.2, h: 0.34, d: 0.9, color: 0x8f7148, collide: true, catOnly: true });
   dynamic("grocery-bag", { name: "night-grocery-bag", x: 9.4, y: 0.26, z: -5.5, w: 0.78, h: 0.52, d: 0.68, color: 0x9a8057, collide: true });
   dynamic("laundry-basket", { name: "night-laundry-basket", x: 14.38, y: 0.24, z: 2.55, w: 0.72, h: 0.48, d: 0.62, color: 0x7a6747, collide: true, catOnly: true });

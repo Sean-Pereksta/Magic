@@ -54,7 +54,7 @@ if(typeof window!=="undefined")install();
 
 // Most of the upper floor is occluded from the floor below. Keep the actual
 // deck and entry shafts visible at all times, and reveal interiors on approach.
-registerFrameVisualStage("giant-house-lighting", engine=>{
+registerFrameVisualStage("giant-house-lighting", (engine,{delta})=>{
   const home=engine.__giantHouse;
   if(!home)return;
   const {x,z}=engine.playerPosition, y=engine.playerElevation??0;
@@ -74,5 +74,5 @@ registerFrameVisualStage("giant-house-lighting", engine=>{
     light.updateMatrix();
   }
   const strength=area==="off"?0:area==="stairs"?5:yard?21:14;
-  light.intensity+=(strength*(engine.__survival?.lightExposure??1)-light.intensity)*.45;
-},.08);
+  light.intensity+=(strength*(engine.__survival?.lightExposure??1)-light.intensity)*(1-Math.exp(-7.5*delta));
+});
