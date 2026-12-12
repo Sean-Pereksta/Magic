@@ -30,3 +30,26 @@ test('an idle camera skips duplicate paints while simulation, camera easing and 
  frame();frame();assert.equal(paints.length,count);assert.equal(ticks,4);
  map.hidden=true;frame();assert.equal(paints.length,count+1);
 });
+
+test('a real stall admits only 50 ms with either adaptive clock, including fractional carry',()=>{
+ for(const [ema,step,maxTicks] of [[16,1/60,3],[36,1/30,2]]){
+  let t=1000;
+  const ticks=[],state={lastTime:t,accumulator:0,hudTimer:0,autosaveTimer:0,screen:'play',running:true,debugPerf:false,
+   document:{hidden:false},performance:{now:()=>t},fieldTools:{tick(){}},hordeInput:{tick(){}},input(){},updateNearestKey(){},
+   game:{king:{x:0,y:0},performance:{ema,navigationMs:0,frame(){}},helis:[],update(dt){ticks.push(dt)}},
+   audio:{update(){}},renderer:{camera:{x:0,y:0},draw(){}},$(){return {hidden:true}},
+   handleError(e){throw e},requestAnimationFrame(){},updateHud(){}};
+  vm.runInNewContext(section('let loadedClock=false','fillSettings();updateMenu();renderer.resize();requestAnimationFrame(frame);'),state);
+  for(let i=0;i<48;i++)state.frame(t+=1000/60);
+  ticks.length=0;
+  const carry=state.accumulator;
+  for(let i=1;i<=12;i++){
+   const before=ticks.length;
+   state.frame(t+=250);
+   assert.ok(ticks.length-before<=maxTicks);
+   assert.ok(state.accumulator>=0 && state.accumulator<step);
+   assert.ok(Math.abs(ticks.length*step+state.accumulator-carry-i*.05)<1e-8);
+  }
+  assert.ok(ticks.every(dt=>dt===step));
+ }
+});
