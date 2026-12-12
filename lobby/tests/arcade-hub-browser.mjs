@@ -158,10 +158,13 @@ try{
   await page.locator('#gameSearch').fill('unmatched-search-87269');check('no results includes a clear next action',await page.locator('#singleGameGrid button,#singleGameGrid a').count()>0);
   await page.context().close();
 
+  const bannerlandsUrl='https://sean-pereksta.github.io/Truth/games/bannerlands/';
   const rallyUrl='https://sean-pereksta.github.io/Truth/games/acorn-rally/';
   const goldHousesUrl='https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/';
   const atlasUrl='https://sean-pereksta.github.io/Truth/games/critter-atlas/';
   for(const [width,mode,genre,title,key,cover,button,target] of [
+    [360,'single','Strategy','Bannerlands · The War of Crowns','bannerlands','bannerlands-v2.webp','Play in Browser',bannerlandsUrl],
+    [1440,'single','Strategy','Bannerlands · The War of Crowns','bannerlands','bannerlands-v2.webp','Play in Browser',bannerlandsUrl],
     [360,'multi','Racing','Acorn Rally','acornrally','acorn-rally-v2.webp','Multiplayer',rallyUrl+'?room=join'],
     [1440,'single','Racing','Acorn Rally','acornrally','acorn-rally-v2.webp','Play in Browser',rallyUrl],
     [360,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],

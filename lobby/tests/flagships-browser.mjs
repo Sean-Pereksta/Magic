@@ -3,6 +3,7 @@
 // This suite intentionally verifies the retained flagship fallback layer;
 // arcade-hub-browser.mjs exercises the current interface end to end.
 import assert from 'node:assert/strict';
+import {lobbyDependencies} from './lobby-dependencies.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -42,6 +43,7 @@ export const runTransaction=async(db,fn)=>fn({get:ref=>getDoc(ref),set:setDoc,up
 export const serverTimestamp=()=>0,increment=n=>n;
 export const query=ref=>ref,where=()=>({}),limit=()=>({}),orderBy=()=>({});
 `;
+const scripts=lobbyDependencies(root);
 const browser = await chromium.launch({headless:true, ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const results=[];
 async function open({width=1280,user='',brokenArt=false,turncraftCover=false,reducedMotion='no-preference'}={}) {
@@ -50,6 +52,7 @@ async function open({width=1280,user='',brokenArt=false,turncraftCover=false,red
   await context.addInitScript(name=>{if(name)localStorage.setItem('gh.username',name);},user);
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());
+    if(scripts.has(url.pathname))return route.fulfill({contentType:'text/javascript',body:scripts.get(url.pathname)});
     if(url.pathname==='/lobby/lobby-arcade.js')return route.fulfill({contentType:'text/javascript',body:''});
     if(url.hostname==='www.gstatic.com')return route.fulfill({contentType:'text/javascript',body:firebase});
     // Preserve coverage of the original faction-card renderer when the optional
@@ -62,7 +65,7 @@ async function open({width=1280,user='',brokenArt=false,turncraftCover=false,red
     if(url.origin!==origin)return route.abort();
     if(url.pathname.startsWith('/graphics/'))return brokenArt?route.abort():route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#30483e"/></svg>'});
     if(url.pathname.startsWith('/game/turncraft/assets/factions/'))return brokenArt?route.abort():route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024"><rect width="1536" height="1024" fill="#3b5063"/></svg>'});
-    if(url.pathname.startsWith('/game/'))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Verified game navigation</title>'});
+    if(url.pathname.startsWith('/game/')&&(url.pathname.endsWith('.html')||url.pathname.endsWith('/')))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Verified game navigation</title>'});
     return route.continue();
   });
   const page=await context.newPage();
@@ -76,15 +79,18 @@ try {
   const {context,page,errors}=await open();
   assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),['apestogetherstrong','ironthrone','warrealms','cat']);
   assert.equal(await page.locator('#modalLayer').isVisible(),false);
-  assert.equal(await page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="single"]').count(),0);
+  const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
+  assert.equal(await cat.locator('[data-game-action="single"]').count(),1);
+  assert.equal(await cat.locator('[data-game-action="lobby"]').count(),0);
+  assert.equal(await cat.locator('[data-live-game="catandmouse"]').getAttribute('href'),'#live-lobbies');
   assert.equal(await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="lobby"]').count(),0);
   assert.equal(await page.locator('#cnmFlagshipGrid .download-game-btn').count(),1);
-  await page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="lobby"]').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
   assert.equal(await page.locator('#accountGateModal').isVisible(),true);
   await page.locator('#gateNotNow').click();
-  await page.locator('#cnmFlagshipGrid [data-game-key="cat"] .cnm-find-lobby').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .cnm-find-lobby').click();
   assert.equal(await page.locator('#view-multiplayer').evaluate(node=>node.classList.contains('active')),true);
-  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'cat');
+  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'warrealms');
   assert.equal(new URL(page.url()).pathname,'/lobby/lobby.html');
   await page.locator('.main-nav [data-view="singleplayer"]').click();
   const fullCount=await page.locator('#singleGameGrid .game-card').count();
@@ -126,7 +132,8 @@ try {
   assert.equal(await member.page.locator('#favoritesStrip [data-game-key="turncraft"]').evaluate(node=>node.classList.contains('tc-tile')),true);
   assert.equal(member.coverRequests(),1,'favorite rerenders must not retry a missing cover');
   await member.page.locator('.main-nav [data-view="discover"]').click();
-  await member.page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="lobby"]').click();
+  await member.page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+  await member.page.locator('#newLobbyGame').selectOption('cat');
   await member.page.locator('#newLobbyName').fill('Layout check');
   await member.page.locator('#createLobbySubmit').click();
   await member.page.waitForFunction(()=>document.querySelector('#view-multiplayer').classList.contains('active'));
@@ -148,6 +155,23 @@ try {
   await solo.page.waitForURL('**/game/warrealms.html?mode=singleplayer');
   assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves WarRealms single-player route');
   await solo.context.close();
+
+  // Verify real catalog actions while keeping both Truth destinations offline.
+  const gameUrl='https://sean-pereksta.github.io/Truth/games/bannerlands/';
+  for(const [action,destination] of [['single',gameUrl],['host',gameUrl+'?host=1']]){
+    const launch=await open();
+    await launch.page.route(url=>url.href===destination,route=>route.fulfill({contentType:'text/plain',body:'Route reached'}));
+    await launch.page.locator('.main-nav [data-view="singleplayer"]').click();
+    await launch.page.locator('#gameSearch').fill('Bannerlands');
+    const card=launch.page.locator('#singleGameGrid [data-game-key="bannerlands"]');
+    assert.match(await card.innerText(),/The Age of Sieges/);
+    const button=action==='single'?card.locator('[data-game-action="single"]'):card.getByRole('link',{name:/Host Lobby/});
+    await Promise.all([launch.page.waitForURL(destination),button.click()]);
+    assert.equal(launch.page.url(),destination);
+    assert.deepEqual(launch.errors,[]);
+    results.push('Bannerlands '+action+' opens the correct Truth route');
+    await launch.context.close();
+  }
 
   const turncraftSolo=await open({turncraftCover:true});
   await turncraftSolo.page.locator('.main-nav [data-view="singleplayer"]').click();
@@ -183,7 +207,7 @@ try {
     const geometry=await mobile.page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,buttons:[...document.querySelectorAll('#cnmFlagshipGrid button,#cnmFlagshipGrid a')].filter(node=>node.getClientRects().length).map(node=>node.getBoundingClientRect().height)}));
     assert.ok(geometry.scroll<=geometry.width+1,`${width}px horizontal overflow: ${geometry.scroll}`);
     assert.ok(geometry.buttons.every(height=>height>=43.9),`${width}px undersized touch target`);
-    if(width<761){assert.equal(await mobile.page.locator('.mobile-nav [data-view]').count(),5);await mobile.page.locator('.mobile-nav [data-view="singleplayer"]').click();}
+    if(width<761){assert.deepEqual(await mobile.page.locator('.mobile-nav [data-view]').evaluateAll(nodes=>nodes.map(n=>n.dataset.view)),['discover','singleplayer','livelobbies','multiplayer','mygames','profile']);await mobile.page.locator('.mobile-nav [data-view="singleplayer"]').click();}
     else await mobile.page.locator('.main-nav [data-view="singleplayer"]').click();
     assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     assert.equal(await mobile.page.locator('#cnmLibraryGrid .cnm-pick').count(),4);
@@ -199,7 +223,13 @@ try {
     assert.ok(parseFloat(tcGeometry.description)>=12,`${width}px TurnCraft description too small`);
     assert.equal(tcGeometry.hiddenCover,true);
     assert.deepEqual(tcGeometry.labels,['Frontier','Ascendant','Brood']);
-    assert.deepEqual(mobile.errors,[]);results.push(`${width}px: no horizontal overflow, 44px flagship actions, library access, missing-art fallback, reduced motion`);
+    const banner=mobile.page.locator('#singleGameGrid [data-game-key="bannerlands"]');
+    assert.equal(await banner.locator('[data-game-action="lobby"]').count(),0);
+    assert.equal(await banner.getByRole('link',{name:/Host Lobby/}).getAttribute('href'),gameUrl+'?host=1');
+    await banner.locator('[data-live-game="bannerlands"]').click();
+    await mobile.page.locator('#view-livelobbies.active [data-live-filter="bannerlands"][aria-pressed="true"]').waitFor();
+    assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.deepEqual(mobile.errors,[]);results.push(`${width}px: no horizontal overflow, 44px flagship actions, Bannerlands live filter, library access, missing-art fallback, reduced motion`);
     await mobile.context.close();
   }
   console.log(JSON.stringify({passed:results.length,checks:results},null,2));

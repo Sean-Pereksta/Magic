@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {lobbyDependencies} from './lobby-dependencies.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -73,6 +74,7 @@ const server=http.createServer((request,response)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base=`http://127.0.0.1:${server.address().port}`;
+const scripts=lobbyDependencies(repo);
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:process.platform==='win32'?{channel:'msedge'}:{})});
 const results={label,environment:{browser:await browser.version(),firebase:'in-memory fixture; remote traffic blocked',root:path.basename(repo)},measurements:[],checks:[]};
 const check=(name,value=true)=>{assert.ok(value,name);results.checks.push(name);};
@@ -101,6 +103,7 @@ async function open({width=1440,height=1000,user='',saved='discover',reduced=fal
   },{user,saved,data,lowPower,authFailure,emptyLobbies});
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
+    if(scripts.has(url.pathname))return route.fulfill({contentType:'text/javascript',body:scripts.get(url.pathname)});
     if(url.pathname==='/lobby/lobby-arcade.js')return route.fulfill({status:200,contentType:'text/javascript',body:''});
     if(url.hostname==='www.gstatic.com'&&url.pathname.includes('/firebasejs/'))return route.fulfill({status:200,contentType:'text/javascript',body:firebase});
     if(noFlagships&&url.pathname==='/lobby/lobby-flagships.js')return route.fulfill({status:200,contentType:'text/javascript',body:''});
@@ -183,14 +186,19 @@ try{
     const callsAtStart=await page.evaluate(()=>globalThis.__fixture.calls);
     check('Discover defers building the hidden complete Library',await page.locator('#singleGameGrid .game-card').count()===0);
     check('startup does not create a lobby',!callsAtStart.some(call=>call.op==='addDoc'&&call.path.startsWith('lobbies/')));
-    check('Cat & Mouse has no fabricated solo action',await page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="single"]').count()===0);
-    await page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="lobby"]').click();
+    const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
+    check('Cat & Mouse has solo and live play',await cat.locator('[data-game-action="single"]').count()===1&&await cat.locator('[data-live-game="catandmouse"]').getAttribute('href')==='#live-lobbies');
+    check('Cat & Mouse has no obsolete room action',await cat.locator('[data-game-action="lobby"]').count()===0);
+    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
     check('guest multiplayer is account gated',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .favorite-btn').click();
     check('guest favorite is account gated',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await page.locator('#cnmSearch').fill('Cat & Mouse');await page.locator('#cnmSearchForm [type="submit"]').click();
     check('search changes to library',await page.locator('#view-singleplayer.active').isVisible());
-    check('search includes multiplayer-only games',await page.locator('#singleGameGrid [data-game-key="cat"]').count()===1);
+    check('search includes the local Cat & Mouse edition',await page.locator('#singleGameGrid [data-game-key="cat"]').count()===1);
+    await page.locator('#gameSearch').fill('Chess Warlord');
+    const multiplayerOnly=page.locator('#singleGameGrid [data-game-key="chesswarlord"]');
+    check('search includes multiplayer-only games without a fabricated solo action',await multiplayerOnly.count()===1&&await multiplayerOnly.locator('[data-game-action="single"]').count()===0);
     check('search hides personal quick picks',!(await page.locator('#cnmLibraryPicks').isVisible()));
     await page.locator('#gameSearch').fill('no-such-game-98765');
     check('empty search explains result',await page.locator('#singleGameGrid').innerText().then(text=>/No games match/i.test(text)));
@@ -230,7 +238,8 @@ try{
     check('deferred Library receives saved recent history',await page.locator('#continueStrip [data-game-key="apestogetherstrong"]').count()===1);
     await page.locator('#gameSort').selectOption('recent');check('recent sorting puts the saved game first',await page.locator('#singleGameGrid .game-card').first().getAttribute('data-game-key')==='apestogetherstrong');
     await navigation(page,'discover');
-    await page.locator('#cnmFlagshipGrid [data-game-key="cat"] [data-game-action="lobby"]').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+    await page.locator('#newLobbyGame').selectOption('cat');
     await page.locator('#newLobbyName').fill('Fixture hosted room');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');
     check('create lobby remains in hub until Start',page.url().includes('/lobby/lobby.html'));
@@ -373,7 +382,7 @@ try{
       check('instant search supplies graphical game suggestions',await page.locator('#cnmSearchResults img').count()>0);
       await page.locator('#cnmSearch').press('Escape');check('Escape dismisses instant search',!(await page.locator('#cnmSearchResults').isVisible()));
       await page.locator('[data-quick="solo"]').click();
-      check('Play solo quick access filters by supported mode',await page.locator('#gameMode').inputValue()==='single'&&await page.locator('#singleGameGrid [data-game-key="cat"]').count()===0);
+      check('Play solo quick access filters by supported mode',await page.locator('#gameMode').inputValue()==='single'&&await page.locator('#singleGameGrid [data-game-key="cat"]').count()===1&&await page.locator('#singleGameGrid [data-game-key="chesswarlord"]').count()===0);
       await navigation(page,'discover');await page.locator('[data-quick="favorites"]').click();
       check('favorites quick access opens My games',await page.locator('#view-mygames.active').isVisible());
       await navigation(page,'discover');
