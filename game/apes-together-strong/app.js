@@ -42,7 +42,14 @@ const fieldTools=window.ATS.fieldTools=ATSSquads.install({army,renderer,getGame:
 const scopeButton=document.createElement('button');
 scopeButton.id='rvScope';scopeButton.type='button';scopeButton.hidden=true;
 $('fieldTools').insertBefore(scopeButton,$('fieldTray'));
-const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false)});
+const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false),setLive:setRulerLive});
+function setRulerLive(live){
+ if(screen!=='ruler')return;
+ running=!!live&&!!game&&!game.ended&&!document.hidden;
+ // Never simulate the time the player spent planning or in another tab.
+ accumulator=0;lastTime=0;audioElapsed=0;
+ audio.pause(!running);
+}
 window.ATSVisualAssets?.onProgress(assets=>{const loading=assets.status==='loading';$('loadingScreen').hidden=!loading;$('artworkProgress').value=assets.progress;$('loadingPercent').textContent=Math.round(assets.progress*100)+'%';$('loadingDetail').textContent=assets.total?'Preparing the forest · '+assets.completed+' of '+assets.total:'Preparing the forest';$('menu').inert=loading;document.body.setAttribute('aria-busy',String(loading))});
 const championCouncil=window.ATSChampionsUI?.mount($('championCouncil'),{getGame:()=>game,mapCanvas:$('mapCanvas'),onChange:()=>{saveGame(false);updateOverview()}});
 const equipmentCouncil=window.ATSEquipmentUI?.mount($('equipmentCouncil'),{getGame:()=>game,onChange:()=>{saveGame(false);updateBuild()}});
@@ -63,9 +70,30 @@ if(saved?.largeReign===1){
 if(saved?.ended||!saved?.king||saved.king.hp<=0)saved=null;
 audio.setSettings(settings);audio.pause(true);renderer.quality=settings.quality;renderer.reducedMotion=settings.reducedMotion;document.body.classList.toggle('reduced-motion',settings.reducedMotion);
 function show(id){
+ if(id==='ruler'&&game?.ended)return;
  if(id==='ruler'&&!ruler.ready(game))id='overview';
+ if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}
+ const wasBuild=screen==='build',startLive=screen==='play'&&!document.hidden;
  if(screen==='ruler'&&id!=='ruler')ruler.close();
- if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;hudTimer=1;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='ruler')ruler.open();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
+ cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;
+ for(const s of screens)$(s).hidden=s!==id;
+ screen=id;hudTimer=1;running=id==='play';
+ $('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);
+ $('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');
+ keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;
+ $('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;
+ if(game)audio.setReignTier(game.progression?.tier||0);
+ if(id!=='ruler')audio.pause(!running||document.hidden);
+ if(id!=='build')buildSettlementId=null;
+ updateMenu();
+ if(id==='overview')updateOverview();
+ if(id==='ruler')ruler.open(startLive);
+ if(id==='legacy')renderLegacy();
+ if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}
+ const target=id==='ruler'?$('rvMap'):$(id)?.querySelector('button:not(:disabled),input');
+ if(id!=='play')requestAnimationFrame(()=>{if(screen===id)target?.focus({preventScroll:true})});
+ else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}));
+}
 function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
@@ -284,7 +312,20 @@ const joyEl=$('joystick');joyEl.addEventListener('pointerdown',e=>{if(screen!=='
 $('attackButton').addEventListener('pointerdown',e=>{if(screen!=='play'||strikePointer!==null)return;e.preventDefault();mobileCommands.cancel();strikePointer=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);pointer.active=true;game.attack(game.aim);audio.unlock()});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('attackButton').addEventListener(event,e=>{if(strikePointer===e.pointerId){strikePointer=null;pointer.active=false}});
 
-window.addEventListener('blur',()=>{cancelNearestKey();hordeInput.cancel();army.cancel();pointer.aiming=false;keys.clear();pointer.active=false;resetJoy();if(screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});document.addEventListener('visibilitychange',()=>{lastTime=0;accumulator=0;audio.pause(document.hidden||!running);if(document.hidden){cancelNearestKey();hordeInput.cancel();army.cancel();pointer.active=false;pointer.aiming=false;keys.clear();resetJoy()}if(document.hidden&&screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});window.addEventListener('beforeunload',()=>saveGame(false));window.addEventListener('resize',()=>{mobileCommands.cancel();renderer.resize();if(screen==='overview')updateOverview()});
+function pauseUnattended(){
+ cancelNearestKey();hordeInput.cancel();army.cancel();pointer.active=false;pointer.aiming=false;
+ keys.clear();resetJoy();
+ if(!game||game.ended)return;
+ if(screen==='play'){saveGame(false);show('pause')}
+ else if(screen==='ruler'&&ruler.live()){ruler.pause();saveGame(false)}
+}
+window.addEventListener('blur',pauseUnattended);
+document.addEventListener('visibilitychange',()=>{
+ lastTime=0;accumulator=0;
+ if(document.hidden)pauseUnattended();
+ audio.pause(document.hidden||!running);
+});
+window.addEventListener('beforeunload',()=>saveGame(false));window.addEventListener('resize',()=>{mobileCommands.cancel();renderer.resize();if(screen==='overview')updateOverview()});
 const coarsePointer=matchMedia('(pointer:coarse)');
 function input(){
  let sx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touchMove.x,sy=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touchMove.y;
@@ -306,14 +347,40 @@ function frame(timestamp){
  if(document.hidden){accumulator=0;requestAnimationFrame(frame);return}
  fieldTools.tick(timestamp);const frameStart=performance.now();let simulationMs=0,renderMs=0,navigationMs=0,stepped=false;
  try{
- if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;const step=stepDuration(game,dt);let steps=0;while(running&&accumulator+1e-9>=step&&steps<3){game.update(step,input());navigationMs+=game.performance.navigationMs;accumulator=Math.max(0,accumulator-step);steps++;stepped=true;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3&&accumulator>=step)accumulator%=step;simulationMs=performance.now()-simStart;
- // Ambient audio ramps over hundreds of milliseconds. Direct action sounds
- // still play immediately through the game hooks.
- audioElapsed+=dt;
- if(audioElapsed>=1/30-1e-9){audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},audioElapsed);audioElapsed=0}
- autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}if(game.ended&&game.deathTimer>2.4)deathScreen()}
+ // Ruler View shares the regular clock, including settlement production,
+ // travel and combat, but observing the map can never move or aim the King.
+ const observing=screen==='ruler';
+ if(running&&game&&(!observing||ruler.live())){
+  if(!observing){
+   updateNearestKey(timestamp);
+   if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);
+  }
+  const simStart=performance.now();accumulator+=dt;
+  const step=stepDuration(game,dt);let steps=0;
+  while(running&&accumulator+1e-9>=step&&steps<3){
+   game.update(step,observing?{}:input());
+   navigationMs+=game.performance.navigationMs;
+   accumulator=Math.max(0,accumulator-step);steps++;stepped=true;
+   if(observing&&game.ended)break;
+   if(game.nextCoronation?.()){openCoronation();break}
+  }
+  if(steps===3&&accumulator>=step)accumulator%=step;
+  simulationMs=performance.now()-simStart;
+  // Ambient audio ramps over hundreds of milliseconds. Direct action sounds
+  // still play immediately through the game hooks.
+  if(running){
+   audioElapsed+=dt;
+   if(audioElapsed>=1/30-1e-9){audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},audioElapsed);audioElapsed=0}
+   autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}
+   if(game.ended&&game.deathTimer>2.4)deathScreen();
+  }
+ }
  const renderStart=performance.now();
+ // A fatal hit must still play the field defeat sequence if it coincided
+ // with a pause, before the map gets its next animation tick.
+ if(screen==='ruler'&&game?.ended)show('play');
  if(screen==='build'&&game?.ended)deathScreen();
+ if(screen==='ruler'&&running&&ruler.live())ruler.tick(timestamp);
  if(screen==='bootError'||screen==='ruler'){lastScene=screen}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
    // The strategic map is opaque and paused menus only need occasional
    // refreshes for late artwork and settings. Resume immediately on close.

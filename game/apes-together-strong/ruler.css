@@ -176,3 +176,40 @@
  #hud #joystickKnob{left:23px;top:23px}
  #hud #attackButton{right:max(6px,env(safe-area-inset-right));height:72px;width:72px}
 }
+
+/* Live atlas. The clock stays reachable when the map fills the screen. */
+#ruler .rv-head-actions{align-items:center}
+#ruler #rvClock{display:flex;gap:6px;align-items:center;justify-content:center;min-width:88px;color:#f8d98a;border-color:#b79962;background:#352f20}
+#ruler #rvClock[aria-pressed=true]{background:linear-gradient(#204a39,#123327);border-color:#629970;color:#adf5bd}
+#rvClock svg{width:14px;height:14px;fill:currentColor}
+#rvClock[aria-pressed=false] .rv-running,#rvClock[aria-pressed=true] .rv-stopped,
+#rvExpand[aria-pressed=false] .rv-shrink,#rvExpand[aria-pressed=true] .rv-grow{display:none}
+#rvTools{position:absolute;left:9px;top:55px;display:grid;gap:4px}
+#ruler #rvTools button{display:grid;place-items:center;width:44px;padding:0;background:#0b2222ee;box-shadow:0 2px 8px #04131260}
+#rvTools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+#ruler.rv-full #rvDesk,#ruler.rv-picking #rvTools,#ruler.rv-full #rvKey{display:none}
+#ruler.rv-full #rvStage{grid-column:1/-1;grid-row:2/-1}
+#ruler #rvTracking{position:absolute;left:50%;top:9px;transform:translateX(-50%);max-width:calc(100% - 136px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#0c2525ed;color:#c9f9d8;border-color:#8ac6a2}
+#ruler .rv-force-choice{grid-template-columns:minmax(0,1fr) auto auto}
+#ruler #rvWatch{padding:6px 10px}
+#ruler .rv-force-live{display:flex;align-items:center;gap:8px;margin:7px 0 14px;font-variant-numeric:tabular-nums}
+#ruler .rv-force-live i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+#ruler .rv-force-live span{flex:1}
+#ruler .rv-force-live b{font-size:12px}
+#ruler #rvCensus{white-space:nowrap}
+@media(max-width:520px){
+ #ruler .rv-header{gap:4px;padding:6px 7px}
+ #ruler .rv-head-actions{gap:4px}
+ #ruler .rv-head-actions button{padding:6px 8px}
+ #ruler #rvClock{min-width:72px;gap:4px}
+ #ruler #rvClock svg{width:12px;height:12px}
+ #rvTools{left:5px;top:43px}
+}
+@media(max-width:360px){
+ #ruler .rv-head-actions button{font-size:11px;padding:5px}
+ #ruler #rvClock{min-width:64px}
+ #ruler h2{font-size:17px}
+ #ruler #rvCensus{font-size:9px}
+ #ruler .rv-force-choice{gap:4px}
+ #ruler .rv-force-choice button{padding:6px}
+}

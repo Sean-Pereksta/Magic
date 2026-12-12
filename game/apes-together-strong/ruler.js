@@ -1,4 +1,4 @@
-/* The atlas is a paused command surface over the same run. Only an explicit
+/* The live atlas shares the field clock and can pause for planning. Only an explicit
    order may change a force. Browsing the atlas never changes field scope. */
 (() => {
 'use strict';
@@ -39,9 +39,103 @@ function snapshot(game){
  const towns=game.settlements.slice().sort((a,b)=>Number(!!b.attack)-Number(!!a.attack)||b.population-a.population);
  return {game,towns,sites,threats,hosts:ATSFieldArmies.list(game),routes:ATSTrade.routes(game),provinces:ATSRegions.overview(game)};
 }
-function install({getGame,show,save}){
+function install({getGame,show,save,setLive}){
  const screen=$('ruler'),panel=$('rvPanel'),nav=$('rvNav'),status=$('rvNotice');
- const atlas=new ATSRulerAtlas($('rvMap'),selectPin);
+ const atlas=new ATSRulerAtlas($('rvMap'),selectPin,()=>watch(null));
+ let playing=false,tracked=null,lastPaint=0,lastRead=0,lastPanel=0,lastHealth=0,stamp='';
+ const pressed=(btn,state,title)=>{
+  btn.setAttribute('aria-pressed',String(state));btn.title=title;btn.setAttribute('aria-label',title);
+ };
+ function clock(enabled){
+  playing=!!enabled&&!document.hidden&&!getGame()?.ended;
+  pressed($('rvClock'),playing,playing?'Pause live map':'Start live map');
+  $('rvTimeState').textContent=playing?'Live':'Paused';
+  lastHealth=getGame()?.king.hp;setLive(playing);
+ }
+ function pause(){
+  if(playing){clock(false);if(data)readMap(true)}
+ }
+ function toggleClock(){
+  if(playing)pause();else clock(true);
+ }
+ function watch(army){
+  tracked=army?.id??null;
+  const button=$('rvWatch'),badge=$('rvTracking');
+  if(button){
+   const follows=!!army&&army.id===forceId;
+   button.setAttribute('aria-pressed',String(follows));button.textContent=follows?'Unfollow':'Follow';
+  }
+  badge.hidden=!army;
+  if(army){
+   badge.textContent='Following '+army.name+'  ×';badge.setAttribute('aria-label','Stop following '+army.name);
+   atlas.locate(army);
+  }
+ }
+ function full(expanded){
+  screen.classList.toggle('rv-full',expanded);
+  pressed($('rvExpand'),expanded,expanded?'Show orders':'Expand map');
+  if(data)atlas.resize();
+ }
+ function census(g){
+  $('rvCensus').textContent='Night '+g.day+'  ·  '+g.population.toLocaleString()+' / '+g.populationLimit.toLocaleString()+' apes';
+ }
+ function mapData(){
+  return {...data,tab,id:tab==='realm'?null:current()?.id,goal,live:playing};
+ }
+ function summaryKey(){
+  return [data.hosts.map(a=>a.id+'-'+a.blocked),data.towns.map(a=>a.id+'-'+a.population+'-'+!!a.attack),
+    data.provinces.length,data.routes.map(r=>r.route.risk),data.threats.map(t=>t.phase+'-'+t.seconds)].join('|');
+ }
+ // Update moving pieces independently from the order forms. A live roster
+ // must never replace an unfinished name, an open selector or a slider.
+ function readMap(force=false){
+  const game=getGame(),now=performance.now();
+  if(!data||!game)return;
+  data=snapshot(game);census(game);
+  nav.querySelector('[data-tab="threats"]').classList.toggle('rv-warning',!!data.threats.length||data.towns.some(t=>t.attack));
+  const army=data.hosts.find(t=>t.id===forceId);
+  if(tracked!=null&&!data.hosts.some(t=>t.id===tracked))watch(null);
+  if(picking&&!data.hosts.some(t=>t.id===picking.id)){
+   cancelOrder();notify('This force is no longer available.');return;
+  }
+  if(tab==='hosts'&&army){
+   if($('rvStrength'))$('rvStrength').textContent=army.count+' apes · '+army.health+'% health · '+army.losses+' lost';
+   if($('rvActivity'))$('rvActivity').textContent=army.blocked?'Route blocked. Choose a new approach.':army.order+' · '+army.formation+' formation';
+   const options=panel.querySelector('select[aria-label="Field force"]')?.options;
+   if(options)for(const host of data.hosts){
+    const option=Array.from(options).find(o=>o.value===String(host.id));
+    if(option&&option.textContent!==host.name+' · '+host.count)option.textContent=host.name+' · '+host.count;
+   }
+  }
+  const key=summaryKey();
+  const lostSelection=(tab==='hosts'&&forceId!=null&&!army)||(tab!=='realm'&&tab!=='hosts'&&!current()&&!!panel.querySelector('.rv-choice'));
+  if(!picking&&(lostSelection||tab==='realm'&&stamp!==key&&(force||now-lastPanel>1600)&&!panel.matches(':focus-within,:active'))){
+   const scroll=panel.scrollTop;
+   if(lostSelection)clear();
+   render();panel.scrollTop=scroll;lastPanel=now;
+   if(lostSelection)notify('Selection is no longer available.');
+  }else if(force)atlas.set(mapData());
+ }
+ function tick(now){
+  if(!playing||!data)return;
+  const g=data.game;
+  if(g.king.hp<lastHealth){
+   pause();notify('King under attack · Map paused. Return to the field to defend.');return;
+  }
+  lastHealth=g.king.hp;
+  if(now-lastPaint<32)return;
+  lastPaint=now;
+  if(now-lastRead>=320){lastRead=now;readMap()}
+  else data.hosts=ATSFieldArmies.list(g);
+  if(tracked!=null){
+   const a=data.hosts.find(t=>t.id===tracked);
+   if(!a)watch(null);
+   else if(!atlas.pointers.size){
+    atlas.camera.x=a.x;atlas.camera.y=a.y;
+   }
+  }
+  atlas.animate(mapData());
+ }
  let data,tab='realm',townId,siteId,forceId,goal,picking,timer,scopeStamp;
  const current=()=>tab==='hosts'?data.hosts.find(a=>a.id===forceId):
    tab==='threats'?data.sites.find(s=>s.id===siteId):data.towns.find(s=>s.id===townId);
@@ -55,7 +149,9 @@ function install({getGame,show,save}){
   timer=setTimeout(()=>status.hidden=true,4300);
  };
  function navigate(key,p,locate=false){
-  clear();tab=key;
+  clear();
+  if(key!=='hosts'||p?.id!==tracked)watch(null);
+  tab=key;
   if(key==='hosts')forceId=p?.id;
   else if(key==='threats')siteId=p?.id;
   else if(p)townId=p.id;
@@ -72,11 +168,11 @@ function install({getGame,show,save}){
   clear();
   const army=data.hosts.find(a=>a.id===id);
   if(!army||!verbs[cmd])return notify('Select a field force first.');
-  picking={cmd,id};
+  watch(null);picking={cmd,id};
   screen.classList.add('rv-picking');
   $('rvOrder').hidden=false;
   $('rvInstruction').textContent=verbs[cmd]+' · '+army.name+' · Tap a destination';
-  requestAnimationFrame(()=>atlas.resize(true));
+  requestAnimationFrame(()=>atlas.resize());
  }
  function pickTarget(p,s){
   clear();goal=p;tab='threats';siteId=s.id;render();atlas.locate(p);
@@ -87,11 +183,12 @@ function install({getGame,show,save}){
    const target=pin?.p||ground;
    const ok=ATSFieldArmies.order(data.game,id,cmd,target);
    if(!ok)return notify('No route there. Choose explored, open ground or cancel.');
-   const name=data.hosts.find(a=>a.id===id).name;
+   const name=data.hosts.find(a=>a.id===id)?.name||'Force';
    forceId=id;refresh(name+' · '+verbs[cmd]+' order given.');
-   requestAnimationFrame(()=>atlas.resize(true));return;
+   requestAnimationFrame(()=>atlas.resize());return;
   }
   if(!pin)return;
+  if(screen.classList.contains('rv-full'))full(false);
   const p=pin.target;
   switch(pin.kind){
    case 'town':return navigate(['trade','provinces','build'].includes(tab)?tab:'build',p);
@@ -111,7 +208,7 @@ function install({getGame,show,save}){
   }
  };
  function cancelOrder(){
-  clear();render();requestAnimationFrame(()=>atlas.resize(true));
+  clear();render();requestAnimationFrame(()=>atlas.resize());
  }
  function dispatch(g,s){
   const card=node('div',null,'rv-card');
@@ -175,7 +272,7 @@ function install({getGame,show,save}){
    b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
    if(b.dataset.tab==='threats')b.classList.toggle('rv-warning',!!threats.length||towns.some(t=>t.attack));
   }
-  $('rvCensus').textContent='Night '+g.day+'  ·  '+g.population.toLocaleString()+' / '+g.populationLimit.toLocaleString()+' apes';
+  census(g);stamp=summaryKey();
   panel.replaceChildren();panel.scrollTop=0;
   if(tab==='realm')realm(g);
   else if(goal)dispatch(g,p);
@@ -186,7 +283,13 @@ function install({getGame,show,save}){
     const names=group.map(t=>[t.id,locationName(t)+(army?' · '+t.count:front?t.cleared?' · Liberated':'':' · '+t.population)]);
     const choose=node('div',null,'rv-choice');
     choose.append(picker(army?'Field force':front?'Human site':'Settlement',names,p?.id,id=>navigate(tab,group.find(t=>t.id===id),true)),
-      button('Locate',()=>atlas.locate(p)));
+      button('Locate',()=>{watch(null);atlas.locate(current())}));
+    if(army&&p){
+     choose.classList.add('rv-force-choice');
+     const follow=button(tracked===p.id?'Unfollow':'Follow',()=>watch(tracked===p.id?null:current()));
+     follow.id='rvWatch';follow.setAttribute('aria-pressed',String(tracked===p.id));follow.title='Follow this force on the map';
+     choose.append(follow);
+    }
     panel.append(choose);
    }
    if(army||p){
@@ -194,10 +297,11 @@ function install({getGame,show,save}){
     panel.append(service.panel(g,p,refresh,context));
    }else panel.append(node('p',front?'Scout a human base or city to reveal its defenses and campaign plans.':'Found a village to get started.'));
   }
-  atlas.set({...data,tab,id:tab==='realm'?null:p?.id,goal});
+  atlas.set(mapData());
  }
- function open(){
-  clear();townId=siteId=forceId=null;tab='realm';render();
+ function open(startLive=true){
+  clear();townId=siteId=forceId=null;tab='realm';watch(null);full(false);
+  lastPaint=lastRead=lastPanel=0;clock(startLive);render();
   atlas.resize(true);
  }
  for(const [key,title,path] of tabs){
@@ -208,7 +312,18 @@ function install({getGame,show,save}){
   const line=document.createElementNS(icon.namespaceURI,'path');line.setAttribute('d',path);icon.append(line);
   b.append(icon,node('span',title));nav.append(b);
  }
- $('rvFit').onclick=()=>atlas.fit();
+ $('rvClock').onclick=toggleClock;
+ $('rvTracking').onclick=()=>watch(null);
+ $('rvMap').addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggleClock()}
+ });
+ $('rvExpand').onclick=()=>full(!screen.classList.contains('rv-full'));
+ $('rvLabels').onclick=()=>{
+  atlas.labels=!atlas.labels;
+  pressed($('rvLabels'),atlas.labels,atlas.labels?'Hide map labels':'Show map labels');
+  atlas.redraw();
+ };
+ $('rvFit').onclick=()=>{watch(null);atlas.fit()};
  $('rvZoomIn').onclick=()=>atlas.zoom(1.5);
  $('rvZoomOut').onclick=()=>atlas.zoom(1/1.5);
  $('rvCancel').onclick=cancelOrder;
@@ -250,13 +365,13 @@ function install({getGame,show,save}){
   enter.textContent=enter.disabled?'Ruler View · Grow one village to 100 residents ('+n+'/100)':'Open Ruler View';
  }
  function close(){
-  clear();atlas.pointers.clear();atlas.tap=null;panel.replaceChildren();
-  data=atlas.data=null;atlas.pins=[];
+  clear();playing=false;watch(null);panel.replaceChildren();data=null;
+  atlas.release();pressed($('rvLabels'),true,'Hide map labels');
  }
- const resize=()=>{if(!screen.hidden&&data)atlas.resize(true)};
+ const resize=()=>{if(!screen.hidden&&data)atlas.resize(tracked==null)};
  window.addEventListener('resize',resize);
- return {open,close,overview,updateHud,ready,back(){
-  if(picking||goal)cancelOrder();else show('play');
+ return {open,close,tick,pause,live:()=>playing,overview,updateHud,ready,back(){
+  if(picking||goal)cancelOrder();else if(screen.classList.contains('rv-full'))full(false);else show('play');
  }};
 }
 window.ATSRuler={install,ready,snapshot};

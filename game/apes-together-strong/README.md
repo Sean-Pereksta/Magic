@@ -3,8 +3,16 @@
 ## Ruler View
 
 Grow a village to 100 residents, then tap the crown or press **Shift+M**.
-The map pauses the game while you plan. Drag to pan, pinch or scroll to zoom,
-and tap a marker to inspect it. Resume to put your orders into motion.
+From the field, the map runs live. Tap **Live** to pause, then **Paused**
+to continue. Space does the same when the map has focus. Opening from the
+council starts paused. The game pauses if the King takes damage in Ruler View
+or the tab loses focus. Select **Field** to return to the King.
+
+Each tiny formation represents a field force. Its position follows the actual
+members, its banner matches its color, and the label gives the full count.
+Tap a group and choose **Follow** to keep it centered. Drag to stop following.
+Pinch or scroll to zoom. Expand the map to hide the command panel or use the
+tag button to hide labels. Tap an army on the expanded map to open its orders.
 
 - **Lands** shows explored territory, settlements and incoming threats.
 - **Build** lets you choose the location of a district, expand it in three

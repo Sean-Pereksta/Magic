@@ -320,11 +320,22 @@
   <section id="ruler" class="screen" hidden aria-label="Ruler View">
     <header class="rv-header">
       <div><h2>Ruler View</h2><div id="rvCensus"></div></div>
-      <div class="rv-head-actions"><button id="rvLegacy">Council</button><button id="rvLeave" class="primary">Resume</button></div>
+      <div class="rv-head-actions">
+        <button id="rvClock" type="button" aria-pressed="false" aria-label="Start live map">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="rv-running" d="M3 2h4v12H3zM10 2h4v12h-4z"/><path class="rv-stopped" d="M4 1l11 7-11 7z"/></svg>
+          <span id="rvTimeState">Paused</span>
+        </button>
+        <button id="rvLegacy">Council</button><button id="rvLeave" class="primary">Field</button>
+      </div>
     </header>
     <div id="rvStage">
-      <canvas id="rvMap" tabindex="0" aria-label="Explored lands. Drag or use arrow keys to pan. Use plus or minus to zoom. Enter orders to the center."></canvas>
+      <canvas id="rvMap" tabindex="0" aria-label="Explored lands. Drag or use arrow keys to pan. Use plus or minus to zoom. Enter orders to the center. Space toggles live and paused play."></canvas>
       <div id="rvZoom"><button id="rvZoomIn" aria-label="Zoom in">+</button><button id="rvZoomOut" aria-label="Zoom out">−</button><button id="rvFit">Fit</button></div>
+      <div id="rvTools">
+        <button id="rvExpand" aria-label="Expand map" title="Expand map" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="rv-grow" d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/><path class="rv-shrink" d="M7 2v5H2M13 2v5h5M13 18v-5h5M7 18v-5H2"/></svg></button>
+        <button id="rvLabels" aria-label="Hide map labels" title="Hide map labels" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h9l7 7-8 8-8-8z"/><circle cx="6.4" cy="7" r="1"/></svg></button>
+      </div>
+      <button id="rvTracking" hidden></button>
       <div id="rvOrder" hidden><span id="rvInstruction"></span><button id="rvCancel">Cancel</button></div>
       <div id="rvNotice" role="status" hidden></div>
       <div id="rvKey"><span>Villages</span><span>Forces</span><span>Humans</span><span>Trade</span></div>
