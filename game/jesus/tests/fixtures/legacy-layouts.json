@@ -178,5 +178,77 @@
     "seed": 706,
     "layoutVersion": 3,
     "fingerprint": "3631a6a6168c3d8979b49db11c72889a79bd125b1a19e1a78c1922fa7ce2748f"
+  },
+  {
+    "biome": "countryside",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "5b3300df7ea0f566552c5a91fad2d6bd5dd70a4ef6b9e89124839eee2d0dcd6c"
+  },
+  {
+    "biome": "countryside",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "bd98e9d6679091cae64a5ac9725b10da2a8442747f7a7c3dca15d10d0d2cf80f"
+  },
+  {
+    "biome": "desert",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "0db92ee915b20210c037c039a8d1be2b1174d5ce7c7d13c044b9dd850c5b0332"
+  },
+  {
+    "biome": "desert",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "68d66ee3cff9ac2e85ba6360800eae860e3be695240ed50aa488a8f8592c328e"
+  },
+  {
+    "biome": "city",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "09860279f9b03842385b649f8b1e4b1797d8db3194851cfbd3d9479e92afd279"
+  },
+  {
+    "biome": "city",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "cba971e760d2878c2ebe496d8eb37bd713835500de8b37df43792fdf3680a6c9"
+  },
+  {
+    "biome": "mountains",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "b2edd7600e4a485ae09357686e3b0f4deef96b15ba9e61e3c4b21c23e3ae9e3a"
+  },
+  {
+    "biome": "mountains",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "8540b064f7186282438ebd09b8fd84bdb6ef139d10306f1c85edbadd21248437"
+  },
+  {
+    "biome": "ruins",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "fb01adeb77734bc21201b0da07fc87134dfe525f9e8cee420d26eacf40af6169"
+  },
+  {
+    "biome": "ruins",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "f8b32b90f837993a4014fd5cd42e70a31627cfa926e52d4bcdcd17ed08c196b1"
+  },
+  {
+    "biome": "storm",
+    "seed": 1512,
+    "layoutVersion": 4,
+    "fingerprint": "8f5b8ffd88cd56879531448f250797b0d91f8e71a4e6f78c52cad8c4b21f8145"
+  },
+  {
+    "biome": "storm",
+    "seed": 2026,
+    "layoutVersion": 4,
+    "fingerprint": "4e83715d6ea8f0fdbf6bf0505656ad195a6ac11d35fb4bab45386276dc2eb56f"
   }
 ]

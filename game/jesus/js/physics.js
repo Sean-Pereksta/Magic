@@ -8,10 +8,11 @@ export function createPlayer(x = 80, y = VIEW.floorY - PHYSICS.playerHeight) {
     vx: 0, vy: 0, facing: 1, onGround: false, groundId: null, wall: 0,
     coyote: 0, wallCoyote: 0, jumpBuffer: 0, dropTimer: 0, invulnerable: 0,
     dashTimer: 0, dashCooldown: 0, dashJump: false, airDashUsed: false, wallJumpLock: 0,
+    wallRunTimer: 0, wallRunUsed: false,
     state: "idle", stateTime: 0, animTime: 0, attackTimer: 0, hurtTimer: 0,
     jumpStateTimer: 0, airAction: "jump", landTimer: 0, accelerationTimer: 0, stopTimer: 0, shieldTimer: 0,
     hearts: 4, maxHearts: 4, extraJumps: 0, lastSafe: { x, y },
-    boosts: {water:0,wind:0},
+    boosts: {water:0,wind:0}, miracles: {},
     powers: { sandals: false, wings: false, shield: false, bread: false, holyLight: 0, fireRain: 0 },
   };
 }
@@ -109,17 +110,178 @@ export function updateMovers(world, time, dt) {
   }
 }
 
+// Shrink around the feet so entering and leaving a slide never moves the
+// contact plane. Stay low under an overhang until standing is safe.
+function updateSlide(p, surfaces, begin) {
+  if (begin && !p.sliding) {
+    p.y += p.h - 34;
+    p.h = 34;
+    p.sliding = true;
+  } else if (p.sliding && p.dashTimer <= 0) {
+    const standing = {...p, y:p.y + p.h - PHYSICS.playerHeight, h:PHYSICS.playerHeight};
+    if (!surfaces.some(s => enabled(s) && !s.oneWay && s.kind !== "slope" && overlaps(standing, s))) {
+      p.y = standing.y;
+      p.h = standing.h;
+      p.sliding = false;
+    }
+  }
+}
+
+// All miracle decks are ordinary one-way contact surfaces. Neither a power nor
+// a ledge catch may displace the player directly across a wall or a sealed door.
+function miracleDecks(p, world, dt) {
+  const m = p.miracles;
+  if (!m?.lightPath && !m?.creation && !m?.parting && !m?.seaMiracle && !world.lightBridges?.length) return;
+  const decks = world.lightBridges ||= [];
+  for (let i = decks.length-1; i >= 0; i--) {
+    const d = decks[i];
+    if (!m?.[d.kind] || (d.life -= dt) <= 0 || Math.abs(d.x - p.x) > 1600) decks.splice(i,1);
+  }
+  const add = (kind, key, x, y, w, life) => {
+    const id = kind + ":" + key;
+    const existing = decks.find(d => d.id === id);
+    if (existing) {
+      existing.life = life;
+      if (existing.id !== p.groundId) existing.y = y;
+      return existing;
+    }
+    const deck = {id, kind, x, y, w, h:14, oneWay:true, temporary:true, life};
+    if (decks.length >= 32) {
+      const oldest = decks.findIndex(d => d.id !== p.groundId);
+      decks.splice(oldest,1);
+    }
+    decks.push(deck);
+    return deck;
+  };
+  const feet = p.y+p.h, floor = (world.deathY || 1000) - 80;
+  if (m?.seaMiracle && feet < floor) {
+    // Follow the rider horizontally. The wave stays below a launched player
+    // until they reach a new shore, so jumping cannot move it past a ceiling.
+    if (p.waveHeight == null || p.onGround && p.groundId !== "seaMiracle:crest") p.waveHeight = feet;
+    const wave = add("seaMiracle", "crest", p.x-96, p.waveHeight, 238, .35);
+    wave.x = p.x-96;
+    wave.y = p.waveHeight;
+  }
+  if (m?.parting) for (const water of world.hazards || []) {
+    if (!water.swim || water.x > p.x+800 || water.x+water.w < p.x-800) continue;
+    const depth = Math.min(78, water.h-8);
+    add("parting", water.x, water.x, water.y+depth, water.w, .5);
+    for (const x of [water.x,water.x+water.w-80]) add("parting", x+"r", x, water.y+8, 80, .5);
+  }
+  if (m?.creation) {
+    for (const s of world.platforms || []) {
+      if (s.kind !== "collapsing" || Math.abs(s.x-p.x) > 800) continue;
+      s.dead = false;
+      s.shaking = false;
+      s.resetTimer = s.collapseTimer = null;
+    }
+    for (const mover of world.movers || []) {
+      if (mover.motion === "timed" && !enabled(mover) && Math.abs(mover.x-p.x) < 800)
+        add("creation", mover.id, mover.x, mover.y, mover.w, .3);
+    }
+  }
+  if ((!m?.creation && !m?.lightPath) || feet >= floor) return;
+  // Set stones from a launch point. Never continually raise a bridge as the
+  // player jumps; the elevated second route has to be reached by jumping.
+  if (!p.onGround && p.pathHeight == null) p.pathHeight = feet;
+  if (p.onGround && !decks.some(d => d.id === p.groundId)) p.pathHeight = feet;
+  const y = p.pathHeight ?? feet;
+  const sky = m.lightPath && (m.seraphim || p.powers.wings), direction = p.facing || 1;
+  const cell = Math.floor((p.x+p.w/2)/112);
+  for (let i=0; i < (m.creation ? 6 : 3); i++) {
+    const x = (cell+direction*i)*112;
+    if ((world.platforms || []).some(s => enabled(s) && s.x <= x && s.x+s.w >= x+112 && Math.abs(s.y-y) < 6)) continue;
+    add(m.creation ? "creation" : "lightPath", x, x-2, y, 116, m.creation ? 4 : 1.35);
+    if (sky) add("lightPath", x+"sky", x-2, y-(p.powers.finalGrace ? 200 : 118), 116, 2.4);
+  }
+}
+
+// Redirect a dash into a short climb. Only velocity changes here; the normal
+// swept vertical pass still handles overhangs, the roof and the ledge above.
+function updateWallRun(p, world, surfaces, dashing, pushing, dt) {
+  if (!pushing || !p.wall || p.sliding || p.vine || p.swimming || p.hurtTimer || p.wallJumpLock) {
+    p.wallRunTimer = 0;
+    return;
+  }
+  if (!p.wallRunTimer && (!dashing || p.wallRunUsed)) return;
+  const face = p.wall > 0 ? p.x + p.w : p.x;
+  const wall = surfaces.find(s => enabled(s) && !s.oneWay && s.kind !== "slope"
+    && Math.abs(face - (p.wall > 0 ? s.x : s.x+s.w)) < 1 && p.y+p.h > s.y && p.y < s.y+s.h);
+  if (!wall || wall.mandatory || wall.kind === "gate" || wall.type === "timedGate") {
+    p.wallRunTimer = 0;
+    return;
+  }
+  if (!p.wallRunTimer) {
+    p.wallRunTimer = .29;
+    p.wallRunUsed = true;
+    p.jumpBuffer = p.coyote = 0;
+    p.facing = p.wall;
+  }
+  // Each footfall kicks up a small puff at the actual contact edge.
+  const next = Math.max(0,p.wallRunTimer - dt);
+  if (Math.floor(p.wallRunTimer / .095) !== Math.floor(next / .095))
+    emit(world, "fx-jump-dust", face, p.y+p.h-6, .2, .23);
+  p.vy = -240 - p.wallRunTimer * 1030;
+  p.wallRunTimer = next;
+}
+
+// A small upper lip can be vaulted only when approaching it from the side.
+// Both the raised body and the destination must be clear of solid surfaces.
+function catchLedge(p, surfaces, axis, ceiling) {
+  if (!p.wall || p.wall !== Math.sign(axis) || p.vy < 0 || p.dropTimer || p.hurtTimer || p.sliding) return;
+  for (const s of surfaces) {
+    if (!enabled(s) || s.oneWay || s.mandatory || s.kind === "gate" || s.kind === "slope") continue;
+    const rise = p.y+p.h-s.y;
+    const edge = p.wall > 0 ? s.x-p.w : s.x+s.w;
+    if (Math.abs(p.x-edge) > .6 || rise < 1 || rise > 30 || s.y-p.h < ceiling) continue;
+    const clearance = {x:p.x+(p.wall < 0 ? -9 : 0), y:s.y-p.h, w:p.w+9, h:p.h};
+    if (surfaces.some(other => other !== s && enabled(other) && !other.oneWay && overlaps(clearance, other))) continue;
+    p.y = clearance.y;
+    p.x += 9*p.wall;
+    p.vy = 0;
+    p.vx = p.wall*110;
+    p.wall = p.wallCoyote = 0;
+    p.ledgeTimer = .14;
+    break;
+  }
+}
+
+function traversableWater(world, p, surfaces, down, dt) {
+  const m = p.miracles || {};
+  const walk = m.waterStride || m.seaMiracle || (p.powers.waterWalk && (p.waterRun || 0) < 1.5);
+  let water = null;
+  for (const h of world.hazards || []) {
+    if (h.type !== "water" || h.dead || h.x > p.x+p.w+24 || h.x+h.w < p.x-24) continue;
+    if (walk && !down && !m.parting)
+      surfaces.push({...h,id:"wave:"+(h.id ?? h.x),kind:"water",temporary:true,oneWay:true,solid:true});
+    if (p.x+p.w > h.x && p.x < h.x+h.w && p.y+p.h >= h.y-1 && p.y < h.y+h.h) water = h;
+  }
+  if (water && !p.waterContact) emit(world, "fx-water-splash", p.x+p.w/2, water.y, .25, .45);
+  p.waterContact = Boolean(water);
+  // A short hop cannot reset Water Walking until the next real landing.
+  if (!water && p.onGround) p.waterRun = 0;
+  else if (water) p.waterRun = (p.waterRun || 0) + dt;
+  p.swimming = !!(water?.swim && !m.parting && p.vy > -300 && (down || !walk || p.y+p.h > water.y+1));
+  return water;
+}
+
 // Fixed-step movement uses swept edges, so even a dash cannot tunnel through a wall.
 export function updatePlayer(player, world, input, dt) {
   if (!(dt > 0)) return;
   const platforms = world.platforms || [], movers = world.movers || [];
+  miracleDecks(player,world,dt);
   const surfaces = platforms.map(p => mandatoryGateCollider(p, world)).concat(movers,(world.hazards || []).filter(h => h.type === "timedGate" && h.active));
+  if (world.lightBridges?.length) surfaces.push(...world.lightBridges);
   // New exploration rooms have a physical world ceiling. Keeping the head on
   // its lower side also closes the top edge against repeated wall jumps.
   const ceilingY = (world.layoutVersion >= 3 || platforms.some(p => p.mandatory)) ? world.bounds?.top : null;
   if (Number.isFinite(ceilingY) && player.y < ceilingY) { player.y=ceilingY; player.vy=Math.max(0,player.vy); }
   let grounded = player.onGround;
-  const airJumps = Number(Boolean(player.powers.wings)) + Number(player.boosts?.water > 0);
+  const m = player.miracles || {}, upgrades = player.upgrades || {};
+  const skyward = (m.seraphim || player.powers.wings) && m.sprint;
+  const glory = player.powers.finalGrace;
+  const airJumps = Number(Boolean(player.powers.wings)) + Number(player.boosts?.water > 0)
+    + (m.seraphim ? 2 : 0) + (upgrades.jump ? 1 : 0);
   const wind = player.boosts?.wind > 0;
   const oldGround = player.groundId;
   player.previousX = player.x; player.previousY = player.y;
@@ -128,15 +290,39 @@ export function updatePlayer(player, world, input, dt) {
   const jumpPressed = Boolean(input.jumpPressed?.());
   const jumpHeld = Boolean(input.jumpHeld?.());
   const dashPressed = Boolean(input.dashPressed?.());
-  for (const timer of ["jumpBuffer", "dropTimer", "invulnerable", "dashCooldown", "wallJumpLock", "hurtTimer", "attackTimer", "jumpStateTimer", "landTimer", "accelerationTimer", "stopTimer", "shieldTimer"]) player[timer] = Math.max(0, (player[timer] || 0) - dt);
+  const down = Boolean(input.downHeld?.());
+  for (const timer of ["swimLaunch", "ledgeTimer", "pillarTimer", "vineLock", "peaceTimer", "jumpBuffer", "dropTimer", "invulnerable", "dashCooldown", "wallJumpLock", "hurtTimer", "attackTimer", "jumpStateTimer", "landTimer", "accelerationTimer", "stopTimer", "shieldTimer"]) player[timer] = Math.max(0, (player[timer] || 0) - dt);
+  updateSlide(player,surfaces,down && grounded && dashPressed && player.dashCooldown <= 0 && !jumpPressed);
+  const water = traversableWater(world,player,surfaces,down,dt);
+  if (water && m.livingWater) {
+    player.extraJumps = Math.max(airJumps + 1, player.extraJumps);
+    player.airDashUsed = false;
+    player.dashCooldown = 0;
+  }
+  if (down || dashPressed) {
+    player.vine = null;
+    player.vineLock = .22;
+  } else if (world.vines?.length && !player.vineLock && !grounded && !player.dashTimer && !player.hurtTimer) {
+    const vine = world.vines.find(v => overlaps(player, v));
+    if (!vine || player.vine || player.vy >= 0) player.vine = vine || null;
+  } else player.vine = null;
   if(grounded&&axis&&oldSpeed<20)player.accelerationTimer=.14;
   if(grounded&&!axis&&oldSpeed>100&&player.stopTimer<=0)player.stopTimer=.14;
   player.coyote = grounded ? PHYSICS.coyoteTime : Math.max(0, (player.coyote || 0) - dt);
   player.wallCoyote = player.wall ? 0.1 : Math.max(0, (player.wallCoyote || 0) - dt);
-  if (jumpPressed) player.jumpBuffer = PHYSICS.jumpBuffer;
-  if (grounded) { player.airDashUsed = false; player.extraJumps = airJumps; }
+  if (!player.vine) player.vineTap = 0;
+  if (player.vine && jumpPressed && jumpHeld && !axis) {
+    player.vineTap = .16;
+    player.jumpBuffer = 0;
+  } else if (jumpPressed || (player.vineTap > 0 && !jumpHeld)) {
+    player.jumpBuffer = PHYSICS.jumpBuffer;
+    player.vineTap = 0;
+  } else if (player.vineTap > 0) player.vineTap = Math.max(0,player.vineTap-dt);
+  if (grounded) { player.airDashUsed = false; player.extraJumps = airJumps + (water && m.livingWater ? 1 : 0); }
 
-  const ridden = grounded && oldGround ? movers.find(mover => mover.id === oldGround) : null;
+  const ridden = grounded && oldGround
+    ? movers.find(mover => mover.id === oldGround) || surfaces.find(s => s.kind === "water" && s.id === oldGround)
+    : null;
   if (ridden && !enabled(ridden)) { grounded=false;player.onGround=false;player.coyote=0; }
   if (ridden && enabled(ridden)) {
     const carryFromX=player.x,carryFromY=player.y;
@@ -162,7 +348,20 @@ export function updatePlayer(player, world, input, dt) {
     }
   }
 
-  if (input.downHeld?.() && grounded && jumpPressed && surfaces.find(p => p.id === oldGround)?.oneWay) {
+  const seaLaunch = m.seaMiracle && (player.groundId === "seaMiracle:crest" || water);
+  if (player.jumpBuffer > 0 && (player.vine || player.swimming || seaLaunch)) {
+    const viaVine = !!player.vine;
+    player.vy = -(seaLaunch ? (m.livingWater ? (glory ? 1460 : 1310) : 1120) : player.powers.riverGrace && !viaVine ? 1130 : 985);
+    player.vx = axis * PHYSICS.runSpeed;
+    player.jumpBuffer = player.coyote = player.wallCoyote = player.dashTimer = 0;
+    player.airDashUsed = player.onGround = player.swimming = false;
+    player.groundId = player.vine = null;
+    player.vineLock = .32;
+    player.swimLaunch = .24;
+    player.extraJumps = airJumps + (m.livingWater && (water || seaLaunch) ? 1 : 0);
+    player.airAction = "jump"; player.jumpStateTimer = .24;
+    emit(world,viaVine ? "fx-jump-dust" : "fx-water-splash", player.x+player.w/2,player.y+player.h,.35,.48);
+  } else if (down && grounded && jumpPressed && surfaces.find(p => p.id === oldGround)?.oneWay) {
     player.dropTimer = PHYSICS.dropThroughTime; player.onGround = false;
     player.coyote = 0; player.jumpBuffer = 0; player.y += 5;
   } else if (player.jumpBuffer > 0 && (player.coyote > 0 || player.wallCoyote > 0 || player.extraJumps > 0)) {
@@ -182,8 +381,19 @@ export function updatePlayer(player, world, input, dt) {
     player.groundId = null;
   }
 
-  if (dashPressed && player.dashCooldown <= 0 && (grounded || !player.airDashUsed)) {
-    player.dashTimer = PHYSICS.dashDuration; player.dashCooldown = PHYSICS.dashCooldown * (wind ? .65 : 1);
+  // Pillars are reserved for an extra press once normal jumps are exhausted.
+  if (player.jumpBuffer > 0 && m.pillar && !grounded && !player.wall && !player.extraJumps && player.vy > -600) {
+    player.vy = -(m.stillness && glory ? 1540 : 1320);
+    player.pillarTimer = .42;
+    player.jumpBuffer = player.dashTimer = 0;
+    player.airDashUsed = false;
+    if (--m.pillar <= 0) delete m.pillar;
+    emit(world, "fx-shield-pulse",player.x+player.w/2,player.y+player.h,.9,.45);
+  }
+  if (dashPressed && player.dashCooldown <= 0 && (grounded || !player.airDashUsed || m.breeze || skyward)) {
+    player.dashTimer = PHYSICS.dashDuration * (skyward ? (glory ? 1.85 : 1.55) : player.sliding ? 1.35 : 1);
+    player.dashCooldown = PHYSICS.dashCooldown * (wind || m.breeze ? .65 : 1)
+      * (player.powers.sandals ? .83 : 1) * (upgrades.dash ? .72 : 1);
     player.airDashUsed = !player.onGround; player.vx = (axis ? Math.sign(axis) : player.facing) * PHYSICS.dashSpeed * (wind ? 1.2 : 1);
     player.facing = Math.sign(player.vx); player.dashJump=player.vy<0;
     if(!player.dashJump)player.vy=0;
@@ -195,16 +405,33 @@ export function updatePlayer(player, world, input, dt) {
     else player.vy=0;
   }
   else {
-    const speed = (player.powers.sandals ? PHYSICS.sandalsSpeed : PHYSICS.runSpeed) * (wind ? 1.2 : 1);
+    const speed = (player.powers.sandals ? PHYSICS.sandalsSpeed : PHYSICS.runSpeed)
+      * (wind ? 1.2 : 1) * (m.chariot ? 1.65 : m.sprint ? 1.34 : m.seaMiracle ? 1.22 : 1);
+    const traction = player.powers.sandals ? 1.23 : 1;
     if (player.wallJumpLock <= 0) {
       player.vx = Math.abs(axis) > 0.02
-        ? approach(player.vx, axis * speed, (grounded ? PHYSICS.groundAcceleration : PHYSICS.airAcceleration) * dt)
+        ? approach(player.vx, axis * speed, (grounded ? PHYSICS.groundAcceleration : PHYSICS.airAcceleration) * traction * dt)
         : approach(player.vx, 0, (grounded ? PHYSICS.groundFriction : PHYSICS.airFriction) * dt);
       if (axis) player.facing = Math.sign(axis);
     }
-    if (!jumpHeld && player.vy < -PHYSICS.jumpCutVelocity) player.vy = -PHYSICS.jumpCutVelocity;
-    player.vy = Math.min(PHYSICS.maxFall, player.vy + PHYSICS.gravity * dt);
-    if(player.powers.wings&&jumpHeld&&player.vy>330)player.vy=330;
+    if (!jumpHeld && !player.pillarTimer && !player.swimLaunch && player.vy < -PHYSICS.jumpCutVelocity) player.vy = -PHYSICS.jumpCutVelocity;
+    player.vy = Math.min(PHYSICS.maxFall, player.vy + PHYSICS.gravity * dt * (m.breeze ? .82 : 1));
+    if (player.vine) {
+      player.vy = jumpHeld && player.y > player.vine.y ? -215 : 0;
+      player.vx = axis * 125;
+      player.airDashUsed = false;
+      player.extraJumps = airJumps;
+    } else if (player.swimming) {
+      const grace = player.powers.riverGrace, current = (water.current || 0) * (grace ? .12 : .56);
+      player.vx = axis * (grace ? 380 : 260) + current;
+      const dive = down ? Math.min(110,water.h-8) : 28;
+      player.vy = clamp((water.y + dive - player.y - player.h) * 8, -260, 230);
+      player.airDashUsed = false;
+    } else if (m.ascent || skyward && jumpHeld) {
+      player.vy = down ? 420 : jumpHeld ? (skyward ? -465 : -370) : 0;
+    } else if (jumpHeld && (player.powers.wings || m.seraphim || upgrades.glide)) {
+      player.vy = Math.min(player.vy, upgrades.glide ? 155 : m.seraphim ? 210 : 330);
+    }
   }
 
   const oldX = player.x;
@@ -227,6 +454,9 @@ export function updatePlayer(player, world, input, dt) {
     if (Math.abs(player.x + player.w - p.x) < 1) player.wall = 1;
     if (Math.abs(player.x - p.x - p.w) < 1) player.wall = -1;
   }
+  if (world.chapter) updateWallRun(player,world,surfaces,dashing,
+    jumpHeld && !down && Math.sign(axis) === player.wall,dt);
+  if (world.chapter && !grounded && !down && !player.dashTimer) catchLedge(player,surfaces,axis,ceilingY ?? -Infinity);
   if (player.wall && !grounded && player.vy > PHYSICS.wallSlideSpeed && axis === player.wall) player.vy = PHYSICS.wallSlideSpeed;
 
   const oldY = player.y, oldBottom = oldY + player.h;
@@ -258,8 +488,10 @@ export function updatePlayer(player, world, input, dt) {
     if (landing) {
       if(!grounded&&player.vy>300){player.landTimer=.1;emit(world,"fx-landing-dust",player.x+player.w/2,highest,.3,.35);}
       nextY = highest - player.h; player.vy = 0; player.onGround = true; player.groundId = landing.id;
-      player.extraJumps = airJumps; player.airDashUsed = false;
-      if (!landing.temporary && landing.kind !== "collapsing") player.lastSafe = { x: player.x, y: nextY };
+      player.extraJumps = airJumps; player.airDashUsed = false; player.wallRunUsed = false;
+      if (!landing.temporary && !landing.motion && landing.kind !== "collapsing" && landing.kind !== "moving"
+          && player.x >= landing.x && player.x+player.w <= landing.x+landing.w && !player.sliding)
+        player.lastSafe = { x: player.x, y: nextY };
     } else if(player.vy<0) {
     for (const platform of surfaces) {
       if (!enabled(platform) || platform.oneWay || platform.kind === "slope") continue;
@@ -271,14 +503,15 @@ export function updatePlayer(player, world, input, dt) {
   }
   player.y = Number.isFinite(ceilingY) ? Math.max(ceilingY,nextY) : nextY;
   if (player.y !== nextY && player.vy < 0) player.vy=0;
+  if (player.vy >= 0) player.wallRunTimer = 0;
   if (player.jumpBuffer > 0 && player.onGround && !jumpPressed) {
     player.vy = -PHYSICS.jumpVelocity; player.onGround = false; player.coyote = 0; player.jumpBuffer = 0;
     player.airAction="jump";player.jumpStateTimer=.24;emit(world,"fx-jump-dust",player.x+player.w/2,player.y+player.h,.28,.35);
   }
-  const state = player.hearts <= 0 ? "death" : player.hurtTimer > 0 ? "hurt" : player.dashTimer > 0 ? "dash"
+  const state = player.hearts <= 0 ? "death" : player.hurtTimer > 0 ? "hurt" : player.sliding ? "dodge" : player.dashTimer > 0 ? "dash"
     : player.attackTimer > 0 ? (player.abilityState || "attack") : player.wall && !player.onGround && player.vy > 0 ? "wallSlide"
-    : player.shieldTimer>0?"shield"
-    : !player.onGround ? (player.vy < 0 ? (player.jumpStateTimer>0?player.airAction:"jump") : player.powers.wings&&jumpHeld&&player.vy>=329?"glide":"fall")
+    : player.wallRunTimer>0?"run":player.shieldTimer>0?"shield"
+    : !player.onGround ? (player.vy < 0 ? (player.jumpStateTimer>0?player.airAction:"jump") : (player.powers.wings || m.seraphim || upgrades.glide) && jumpHeld && player.vy>=150 && !player.swimming ? "glide":"fall")
     : player.landTimer>0?"land":player.accelerationTimer>0&&axis?"accelerate":player.stopTimer>0&&!axis?"stop"
     : Math.abs(player.vx)>200?"run":Math.abs(player.vx)>15?"walk":"idle";
   setState(player, state, dt);
@@ -286,7 +519,16 @@ export function updatePlayer(player, world, input, dt) {
 
 export function damagePlayer(player, amount = 1, knockback = null) {
   if (player.invulnerable > 0 || player.hearts <= 0) return false;
+  const m = player.miracles;
+  if (m?.radiance || m?.chariot || (m?.footsteps && m?.sprint && Math.abs(player.vx) > 350)) return false;
+  if (m?.angels) {
+    if (--m.angels <= 0) delete m.angels;
+    player.invulnerable = .8;
+    player.shieldTimer = .25;
+    return false;
+  }
   if (player.powers.shield) { player.powers.shield = false; player.invulnerable = 0.7; player.shieldTimer=.25; return false; }
+  if (player.powers.peace) player.peaceTimer = 2.4;
   player.hearts = Math.max(0, player.hearts - amount); player.invulnerable = 1.05; player.hurtTimer = 0.22;
   if (knockback) { player.vx = knockback.x || 0; player.vy = knockback.y ?? -430; player.onGround = false; player.dashTimer = 0; }
   player.state = player.hearts <= 0 ? "death" : "hurt"; player.stateTime = 0; player.animTime = 0;
@@ -339,6 +581,13 @@ export function sampleHazard(hazard,time) {
 
 export function syncHazards(world,time=world.time || 0) {
   for(const hazard of world.hazards || []) {
+    if (hazard.type === "water" && hazard.tideRange) {
+      hazard.baseY ??= hazard.y;
+      const y = hazard.baseY + Math.sin((time+(hazard.timeOffset || 0))*TAU/(hazard.tidePeriod || 8))*hazard.tideRange;
+      hazard.dy = hazard._clockSynced ? y-hazard.y : 0;
+      hazard.y = y;
+      hazard._clockSynced = true;
+    }
     if(!MECHANISM_HAZARDS.has(hazard.type) && !LEGACY_TIMED_HAZARDS.has(hazard.type))continue;
     const first=!hazard._clockSynced;
     hazard.baseY ??= hazard.y;
@@ -417,7 +666,7 @@ export function hazardHitsPlayer(hazard,player) {
 export function updateWorldEnvironment(world, player, dt, time = world.time || 0) {
   world.time = time;
   for (const platform of world.platforms || []) {
-    if (platform.kind === "collapsing") {
+    if (platform.kind === "collapsing" && !player.miracles?.creation) {
       if (platform.dead) {
         platform.resetTimer = (platform.resetTimer || 4) - dt;
         if (platform.resetTimer <= 0) { platform.dead = false; platform.collapseTimer = null; platform.shaking = false; }
@@ -439,10 +688,15 @@ export function updateWorldEnvironment(world, player, dt, time = world.time || 0
   }
   for (const hazard of world.hazards || []) {
     if (hazard.dead) continue;
+    if (hazard.type === "water" && (hazard.swim || player.miracles?.waterStride ||
+        player.miracles?.seaMiracle || player.miracles?.parting || player.powers?.waterWalk && player.waterRun < 1.5)) continue;
     hazard.animTime = (hazard.animTime || 0) + dt;
     if (hazard.type === "wind") {
       hazard.active = true;
-      if (overlaps(player, hazard) && !player.onGround && !player.dashTimer) player.vx += Math.sin((time + (hazard.timeOffset || 0)) * 1.4 + (hazard.phase || 0)) * (hazard.force || 170) * dt;
+      if (overlaps(player, hazard) && !player.onGround && !player.dashTimer) {
+        player.vx += Math.sin((time + (hazard.timeOffset || 0)) * 1.4 + (hazard.phase || 0)) * (hazard.force ?? 170) * dt;
+        if (hazard.updraft && player.vy > -410) player.vy = Math.max(-410, player.vy - hazard.updraft*dt);
+      }
       continue;
     }
     if (MECHANISM_HAZARDS.has(hazard.type) || LEGACY_TIMED_HAZARDS.has(hazard.type)) {
@@ -468,7 +722,7 @@ export function updateWorldEnvironment(world, player, dt, time = world.time || 0
 // set. Add every new helper here when extending the physics implementation.
 export const PHYSICS_PROOF_SIGNATURE = [
   createPlayer,surfaceY,enabled,mandatoryGateCollider,emit,setState,modulo,sampleMover,syncMovers,
-  updateMovers,updatePlayer,damagePlayer,sampleHazard,syncHazards,segmentHitsBox,
+  updateMovers,updateSlide,miracleDecks,updateWallRun,catchLedge,traversableWater,updatePlayer,damagePlayer,sampleHazard,syncHazards,segmentHitsBox,
   pointSegmentDistanceSquared,capsuleHitsBox,hazardHitsPlayer,updateWorldEnvironment,
   approach,clamp,overlaps,trialBody,trialContact,
 ].map(fn=>fn.toString().replace(/\s+/g," ")).join("\n")+JSON.stringify({

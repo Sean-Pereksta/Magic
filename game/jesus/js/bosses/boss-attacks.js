@@ -1,3 +1,4 @@
+import { planSignature, releaseSignature, signatureShapes } from "./signatures.js";
 import { clamp } from "../common.js";
 import { spawnCombatProjectile, updateCombatProjectiles, emitCombatEffect } from "../enemies/enemies.js";
 
@@ -46,24 +47,26 @@ export function createAttackData(id, boss, player, arena) {
     const shift = boss.attackCount % 2 ? 75 : -75;
     data.safeX = clamp(targetX - data.safeW / 2 + shift, arena.left + 25, arena.right - data.safeW - 25);
   }
+  planSignature(data, boss, arena);
   return data;
 }
 export function telegraphShapes(attack, arena) {
   if (!attack || !arena) return [];
-  const floor = floorY(arena), height = floor - (arena.top || 0);
-  const line = { type: "line", x: attack.targetX, y: arena.top || 0, w: 24, h: height, danger: true };
+  if (attack.beats) return signatureShapes(attack);
+  const floor = floorY(arena), height = floor - (Math.min(0, arena.top || 0));
+  const line = { type: "line", x: attack.targetX, y: Math.min(0, arena.top || 0), w: 24, h: height, danger: true };
   switch (attack.id) {
     case "charge":
     case "dashCombo": return [{ type: "groundLine", x: arena.left, y: floor - 16, w: arena.right - arena.left, h: 16 }];
     case "slam":
     case "targetedLeap":
     case "targetCircle": return [{ type: "circle", x: attack.targetX, y: floor - 5, radius: attack.id === "targetCircle" ? 88 : 120 }];
-    case "judgmentLanes": return attack.dangerous.map((lane) => ({ type: "rect", x: arena.left + lane * attack.laneWidth + 8, y: 0, w: attack.laneWidth - 16, h: height }));
+    case "judgmentLanes": return attack.dangerous.map((lane) => ({ type: "rect", x: arena.left + lane * attack.laneWidth + 8, y: Math.min(0,arena.top || 0), w: attack.laneWidth - 16, h: height }));
     case "fireEruption": return [-200, 0, 200].map((offset) => ({ type: "circle", x: attack.targetX + offset, y: floor - 5, radius: 52 }));
     case "fallingDebris":
     case "fallingLight":
     case "fallingFire": return [-240, -80, 80, 240].map((offset) => ({ ...line, x: attack.targetX + offset }));
-    case "alternatingSafeZones": return [{ type: "safe", x: attack.safeX, y: 0, w: attack.safeW, h: height }];
+    case "alternatingSafeZones": return [{ type: "safe", x: attack.safeX, y: Math.min(0,arena.top || 0), w: attack.safeW, h: height }];
     case "radial": return [{ type: "circle", x: attack.originX, y: attack.originY, radius: 150 }];
     case "sweep": return [{ type: "groundLine", x: arena.left, y: attack.targetY - 21, w: arena.right - arena.left, h: 21 }];
     default: return [line];
@@ -81,13 +84,13 @@ export function beginActiveAttack(boss, world, player, arena) {
   if (!attack || attack.executed) return;
   attack.executed = true; attack.elapsed = 0;
   attack.startX = boss.x; attack.startY = boss.y;
-  const floor = floorY(arena);
+  const floor = floorY(arena), top = Math.min(0,arena.top || 0);
   switch (attack.id) {
     case "charge": boss.vx = attack.direction * 620 * Math.min(1.22, boss.phase.speed); break;
     case "slam":
     case "targetedLeap": boss.vx = 0; boss.vy = 0; break;
     case "judgmentLanes":
-      attack.dangerous.forEach((lane) => zone(world, arena.left + lane * attack.laneWidth + 8, 0, attack.laneWidth - 16, floor, .42, "judgment"));
+      attack.dangerous.forEach((lane) => zone(world, arena.left + lane * attack.laneWidth + 8, top, attack.laneWidth - 16, floor-top, .42, "judgment"));
       break;
     case "targetCircle": zone(world, attack.targetX - 88, floor - 140, 176, 140, .35, "eruption"); break;
     case "fireEruption":
@@ -95,8 +98,8 @@ export function beginActiveAttack(boss, world, player, arena) {
       emitCombatEffect(world, "fx-fire-eruption", attack.targetX, floor, { scale: 1.1 });
       break;
     case "alternatingSafeZones":
-      zone(world, arena.left, 0, attack.safeX - arena.left, floor, .5, "judgment");
-      zone(world, attack.safeX + attack.safeW, 0, arena.right - attack.safeX - attack.safeW, floor, .5, "judgment");
+      zone(world, arena.left, top, attack.safeX - arena.left, floor-top, .5, "judgment");
+      zone(world, attack.safeX + attack.safeW, top, arena.right - attack.safeX - attack.safeW, floor-top, .5, "judgment");
       break;
     case "radial":
       for (let index = 0; index < 8; index++) {
@@ -147,7 +150,8 @@ export function updateActiveAttack(boss, world, player, arena, dt) {
   const attack = boss.currentAttack;
   if (!attack) return { finished: true, expose: true };
   attack.elapsed += dt;
-  spawnTimedProjectiles(boss, world, arena);
+  if (attack.beats) releaseSignature(attack, world, spawnCombatProjectile);
+  else spawnTimedProjectiles(boss, world, arena);
   let impact = false;
   if (["slam", "targetedLeap"].includes(attack.id)) {
     const duration = attack.id === "targetedLeap" ? .72 : .52;

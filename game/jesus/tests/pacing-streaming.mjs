@@ -31,7 +31,7 @@ assert.notEqual(changedKey.routeProofKey(DYNAMIC_ROOM_LIBRARY[0]),routeProofKey(
 for(const room of [...ROOM_LIBRARY,...DYNAMIC_ROOM_LIBRARY,...DYNAMIC_ROOM_LIBRARY.filter(r=>r.platforms.some(p=>p.pressureGate)).map(r=>layoutTemplate(r)),...EXPLORATION_ROOM_LIBRARY,...ROOM_LIBRARY.map(finalTemplate)])assert.ok(ROUTE_PROOFS[routeProofKey(room)]?.valid,`${room.id}: runtime proof must match current controller and geometry`);
 assert.deepEqual(Array.from({length:22},(_,i)=>endlessChunkCount(i)),[6,6,6,7,7,7,8,8,8,9,9,9,10,10,10,11,11,11,12,12,12,12]);
 for(let depth=0;depth<100;depth++){assert.equal(regionForDepth(depth),BIOME_ORDER[depth%6]);assert.ok(endlessChunkCount(depth)<=12);}
-assert.deepEqual(JOURNEY_NODES.map(n=>n.targetTime),[225,263,300,338,363,388]);
+assert.deepEqual(JOURNEY_NODES.map(n=>n.targetTime),[225,244,263,282,300,319,338,350,363,376,388,410]);
 for(const biome of BIOME_ORDER){
  const modern=createLevel({biome,seed:1512,difficulty:4});
  assert.equal(modern.chunkCount,REGIONS[biome].legacyChunks/4);
