@@ -1,5 +1,5 @@
-// Each regional variant shares its local animated body sheet. Its orbiting
-// crest shows the attack pattern, and the warning samples the committed path.
+// The legacy art keys serve as a fallback when a local atlas is unavailable.
+// The warning follows the same trajectory as the committed attack.
 const caster = (art, color, w, h, hp, range, tell, extra = {}) =>
   ({ art, color, w, h, hp, range, tell, speed: 62, detection: range + 90, style: "volley", ...extra });
 export const SPECIALISTS = Object.freeze({

@@ -5,6 +5,17 @@ const livingGuardian = (world, mechanism) => mechanism.guardianId &&
   !world._state?.dead?.has(mechanism.guardianId) &&
   !(world.enemies || []).some(enemy => enemy.id === mechanism.guardianId && enemy.dead);
 
+// Falling through a seal, flying past it or conjuring a light bridge in the
+// same spot must not count. The center of the runner's feet must touch the
+// painted part of this switch on its own solid ledge.
+function touchesSwitch(world, player, mechanism) {
+  if (!mechanism.requiresLanding) return overlaps(player, mechanism);
+  const x = player.x + player.w / 2;
+  return player.onGround && x >= mechanism.x && x <= mechanism.x + mechanism.w &&
+    Math.abs(player.y + player.h - mechanism.y - mechanism.h) < 1 &&
+    world.platforms.some(p => p.id === player.groundId && p.landingSeal && !p.dead);
+}
+
 // Mechanisms share the existing activated-ID save set. IDs are scoped to their
 // own room and gate, so a relic never unlocks an unrelated passage.
 export function updateGateProgress(world, player, dt = 0) {
@@ -18,7 +29,7 @@ export function updateGateProgress(world, player, dt = 0) {
   for (const mechanism of mechanisms) {
     if (mechanism.activated || livingGuardian(world, mechanism)) continue;
     const portable = mechanism.kind === "key" || mechanism.kind === "relic";
-    const activated = portable ? pickups.some(p => p.unlockId === mechanism.id && p.collected) : overlaps(player, mechanism);
+    const activated = portable ? pickups.some(p => p.unlockId === mechanism.id && p.collected) : touchesSwitch(world, player, mechanism);
     if (!activated) continue;
     mechanism.activated = true;
     world._state?.activated?.add(mechanism.id);
@@ -41,7 +52,7 @@ export function updateGateProgress(world, player, dt = 0) {
     if (!gate.opening) {
       gate.opening = true;
       emitCombatEffect(world, gate.appearance === "rubble" || gate.appearance === "boulder" ? "fx-rubble-destruction" : "fx-shield-pulse", gate.x + gate.w / 2, player.y + player.h / 2, { duration: 1, scale: .9 });
-      events.push({ type: "opening", title: "Passage opening", detail: "Return to the matching gate" });
+      events.push({ type: "opening", title: "Passage opening", detail: gate.landingSealGate ? "Seal lit · Drop to the passage" : "Return to the matching gate" });
     }
     gate.openProgress = Math.min(1, (gate.openProgress || 0) + Math.max(0, dt) / (gate.openDuration || 1));
     if (gate.openProgress >= 1) { gate.open = true; gate.opening = false; }
@@ -49,5 +60,5 @@ export function updateGateProgress(world, player, dt = 0) {
   return events;
 }
 
-export const GATE_PROGRESS_PROOF_SIGNATURE = [livingGuardian, updateGateProgress]
+export const GATE_PROGRESS_PROOF_SIGNATURE = [livingGuardian, touchesSwitch, updateGateProgress]
   .map(fn => fn.toString().replace(/\s+/g, " ")).join("|");

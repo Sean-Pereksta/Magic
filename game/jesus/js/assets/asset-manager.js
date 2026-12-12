@@ -1,5 +1,6 @@
 import { ASSET_BASE_URL, ASSET_CATALOG as LEGACY_ASSET_CATALOG } from './catalog.js';
 import { DYNAMIC_ASSET_CATALOG, DYNAMIC_HAZARD_ART } from './dynamic-catalog.js';
+import { paintedRosterReady, paintedRunnerReady, paintedGuardianReady } from './painted.js';
 import { chapterSprites } from '../enemies/chapter-enemies.js';
 import { TRIAL_TYPES } from '../world/trial-hazards.js';
 
@@ -133,7 +134,10 @@ export class AssetManager {
     const loadEpoch=++this.loadEpoch;
     const nextBiome=biomeKey(world.biome || world.region);
     const levelKey=world.id || nextBiome;
-    const ids=this.planLevel(world);
+    const plan=this.planLevel(world);
+    // Avoid decoding dozens of duplicate R2 animation strips on phones.
+    const enemies=paintedRosterReady(world)||paintedGuardianReady(world),runner=paintedRunnerReady();
+    const ids=plan.filter(id=>!(enemies&&id.startsWith('enemy-'))&&!(runner&&id.startsWith('player.jesus.')));
     for(const id of PLAYER_CORE.map(s=>`player.jesus.${s}`)) this.pinned.add(id);
     // Keep only the intersection with the next plan. A same-biome arena can reuse
     // its prefetched guardian while shedding the preceding normal enemy pool.
@@ -166,6 +170,7 @@ export class AssetManager {
   }
   async ensure(ids, {pin=false}={}) {
     ids=Array.isArray(ids)?ids:[ids];
+    if(paintedRunnerReady())ids=ids.filter(id=>!id.startsWith('player.jesus.'));
     for(const id of ids) (pin?this.pinned:this.levelIDs).add(id);
     const results=await Promise.allSettled(ids.map(id=>this._load(id)));
     const failed=ids.filter((id,i)=>results[i].status==='rejected');
@@ -180,7 +185,11 @@ export class AssetManager {
     if(unknown.length)throw new AssetLoadError(unknown,new Error('Unknown boss graphics.'));
     return ids;
   }
-  prefetchBoss(id) { return this.ensure(this.bossIDs(id)); }
+  prefetchBoss(id,painted=false) {
+    // Prefetch attack effects only when the local guardian will replace the
+    // old body. Entry still checks the real atlas and loads a fallback on error.
+    return this.ensure(this.bossIDs(id).filter(key=>!painted||!key.startsWith('enemy-')));
+  }
   powerIDs(power) { return [...(POWER_ART[power] || [])]; }
   prefetchPowers(powers) { return this.ensure([...new Set(powers.flatMap(power=>this.powerIDs(power)))]); }
   ensurePlayerPower(power) { return this.ensure(POWER_ART[power] || [],{pin:true}); }

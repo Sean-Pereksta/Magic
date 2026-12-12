@@ -4,6 +4,7 @@ import { COMBOS, MIRACLES } from "../powers/miracles.js";
 import { ROOM_LIBRARY, DYNAMIC_ROOM_LIBRARY, EXPLORATION_ROOM_LIBRARY } from "./rooms.js";
 import { TRIAL_ROOMS } from "./trial-rooms.js";
 import { chooseExpedition, dressExpedition, expeditionGifts } from "./endless-events.js";
+import { planRelays } from "./precision-choices.js";
 import { FORKS, SIGNATURES } from "./chapter-rooms.js";
 
 // The first four districts frame a single approach to the chapter landmark.
@@ -68,7 +69,7 @@ const pools=new Set(["sea","jordan"]);
 
 // Plan only lightweight descriptors, never a second copy of the full world.
 // Short Endless segments still have a distinct entrance, trial, and climax.
-export function planChapter(world, node, gates, beats) {
+export function planChapter(world, node, gates, beats, peaceful=false) {
   const {chapter,chunkCount:count,tier}=world;
   const theme=paths[chapter],family=routesForChapter(chapter);
   const random=seededRandom(world.seed ^ Math.imul(node.index+3,38431));
@@ -79,11 +80,26 @@ export function planChapter(world, node, gates, beats) {
   const eventSpots=shuffle(indices.filter(i=>i!==duel&&i!==1),random);
   const expedition=world.mode==="endless"&&eventSpots.length?chooseExpedition(world):null;
   const specialIndex=expedition?eventSpots.pop():-1;
+  const relays=planRelays(world,eventSpots,peaceful);
+  const free=eventSpots.filter(i=>!relays.has(i));
   const events=new Map();
   if(duel)events.set(duel,"barrage");
   for(const event of shuffle(duel?["gust","bloom","veil"]:["gust","bloom","veil","barrage"],random)){
-    if(!eventSpots.length)break;
-    events.set(eventSpots.pop(),event);
+    if(!free.length)break;
+    events.set(free.pop(),event);
+  }
+  // A fork or side event can occupy the original trial slot. Preserve at
+  // least one deliberate timing test between every pair of rest banks.
+  if(world.layoutVersion>=6){
+    for(let start=0;start+4<count-1;start+=5){
+      const leg=[1,2,3,4].map(n=>start+n);
+      if(leg.some(i=>i===climax||relays.has(i)))continue;
+      const open=leg.filter(i=>!gates.has(i)&&i!==specialIndex&&
+        events.get(i)!=="barrage"&&events.get(i)!=="veil");
+      if(!open.length||open.some(i=>beats.get(i)==="trial"))continue;
+      const trial=open.find(i=>!beats.has(i))??open.at(-1);
+      beats.set(trial,"trial");
+    }
   }
   const used=new Set(expedition?[expedition.room.id]:[]);
   let last="",moving=0,chambers=0,fork=0;
@@ -108,6 +124,8 @@ export function planChapter(world, node, gates, beats) {
       last=expedition.room.id;
       return {...expedition,district:districtNames[Math.floor(progress*5)],signature:false,miniGuardian:0};
     }
+    if(relays.has(index))return {room:relays.get(index),district:districtNames[Math.floor(progress*5)],
+      relay:true,signature:false,miniGuardian:0,supplies:[],sunken:false,event:null};
     let room;
     if(signature)room=family.signature;
     else if(gate){
@@ -145,7 +163,11 @@ export function planChapter(world, node, gates, beats) {
     }else if(index===1||index===duel){
       supplies=index===1?combo:COMBOS[bonusCombo===1&&!pools.has(chapter)?2:bonusCombo].slice(1);
     }else if(event==="veil")supplies=["star","magnet"];
-    else if(!end)supplies=[bag[index%bag.length]];
+    else if(!end){
+      // The first bonus leaves the introductory jumps intact.
+      const opening=world.layoutVersion>=6&&!index;
+      supplies=[opening?bag.find(id=>["star","angels","footsteps","thunder"].includes(id)):bag[index%bag.length]];
+    }
     return {room,district,event,signature,miniGuardian,supplies,sunken};
   });
 }
@@ -197,7 +219,7 @@ function visitGifts(chunk,platforms,gift) {
   const start=Math.min(entry.w-48-(chunk.supplies.length-1)*68,chunk.gateEncounter?325:230);
   // Rare powers change how the crossing plays. A hop opts into the
   // miracle. Running underneath keeps the original traversal available.
-  chunk.supplies.forEach((type,i)=>gift(type,entry.x+start+i*68,entry.y-(MIRACLES[type].rare?136:50),i));
+  chunk.supplies.forEach((type,i)=>gift(type,entry.x+start+i*68,entry.y-(MIRACLES[type].rare||chunk.highGifts?136:50),i));
   // A short trail curves out of sight at the first fork. Its fifth light
   // leads under the bank or above the canopy without exposing the treasure.
   const branch=platforms.filter(p=>p.trail);
@@ -223,6 +245,7 @@ function visitGifts(chunk,platforms,gift) {
 
 export function plannedCollectibles(descriptor,template) {
   let count=template.pickupSpawns.length;
+  if(descriptor.relay)return count;
   if(descriptor.rest)count++;
   if(descriptor.sunken)count++;
   // Every other section has a traditional movement or fire supply.
@@ -232,9 +255,14 @@ export function plannedCollectibles(descriptor,template) {
 }
 
 export function dressChapterChunk(world,chunk,prefix) {
+  // Keep the hazard and deck arrangement identical to the two simulated
+  // approaches. Extra gusts, vines and deep water can hide a lower route.
+  if(chunk.relay)return;
   const chapter=world.chapter;
   visitGifts(chunk,chunk.platforms,(type,x,y,suffix,secret=false)=>chunk.pickups.push({
     id:prefix+":gift:"+suffix,chunkIndex:chunk.index,type,x,y,w:28,h:28,secret,collected:false,
+    // An opt-in hop must not become an automatic pickup with a magnet.
+    exploration:world.layoutVersion>=6&&Number.isInteger(suffix)&&(chunk.highGifts||MIRACLES[type].rare),
   }));
   if(chunk.event==="gust"&&!chunk.hazards.some(h=>h.type==="wind")){
     chunk.hazards.push({id:prefix+":gust",type:"wind",chunkIndex:chunk.index,

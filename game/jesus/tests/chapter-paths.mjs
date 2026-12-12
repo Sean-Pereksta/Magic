@@ -12,7 +12,7 @@ import { routeProofKey } from "../js/world/route-proof-key.js";
 import { ROUTE_PROOFS } from "../js/world/route-proofs.js";
 
 const proofs=room=>ROUTE_PROOFS[routeProofKey(room)];
-assert.equal(LAYOUT_VERSION,5);
+assert.equal(LAYOUT_VERSION,6);
 for(const r of CHAPTER_ROOMS)assert.ok(proofs(r)?.valid,"geometry/controller proof required for "+r.id);
 for(const room of Object.values(SIGNATURES)){
   const proof=proofs(room);

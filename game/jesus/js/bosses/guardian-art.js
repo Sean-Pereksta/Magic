@@ -1,4 +1,6 @@
-import { oval, band, line, star } from "../render/paint.js";
+import { atlas } from "../assets/painted.js";
+import { GUARDIAN_FRAMES, STRIKE_FRAMES, guardianPose } from "./guardian-frames.js";
+import { oval, line, star } from "../render/paint.js";
 import { clamp } from "../common.js";
 import { signatureShapes } from "./signatures.js";
 
@@ -31,81 +33,167 @@ const ink={
   seal:"#e698ff",iron:"#ff9661",bolt:"#bbe3ff",rock:"#ffc979",fire:"#ff9752",shadow:"#8360d6",
 };
 
-// Region hazards have transparent interior fill and strong physical edges.
-// The same x/y/w/h values are swept against the runner by the projectile pool.
+function paint(c,image,bounds,x,y,w,h) {
+  const [left,top,right,bottom]=bounds;
+  c.drawImage(image,left,top,right-left,bottom-top,x,y,w,h);
+}
+
+// Tall spell lanes share the same bounds as their collision volumes. The
+// border keeps the safe gaps legible even through translucent magic.
+function spellLane(c,image,kind,w,h,time) {
+  const edge=ink[kind];
+  const wash=c.createLinearGradient(0,0,w,0);
+  wash.addColorStop(0,edge+"b0");
+  wash.addColorStop(.5,kind==="shadow"?"#2111379c":"#360e545a");
+  wash.addColorStop(1,edge+"b0");
+  c.fillStyle=wash;
+  c.fillRect(0,0,w,h);
+  c.save();
+  if(kind==="bolt") {
+    const n=Math.max(1,Math.round(h/(w*2.1)));
+    for(let i=0;i<n;i++){
+      c.save();
+      c.translate(i%2?w:0,h*i/n);
+      c.scale(i%2?-1:1,1);
+      paint(c,image,STRIKE_FRAMES.bolt,0,0,w,h/n+1);
+      c.restore();
+    }
+  } else if(kind==="seal") {
+    const n=Math.max(1,Math.ceil(h/(w*1.38)));
+    const size=Math.min(w,h/n);
+    for(let i=0;i<n;i++){
+      c.save();
+      c.translate(w/2,(i+.5)*h/n);
+      c.rotate(time*(i%2?1:-1));
+      paint(c,image,STRIKE_FRAMES.seal,-size/2,-size/2,size,size);
+      c.restore();
+    }
+  } else {
+    // Shadow pools rise from below and fold down from the sky, leaving
+    // the middle clear enough to track the hero and the moving platforms.
+    const n=Math.max(1,Math.ceil(w/215));
+    c.globalAlpha=.7;
+    for(let i=0;i<n;i++){
+      const height=h*(.31+.055*Math.sin(time*5+i));
+      paint(c,image,STRIKE_FRAMES.shadow,i*w/n,h-height,w/n,height);
+      c.save();c.translate(w,0);c.rotate(Math.PI);
+      paint(c,image,STRIKE_FRAMES.shadow,i*w/n,-height*.8,w/n,height*.8);
+      c.restore();
+    }
+  }
+  c.restore();
+  line(c,edge,2,0,0,0,h);
+  line(c,edge,2,w,0,w,h);
+}
+
 function drawStrike(c,p,time) {
-  const {kind,w,h}=p, color=ink[kind];
-  c.save();c.translate(p.x,p.y);
-  const wash=c.createLinearGradient(0,0,w,h);
-  wash.addColorStop(0,color+"af");wash.addColorStop(1,"#401c53a8");
-  c.fillStyle=wash;c.fillRect(0,0,w,h);
-  c.lineWidth=2;c.strokeStyle=color;c.strokeRect(0,0,w,h);
-  switch(kind) {
-    case "thorn":
-    case "root":
-    case "fire":
-      for(let i=0;i<w-16;i+=17) {
-        const t=(1+Math.sin(i+time*17))*.5;
-        shape(c,[i,h,i+6,h*.54,i+11+t*3,h*.14*t,i+15,h*.66,i+18,h],
-          kind==="fire"?"#f65b3a":"#32492b",color);
-        shape(c,[i+4,h,i+9,h*.44,i+13,h],color);
-      }
-      break;
-    case "wave":
-    case "water": {
-      c.beginPath();c.moveTo(0,3);
-      for (let i=0;i<w;i+=5) c.lineTo(i,5+3*Math.sin(i*.07+time*9));
-      c.lineWidth=4;c.strokeStyle="#eefff8";c.stroke();
-      for(let i=0;i<w-15;i+=26) {
-        c.fillStyle="#f0fff8c0";
-        c.fillRect(i+2,14+(Math.sin(time*7+i)+1)*5,13,2);
-      }
-      if(kind==="wave") {
-        if(p.vx<0){ c.translate(w,0); c.scale(-1,1); }
-        c.beginPath();c.moveTo(1,h);c.bezierCurveTo(25,h-12,w*.5,-7,w-1,8);
-        c.quadraticCurveTo(w-24,12,w-2,h);c.closePath();
-        c.fillStyle="#238fc8";c.strokeStyle="#e3fff3";c.lineWidth=3;c.fill();c.stroke();
-      }
-      break;
+  const {kind,w,h}=p, image=atlas("guardians-hazards");
+  c.save();
+  c.translate(p.x,p.y);
+  if(!image || !STRIKE_FRAMES[kind]){
+    // Keep every damaging region visible if the optional sheet is offline.
+    c.fillStyle=(ink[kind]||"#ffc173")+"82";
+    c.fillRect(0,0,w,h);
+    c.strokeStyle="#ffefab";
+    c.strokeRect(0,0,w,h);
+  } else if(kind==="bolt" || kind==="shadow" || kind==="seal" && h>w){
+    spellLane(c,image,kind,w,h,time);
+  } else if(kind==="water") {
+    const n=Math.ceil(w/(3*h));
+    for(let i=0;i<n;i++){
+      c.save();c.translate((i+i%2)*w/n,0);c.scale(i%2?-1:1,1);
+      paint(c,image,STRIKE_FRAMES.water,0,0,w/n+1,h);
+      c.restore();
     }
-    case "rock":
-      c.translate(w*.5,h*.5);c.rotate(time*6);
-      shape(c,[-w*.5,-h*.23,-w*.17,-h*.5,w*.34,-h*.39,w*.5,h*.17,w*.09,h*.5,-w*.45,h*.25],"#684b40",color);
-      shape(c,[-w*.4,-h*.2,-w*.13,-h*.44,w*.25,-h*.34,-w*.18,0],"#c48a5f");
-      break;
-    case "bolt": {
-      c.beginPath();c.moveTo(w*.5,0);
-      for (let i=0;i<=h;i+=32)c.lineTo(w*(.5+Math.sin(time*23+i)*.26),i);
-      c.strokeStyle="#5678d9";c.lineWidth=14;c.stroke();
-      c.strokeStyle="#ffffff";c.lineWidth=4;c.stroke();break;
-    }
-    case "seal":
-    case "shadow":
-      for(let y=20;y<h;y+=64)for(let x=w*.5%80 || 28;x<w;x+=137) {
-        ring(c,x,y,14+Math.sin(y+time*6)*2,color,1.4);
-        shard(c,x,y,6,color);
+    line(c,"#ccefff",2,0,1,w,1);
+  } else {
+    c.translate(w/2,h/2);
+    if(kind==="wave" && p.vx<0)c.scale(-1,1);
+    if(kind==="rock" || kind==="seal")c.rotate(time*(p.vx<0?-5:5));
+    paint(c,image,STRIKE_FRAMES[kind],-w/2,-h/2,w,h);
+    if(kind==="fire" || kind==="thorn" || kind==="root"){
+      const color=ink[kind];
+      for(let i=0;i<5;i++){
+        const u=(time*1.3+i*.2)%1;
+        star(c,Math.sin(i*4+u*2)*w*.43,(.5-u)*h,Math.sin(u*Math.PI)*3,color);
       }
-      break;
-    case "iron":
-      for(let i=2;i<w-11;i+=15)shape(c,[i,0,i+10,0,i+10,h-23,i+5,h,i,h-23],"#38334a",color);
-      break;
+    }
   }
   c.restore();
 }
 
 function drawBeacon(c,p,t) {
-  if(!p || p.hidden || !p.solid) return;
-  const x=p.x+p.w/2, y=(p.pivotY??p.baseY??p.y), top=p.motion==="pivot"?y:p.y;
-  const lift=top-34+Math.sin(t*3)*3;
-  c.save(); c.lineWidth=2;
-  const ray=c.createLinearGradient(0,top-110,0,top);
-  ray.addColorStop(0,"#fff6aa00");ray.addColorStop(1,"#ffdd6788");
-  shape(c,[x-28,top-110,x+28,top-110,x+12,top,x-12,top],ray);
-  flare(c,x,lift,55,"#ffcf58");
-  ring(c,x,lift,15+Math.cos(t*3)*2,"#fff3b4");
-  shard(c,x,lift,7,"#ffbc50");
-  c.strokeStyle="#fff6b8";c.lineWidth=3;
-  path(c,[x-10,top-14,x,top-6,x+10,top-14]);c.stroke();c.restore();
+  if(!p || p.hidden || !p.solid)return;
+  const x=p.x+p.w/2, top=p.motion==="pivot"?(p.pivotY??p.baseY??p.y):p.y;
+  const lift=top-36+Math.sin(t*3)*3;
+  c.save();
+  flare(c,x,lift,52,"#ffcf58");
+  const image=atlas("guardians-hazards");
+  if(image)paint(c,image,STRIKE_FRAMES.beacon,x-14,lift-21,28,42);
+  else shard(c,x,lift,9,"#ffbc50");
+  line(c,"#fff6b8",3,x-8,top-10,x,top-4,x+8,top-10);
+  c.restore();
+}
+
+// Jordan's rafts and Galilee's boats ride the same swell as their physical
+// decks. A low-contrast trough is scenery behind the walkable pier. The
+// saturated attack crests render in front and keep their measured hit edges.
+function drawHarbor(c,arena,time,view) {
+  const sea=atlas("terrain-3"), pier=atlas("terrain-2");
+  if(!sea || !pier)return;
+  const {width,floorY,movers}=arena;
+  const bottom=floorY+295;
+  const tide=12*Math.sin(time*.81);
+  c.save();
+  c.beginPath();
+  let end=0, level=floorY-48;
+  c.moveTo(end,level);
+  for(const p of movers) {
+    const y=p.y+(p.vehicle==="boat"?29:23);
+    // Leave room for the swell even when a pair of rafts converge.
+    const span=(p.x-end)*.47, curl=Math.min(18,span*.51);
+    c.bezierCurveTo(end+span,level+curl,p.x-span,y+curl,p.x,y+3);
+    end=p.x+p.w;
+    level=y+3;
+    c.quadraticCurveTo(p.x+p.w/2,y-8,end,level);
+  }
+  c.quadraticCurveTo(width-60,floorY-32,width,floorY-49);
+  c.lineTo(width,bottom);
+  c.lineTo(0,bottom);
+  c.closePath();
+  c.clip();
+  c.fillStyle="#325b71";
+  c.fillRect(0,floorY-145,width,440);
+  c.globalAlpha=.77;
+  const tile=width/4;
+  for(let i=-1;i<=4;i++){
+    const odd=Math.abs(i%2);
+    c.save();
+    c.translate((i+odd)*tile+tide,0);
+    if(odd)c.scale(-1,1);
+    paint(c,sea,[24,657,291,899],0,floorY-143,tile+1,325);
+    c.restore();
+  }
+  c.globalAlpha=1;
+  const depth=c.createLinearGradient(0,floorY-116,0,floorY+134);
+  depth.addColorStop(0,"#d0fff527");
+  depth.addColorStop(.56,"#103752b5");
+  depth.addColorStop(1,"#102338");
+  c.fillStyle=depth;
+  c.fillRect(0,floorY-145,width,440);
+  for(const p of movers){
+    const y=p.y+(p.vehicle==="boat"?29:23);
+    paint(c,sea,[324,726,618,795],p.x-4,y-9,p.w+8,19);
+  }
+  c.restore();
+  const span=width/9;
+  for(let i=0;i<9;i++){
+    const x=i*span;
+    if(x+span<view.x || x>view.x+view.w)continue;
+    paint(c,pier,[951,993,1241,1214],x-2,floorY-1,span+4,122);
+  }
+  line(c,"#603626",5,0,floorY+2,width,floorY+2);
+  line(c,"#ffcf87",2,0,floorY,width,floorY);
 }
 
 export function drawGuardianArena(ctx,game,time,view) {
@@ -113,14 +201,14 @@ export function drawGuardianArena(ctx,game,time,view) {
   if(!boss?.definition?.spec || !arena)return;
   const c=ctx, t=game.settings?.reducedMotion ? 0 : time;
   c.save();
+  const image=atlas("guardians-hazards");
+  const deck=boss.definition.spec.deck;
+  if(deck==="boat" || deck==="log")drawHarbor(c,arena,t,view);
   for(const x of arena.updrafts) {
-    const wind=c.createLinearGradient(0,165,0,465);
-    wind.addColorStop(0,"#9dedff00");wind.addColorStop(1,"#9dedff58");
-    c.fillStyle=wind;c.fillRect(x-58,165,116,300);
-    c.strokeStyle="#c5faffbb";c.lineWidth=2.3;
-    for(let i=0;i<8;i++) {
-      const y=445-(i*39+t*130)%298;
-      path(c,[x-13,y,x,y-12,x+13,y]);c.stroke();
+    if(image)paint(c,image,STRIKE_FRAMES.wind,x-64,165,128,300);
+    for(let i=0;i<5;i++) {
+      const y=445-(i*60+t*130)%298;
+      line(c,"#dcfffc",2,x-9,y,x,y-8,x+9,y);
     }
   }
   if(!boss.charged && boss.state!=="DEFEATED")drawBeacon(c,arena.movers[boss.beacon],t);
@@ -143,8 +231,41 @@ export function drawGuardianArena(ctx,game,time,view) {
   c.restore();
 }
 
-// The guardian's outline, crest and orbit change with the state machine.
-// The three chapter stages fill three petals above the body.
+// Fixed scale and foot registration keep the attack and crouch silhouettes
+// distinct. Motion is tied to the state machine, including reduced motion.
+export function drawGuardianBody(c,b,time,point,region) {
+  const art=GUARDIAN_FRAMES[b.definition?.chapter ?? region];
+  if(!art)return false;
+  const image=atlas(art.sheet);
+  if(!image)return false;
+  const pose=guardianPose(b), frame=art.poses[pose];
+  const scale=b.h*1.05/(art.poses[0][3]-art.poses[0][1]);
+  const w=(frame[2]-frame[0])*scale, h=(frame[3]-frame[1])*scale;
+  const defeated=b.state==="DEFEATED";
+  const fade=defeated?clamp(b.stateTime/1.5,0,1):1;
+  c.save();
+  c.translate(point.x+b.w/2,point.y+b.h);
+  c.scale(b.facing===1?-1:1,1);
+  if(b.onGround && !defeated)oval(c,"#1613236e",0,0,b.w*.57,6);
+  c.globalAlpha=fade;
+  if(time) {
+    const stride=Math.abs(b.vx)>10 && b.onGround && b.state==="IDLE";
+    const rise=stride?Math.abs(Math.sin(time*12))*3:b.onGround?0:Math.sin(time*3)*2;
+    const recoil=clamp(b.flash/.2,0,1);
+    c.translate(recoil*5,-rise);
+    if(stride)c.rotate(Math.sin(time*12)*.037);
+    if(pose===1)c.rotate(.07*clamp(1-b.stateTime/b.currentAttack.tellDuration,0,1));
+    if(pose===2)c.translate(-3*Math.sin(Math.PI*clamp(b.animTime/.24,0,1)),0);
+  }
+  if(b.charged || pose===1 || b.state==="VULNERABLE")
+    flare(c,0,-b.h/2,b.h*.9,pose===1 && !b.charged?(b.definition.spec?.color || "#ffba68"):"#ffd960");
+  paint(c,image,frame,-w*(pose===2 ? .54 : .5),-h,w,h);
+  c.restore();
+  return true;
+}
+
+// Keep the countdown and vulnerability cues above the painted figure.
+// The three crystals track the current stage of the encounter.
 export function drawGuardianAura(c,b,time,point) {
   const spec=b.definition?.spec;
   if(!spec)return;
@@ -165,42 +286,20 @@ export function drawGuardianAura(c,b,time,point) {
     c.restore();return;
   }
   c.lineWidth=1.8;
-  if(b.flash>0 || focus)flare(c,0,0,r*1.5,color);
+  if(b.flash>0)flare(c,0,0,r*1.3,color);
   if(b.state==="TELL") {
     const progress=1-b.stateTime/b.currentAttack.tellDuration;
-    ring(c,0,0,r+8,"#29172fa6",5);
-    c.strokeStyle="#ffbb72";c.lineWidth=4;c.beginPath();
+    ring(c,0,0,r+8,"#29172f99",4);
+    c.strokeStyle="#ffbb72";c.lineWidth=3;c.beginPath();
     c.arc(0,0,r+8,-Math.PI/2,-Math.PI/2+TAU*progress);c.stroke();
   }
-  for (const side of [-1,1]) {
-    c.save(); c.scale(side,1);
-    c.strokeStyle=color;c.lineWidth=2;
-    c.beginPath();c.arc(0,0,r,-.94,.94);c.stroke();
-    for(let k=0;k<3;k++) {
-      const y=(k-1)*r*.43, x=Math.sqrt(r*r-y*y);
-      switch(spec.deck) {
-        case "cart":case "bough":
-          shape(c,[x-3,y,x+24,y-20,x+15,y-2,x,y+4],"#365442",color);break;
-        case "boat":case "log":
-          c.beginPath();c.moveTo(x,y+7);c.quadraticCurveTo(x+27,y-1,x+14,y-19);
-          c.quadraticCurveTo(x+12,y-5,x,y-3);c.fillStyle="#216d99";c.fill();c.stroke();break;
-        case "dune":case "crag":
-          shape(c,[x-1,y-5,x+12,y-13,x+20,y-3,x+8,y+5],"#513342",color);break;
-        case "lift":case "wheel":
-          shape(c,[x,y-6,x+15,y-6,x+15,y+6,x,y+6],"#463844",color);break;
-        case "mist":case "seal":
-          ring(c,x+8,y,6,color);break;
-        case "cloud":case "dawn":
-          shape(c,[x-2,y+7,x+25,y-18,x+18,y-1,x+4,y+5],"#fff8d4",color);break;
-      }
-    }
-    c.restore();
+  if(focus) {
+    // Point to the open body without covering it in an opaque hit flash.
+    const top=-r-45+(time?3*Math.sin(time*6):0);
+    line(c,"#583927",6,-10,top,0,top+9,10,top);
+    line(c,"#fff3ab",3,-10,top,0,top+9,10,top);
   }
-  for(let i=-1;i<2;i++)shard(c,i*14,-r-17+Math.abs(i)*4,5,i<=b.phase.index-1?color:"#3a364f");
-  if(focus){
-    c.lineWidth=4;c.strokeStyle="#fff3ab";
-    path(c,[-10,-r-43,0,-r-34,10,-r-43]);c.stroke();
-  }
+  for(let i=0;i<3;i++)shard(c,(i-1)*14,-r-20+Math.abs(i-1)*2,4,i<=b.phase.index?color:"#3a364f");
   c.restore();
 }
 
@@ -233,196 +332,4 @@ export function drawGuardianCurtain(c,game,time,view) {
     }
   }
   c.restore();
-}
-
-
-// Authored silhouettes are anchored at the same contact plane as the inherited
-// arena collider. Idle motion, commitment and the opening are separate poses.
-function leviathan(c,t,pose) {
-  const {attack,cast,weak,fade}=pose;
-  const swing=Math.sin(t*3.4), throat=attack*9-cast*6;
-  const headY=-30+swing*3+weak*22+fade*28;
-  const headX=9+throat, chin=attack*8+cast*4;
-  oval(c,"#14374f77",0,46,56,7);
-  for(let i=0;i<3;i++) {
-    const u=(t*.9+i*.34)%1;
-    c.globalAlpha=(1-u)*.84;
-    c.strokeStyle="#b8f3ff";c.lineWidth=1.6;
-    c.beginPath();c.ellipse(0,42,23+u*46,4+u*9,0,0,TAU);c.stroke();
-  }
-  c.globalAlpha=1-fade;
-  // The lifted tail and crest sit behind the neck.
-  c.save();c.translate(-43,32);c.rotate(swing*.23-.2);
-  shape(c,[6,1,-21,-5,-29,-32,-6,-18,3,-38,15,-19],"#28798b","#142838");
-  line(c,"#64e3db",2,1,0,-20,-18);line(c,"#7bd8ec",2,2,-2,4,-24);
-  c.restore();
-  c.lineCap="round";
-  const out=band(c,-36,-38,29,38,"#43e0d4","#195579","#112444");
-  const skin=band(c,-5,-46,7,38,"#bef8db","#47b9b4","#1c6985");
-  const ribbons=[["#122337",39,0],[out,34,0],[skin,23,1],["#e6e59e",9,5]];
-  for(const [paint,width,offset] of ribbons){
-    c.beginPath();
-    c.moveTo(-42,31+offset);
-    c.bezierCurveTo(-14,51+offset,45,37+offset,19,16+offset);
-    c.bezierCurveTo(-8,-1+offset,-36+swing*5,headY+6+offset,headX,headY+offset);
-    c.lineWidth=width;c.strokeStyle=paint;c.stroke();
-  }
-  c.lineCap="butt";c.lineWidth=1.5;
-  for(let j=0;j<6;j++){
-    const y=j*5+headY+12, x=-25+j*3+swing*2;
-    shape(c,[x,y,x-10,y-6,x-6,y+5],"#488dae","#a2f4df");
-    line(c,"#246e81",1.5,x+5,y+3,x+12,y+1,x+16,y-1);
-    line(c,"#defff5",1,x+6,y+4,x+11,y+3);
-  }
-  c.save();c.translate(headX,headY);c.rotate(swing*.06+weak*.27-cast*.16);
-  // A fan of swept-back fins flares on the windup.
-  for(let i=0;i<3;i++){
-    c.save();c.rotate(-.32*i+cast*.11);
-    shape(c,[-8,5,-38-cast*6,-27,-18,-21,-4,-11],"#23607d","#132b40");
-    line(c,"#95f3f2",2,-14,0,-32,-22);
-    c.restore();
-  }
-  shape(c,[-6,-11,-18,-31,2,-17,10,-29,15,-14],"#edcd7d","#503b35");
-  shape(c,[-16,2,4,5,31,2,26,13+chin,6,16+chin,-11,12],"#2f3445","#152b44");
-  shape(c,[-9,10,25,10+chin,32,6+chin,22,17+chin,1,19+chin,-11,15],"#f5d987","#1b3548");
-  shape(c,[-20,1,-13,-15,5,-20,17,-11,34,-9,35,1,27,6,9,4,-8,8],skin,"#172d3e");
-  shape(c,[-8,-10,5,-18,16,-10,29,-8,14,-6],"#8eedce");
-  for(const x of [11,23])shape(c,[x,4,x+3,11+chin*.3,x+6,4],"#fffadd");
-  oval(c,"#123146",29,-4,2.7,1.5);
-  shape(c,[-7,-12,13,-9,5,-3,-2,-5],"#fff193","#152e46");
-  oval(c,"#102c44",6,-8,1.7,3.7);
-  line(c,"#eaf8ce",1.8,-7,-14,11,-11);
-  if(cast || attack)flare(c,28,7,18+chin,"#a7f7ff");
-  c.restore();
-}
-
-function colossus(c,t,{cast,attack,weak,fade}) {
-  const ice="#c4f9ff", seam="#102739", rise=weak*9+fade*22;
-  const rock=band(c,-40,-32,36,41,"#dbeaf4","#7593ac","#26384e");
-  function stone(x,y,s) {
-    c.save();c.translate(x,y);c.scale(s,s);
-    c.lineWidth=1.8;
-    shape(c,[-15,-2,-8,-14,8,-15,16,-8,12,10,3,15,-12,9],rock,seam);
-    shape(c,[-15,-2,-8,-14,8,-15,5,-11,-6,-9],"#c6dae4");
-    shape(c,[5,-10,15,-8,11,10,3,13,-4,4],"#364d65");
-    line(c,"#80cbe8",1.4,-12,-1,-4,4,3,-3,4,4);c.restore();
-  }
-  oval(c,"#10243766",0,46,56,7);
-  for (const side of [-1,1]){
-    const step=side*Math.sin(t*6.1)*3;
-    stone(side*15,32+step,1.08);
-    stone(side*16,41+step*.56,.78);
-  }
-  c.translate(0,rise+Math.sin(t*2)*2);
-  shape(c,[-34,-18,-20,-32,16,-36,32,-16,22,20,0,32,-23,21],rock,seam);
-  for(let i=-2;i<=2;i++){
-    const x=i*13;
-    shape(c,[x-14,-20,x-6,-51+Math.abs(i)*7,x+13,-16],"#486782",seam);
-    shape(c,[x-10,-29,x-6,-51+Math.abs(i)*7,x+4,-34,x-2,-37],ice);
-  }
-  for(const side of [-1,1]) {
-    c.save();c.scale(side,1);
-    stone(31,-17,1.17);
-    const fistHeight=18+side*Math.sin(t*3)*4-cast*33+attack*14+weak*4;
-    stone(41,fistHeight*.45,.81);
-    stone(40+attack*9,fistHeight,1.22);
-    for(let j=0;j<3;j++)stone(32+7*j+attack*9,fistHeight+9,.34);
-    c.restore();
-  }
-  stone(2,-29,1.12);
-  shape(c,[-10,-31,17,-33,8,-23,-4,-26],"#132438");
-  line(c,ice,3,-6,-29,3,-28);line(c,ice,3,8,-28,13,-30);
-  shape(c,[-18,-6,2,-13,22,-6,5,22],"#1e354e","#c0dfef");
-  shard(c,3,2,8,"#5bdfff");
-  star(c,1,-1,4+cast*4,ice);
-  flare(c,3,1,17+attack*13,"#72ecff");
-}
-
-function centurion(c,t,{cast,attack,weak,fade}){
-  const gold="#ffd786", trim="#432c30", iron="#263746";
-  const brass=band(c,-26,-29,32,13,"#ffe9a2","#ad6b32","#ffe4a4","#725136");
-  oval(c,"#30233177",0,43,50,7);
-  c.lineWidth=2;
-  const stride=Math.sin(t*6)*(4+attack*8);
-  for(const side of [-1,1]){
-    c.save();c.translate(side*(13+stride),0);
-    shape(c,[-8,12,8,14,8,36,15,41,13,46,-10,46],iron,trim);
-    shape(c,[-9,19,7,19,6,34,-8,31],brass,gold);
-    c.restore();
-  }
-  c.translate(0,weak*9+fade*22);
-  shape(c,[-9,-26,-34,-22,-45-stride,21,-26,14,-24,28,-2,21],"#9f2b33",trim);
-  shape(c,[-23,-16,-11,-27,17,-24,26,-12,17,21,-17,24],iron,trim);
-  for(let i=0;i<4;i++)shape(c,[-19,-16+i*8,20,-18+i*8,19,-10+i*8,0,-5+i*8,-19,-10+i*8],brass,trim);
-  c.save();c.translate(2,-30);c.rotate(weak*.3-cast*.12);
-  shape(c,[-24,7,-39,-7,-31,-24,-10,-35,10,-30,8,-20,-14,-18],"#9e2e36",trim);
-  for(let i=0;i<6;i++)line(c,"#ff845f",1.8,-32+i*7,-16-i*2,-23+i*5,-10-i*2);
-  shape(c,[-17,-2,-9,-18,7,-19,17,-8,17,10,9,16,-13,13],iron,trim);
-  shape(c,[-18,10,-18,-8,-10,-18,7,-20,20,-7,18,0,-6,-3,-11,10],brass,trim);
-  line(c,gold,3,-15,-5,20,-6);line(c,gold,2,11,-4,11,6);
-  oval(c,"#ffed98",4,1,3,1.5);c.restore();
-  c.translate(22+attack*9,-1-cast*5);
-  shape(c,[-20,-19,-1,-27,21,-18,20,15,0,30,-18,16],"#9d3237",trim);
-  shape(c,[-15,-15,0,-21,16,-15,16,11,0,24,-15,12],"#762736",gold);
-  ring(c,0,0,10,gold,2);shard(c,0,0,6,brass);
-}
-
-function heraldry(c,b,t,pose) {
-  const deck=b.definition.spec.deck, color=b.definition.spec.color;
-  for(const side of [-1,1]) {
-    c.save();c.scale(side,1);
-    c.translate(13,0);
-    const sweep=pose.cast*14+pose.attack*9+Math.sin(t*3)*5;
-    c.lineWidth=2;
-    if (deck==="bough" || deck==="cart"){
-      c.strokeStyle="#492e25";c.lineWidth=7;
-      path(c,[0,1,23,-31,26,-56,42,-73]);c.stroke();
-      line(c,color,2,2,1,24,-31,27,-56,43,-73);
-      for(let i=0;i<4;i++){
-        const y=-24-i*10;
-        line(c,"#533729",4,24,y,45+i*3,y-17);
-        oval(c,deck==="bough"?"#6d9d46":"#a0ab3d",47+i*3,y-18,12,5,-.56);
-        line(c,color,1,41+i*3,y-15,53+i*3,y-22);
-      }
-    } else if (deck==="dawn" || deck==="cloud") {
-      for(let i=0;i<7;i++){
-        const y=-66+sweep+i*15;
-        shape(c,[0,1,18,-23,85-i*5,y,64-i*6,y+14,20,22],
-          i%2?"#626b9b":"#a1b6d9",color);
-      }
-    } else if(deck==="mist" || deck==="log") {
-      for(let i=0;i<4;i++){
-        const y=-32+i*18;
-        c.beginPath();c.moveTo(4,y);c.bezierCurveTo(28,y-16,62,y+sweep,78,y-26);
-        c.quadraticCurveTo(52,y+16,8,y+11);c.fillStyle=color+"80";c.fill();
-      }
-    } else if(deck==="seal" || deck==="wheel") {
-      for(let i=0;i<4;i++){
-        const phi=-1.15+i*.77+Math.sin(t)*.15;
-        const x=Math.cos(phi)*63-12,y=Math.sin(phi)*63;
-        c.save();c.translate(x,y);c.rotate(phi);
-        shape(c,[-10,-15,10,-15,10,15,-10,15],"#302a47",color);
-        shard(c,0,0,5,color);c.restore();
-      }
-    }
-    c.restore();
-  }
-}
-
-export function drawGuardianBody(c,b,time,point) {
-  const spec=b.definition?.spec;
-  if(!spec)return false;
-  const pose={
-    cast:b.state==="TELL"?clamp(1-b.stateTime/b.currentAttack.tellDuration,0,1):0,
-    attack:b.state==="ATTACK"?Math.sin(Math.PI*clamp(b.currentAttack.elapsed/b.currentAttack.activeDuration,0,1)):0,
-    weak:b.state==="VULNERABLE"?1:0,
-    fade:b.state==="DEFEATED"?clamp(1-b.stateTime/1.5,0,1):0,
-  };
-  const body={boat:leviathan,crag:colossus,lift:centurion}[spec.deck];
-  c.save();c.translate(point.x+b.w/2,point.y+b.h/2);c.scale(b.facing||1,1);
-  c.lineJoin="round";c.globalAlpha=1-pose.fade;
-  if(body)body(c,time,pose);
-  else heraldry(c,b,time,pose);
-  c.restore();
-  return Boolean(body);
 }

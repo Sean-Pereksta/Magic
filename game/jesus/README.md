@@ -1,6 +1,6 @@
 # Jesus Runner — The Path of Miracles
 
-A single-player Canvas platformer at `/game/jesus/`. Start a new Journey, continue a checkpoint or open Region Select to inspect a destination. The Journal lists permanent gifts, miracle effects, discovered combinations, regional treasure counts and personal records.
+A single-player Canvas platformer at `/game/jesus/`. Start a new Journey, continue a checkpoint or open Region Select to inspect a destination. The Journal lists permanent gifts, miracle effects, discovered combinations, regional treasure counts and personal records. Open **Journal → Enemy guide** to study each region’s three champions and guardian. Switch between Ready, Windup and Strike to compare silhouettes and learn the timing cues.
 
 ## Journey
 
@@ -20,6 +20,10 @@ A single-player Canvas platformer at `/game/jesus/`. Start a new Journey, contin
 | Gates of Heaven | The celestial gates | The Celestial Trial | Glory of Heaven |
 
 Each seeded journey approaches a landmark through named districts. The route planner draws from a shared library of terrain, moving crossings, timed trials, eight exploration chambers and six reconnecting forks. Each region has its own itinerary, signature sequence, trio of regional enemies and three-phase guardian. The lower paths include optional healing springs. Watch for alternate high routes, concealed rewards, levers and guardian-held keys. At a guardian, land on the marked beacon for a longer opening and two extra damage on your next hit.
+
+### Precision courses
+
+Each new Journey chapter has two marked courses. Choose the high route for treasure and a power or the lower crossing for healing after a timed obstacle. The four designs are Millstone Ascent, The Shifting Docks, The Broken Canopy and The Sundial. Watch how the lift lines up with the next step, then land with the center of the runner’s feet on the glowing plate. Flying over it or standing on a conjured platform leaves the gate closed. A safe floor lets you retry the climb. Harder variants shorten the support cycle, narrow the landing zone from 90 to 64 to 48 world pixels and introduce collapsing steps and staggered hazards.
 
 Peaceful adds protection, slows threats and places extra checkpoints. Journey uses four hearts. Trials and Master limit healing and raise the route tier. Master also accelerates threats. One Life uses a separate checkpoint slot and requires reaching the end of the twelve-region campaign without dying. Starting over retains earned gifts and records.
 
@@ -55,16 +59,16 @@ Serve the repository root over HTTP and open `/game/jesus/`. No build step is ne
 python -m http.server 8080
 ```
 
-The game uses the existing [R2 image host](https://pub-3219e1df016149619783f45bf63280c8.r2.dev) and the local catalogs in `js/assets/`. Six terrain atlas families and four guardian sprite families supply the base art. Canvas layers add distinct regional views, approaching landmarks, moving water, lighting, weather, supports, guardian details and effects. The Leviathan, Colossus and Centurion have custom animated bodies. Optional dynamic sheets can fall back to the original art. Required sheets must match the catalog dimensions. The loader keeps four gameplay chunks resident and reuses shared art. Automatic, Low, Medium and High graphics and reduced motion are available in Settings.
+Serve the **art/** directory alongside the game. The local WebP sheets include the runner’s 24 actions, 36 regional enemies, 22 roaming enemies, 12 guardians, the pursuit wolf, the map, regional panoramas, architecture, hazards, pickups and spell effects. The game loads the current regional actors or guardian on demand. Warnings and contact markers use live simulation geometry. The game also uses the existing [R2 image host](https://pub-3219e1df016149619783f45bf63280c8.r2.dev) and the local catalogs in `js/assets/`. Existing tiles, props, projectile effects and mechanism animations work alongside the new paintings. Missing actor sheets fall back to the original animations. Required sheets must match the catalog dimensions. The loader keeps four gameplay chunks resident and reuses shared art. Automatic, Low, Medium and High graphics and reduced motion are available in Settings.
 
 Web Audio starts on a user gesture. Twelve regional scores use synthesized instruments, ambience and encounter cues. Music and effects have separate volume controls. Audio failure leaves the game playable.
 
 ## Save compatibility
 
-The browser key remains `jesusRunnerJourneyV3`. The `campaign` field distinguishes the twelve-region map. Existing region IDs, record keys, challenge records, permanent abilities and unlocked destinations carry over. Layouts 1 through 4 retain their original content identities. New chapters use layout 5. Saves include the chapter as well as the art biome, since multiple destinations share art. The Journal keeps the best fraction of collectibles and secrets independently, recording the actual counts from each attempt. Settings, keyboard bindings and touch layouts remain local to the current browser and origin.
+The browser key remains `jesusRunnerJourneyV3`. The `campaign` field distinguishes the twelve-region map. Existing region IDs, record keys, challenge records, permanent abilities and unlocked destinations carry over. Layouts 1 through 5 retain their original content identities. New chapters use layout 6. Continuing a checkpoint preserves that chapter’s route. Entering a region from the map generates the new precision courses. Saves include the chapter as well as the art biome, since multiple destinations share art. The Journal keeps the best fraction of collectibles and secrets independently, recording the actual counts from each attempt. Settings, keyboard bindings and touch layouts remain local to the current browser and origin.
 
 ## Verification
 
 From this directory, run `npm test` with Node.js 22 or later. After changes to physics or route geometry, rebuild the controller and geometry fingerprints with `node tests/build-route-proofs.mjs` before running the suite.
 
-The tests include fixed-step traversal proofs at four starting phases, sealed gates, legacy layout fingerprints, power interactions, optional springs, seeded route and event coverage, chapter save and retry flows, 12 guardian fights, 36 regional enemies, art and audio checks, and sustained movement simulation. The guardian simulations use a large health buffer to verify attack windows. The endurance test relocates the player through streamed sections. Check balance and frame rate on target devices during playtesting.
+The tests include atlas coverage and registration, 96 two-route precision replays, fixed-step traversal proofs at four starting phases, sealed gates, legacy layout fingerprints, power interactions, optional springs, seeded route and event coverage, chapter save and retry flows, 12 guardian fights, 36 regional enemies, art and audio checks, and sustained movement simulation. The guardian simulations use a large health buffer to verify attack windows. The endurance test relocates the player through streamed sections. Check balance and frame rate on target devices during playtesting.

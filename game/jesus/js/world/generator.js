@@ -14,7 +14,7 @@ import { chapterRoomFor } from "./chapter-rooms.js";
 import { planChapter, dressChapterChunk, plannedCollectibles } from "./chapter-paths.js";
 import { dressChapterEnemies, chapterSprites } from "../enemies/chapter-enemies.js";
 
-export const LAYOUT_VERSION=5;
+export const LAYOUT_VERSION=6;
 
 // Shuffle encounters between checkpoints. Keep a moving crossing and a
 // precision trial in each full stretch, even when a gate takes another slot.
@@ -136,7 +136,7 @@ export function createLevel({biome,chapter,region="countryside",seed=1,difficult
     gateIndices.add(index);
   }
   const plan=layoutVersion>=4?encounterPlan(count,gateIndices,random):null;
-  const itinerary=node?planChapter(world,node,gateIndices,plan):null;
+  const itinerary=node?planChapter(world,node,gateIndices,plan,peaceful):null;
   const proof=template=>{if(!checked.has(template))checked.set(template,validationFor(template,world.abilities));return checked.get(template);};
   for(let index=0;index<count;index++) {
     const progress=index/(count-1);
@@ -197,6 +197,8 @@ export function createLevel({biome,chapter,region="countryside",seed=1,difficult
         requiredGuardian:gateEncounter&&actualTemplate.guardianEligible!==false&&(numericSeed(runSeed+index*1367)%10<6)&&(numericSeed(runSeed+index*1367)%3===0)}:{})});
     if(stage){
       const descriptor=world.chunkPlan.at(-1);
+      if(stage.relay)descriptor.relay=true;
+      if(world.layoutVersion>=6&&index===1&&!stage.eventId)descriptor.highGifts=true;
       if(stage.eventId){
         descriptor.eventId=stage.eventId;
         descriptor.expedition=stage.expedition;
@@ -278,9 +280,9 @@ function stampChunk(world,descriptor) {
   const movementSurface=descriptor.index===0?chunk.platforms[0]:routes[0];
   const supply=(type,p,x)=>{if(p)chunk.pickups.push({id:`${prefix}:supply:${type}`,chunkIndex:descriptor.index,x,y:surfaceY(p,x+14)-48,w:28,h:28,type,collected:false});};
   const waterGift=world.chapter?descriptor.index%8===3:descriptor.index%2===0;
-  if(!world.chapter||descriptor.index%4===3)supply(waterGift?'water':'wind',movementSurface,descriptor.index===0?offset+245:(movementSurface?.x||offset)+20);
+  if(!descriptor.relay&&(!world.chapter||descriptor.index%4===3))supply(waterGift?'water':'wind',movementSurface,descriptor.index===0?offset+245:(movementSurface?.x||offset)+20);
   const fireSurface=routes[Math.min(3,routes.length-1)];
-  if(!world.chapter||descriptor.index%4===2)supply('fireRain',fireSurface,(fireSurface?.x||offset)+25);
+  if(!descriptor.relay&&(!world.chapter||descriptor.index%4===2))supply('fireRain',fireSurface,(fireSurface?.x||offset)+25);
   for(const pickup of chunk.pickups)groundPickup(pickup,chunk.platforms);
   // Preserve the hazard phases of saved seeds (the old scenery consumed 30 draws).
   for(let i=0;i<30;i++)random();

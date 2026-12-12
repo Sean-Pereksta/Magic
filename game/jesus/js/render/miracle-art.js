@@ -1,3 +1,4 @@
+import { gift, spell, shimmer } from './miracle-sprites.js';
 import { MIRACLES } from '../powers/miracles.js';
 import { clamp } from '../common.js';
 import { band, line, oval, polygon, glow, star, TAU, wrap } from './paint.js';
@@ -66,24 +67,34 @@ function glyph(c,id,ink) {
       star(c,0,0,id==='radiance'?8:14,PALE);
   }
 }
-export function drawEmblem(c,id,x,y,radius,time=0) {
-  const rare=MIRACLES[id]?.rare,ink=INK[id]||GOLD;
-  c.save();c.translate(x,y);c.scale(radius/20,radius/20);
-  glow(c,0,0,rare?43:34,ink+'b0');
-  if(rare){
-    c.save();c.rotate(time*.7);
-    for(let j=0;j<8;j++){c.rotate(TAU/8);polygon(c,GOLD,19,-4,27,0,19,4);}
-    c.restore();
+// The same cutouts appear in the world, pause list, Journal and Endless draft.
+// The gilded frame signals a rare pickup without hiding its distinct silhouette.
+export function drawEmblem(c, id, x, y, radius, time = 0) {
+  const rare = MIRACLES[id]?.rare, ink = INK[id] || GOLD;
+  c.save();
+  c.translate(x, y);
+  glow(c, 0, 0, radius * 1.65, ink + 'ae');
+  if (rare) shimmer(c, 'ring', 0, 0, radius * 2.68, 1, time * .6);
+  if (!gift(c, id, 0, 0, radius * (rare ? 1.72 : 2.1))) {
+    // Preserve the identity of each pickup if the optional sheet failed.
+    c.scale(radius / 20, radius / 20);
+    oval(c, '#13213a', 0, 0, 19);
+    glyph(c, id, ink);
   }
-  oval(c,'#241734',0,1,21);oval(c,band(c,0,-20,0,20,PALE,rare?GOLD:ink,'#975c36'),0,0,20);
-  oval(c,band(c,0,-18,0,18,'#354260','#0c1934','#202c43'),0,0,17.5);
-  c.strokeStyle='#ffffff50';c.lineWidth=1;c.beginPath();c.arc(0,0,15,3.45,5.47);c.stroke();
-  glyph(c,id,ink);c.restore();
+  c.restore();
 }
-export function drawGift(c,p,t) {
-  if(!Object.hasOwn(MIRACLES,p.type))return false;
-  const x=p.x+(p.w||28)/2,y=p.y+(p.h||28)/2+(p.grounded?0:Math.sin(t*3+p.x)*3);
-  drawEmblem(c,p.type,x,y,MIRACLES[p.type].rare?22:19,t);return true;
+
+export function drawGift(c, p, t) {
+  if (p.type !== 'wind' && !Object.hasOwn(MIRACLES, p.type)) return false;
+  const x = p.x + (p.w || 28) / 2;
+  const y = p.y + (p.h || 28) / 2 + (p.grounded ? 0 : Math.sin(t * 3 + p.x) * 3);
+  if (p.type === 'wind') return gift(c, p.type, x, y, 37);
+  const rare = MIRACLES[p.type].rare;
+  drawEmblem(c, p.type, x, y, rare ? 25 : 21, t);
+  const phase = wrap(t * .72 + p.x * .006, 1);
+  shimmer(c, 'gleam', x + 14 * Math.sin(phase * TAU), y - 16, 17,
+    Math.sin(phase * Math.PI), phase * 2);
+  return true;
 }
 export function drawHints(c,world,p,view,t) {
   const m=p.miracles||{},lantern=p.powers?.lantern;
@@ -95,14 +106,15 @@ export function drawHints(c,world,p,view,t) {
     if(x<view.x||x>view.x+view.w||y<view.y||y>view.y+view.h){
       if(dist<min){min=dist;closest={x,y};}return;
     }
-    glow(c,x,y,32,'#ffdc789e');star(c,x,y,8+2*Math.sin(t*3),PALE);
+    glow(c,x,y,32,'#ffdc789e');
+    if (!gift(c,'star',x,y,25+4*Math.sin(t*3))) star(c,x,y,8,PALE);
   }
   for(const e of world.pickups||[])if(!e.collected&&e.secret)beacon(e);
   for(const e of world.platforms||[]){
     if(!e.secret||e.dead||e.hidden||e.x>view.x+view.w||e.x+e.w<view.x)continue;
     if(!m.star&&Math.abs(p.x-e.x)>610)continue;
     line(c,GOLD,2,e.x,e.y,e.x+e.w,e.y);
-    star(c,e.x+e.w/2,e.y,5+Math.sin(3*t),PALE);
+    if (!spell(c,'gleam',e.x+e.w/2,e.y,21,21)) star(c,e.x+e.w/2,e.y,5,PALE);
   }
   if(lantern)for(const e of world.switches||[])if(!e.activated)beacon(e);
   if(closest){
@@ -111,84 +123,209 @@ export function drawHints(c,world,p,view,t) {
     polygon(c,GOLD,44,-7,58,0,44,7,48,0);c.restore();
   }
 }
-export function drawMiracles(c,world,view,t,q) {
+// Layered behind the runner, using the exact light-bridge surfaces the physics
+// step produced. Only the foam drifts, never the playable top or landing ends.
+function wave(c, x, y, width, facing, t, quality) {
   c.save();
-  for(const e of world.lightBridges||[]){
-    if(e.x>view.x+view.w||e.x+e.w<view.x)continue;
-    const wave=e.kind==='seaMiracle',water=wave||e.kind==='parting',ink=water?ICE:e.kind==='creation'?GOLD:'#fffbbc';
-    const x=e.x,y=e.y,w=e.w;
-    c.globalAlpha=clamp(e.life*6,.36,1);
-    c.fillStyle=band(c,0,y,0,y+(wave?64:21),ink,water?'#45d7feaf':'#ffca537a',ink+'00');
-    if(wave){
-      c.beginPath();c.moveTo(x,y);c.lineTo(x+w,y);c.quadraticCurveTo(x+w,y+100,x-96,y+64);c.closePath();c.fill();
-      for(let i=0;i<18*q;i++)oval(c,PALE+'b9',x+wrap(i*31-t*117,w),y+2*Math.sin(t*4+i),8,3);
-    }else c.fillRect(x,y,w,21);
-    line(c,PALE,3,x,y,x+w,y);
-    for(let j=0;j<w/30*q;j++)star(c,x+wrap(j*49+t*28,w),y+2,3+2*Math.sin(t*3+j),PALE);
-  }
-  for(const f of world.embers||[]){
-    if(f.x<view.x-32||f.x>view.x+view.w+32)continue;
-    c.globalAlpha=Math.min(1,f.life*2);glow(c,f.x,f.y-9,28,'#ff5204ec');
-    for(let j=0;j<3;j++){
-      const x=f.x+(j-1)*10;
-      polygon(c,j===1?PALE:GOLD,x-8,f.y-1,x+4,f.y-21-Math.cos(x+t*13)*9,x+9,f.y-2);
+  c.translate(x + width * .5, y);
+  c.scale(facing < 0 ? -1 : 1, 1);
+  const phase = Math.sin(t * 5);
+  spell(c, 'crest', -width * .16, 43 + phase * 2, width * .86, 113);
+  spell(c, 'ribbon', 0, 18, width, 57);
+  spell(c, 'spray', -width * .28, -5 + phase * 3, 84, 45);
+  if (quality > .46) {
+    // Water peels off the rear as the crest advances.
+    for (let i = 0; i < 4; i++) {
+      const k = wrap(t * 1.3 + i / 4, 1);
+      shimmer(c, 'bubble', -26 - 108 * k, -17 - Math.sin(k * Math.PI) * (18 + i * 4) + 35 * k, 6 + i, 1 - k);
     }
-  }
-  if(world.bolt){
-    const {x,y,life}=world.bolt;c.globalAlpha=clamp(life*6,0,1);
-    for(const d of [8,3])line(c,d===3?PALE:'#70cfffaa',d,x-56,view.y-20,x+8,y-134,x-10,y-116,x+9,y-87,x-12,y-51,x,y);
-    glow(c,x,y,64,'#9cfbff');
+    shimmer(c, 'spray', width * .35, 3 + phase * 3, 58, .7);
   }
   c.restore();
 }
 
-// Articulated feather fans open on the upstroke and trail on the glide.
-function wings(c,t,glide) {
-  for(const side of [-1,1]){
-    c.save();c.scale(side,1);c.rotate(glide?Math.sin(4*t)*.13:Math.sin(11*t)*.39);
-    for(let j=0;j<8;j++){
-      c.save();c.rotate(.105*j);
-      const len=54-j*3;
-      c.fillStyle=j%2?'#fff1c6':'#fffdf0';
-      c.strokeStyle='#b98d53';c.lineWidth=.9;
-      c.beginPath();c.moveTo(3,6);c.quadraticCurveTo(6,-21,len,-34);
-      c.quadraticCurveTo(len-3,-21,3,6);c.fill();c.stroke();c.restore();
+function bridge(c, e, t, quality) {
+  const { x, y, w, kind } = e;
+  const parted = kind === 'parting', gold = kind === 'creation';
+  const count = Math.ceil(w / 130);
+  const step = w / count;
+  for (let i = 0; i < count; i++) {
+    const center = x + (i + .5) * step;
+    spell(c, parted ? 'ribbon' : 'stone', center, y + 11, step + 1, parted ? 31 : 24);
+    if (quality > .46) {
+      const phase = wrap(t * .9 + center * .013, 1);
+      shimmer(c, parted ? 'bubble' : 'gleam', center + (phase - .5) * step, y - 5 - 12 * phase,
+        gold ? 14 : 10, Math.sin(phase * Math.PI));
+    }
+  }
+  if (!parted && !gold) {
+    c.fillStyle = band(c, 0, y - 5, 0, y + 26, '#a5fff400', '#76fff997', '#53dbec00');
+    c.fillRect(x, y - 5, w, 31);
+  }
+}
+
+export function drawMiracles(c, world, view, t, quality, facing = 1) {
+  c.save();
+  for (const e of world.lightBridges || []) {
+    const { x, y, w } = e;
+    if (x > view.x + view.w + 32 || x + w < view.x - 32 || y > view.y + view.h + 36 || y < view.y - 120) continue;
+    c.globalAlpha = clamp(e.life * 6, .36, 1);
+    if (e.kind === 'seaMiracle') wave(c, x, y, w, facing, t, quality);
+    else bridge(c, e, t, quality);
+    // A bright top keeps each temporary ledge clear, including during a fade.
+    line(c, PALE, 2.4, x, y, x + w, y);
+  }
+  for (const f of world.embers || []) {
+    if (f.x < view.x - 32 || f.x > view.x + view.w + 32 || f.y < view.y - 20 || f.y > view.y + view.h + 60) continue;
+    c.globalAlpha = Math.min(1, f.life * 2);
+    const height = 34 + 6 * Math.sin(f.x + t * 13);
+    if (quality > .46) glow(c, f.x, f.y - 9, 26, '#ff5204e0');
+    if (!spell(c, 'flame', f.x, f.y - height / 2, 42, height))
+      glow(c, f.x, f.y - 12, 21, '#ff5204ed');
+    if (quality > .75 && f.life > .75)
+      shimmer(c, 'embers', f.x, f.y - 21, 49, .82);
+  }
+  if (world.bolt) {
+    const { x, y, life } = world.bolt;
+    const length = Math.max(80, y - view.y + 26);
+    c.globalAlpha = clamp(life * 6, 0, 1);
+    if (!spell(c, 'bolt', x, y - length * .5, Math.min(215, length * .56), length))
+      line(c, PALE, 3, x - 24, y - length, x + 12, y - 90, x - 9, y - 65, x, y);
+    glow(c, x, y, 67, '#a1e8ffdf');
+    shimmer(c, 'gleam', x, y, 33 + 80 * life, .98);
+  }
+  c.restore();
+}
+
+// The shoulder is the anchor. The primaries follow the main wing stroke with
+// a short delay, folding close to the body when the runner dives.
+function wings(c, t, glide, ascent, quality) {
+  const angle = t * (glide ? 3.2 : 9);
+  const flap = glide ? .11 : .38;
+  const span = ascent ? 79 : 63;
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.rotate(Math.sin(angle) * flap);
+    if (quality > .46) {
+      c.save();
+      c.rotate(.36 + .14 * Math.sin(angle - .65));
+      spell(c, 'wing', span * .42, -span * .15, span * .82, span * .55);
+      c.restore();
+    }
+    spell(c, 'wing', span * .45, -span * .28, span, span * .72);
+    if (ascent && quality > .46) {
+      const k = wrap(t * .85 + side * .19, 1);
+      shimmer(c, 'feather', 38 + 19 * k, -5 + 60 * k, 14, Math.sin(k * Math.PI) * .9, k);
     }
     c.restore();
   }
 }
-export function drawPlayerLight(c,p,pos,t,q,chapter) {
-  const m=p.miracles||{},x=pos.x+p.w/2,y=pos.y+p.h*.44;
-  const bright=m.radiance||m.chariot||p.pillarTimer;
-  c.save();c.translate(x,y);
-  if(p.pillarTimer>0){
-    c.fillStyle=band(c,-26,0,26,0,'#ffcf3100','#fffbeaba','#ffcf3100');
-    c.fillRect(-26,-13,52,215);
-  }
-  if(bright||chapter==='garden'||chapter==='catacombs'||p.powers?.lantern)
-    glow(c,0,0,bright?110:90,bright?'#fff48df0':'#ffc14a91');
-  if((m.seraphim||m.ascent)&&!p.onGround)wings(c,t,p.state==='glide');
-  if((m.sprint||m.chariot||m.breeze)&&Math.abs(p.vx)>84){
-    for(let j=0;j<6*q;j++){
-      const end=-p.facing*(17+wrap(j*19+t*136,60));
-      line(c,m.breeze?ICE:GOLD,2,end,5*j,end+p.facing*14,5*j);
+
+function wake(c, p, m, t, quality, feet) {
+  const running = Math.abs(p.vx) > 84;
+  c.save();
+  c.scale(p.facing < 0 ? -1 : 1, 1);
+  if (m.chariot || (m.sprint && m.footsteps)) {
+    if (running) {
+      spell(c, 'blaze', -61, 9, 124, 64);
+      if (quality > .46) shimmer(c, 'embers', -53, 14, 105, .83, t);
+    }
+    shimmer(c, 'wheel', -12, 7, 68, .96, t * (running ? 8 : 1.5));
+  } else if (running && (m.sprint || m.breeze || p.boosts?.wind || p.dashTimer)) {
+    if (m.breeze || p.boosts?.wind) spell(c, 'gust', -57, 6, 112, 48);
+    const n = Math.ceil(5 * quality);
+    for (let i = 0; i < n; i++) {
+      const k = wrap(i / n + t * 2, 1);
+      shimmer(c, m.breeze ? 'feather' : 'gleam', -11 - k * 91, i * 8 - 12, 16 - 7 * k, 1 - k, .5);
     }
   }
-  for(let j=0;j<(m.angels||0);j++){
-    const a=t*2+j*TAU/(m.angels||1),u=Math.cos(a)*37,v=Math.sin(a)*35;
-    glow(c,u,v,15,'#ffe379');oval(c,PALE,u,v,5);star(c,u,v,9,GOLD);
+  if (p.swimming) {
+    for (let j = 0; j < 4; j++) {
+      const k = wrap(j * .25 + t * .7, 1);
+      shimmer(c, 'bubble', -8 - 27 * k, 27 - 54 * k, 6 + j, 1 - k);
+    }
+  } else if (p.swimLaunch || p.waterContact && (m.livingWater || m.waterStride || p.powers?.waterWalk)) {
+    spell(c, 'spray', -14, feet - 8, 75, 38);
+    if (m.thunder) shimmer(c, 'bolt', -25, feet - 16, 50, .9);
   }
-  if(m.stillness||m.magnet){
-    c.strokeStyle=m.stillness?'#b7fcfbcc':'#ffb5d4bb';c.lineWidth=2;
-    c.setLineDash([5,12]);c.lineDashOffset=-t*21;c.beginPath();c.arc(0,0,43,0,TAU);c.stroke();
+  c.restore();
+}
+// Reserve the outline around the body for defensive charges. Ambient effects
+// stay behind the runner and do not cover the next landing or enemy tells.
+export function drawPlayerLight(c, p, pos, t, quality, chapter) {
+  const m = p.miracles || {}, powers = p.powers || {};
+  const bright = m.radiance || m.chariot || p.pillarTimer;
+  const feet = p.h * .56;
+  c.save();
+  c.translate(pos.x + p.w / 2, pos.y + p.h * .44);
+  if (bright || chapter === 'garden' || chapter === 'catacombs' || powers.lantern)
+    glow(c, 0, 0, bright ? 110 : 90, bright ? '#fff48df0' : '#ffc14a91');
+
+  if (p.pillarTimer > 0) {
+    const height = 96 + 170 * clamp(1 - p.pillarTimer / .42, 0, 1);
+    c.save();
+    c.globalAlpha = Math.min(1, p.pillarTimer * 8);
+    spell(c, 'column', 0, height * .5 + 9, 104, height);
+    spell(c, 'embers', 0, 16, 87, 88);
+    c.restore();
   }
-  if(p.swimming){
-    for(let i=0;i<4;i++){
-      c.strokeStyle=ICE;c.lineWidth=1;c.beginPath();c.arc(-p.facing*(11+i*5),19-wrap(i*11+t*27,42),2+i%2,0,TAU);c.stroke();
+  if (m.radiance || p.abilityState === 'holy-light') {
+    const active = p.abilityState === 'holy-light';
+    const halo = active ? 120 - (p.attackTimer || 0) * 130 : 93 + 6 * Math.cos(t * 3);
+    c.save();
+    c.rotate(t * .44);
+    c.globalAlpha = active ? .94 : .68;
+    gift(c, 'radiance', 0, 0, halo);
+    c.restore();
+    if (quality > .46) shimmer(c, 'embers', 0, -4, halo * 1.15, .88);
+    if (m.angels && p.pulseDelay > .93) {
+      const k = (1.5 - p.pulseDelay) / .57;
+      shimmer(c, 'ring', 0, 0, 94 + k * 170, .59 * (1 - k), t);
     }
   }
-  if(m.mantle||m.intervention||p.powers?.finalGrace){
-    c.strokeStyle=GOLD;c.lineWidth=2;c.beginPath();c.ellipse(0,-38,13,3,0,0,TAU);c.stroke();
+  if (p.abilityState === 'fire-rain') {
+    spell(c, 'flame', 0, -6, 90, 94);
+    shimmer(c, 'embers', 0, -18, 138, .84, t);
+  }
+  const skyward = m.sprint && (powers.wings || m.seraphim);
+  if ((skyward || m.seraphim || m.ascent) && !p.onGround && !p.swimming)
+    wings(c, t, p.state === 'glide', m.ascent || skyward, quality);
+  wake(c, p, m, t, quality, feet);
+  if (m.stillness || p.peaceTimer) {
+    shimmer(c, 'ring', 0, 0, 99, .84, -t * .55);
+    shimmer(c, 'feather', Math.cos(t) * 41, Math.sin(t) * 41, 16, .95, t);
+  }
+  if (m.magnet) {
+    const count = Math.ceil(7 * quality);
+    for (let j = 0; j < count; j++) {
+      const a = t * 2 + j * 2.4;
+      const k = wrap(t * .95 + j / count, 1), r = (1 - k) * 64 + 25;
+      if (m.star && j % 2 === 0) {
+        gift(c, 'star', Math.cos(a) * r, Math.sin(a) * r, 11 + k * 6);
+      } else {
+        shimmer(c, 'gleam', Math.cos(a) * r, Math.sin(a) * r, 10 + k * 8, Math.sin(k * Math.PI), a);
+      }
+    }
+  }
+  if (m.heavenBread) {
+    const k = wrap(t * .7, 1);
+    shimmer(c, 'embers', 0, feet - 28 - k * 35, 53, Math.sin(k * Math.PI) * .82);
+  }
+  if (m.thunder && !p.waterContact) {
+    const z = -35 * (p.facing || 1);
+    shimmer(c, 'bolt', z, 2, 31, .75 + .18 * Math.cos(t * 6));
+  }
+  const charges = m.angels || 0;
+  for (let j = 0; j < charges; j++) {
+    const a = t * 2 + j * TAU / charges;
+    const u = Math.cos(a) * 41, v = Math.sin(a) * 40;
+    if (quality > .46) glow(c, u, v, 20, '#ffe379');
+    gift(c, 'angels', u, v, 20);
+  }
+  if (m.mantle || m.intervention || powers.finalGrace) {
+    const id = m.intervention ? 'intervention' : m.mantle ? 'mantle' : 'finalGrace';
+    gift(c, id, 0, -41 + Math.sin(t * 3) * 2, 22);
   }
   c.restore();
 }

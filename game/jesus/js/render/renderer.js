@@ -1,12 +1,15 @@
 import { Vista, drawOverlook } from './vistas.js';
 import { PALETTES } from './landmarks.js';
-import { drawVehicle, drawVine, drawPool, drawSupports, dressSurface, drawUpdraft, drawWaterfall, drawPursuer, drawSpring } from './journey-terrain.js';
+import { drawWaterDrop, drawPlatform, drawGateArt, drawSealArt, drawVehicle, drawVine, drawPool, drawSupports, dressSurface, drawUpdraft, drawWaterfall, drawPursuer, drawSpring } from './journey-terrain.js';
 import { drawGift, drawHints, drawMiracles, drawPlayerLight } from './miracle-art.js';
 import { drawGuardianArena, drawGuardianBody, drawGuardianAura, drawGuardianCurtain } from '../bosses/guardian-art.js';
 import { VIEW } from '../config.js';
 import { TRIAL_TYPES } from '../world/trial-hazards.js';
 import { drawTrialHazard } from './trial-hazards.js';
 import { drawFooting } from './footing.js';
+import { paintedRunnerReady } from '../assets/painted.js';
+import { drawRunner } from './runner-art.js';
+import { drawFoe, drawCrown } from '../enemies/painted-foes.js';
 import { drawEnemyAccent, enemyArt } from '../enemies/specialists.js';
 import { telegraphShapes } from '../bosses/boss-attacks.js';
 import { biomeKey, HAZARD_ART, DYNAMIC_HAZARD_ART, sampleFrame, namedFrame, AssetLoadError } from '../assets/asset-manager.js';
@@ -93,7 +96,8 @@ export class Renderer {
     this.reducedMotion=Boolean(game.settings?.reducedMotion);
     const forced={low:.45,medium:.7,high:1}[game.settings?.graphics];
     if(forced)this.quality=forced;
-    this.chapter=menu?'countryside':Object.hasOwn(PALETTES,world.chapter)?world.chapter:null;
+    const region=world.chapter??world.artChapter;
+    this.chapter=menu?'countryside':Object.hasOwn(PALETTES,region)?region:null;
     const motion=this.reducedMotion?0:menu?started/1000:time;
     if(this.chapter){
       if(this.vista?.id!==this.chapter)this.vista=new Vista(this.chapter);
@@ -135,7 +139,7 @@ export class Renderer {
     for(const e of world.props||[])if(e.kind!=='chamberBackdrop'&&!e.dead&&visible(e,view,180))this._decoration(e,biome,motion,false);
     for(const e of world.switches||[])if(visible(e,view,60))this._switch(e,time,world);
     if(world.bossArena)drawGuardianArena(ctx,game,time,view);
-    drawMiracles(ctx,world,view,motion,this.quality);
+    drawMiracles(ctx,world,view,motion,this.quality,game.player.facing);
     drawFooting(ctx,world,game.player,position(game.player,alpha),alpha);
     for(const e of world.hazards||[])if(!e.dead&&!e.swim&&visible(e,view,180)){
       if(e.creature){drawPursuer(ctx,e,motion);continue;}
@@ -182,7 +186,7 @@ export class Renderer {
   _terrain(world,biome,view) {
     const platforms=(world.platforms||[]).filter(p=>!p.dead&&!p.open&&!(p.kind==='gate'&&p.mandatory)&&!['collapsing','collapse'].includes(p.kind));
     for(let gy=Math.floor((view.y-32)/CELL);gy<=Math.floor((view.y+view.h)/CELL);gy++)for(let gx=Math.floor(view.x/CELL);gx<=Math.floor((view.x+view.w)/CELL);gx++) {
-      const x=gx*CELL,y=gy*CELL,parts=platforms.filter(p=>p.x+p.w>x-18&&p.x<x+CELL+18&&Math.max(p.y+(p.oneWay?100:p.h||64),p.supportBottom||0)>y-32&&p.y<y+CELL+100);
+      const x=gx*CELL,y=gy*CELL,parts=platforms.filter(p=>p.x+p.w>x-18&&p.x<x+CELL+18&&Math.max(p.y+(p.oneWay?100:p.h||64),p.supportBottom||0)>y-32&&p.y<y+CELL+(p.vehicle?200:100));
       if(!parts.length)continue;
       const key=`${biome}/${gx}/${gy}/${parts.map(p=>`${p.id}:${p.x}:${p.y}:${p.w}:${p.h}:${p.visualKind}:${p.supportBottom}:${p.supportStyle}`).join('|')}`;
       let cell=this.terrainCache.get(key);
@@ -194,7 +198,7 @@ export class Renderer {
           local.save();
           if(p.secret)local.globalAlpha=.52;
           if(p.vehicle)drawVehicle(local,p,p,0);
-          else this._staticPlatform(p,biome,bounds);
+          else if(!drawPlatform(local,p,this.chapter,bounds))this._staticPlatform(p,biome,bounds);
           dressSurface(local,p,this.chapter,bounds);
           local.restore();
         }
@@ -322,52 +326,54 @@ export class Renderer {
     const y=Math.max(top,view.y-70),height=Math.max(0,Math.min(bottom,view.y+view.h+70)-y);
     if(!height)return;
     ctx.save();ctx.beginPath();ctx.rect(gate.x-45,y-30,gate.w+90,height+60);ctx.clip();
-    // The stone jambs stay after opening and visibly join the ceiling and floor.
-    ctx.fillStyle=palette[0];ctx.fillRect(gate.x-15,y,15,height);ctx.fillRect(gate.x+gate.w,y,15,height);
-    ctx.strokeStyle=palette[1];ctx.lineWidth=2;
-    for(const x of [gate.x-13,gate.x+gate.w+12]){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.stroke();}
-    if(progress<1){
-      ctx.save();ctx.beginPath();ctx.rect(gate.x,top,gate.w,bottom-top);ctx.clip();
-      const shake=gate.opening?Math.sin(time*47)*(1-progress)*2:0;
-      ctx.translate(shake,0);
-      if(crumble){
-        const step=kind==='cave'?96:kind==='rubble'?43:74,columns=kind==='rubble'?3:2,half=gate.w/columns/2;
-        const first=Math.floor((y-top)/step),last=Math.ceil((y+height-top)/step);
-        for(let row=first;row<last;row++)for(let col=0;col<columns;col++){
-          const direction=col<(columns/2)?-1:1,phase=clamp((progress-(row%4)*.045)/.8,0,1);
-          const x=gate.x+col*gate.w/columns+direction*phase*55,by=top+row*step+phase*phase*170;
-          ctx.save();ctx.globalAlpha=1-phase;ctx.translate(x+half,by+step/2);ctx.rotate(direction*phase*.9);
-          ctx.fillStyle=(row+col)%3?palette[0]:palette[1];ctx.strokeStyle='#263332';ctx.lineWidth=3;
-          ctx.beginPath();ctx.moveTo(-half+2,-step*.35);ctx.lineTo(-5,-step/2);ctx.lineTo(half+3,-step*.28);ctx.lineTo(half-1,step*.36);ctx.lineTo(-3,step/2);ctx.lineTo(-half-3,step*.27);ctx.closePath();ctx.fill();ctx.stroke();
-          ctx.strokeStyle=palette[1];ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-half+6,-step*.24);ctx.lineTo(-3,-step*.36);ctx.lineTo(half-4,-step*.19);ctx.stroke();ctx.restore();
+    if(!drawGateArt(ctx,gate,y,height,time,progress)){
+      // The stone jambs stay after opening and visibly join the ceiling and floor.
+      ctx.fillStyle=palette[0];ctx.fillRect(gate.x-15,y,15,height);ctx.fillRect(gate.x+gate.w,y,15,height);
+      ctx.strokeStyle=palette[1];ctx.lineWidth=2;
+      for(const x of [gate.x-13,gate.x+gate.w+12]){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.stroke();}
+      if(progress<1){
+        ctx.save();ctx.beginPath();ctx.rect(gate.x,top,gate.w,bottom-top);ctx.clip();
+        const shake=gate.opening?Math.sin(time*47)*(1-progress)*2:0;
+        ctx.translate(shake,0);
+        if(crumble){
+          const step=kind==='cave'?96:kind==='rubble'?43:74,columns=kind==='rubble'?3:2,half=gate.w/columns/2;
+          const first=Math.floor((y-top)/step),last=Math.ceil((y+height-top)/step);
+          for(let row=first;row<last;row++)for(let col=0;col<columns;col++){
+            const direction=col<(columns/2)?-1:1,phase=clamp((progress-(row%4)*.045)/.8,0,1);
+            const x=gate.x+col*gate.w/columns+direction*phase*55,by=top+row*step+phase*phase*170;
+            ctx.save();ctx.globalAlpha=1-phase;ctx.translate(x+half,by+step/2);ctx.rotate(direction*phase*.9);
+            ctx.fillStyle=(row+col)%3?palette[0]:palette[1];ctx.strokeStyle='#263332';ctx.lineWidth=3;
+            ctx.beginPath();ctx.moveTo(-half+2,-step*.35);ctx.lineTo(-5,-step/2);ctx.lineTo(half+3,-step*.28);ctx.lineTo(half-1,step*.36);ctx.lineTo(-3,step/2);ctx.lineTo(-half-3,step*.27);ctx.closePath();ctx.fill();ctx.stroke();
+            ctx.strokeStyle=palette[1];ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-half+6,-step*.24);ctx.lineTo(-3,-step*.36);ctx.lineTo(half-4,-step*.19);ctx.stroke();ctx.restore();
+          }
+        }else{
+          const lift=ease*(bottom-top+40),segmentTop=Math.max(top,y+lift),segmentBottom=Math.min(bottom,y+height+lift),segmentHeight=Math.max(0,segmentBottom-segmentTop);
+          ctx.translate(0,-lift);ctx.fillStyle=palette[0];ctx.fillRect(gate.x,segmentTop,gate.w,segmentHeight);
+          const blocks=this._asset(`${biome}-blocks`,false);
+          if(blocks&&!iron){ctx.globalAlpha=.75;this._fillTiles(blocks,gate.x,top,gate.w,bottom-top,{...view,y:view.y+lift});ctx.globalAlpha=1;}
+          if(iron){
+            ctx.fillStyle='#19232b';ctx.fillRect(gate.x,segmentTop,gate.w,segmentHeight);ctx.strokeStyle=palette[1];ctx.lineWidth=5;
+            for(let x=gate.x+7;x<gate.x+gate.w;x+=13){ctx.beginPath();ctx.moveTo(x,segmentTop);ctx.lineTo(x,segmentBottom);ctx.stroke();}
+          }
+          ctx.strokeStyle=kind==='fortress'?'#302e2b':palette[1];ctx.lineWidth=kind==='fortress'?7:3;
+          for(let by=Math.floor(segmentTop/64)*64;by<segmentBottom;by+=64){ctx.beginPath();ctx.moveTo(gate.x,by);ctx.lineTo(gate.x+gate.w,by);ctx.stroke();}
+          if(kind==='fortress'){
+            ctx.strokeStyle=palette[2];ctx.lineWidth=2;
+            for(let by=Math.floor(segmentTop/64)*64;by<segmentBottom;by+=64)for(const x of [gate.x+9,gate.x+gate.w-9]){ctx.beginPath();ctx.arc(x,by,2,0,Math.PI*2);ctx.stroke();}
+          }
+          if(seal){ctx.globalAlpha=.22+.1*Math.sin(time*3);ctx.fillStyle=palette[2];ctx.fillRect(gate.x+8,segmentTop,gate.w-16,segmentHeight);ctx.globalAlpha=1;}
+          if(kind==='temple'){
+            ctx.strokeStyle=palette[2];ctx.lineWidth=2;
+            for(let by=Math.floor(segmentTop/120)*120;by<segmentBottom;by+=120){ctx.beginPath();ctx.moveTo(gate.x+gate.w/2,by+14);ctx.lineTo(gate.x+gate.w-10,by+42);ctx.lineTo(gate.x+gate.w/2,by+70);ctx.lineTo(gate.x+10,by+42);ctx.closePath();ctx.stroke();}
+          }
+          if(kind==='slab'){
+            ctx.strokeStyle='rgba(18,28,28,.7)';ctx.lineWidth=3;
+            for(let by=Math.floor(segmentTop/190)*190;by<segmentBottom;by+=190){ctx.beginPath();ctx.moveTo(gate.x+4,by);ctx.lineTo(gate.x+gate.w*.7,by+30);ctx.lineTo(gate.x+gate.w*.5,by+55);ctx.stroke();}
+          }
+          ctx.strokeStyle=palette[2];ctx.lineWidth=2;ctx.strokeRect(gate.x+6,top+5,gate.w-12,bottom-top-10);
         }
-      }else{
-        const lift=ease*(bottom-top+40),segmentTop=Math.max(top,y+lift),segmentBottom=Math.min(bottom,y+height+lift),segmentHeight=Math.max(0,segmentBottom-segmentTop);
-        ctx.translate(0,-lift);ctx.fillStyle=palette[0];ctx.fillRect(gate.x,segmentTop,gate.w,segmentHeight);
-        const blocks=this._asset(`${biome}-blocks`,false);
-        if(blocks&&!iron){ctx.globalAlpha=.75;this._fillTiles(blocks,gate.x,top,gate.w,bottom-top,{...view,y:view.y+lift});ctx.globalAlpha=1;}
-        if(iron){
-          ctx.fillStyle='#19232b';ctx.fillRect(gate.x,segmentTop,gate.w,segmentHeight);ctx.strokeStyle=palette[1];ctx.lineWidth=5;
-          for(let x=gate.x+7;x<gate.x+gate.w;x+=13){ctx.beginPath();ctx.moveTo(x,segmentTop);ctx.lineTo(x,segmentBottom);ctx.stroke();}
-        }
-        ctx.strokeStyle=kind==='fortress'?'#302e2b':palette[1];ctx.lineWidth=kind==='fortress'?7:3;
-        for(let by=Math.floor(segmentTop/64)*64;by<segmentBottom;by+=64){ctx.beginPath();ctx.moveTo(gate.x,by);ctx.lineTo(gate.x+gate.w,by);ctx.stroke();}
-        if(kind==='fortress'){
-          ctx.strokeStyle=palette[2];ctx.lineWidth=2;
-          for(let by=Math.floor(segmentTop/64)*64;by<segmentBottom;by+=64)for(const x of [gate.x+9,gate.x+gate.w-9]){ctx.beginPath();ctx.arc(x,by,2,0,Math.PI*2);ctx.stroke();}
-        }
-        if(seal){ctx.globalAlpha=.22+.1*Math.sin(time*3);ctx.fillStyle=palette[2];ctx.fillRect(gate.x+8,segmentTop,gate.w-16,segmentHeight);ctx.globalAlpha=1;}
-        if(kind==='temple'){
-          ctx.strokeStyle=palette[2];ctx.lineWidth=2;
-          for(let by=Math.floor(segmentTop/120)*120;by<segmentBottom;by+=120){ctx.beginPath();ctx.moveTo(gate.x+gate.w/2,by+14);ctx.lineTo(gate.x+gate.w-10,by+42);ctx.lineTo(gate.x+gate.w/2,by+70);ctx.lineTo(gate.x+10,by+42);ctx.closePath();ctx.stroke();}
-        }
-        if(kind==='slab'){
-          ctx.strokeStyle='rgba(18,28,28,.7)';ctx.lineWidth=3;
-          for(let by=Math.floor(segmentTop/190)*190;by<segmentBottom;by+=190){ctx.beginPath();ctx.moveTo(gate.x+4,by);ctx.lineTo(gate.x+gate.w*.7,by+30);ctx.lineTo(gate.x+gate.w*.5,by+55);ctx.stroke();}
-        }
-        ctx.strokeStyle=palette[2];ctx.lineWidth=2;ctx.strokeRect(gate.x+6,top+5,gate.w-12,bottom-top-10);
+        ctx.restore();
       }
-      ctx.restore();
     }
     // Gate and unlock objects carry the same glyph; one item cannot be mistaken
     // for another seal when adjacent streamed encounters overlap.
@@ -599,6 +605,7 @@ export class Renderer {
     }
     if(p.type==='water') {
       const ctx=this.ctx,x=p.x+(p.w||28)/2,y=p.y+(p.h||28)/2+Math.sin(time*3.4+p.x*.02)*3;
+      if(drawWaterDrop(ctx,x,y)){this.drawnSprites++;return;}
       ctx.save();ctx.translate(x,y);ctx.shadowColor='#65dfff';ctx.shadowBlur=12;
       const fill=ctx.createLinearGradient(0,-22,0,20);fill.addColorStop(0,'#edffff');fill.addColorStop(.45,'#58d9f4');fill.addColorStop(1,'#1677b9');
       ctx.fillStyle=fill;ctx.strokeStyle='#ecddad';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-22);
@@ -619,12 +626,25 @@ export class Renderer {
     if(s.exploration){
       if(s.kind==='key'||s.kind==='relic')return;
       const ctx=this.ctx,gate=world?.platforms?.find(g=>g.unlockIds?.includes(s.id)),palette=GATE_PALETTES[biomeKey(world?.biome||'ruins')]||GATE_PALETTES.ruins;
-      ctx.save();ctx.fillStyle=s.activated?palette[2]:palette[0];ctx.strokeStyle=palette[1];ctx.lineWidth=3;
-      const y=s.y+s.h-(s.kind==='pressure'?10:6);ctx.fillRect(s.x-8,y,s.w+16,10);ctx.strokeRect(s.x-8,y,s.w+16,10);
-      if(s.kind==='switch'){
-        ctx.strokeStyle=palette[2];ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(s.x+s.w/2,y);ctx.lineTo(s.x+s.w/2+(s.activated?13:-13),y-30);ctx.stroke();
+      if(!drawSealArt(ctx,s,time)){
+        ctx.save();ctx.fillStyle=s.activated?palette[2]:palette[0];ctx.strokeStyle=palette[1];ctx.lineWidth=3;
+        const y=s.y+s.h-(s.kind==='pressure'?10:6);ctx.fillRect(s.x-8,y,s.w+16,10);ctx.strokeRect(s.x-8,y,s.w+16,10);
+        if(s.kind==='switch'){
+          ctx.strokeStyle=palette[2];ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(s.x+s.w/2,y);ctx.lineTo(s.x+s.w/2+(s.activated?13:-13),y-30);ctx.stroke();
+        }
+        ctx.restore();
       }
-      ctx.restore();this._lockGlyph(gate?.id,s.x+s.w/2,s.y-23,11,palette[2]);this.drawnSprites++;return;
+      if(s.requiresLanding&&!s.activated){
+        const x=s.x+s.w/2,y=s.y+s.h;
+        const pulse=this.reducedMotion?0:Math.cos(time*5)*3;
+        ctx.save();
+        ctx.shadowColor="#ffb13f";ctx.shadowBlur=10;
+        ctx.strokeStyle="#fff199";ctx.lineWidth=3;
+        ctx.beginPath();ctx.moveTo(s.x,y);ctx.lineTo(s.x+s.w,y);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(x-7,y-21+pulse);ctx.lineTo(x,y-15+pulse);ctx.lineTo(x+7,y-21+pulse);ctx.stroke();
+        ctx.restore();
+      }
+      this._lockGlyph(gate?.id,s.x+s.w/2,s.y-23,11,palette[2]);this.drawnSprites++;return;
     }
     const entry=this._asset('collectibles-atlas');if(!entry)return;
     const frame=namedFrame(entry.meta,s.activated?'sun-relic':'checkpoint-lantern');
@@ -645,6 +665,9 @@ export class Renderer {
     }
   }
   _sprite(id,e,seconds,alpha=1,opacity=1) {
+    if(id.startsWith('player.jesus.')&&drawRunner(this.ctx,e,id.slice(13),position(e,alpha),seconds,opacity)){
+      this.drawnSprites++;return;
+    }
     const entry=this._asset(id);if(!entry)return;
     const frame=sampleFrame(entry.meta,seconds),point=position(e,alpha),pivot=frame.origin||entry.meta.origin,c=frame.collider||entry.meta.collider,scale=e.spriteScale||e.h/(c?.height||frame.rect.height),ctx=this.ctx;
     ctx.save();ctx.globalAlpha=opacity;ctx.translate(point.x+e.w/2,point.y+e.h);ctx.scale((e.facing||e.patrol||1)*scale,scale);
@@ -662,7 +685,7 @@ export class Renderer {
       else if(p.ledgeTimer)action='recover';
       else if(p.swimming)action='jump';
     }
-    if(action==='glide'&&!this.assets.get('player.jesus.glide'))action='fall';
+    if(action==='glide'&&!paintedRunnerReady()&&!this.assets.get('player.jesus.glide'))action='fall';
     ctx.save();
     let poseTime=p.animTime??p.stateTime??time;
     if(p.sliding&&moving){
@@ -690,24 +713,29 @@ export class Renderer {
     if(p.dashTimer>0&&!p.wallRunTimer)this._effect({type:'fx-dash-trail',x:p.x+p.w/2-p.facing*24,y:p.y+p.h,time:p.animTime||0,scale:.36,facing:p.facing},false);
     if(p.boosts?.wind>0&&Math.abs(p.vx)>100)this._effect({type:'fx-sandals-speed-trail',x:p.x+p.w/2-p.facing*20,y:p.y+p.h,time:time%.6,scale:.26,facing:p.facing},false);
     if(p.powers?.shield&&p.shieldActive>0)this._effect({type:'fx-shield-pulse',x:p.x+p.w/2,y:p.y+p.h,time,scale:.46},false);
-    if(p.state==='glide')this._effect({type:'fx-wings-flight-aura',x:p.x+p.w/2,y:p.y+p.h,time,scale:.4},false);
+    if(p.state==='glide'&&!p.miracles?.seraphim&&!p.miracles?.ascent&&!(p.miracles?.sprint&&p.powers?.wings))this._effect({type:'fx-wings-flight-aura',x:p.x+p.w/2,y:p.y+p.h,time,scale:.4},false);
   }
   _enemy(e,time,alpha) {
     let state=e.animState||e.state||(Math.abs(e.vx||0)>2?'move':'idle');if(state==='attack2')state='attack';
     if(!['idle','move','attack','hurt','death'].includes(state))state=e.dead?'death':'move';
-    this._sprite(`enemy-${e.spriteType||enemyArt(e.type)}-${state}`,e,e.animTime??time,alpha,e.dead?clamp((e.fade??.6)/.6,0,1):1);
-    drawEnemyAccent(this.ctx,e,position(e,alpha),time);
+    const pos=position(e,alpha),motion=this.reducedMotion?0:time;
+    if(drawFoe(this.ctx,e,pos,state,time,this.reducedMotion))this.drawnSprites++;
+    else this._sprite(`enemy-${e.spriteType||enemyArt(e.type)}-${state}`,e,e.animTime??time,alpha,e.dead?clamp((e.fade??.6)/.6,0,1):1);
+    drawEnemyAccent(this.ctx,e,pos,motion);
     if(e.elite&&!e.dead){
-      const ctx=this.ctx,point=position(e,alpha),x=point.x+e.w/2,y=point.y-22,width=Math.max(40,e.w);
-      ctx.save();ctx.strokeStyle=e.requiredGuardian?'#ffc397':'#f5db8d';ctx.fillStyle='rgba(27,32,39,.8)';ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(x-11,y-4);ctx.lineTo(x-12,y-13);ctx.lineTo(x-5,y-9);ctx.lineTo(x,y-18);ctx.lineTo(x+5,y-9);ctx.lineTo(x+12,y-13);ctx.lineTo(x+11,y-4);ctx.closePath();ctx.fill();ctx.stroke();
+      const ctx=this.ctx,point=pos,x=point.x+e.w/2,y=point.y-22,width=Math.max(40,e.w);
+      ctx.save();
+      if(!drawCrown(ctx,x,y,motion)){
+        ctx.strokeStyle=e.requiredGuardian?'#ffc397':'#f5db8d';ctx.fillStyle='rgba(27,32,39,.8)';ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(x-11,y-4);ctx.lineTo(x-12,y-13);ctx.lineTo(x-5,y-9);ctx.lineTo(x,y-18);ctx.lineTo(x+5,y-9);ctx.lineTo(x+12,y-13);ctx.lineTo(x+11,y-4);ctx.closePath();ctx.fill();ctx.stroke();
+      }
       ctx.fillStyle='#25303b';ctx.fillRect(x-width/2,y+2,width,5);ctx.fillStyle=e.requiredGuardian?'#f7b18c':'#ebce7a';ctx.fillRect(x-width/2,y+2,width*clamp((e.hp??1)/(e.maxHp??e.hp??1),0,1),5);
       ctx.globalAlpha=.18+.08*Math.sin(time*3);ctx.strokeStyle='#f5d68d';ctx.beginPath();ctx.ellipse(x,point.y+e.h,Math.max(26,e.w*.7),8,0,0,Math.PI*2);ctx.stroke();ctx.restore();
     }
   }
   _boss(b,time,alpha) {
     const state=b.animState||({INTRO:'idle',IDLE:'idle',TELL:'attack',ACTIVE:'attack2',RECOVER:'idle',VULNERABLE:'hurt',HURT:'hurt',DEFEATED:'death'}[b.state]||'idle');
-    if(!drawGuardianBody(this.ctx,b,this.reducedMotion?0:time,position(b,alpha)))
+    if(!drawGuardianBody(this.ctx,b,this.reducedMotion?0:time,position(b,alpha),this.chapter))
       this._sprite(`enemy-${b.spriteType||b.definition?.id||b.kind||b.id}-${state}`,b,b.animTime??b.stateTime??time,alpha,b.state==='DEFEATED'?clamp(b.fade??1,0,1):1);
     drawGuardianAura(this.ctx,b,this.reducedMotion?0:time,position(b,alpha));
   }
