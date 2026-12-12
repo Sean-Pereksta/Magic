@@ -1,4 +1,4 @@
-import { mergeStaticMeshes } from "./hearthmouse-habitat.mjs";
+import { staticMaterialKey, createSceneryBatch, disposeSceneryBatch } from "./hearthmouse-scenery-palette.mjs";
 import { registerFrameVisualStage } from "./hearthmouse-performance-manager.mjs";
 
 const STATIC_NAMES = /^(?:living-floor|kitchen-floor|north-wall|south-wall|west-wall|east-wall|ceiling|partition|north-baseboard|south-baseboard|west-baseboard|east-baseboard|living-rug|sofa-|coffee-table-|bookcase|book-|east-lower-cabinets|north-lower-cabinets|east-counter|north-counter|island-|dining-table-|chair-|window-frame-|pantry-shelf-|pantry-box-|reading-chair-|window-bench-|study-desk|study-bed|study-mattress|study-rug|laundry-folding-table|laundry-table-leg)/;
@@ -18,44 +18,62 @@ export function staticBatchEligible(node, root, dynamic = new Set()) {
 export function batchStaticScenery(engine, I) {
   const root = engine.world.root;
   let state = stateByWorld.get(root);
-  if (!state) stateByWorld.set(root, state = { sources: new Map(), groups: new Map(), signature: "" });
+  if (!state) {
+    stateByWorld.set(root, state = { groups: new Map() });
+    // Three propagates a forced matrix refresh from auto-updating parents even
+    // to hidden children. Only the house and scene anchors are stationary.
+    for (const anchor of [engine.scene, root]) {
+      if (!anchor?.matrixAutoUpdate) continue;
+      anchor.updateMatrix();
+      anchor.matrixAutoUpdate = false;
+    }
+  }
   const dynamic = new Set();
   for (const prop of engine.__expansion?.dynamicProps?.values() ?? []) dynamic.add(prop.mesh);
   for (const door of engine.__expansion?.roomDoors ?? []) dynamic.add(door.mesh);
+  // Only live descendants join a batch. A campaign can replace an entire
+  // layout without detaching each of its children from their old parents.
+  const groups = new Map();
   root.traverse(node => {
-    if (!staticBatchEligible(node, root, dynamic)) return;
-    if (!state.sources.has(node) && node.visible) state.sources.set(node, { baseVisible: true });
+    if (!staticBatchEligible(node, root, dynamic) || node.userData.__hearthmouseStructureRemoved) return;
+    if (!node.visible && !node.userData.__staticBatched) return;
+    const key = `${node.parent.uuid}:${staticMaterialKey(node)}:${node.castShadow}:${node.receiveShadow}:${node.renderOrder}:${node.layers.mask}`;
+    let group = groups.get(key);
+    if (!group) groups.set(key, group = { nodes: [], signature: "" });
+    group.nodes.push(node);
+    group.signature += `${node.id}:${node.geometry.id}:${node.material.id};`;
   });
-  const groups = new Map(); let signature = "";
-  for (const [node] of state.sources) {
-    if (!node.parent || node.userData.__hearthmouseStructureRemoved || dynamic.has(node)) continue;
-    const key = `${node.parent.uuid}:${node.material.uuid}:${node.castShadow}:${node.receiveShadow}:${node.renderOrder}:${node.layers.mask}`;
-    let nodes = groups.get(key); if (!nodes) groups.set(key, nodes = []); nodes.push(node);
-    signature += `${node.id}:${node.geometry.uuid}:${key};`;
-  }
-  if (signature === state.signature) return state.groups.size;
   const next = new Map();
-  for (const [key, nodes] of groups) {
+  for (const [key, { nodes, signature }] of groups) {
     if (nodes.length < 2) continue;
+    const existing = state.groups.get(key);
+    if (existing?.signature === signature && existing.batch.parent === existing.parent) {
+      next.set(key, existing);
+      continue;
+    }
     const first = nodes[0], parent = first.parent;
-    const batch = new I.Mesh(mergeStaticMeshes(I, nodes, parent), first.material);
+    const batch = createSceneryBatch(I, nodes, parent);
     batch.name = "static-furniture-visual-batch"; batch.userData.__staticVisualBatch = true;
     batch.castShadow = first.castShadow; batch.receiveShadow = first.receiveShadow;
     batch.renderOrder = first.renderOrder; batch.layers.mask = first.layers.mask;
     // Merged geometry has fresh bounds in parent space. The renderer can skip
     // invisible furniture batches while room unlock visibility still comes from the parent.
     batch.updateMatrix(); batch.matrixAutoUpdate = false;
-    next.set(key, { batch, nodes, parent });
+    next.set(key, { batch, nodes, parent, signature });
   }
-  for (const { batch, nodes } of state.groups.values()) {
-    batch.removeFromParent(); batch.geometry.dispose();
+  for (const [key, group] of state.groups) {
+    if (next.get(key) === group) continue;
+    const { batch, nodes } = group;
+    disposeSceneryBatch(batch);
     for (const node of nodes) { node.visible = !node.userData.__hearthmouseStructureRemoved; delete node.userData.__staticBatched; }
   }
-  for (const { batch, nodes, parent } of next.values()) {
+  for (const [key, group] of next) {
+    if (state.groups.get(key) === group) continue;
+    const { batch, nodes, parent } = group;
     parent.add(batch);
     for (const node of nodes) { node.visible = false; node.userData.__staticBatched = true; node.updateMatrix(); node.matrixAutoUpdate = false; }
   }
-  state.groups = next; state.signature = signature;
+  state.groups = next;
   const manager = engine.__expansion?.performanceManager;
   if (manager) manager.stats.staticDrawsSaved = [...next.values()].reduce((n, group) => n + group.nodes.length - 1, 0);
   return next.size;
@@ -64,7 +82,14 @@ export function batchStaticScenery(engine, I) {
 registerFrameVisualStage("bake-static-scenery", engine => {
   const I = globalThis.window?.HearthmouseInternals;
   if (!I || !engine.__livingHouse?.root) return;
-  const revision = `${engine.snapshot.night}:${engine.__expansion?.routeRevision}:${engine.world.root.children.length}`;
-  if (engine.__staticSceneryRevision === revision) return;
-  batchStaticScenery(engine, I); engine.__staticSceneryRevision = `${engine.snapshot.night}:${engine.__expansion?.routeRevision}:${engine.world.root.children.length}`;
-}, 0.8);
+  const root = engine.world.root;
+  const state = stateByWorld.get(root);
+  const revision = engine.__expansion?.routeRevision;
+  const layout = engine.__giantHouse?.root;
+  if (state && state.layout === layout && state.night === engine.snapshot.night &&
+      state.revision === revision && state.children === root.children.length) return;
+  batchStaticScenery(engine, I);
+  Object.assign(stateByWorld.get(root), {
+    layout, night: engine.snapshot.night, revision, children: root.children.length,
+  });
+});

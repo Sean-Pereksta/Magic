@@ -91,6 +91,8 @@ test("LOS samples invalidate on meaningful state, topology, movement, rotation, 
   assert.equal(shouldInvalidateLosSample(sample, { ...current, routeRevision: 5 }), true);
   assert.equal(shouldInvalidateLosSample(sample, { ...current, targetRoom: "dining" }), true);
   assert.equal(shouldInvalidateLosSample(sample, { ...current, targetX: 1.3 }), true);
+  assert.equal(shouldInvalidateLosSample(sample, { ...current, catY: 0.12 }), true);
+  assert.equal(shouldInvalidateLosSample(sample, { ...current, targetY: 0.12 }), true);
   assert.equal(shouldInvalidateLosSample(sample, { ...current, yaw: Math.PI / 4 }), true);
   assert.equal(shouldInvalidateLosSample(sample, { ...current, distanceSquared: 0.25 }), true);
 });

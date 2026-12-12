@@ -1,7 +1,21 @@
-HEARTHMOUSE — BROWSER EDITION
+HEARTHMOUSE — A HOUSE OF GIANTS
 =============================
 
-Open index.html in a modern desktop browser to play.
+Extract the entire folder. From that folder, run python -m http.server 8000
+and open http://localhost:8000 in a modern browser. A local web server is
+needed for JavaScript module imports. No model downloads are needed.
+
+Choose a mode and house above Leave the Nest. Classic lasts twelve nights.
+Exploration opens the rooms and removes the timer and catches. Endless
+charges winter stores every twelve nights. Hardcore gives you one life.
+Colony Builder rewards construction and Custom lets you choose the opening
+event, start night and clock. Checkpoints are local to this browser and site.
+
+Climb behind the sofa to the attic or look for gold bands in the kitchen.
+Cross the upstairs gallery to the greenhouse. The dormer and ivy lead
+outside, with a ground-level entrance past the nest. Give yourself room to
+sprint before jumping between the salvaged pieces in the attic. Listen for
+the cat landing behind you. A high ledge is no guarantee of safety.
 
 Controls
 --------
@@ -11,7 +25,10 @@ Hold left mouse    Drag-to-look fallback
 Q / R              Turn left / right fallback
 Shift              Sprint
 Ctrl or C          Creep quietly
-Space              Hop
+Space              Jump or pull up at a ledge
+Push toward gold   Climb or pull up. Back away to let go.
+F                  Drop a bulky meal before climbing a narrow cord
+J                  Night task, house, season, roles and nest upgrades
 Run over food      Pick it up automatically
 E                  Settle in for dawn while inside the nest
 1 / 2 / 3          Choose Cautious / Balanced / Desperate while in the nest
@@ -21,6 +38,8 @@ Mobile
 ------
 Left stick         Move; pull gently to creep, farther to walk, fully to run
 Right stick        Control facing direction and look
+Up arrow           Jump or pull up
+Journal            Tap the task to see tonight’s objective and event
 Rest Until Dawn    Appears at the bottom center while safely inside the nest
 Colony Risk        Tap the small top-left policy button while inside the nest
 
@@ -40,8 +59,8 @@ risk and flee only from an immediate chase or interception threat.
 Allied mice keep hold of carried food while panic-scurrying, hiding, and
 recovering a blocked route, then resume their delivery to the nest.
 
-Cat pressure scales with colony size: Biscuit joins Mabel at 8 total mice, and
-Pepper becomes the third active cat at 15 total mice.
+Mabel is patient. Biscuit leaps farther but needs time to recover. Pepper
+tries to cut off your last observed direction. Break sight and change course.
 
 The house changes every night. Food, doors, cover, noise, patrol focus, and
 temporary passages can all shift. New rooms open throughout the 12-night

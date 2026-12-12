@@ -1,3 +1,4 @@
+import { rebuildOccluderSpatialIndex, occluderCandidatesForSight } from "./hearthmouse-sight-index.mjs";
 import { canReuseActorPath, rememberActorPath, foodLoad } from "./hearthmouse-survival-core.mjs";
 import { isFoodPositionClear } from "./hearthmouse-habitat.mjs";
 import {
@@ -382,7 +383,7 @@ export function selectNightPlan(seed, night, previousEventId = "") {
 }
 
 export function roomUnlocked(roomId, night, temporaryRoomId = null) {
-  if (["living", "kitchen"].includes(roomId)) return true;
+  if (["living", "kitchen", "backyard"].includes(roomId)) return true;
   if (roomId === "laundry") return night >= 3 || temporaryRoomId === roomId;
   if (roomId === "study") return night >= 6 || temporaryRoomId === roomId;
   const room = ROOM_DEFINITIONS.find((candidate) => candidate.id === roomId);
@@ -533,6 +534,7 @@ export function installEnginePatches(I) {
   proto.chooseNightEvent = function expandedNightEvent(night) {
     const expansion = ensureExpansion(this);
     const plan = selectNightPlan(expansion.campaignSeed, night, expansion.previousEventId);
+    this.applyGiantNightPlan?.(plan, night);
     expansion.previousEventId = plan.event.id;
     expansion.currentPlan = plan;
     expansion.planNight = night;
@@ -544,6 +546,7 @@ export function installEnginePatches(I) {
     this.eventName = plan.event.name;
     this.eventDescription = `${plan.event.description}${unlockText}`;
     applyNightPlan(this, plan);
+    this.prepareGiantHouse?.(night);
   };
 
   proto.spawnFood = function expandedSpawnFood() {
@@ -966,73 +969,24 @@ export function rebuildStaticSpatialIndexes(engine, expansion) {
     shelterGrid.insert(shelter, shelter.position.x, shelter.position.z);
   }
 
+  // Ground A* issues many point checks per step. Inflate the static index
+  // once for the largest agent so each check visits only its own cell.
+  // The exact circle/collider test still reads each live active flag.
+  const solids = engine.world.colliders;
+  const ground = expansion.spatial.ground ??= new SpatialGrid(.85);
+  ground.clear();
   const colliderGrid = expansion.spatial.colliders;
   colliderGrid.clear();
   for (let index = 0; index < engine.world.colliders.length; index++) {
     const collider = engine.world.colliders[index];
+    ground.insertBounds(collider,collider.minX-.23,collider.minZ-.23,collider.maxX+.23,collider.maxZ+.23);
     colliderGrid.insertBounds(collider, collider.minX, collider.minZ, collider.maxX, collider.maxZ);
   }
+  if(Object.isExtensible(solids)){
+    ground.count = solids.length;
+    Object.defineProperty(solids, "groundIndex", {value:ground,configurable:true});
+  }
   rebuildOccluderSpatialIndex(engine, expansion);
-}
-
-function rebuildOccluderSpatialIndex(engine, expansion) {
-  const grid = expansion.spatial.occluders;
-  const fallbacks = expansion.scratch.occluderFallbacks;
-  const sight = expansion.sight;
-  grid.clear();
-  fallbacks.length = 0;
-  const occluders = engine.world.occluders;
-  for (let index = 0; index < occluders.length; index++) {
-    const object = occluders[index];
-    const geometry = object?.geometry;
-    if (!geometry || object.children?.length) {
-      if (object) fallbacks.push(object);
-      continue;
-    }
-    if (!geometry.boundingSphere) geometry.computeBoundingSphere?.();
-    const sphere = geometry.boundingSphere;
-    if (!sphere?.center || !Number.isFinite(sphere.radius)) {
-      fallbacks.push(object);
-      continue;
-    }
-    object.updateWorldMatrix?.(true, false);
-    sight.occluderCenter.copy(sphere.center).applyMatrix4(object.matrixWorld);
-    sight.occluderScale.set(1, 1, 1);
-    object.getWorldScale?.(sight.occluderScale);
-    const radius = sphere.radius * Math.max(
-      Math.abs(sight.occluderScale.x),
-      Math.abs(sight.occluderScale.y),
-      Math.abs(sight.occluderScale.z),
-    );
-    grid.insertBounds(
-      object,
-      sight.occluderCenter.x - radius,
-      sight.occluderCenter.z - radius,
-      sight.occluderCenter.x + radius,
-      sight.occluderCenter.z + radius,
-    );
-  }
-}
-
-function occluderCandidatesForSight(expansion, start, probes, count) {
-  let minX = start.x, maxX = start.x;
-  let minZ = start.z, maxZ = start.z;
-  for (let index = 0; index < count; index++) {
-    const probe = probes[index];
-    minX = Math.min(minX, probe.x);
-    maxX = Math.max(maxX, probe.x);
-    minZ = Math.min(minZ, probe.z);
-    maxZ = Math.max(maxZ, probe.z);
-  }
-  // The sight rays are only centimeters apart. Share their conservative
-  // broad-phase list and let each ray still test its own exact geometry.
-  const objects = expansion.spatial.occluders.queryAabb(
-    minX, minZ, maxX, maxZ,
-    expansion.scratch.occluderObjects,
-  );
-  const fallbacks = expansion.scratch.occluderFallbacks;
-  for (let index = 0; index < fallbacks.length; index++) objects.push(fallbacks[index]);
-  return objects;
 }
 
 function rebuildPatrolRoomIndex(world, expansion) {
@@ -1248,10 +1202,13 @@ function targetVisibilityExact(engine, expansion, cat, targetId, targetPosition)
     catRoom,
     targetRoom,
     catX: catPosition.x,
+    catY: catPosition.y,
     catZ: catPosition.z,
     targetX: targetPosition.x,
     targetZ: targetPosition.z,
-    targetY: targetId === "player" ? (engine.playerElevation ?? 0) : targetPosition.y,
+    targetY: targetId === "player"
+      ? Math.max(engine.playerElevation ?? 0, (engine.playerEyeY ?? 0.066) - 0.066)
+      : Math.max(0, (targetPosition.y ?? 0.025) - 0.025),
     yaw: cat.yaw + cat.lookYaw * 0.5,
     distanceSquared: dx * dx + dz * dz,
   };
@@ -1271,22 +1228,20 @@ function targetVisibilityExact(engine, expansion, cat, targetId, targetPosition)
   let visible = 0;
   if (!performanceManager.roomsCouldShareLineOfSight(catRoom, targetRoom)) {
     visible = 0;
-  } else if (sight.flatDirection.length() < 0.001) {
-    visible = 1;
   } else {
+    // At paw range the muzzle can extend past the target. Skip yaw there,
+    // but still check each ray for a shelf, wall or floor between actors.
+    const underMuzzle = current.distanceSquared < 0.22 ** 2 || sight.flatDirection.lengthSq() < 1e-6;
     sight.flatDirection.normalize();
     const fieldOfView = cat.state === "chase" ? 132 : cat.state === "suspicious" || cat.state === "search" ? 116 : 92;
-    if (sight.flatDirection.dot(sight.forward) >= Math.cos(fieldOfView * Math.PI / 360)) {
+    if (underMuzzle || sight.flatDirection.dot(sight.forward) >= Math.cos(fieldOfView * Math.PI / 360)) {
       const probes = sight.probes;
       probes[0].set(targetPosition.x, 0.095, targetPosition.z - 0.025);
       probes[1].set(targetPosition.x, 0.057, targetPosition.z);
       probes[2].set(targetPosition.x - 0.035, 0.06, targetPosition.z + 0.018);
       probes[3].set(targetPosition.x + 0.035, 0.06, targetPosition.z + 0.018);
       probes[4].set(targetPosition.x, 0.038, targetPosition.z + 0.06);
-      if (targetId === "player") {
-        const height = Math.max(0, (engine.playerEyeY ?? 0.066) - 0.066);
-        for (const probe of probes) probe.y += height;
-      }
+      if (current.targetY) for (const probe of probes) probe.y += current.targetY;
       const tier = performanceManager.catIntelligenceTier(cat);
       const probeCount = tier === "adjacent" ? 2 : 5;
       if (tier === "distant" || !performanceManager.takeSightRays(cat, probeCount)) {
@@ -1436,6 +1391,7 @@ function buildExpandedHouse(engine, expansion, I) {
     if (!group) {
       group = new I.Group();
       group.name = `expanded-house-room-${roomId}`;
+      freezeStaticTransform(group);
       roomGroups.set(roomId, group);
       roomRoot.add(group);
       registerRoomRenderGroup(world, roomId, group);
@@ -1543,9 +1499,11 @@ function buildExpandedHouse(engine, expansion, I) {
   addHorizontalWall("rebuilt-main-north", -6.38, -6.95, 10.48, [{ center: -1.3, width: 1.4 }, { center: 4.5, width: 1.25 }]);
   disableBase("south-wall");
   disableBase("south-baseboard");
-  addHorizontalWall("rebuilt-main-south", 6.38, -10.48, 10.48, [{ center: 3.6, width: 1.4 }], 0xa99f8c);
+  addHorizontalWall("rebuilt-main-south", 6.38, -10.48, 10.48, [{ center: -8.55, width: 1.36 }, { center: 3.6, width: 1.4 }], 0xa99f8c);
   disableBase("laundry-east-wall");
   addVerticalWall("rebuilt-laundry-east", 15, 1.84, 6.26, [{ center: 4.05, width: 1.2 }]);
+  // The original trunk occupies the new doorway to the children’s room.
+  disableBase("study-trunk");
   disableBase("study-north-wall");
   addHorizontalWall("rebuilt-study-north", -10.68, -10.38, -5.02, [{ center: -7.7, width: 1.15 }], 0xa99f8c);
   disableBase("study-east-wall");
@@ -1715,6 +1673,7 @@ function addExpandedFoodSpawns(world, I) {
     world.foodSpawns.push({ position: new V(x, 0.018, z), kind, value, room, unlockNight, prizeId, prizeEffect });
   };
   [
+    [-8.48, 8.13, "cereal", 1, "backyard", 1], [-5.42, 10.33, "nut", 2, "backyard", 1],
     [-3.8, -7.5, "cereal", 1, "hallway", 2], [-0.8, -9.3, "cracker", 2, "hallway", 2],
     [3.1, -7.4, "nut", 2, "pantry", 4], [5.9, -10.2, "cheese", 3, "pantry", 4], [4.8, -9.1, "cracker", 5, "pantry", 4, "pantry-seed-tin", "winter-cache"],
     [1.4, 8.1, "cereal", 1, "dining", 5], [4.5, 9.3, "cheese", 3, "dining", 5], [3.3, 10.7, "nut", 4, "dining", 5],
@@ -1733,6 +1692,7 @@ function createNavigationEdges(I) {
   const V = I.Vector3;
   const edge = (a, b, x, z, options = {}) => ({ a, b, point: new V(x, 0.025, z), ...options });
   return [
+    edge("living", "backyard", -8.55, 6.38),
     edge("living", "kitchen", 0, 0, { dynamicProp: "main-shortcut" }),
     edge("living", "study", -7.65, -6.18, { unlockNight: 6 }),
     edge("kitchen", "laundry", 10.25, 4.05, { unlockNight: 3 }),
@@ -2480,6 +2440,7 @@ function availableFood(engine, expansion, mouse, radius) {
     const food = objects[index];
     const metadata = expansion.foodCandidateCache.get(food);
     if (!metadata || food.deposited || food.carriedBy || food.reservedBy || !food.mesh.visible) continue;
+    if (food.mesh.position.y > 0.14) continue; // Colony foragers walk on the ground.
     if (metadata.nestDistance > radius) continue;
     if ((mouse.blockedFoodUntil?.get(food.id) ?? 0) > engine.time) continue;
     if (!isRoomAccessible(engine, expansion, metadata.room)) continue;
@@ -2794,6 +2755,7 @@ function isRoomAccessible(engine, expansion, roomId) {
 }
 
 function roomForPosition(x, z) {
+  if (x < 0 && z > 6.5 && z <= 13.8) return "backyard";
   for (let index = 0; index < ROOM_DEFINITIONS.length; index++) {
     const room = ROOM_DEFINITIONS[index];
     if (x >= room.minX - 0.12 && x <= room.maxX + 0.12 && z >= room.minZ - 0.12 && z <= room.maxZ + 0.12) return room.id;

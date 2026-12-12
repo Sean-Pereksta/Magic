@@ -26,7 +26,8 @@ test("all authored decor, trap anchors, and event props pass the shared circulat
 });
 
 test("every doorway protects its whole opening plus a deep cat turning funnel", () => {
-  assert.equal(DOORWAY_CORRIDORS.length, 15);
+  assert.equal(DOORWAY_CORRIDORS.length, 16);
+  assert.deepEqual(DOORWAY_CORRIDORS.find(door => door.id === "garden-door")?.rooms, ["living", "backyard"]);
   assert.ok(AGENT_CLEARANCES.cat > AGENT_CLEARANCES.mouse);
   for (const doorway of DOORWAY_CORRIDORS) {
     const bounds = doorwayProtectedBounds(doorway);

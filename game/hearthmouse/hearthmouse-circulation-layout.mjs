@@ -55,6 +55,9 @@ export const HEARTHMOUSE_ROOM_DEFINITIONS = freeze([
 ]);
 
 const baseRooms = [
+  room("backyard", "Backyard", 1, -10.5, 0, 6.62, 13.8, "carpet", 1, 0x364c35, {
+    foodWeight: 0.8, cover: 0.35, light: 0.4, noise: 0.55, trapWeight: 0, identity: "woodpile, potting bench and ivy shortcut",
+  }),
   room("living", "Living Room", 1, -10.5, 0.1, -6.5, 6.5, "carpet", 0, 0x6b5a4a, {
     foodWeight: 1, cover: 0.72, light: 0.62, noise: 0.3, trapWeight: 0.45, identity: "nest-side shelter",
   }),
@@ -104,6 +107,7 @@ const doorway = (id, x, z, width, depth, travelAxis, rooms, extra = {}) => freez
 // depth is the entire protected entrance funnel, deliberately extending well
 // into both connected rooms instead of protecting only the door's center point.
 export const DOORWAY_CORRIDORS = freeze([
+  doorway("garden-door", -8.55, 6.38, 1.36, 2.2, "z", ["living", "backyard"]),
   doorway("main-shortcut", 0, 0, 1.65, 2.2, "x", ["living", "kitchen"]),
   doorway("study-door", -7.65, -6.33, 1.18, 2.2, "z", ["living", "study"]),
   doorway("laundry-door", 10.35, 4.05, 1.2, 2.2, "x", ["kitchen", "laundry"]),
@@ -126,6 +130,9 @@ const lane = (id, roomId, minX, maxX, minZ, maxZ, kind = "travel") => freeze({
 });
 
 export const TRAVEL_LANES = freeze([
+  lane("garden-entry", "backyard", -9.83, -7.94, 6.38, 8.22),
+  lane("garden-bend", "backyard", -9.83, -9.12, 8.11, 10.72),
+  lane("garden-crossing", "backyard", -9.83, -0.86, 9.94, 10.81),
   lane("hallway-center", "hallway", -4.45, 1.72, -9.35, -8.45),
   lane("hallway-spine", "hallway", -1.78, -0.82, -11.78, -6.3),
   lane("hallway-north-branch", "hallway", -3.42, 0.88, -11.48, -10.68),

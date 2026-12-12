@@ -383,3 +383,20 @@
   .title-copy { min-width: 0; }
   .title-copy h1 { font-size: clamp(1.7rem, 10vw, 4.3rem); }
 }
+.giant-leap,.giant-climb-tip {
+  position:absolute; z-index:9; color:#ffe2a2; background:#18170ddb;
+  border:1px solid #efbd667d; box-shadow:0 2px 12px #11070050;
+}
+.giant-leap { right:max(34px,env(safe-area-inset-right)); bottom:151px; width:49px; height:49px;
+  border-radius:50%; touch-action:none; font:700 26px/1 system-ui; }
+.giant-leap:active { background:#ae6928; }
+.giant-climb-tip { left:50%; transform:translateX(-50%); bottom:14%; border-radius:19px;
+  pointer-events:none; text-align:center; font:600 12px/1.3 system-ui; padding:6px 12px; }
+@media (pointer:coarse) {
+  .giant-climb-tip { bottom:21%; font-size:10px; max-width:42vw; padding:4px 8px; }
+  .survival-drop-food { bottom:155px; right:92px; padding:8px; font-size:9px; }
+}
+@media (pointer:coarse) and (max-height:430px) {
+  .giant-leap { bottom:119px; width:45px; height:45px; }
+  .survival-drop-food { bottom:123px; }
+}

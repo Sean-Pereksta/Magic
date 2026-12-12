@@ -325,7 +325,7 @@ function updateNoiseZones(engine, state) {
   if (engine.snapshot?.phase !== "foraging") return;
   const currentTime = engine.time ?? 0;
   const speed = engine.playerVelocity?.length?.() ?? 0;
-  const playerZone = findNoiseZone(engine.playerPosition?.x ?? Infinity, engine.playerPosition?.z ?? Infinity);
+  const playerZone = (engine.playerElevation ?? 0) < 0.05 && findNoiseZone(engine.playerPosition?.x ?? Infinity, engine.playerPosition?.z ?? Infinity);
   state.playerZoneId = playerZone?.id ?? null;
   if (playerZone && speed > 0.24) {
     const cadence = playerZone.cadence * (speed > 1.25 ? 0.52 : speed > 0.75 ? 0.72 : 1);

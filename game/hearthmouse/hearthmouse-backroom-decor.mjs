@@ -33,6 +33,7 @@ const identity = (wall, lowerWall, trim, floor, accent, treatment, landmark, lig
 // furniture tint.  The rendering pass uses them for full wall faces, lower-wall
 // construction, trim, floors, light fixtures, and room-specific pattern work.
 export const ROOM_VISUAL_IDENTITIES = Object.freeze({
+  backyard: identity(0x704c30, 0x415434, 0x4d3929, 0x364c35, 0xb8738c, "moonlit-slate-and-cedar", "foxgloves under the carriage lanterns", { color: 0xffc777, intensity: 0.88 }, { ambience: "outside-wind" }),
   hallway: identity(0x726b54, 0x625742, 0x3a2b21, 0x59463b, 0x9b805d, "aged-olive-wallpaper", "gallery runner and console", { color: 0xffd29a, intensity: 0.34 }, { ambience: "old-house-clock" }),
   study: identity(0x29443a, 0x392c22, 0x241c17, 0x3d3028, 0xb8894f, "green-library-paneling", "walnut book wall and writing desk", { color: 0xffbd72, intensity: 0.72, point: true }, { crown: true, lowerHeight: 1.02, ambience: "paper-and-clock" }),
   pantry: identity(0xb6a978, 0x8b7146, 0x60462f, 0x78674b, 0xc49a49, "mustard-plaster-and-shelves", "towering wall of food", { color: 0xffcf86, intensity: 0.56, point: true }, { ambience: "paper-rustle" }),
@@ -70,6 +71,16 @@ export function validateRoomIdentities(identities = ROOM_VISUAL_IDENTITIES) {
 }
 
 export const BACKROOM_DECORATIONS = Object.freeze([
+  // A level slate walk skirts both beds, regardless of the nightly plan.
+  ...[[-9.48, 8.13], [-9.58, 8.9], [-9.46, 9.72], [-9.0, 10.34],
+    [-8.16, 10.49], [-7.26, 10.4], [-6.36, 10.32], [-5.54, 10.36],
+    [-4.65, 10.51], [-3.78, 10.36], [-2.92, 10.25], [-2.07, 10.38]].map(([x, z], i) =>
+    D("slate", `garden-slate-${i}`, "backyard", x, z, 0.64, 0.53, 0.008, [0x80918c, 0x77766a, 0x727f84][i % 3], { collide: false })),
+  ...[[-10.13, 8.7], [-10.13, 11.7], [-9.35, 13.36], [-7.97, 13.36],
+    [-5.74, 13.33], [-4.48, 13.28], [-1.87, 13.35], [-0.43, 11.83]].map(([x, z], i) =>
+    D("foxglove", `garden-foxglove-${i}`, "backyard", x, z, 0.4, 0.4, 0.58 + (i % 3) * 0.13, [0xac6482, 0x9f89bb, 0xe8be92][i % 3], { collide: false })),
+  ...[-8.7, -3.1].map((x, i) => D("lantern", `garden-lantern-${i}`, "backyard", x, 13.48, 0.31, 0.22, 1.32, 0x3e3430, { collide: false, landmark: true })),
+
   // Hallway / study wing: wall-biased pieces keep the central running lane open.
   D("shelf", "hall-wall-shelf", "hallway", -4.4, -7.45, 0.46, 1.32, 1.58, 0x564235),
   D("chair", "hall-reading-chair", "hallway", -4.34, -10.2, 0.58, 0.58, 0.92, 0x6d5748),
@@ -243,6 +254,7 @@ function installBackroomDecor(engine, I) {
 
   const root = new I.Group();
   root.name = "hearthmouse-backroom-decor";
+  freezeStatic(root);
   world.root.add(root);
 
   const roomGroups = new Map();
@@ -251,6 +263,7 @@ function installBackroomDecor(engine, I) {
     if (group) return group;
     group = new I.Group();
     group.name = `hearthmouse-room-identity-${roomId}`;
+    freezeStatic(group);
     group.userData.roomId = roomId;
     group.userData.unlockNight = ROOM_LAYOUTS.find((room) => room.id === roomId)?.unlockNight ?? 1;
     root.add(group);
@@ -295,11 +308,14 @@ function installBackroomDecor(engine, I) {
     emissive = 0x000000,
     emissiveIntensity = 0,
     rotationY = 0,
+    rotationZ = 0,
   } = {}) => {
     const mesh = new I.Mesh(geometry(w, h, d), material(color, roughness, metalness, emissive, emissiveIntensity));
     mesh.name = name;
+    mesh.userData.staticScenery = mesh.userData.sceneryPalette = !emissive;
     mesh.position.set(x, y, z);
     mesh.rotation.y = rotationY;
+    mesh.rotation.z = rotationZ;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     parent.add(mesh);
@@ -447,7 +463,8 @@ function installBackroomDecor(engine, I) {
 
   for (const room of ROOM_LAYOUTS) {
     const visual = ROOM_VISUAL_IDENTITIES[room.id];
-    if (visual) addRoomArchitecture(room, visual);
+    // The yard already has a lawn and open-air fence built with the layout.
+    if (visual && room.id !== "backyard") addRoomArchitecture(room, visual);
   }
 
   const addCollider = (spec, height = spec.h) => {
@@ -720,9 +737,44 @@ function installBackroomDecor(engine, I) {
     }
   };
 
+  const addGardenDetail = ({ kind, name, x, z, w, d, h, color }) => {
+    const palette = ROOM_VISUAL_IDENTITIES.backyard;
+    if (kind === "slate") {
+      const rotationY = Math.sin(z * 5 + x) * 0.3;
+      addPart(name, x, h * 0.5, z, w, h, d, color, { rotationY });
+      addPart(`${name}-edge`, x + 0.045, h * 0.45, z, w * 0.93, h, d * 0.94, color, { rotationY: rotationY + 0.25 });
+      addPart(`${name}-lichen`, x - 0.13, h + 0.001, z + 0.15, 0.12, 0.002, 0.05, 0x778654, { rotationY });
+    } else if (kind === "foxglove") {
+      addPart(name, x, h / 2, z, 0.016, h, 0.016, 0x5d7a3c);
+      for (let i = 0; i < 4; i++) {
+        const sign = i % 2 ? 1 : -1;
+        addPart(`${name}-leaf-${i}`, x + 0.066 * sign, h * (0.12 + 0.09 * i), z, 0.18, 0.028, 0.056, i % 2 ? 0x507347 : 0x759454,
+          { rotationY: 0.42 * sign, rotationZ: 0.53 * sign });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4, size = 0.072 - i * 0.006;
+        const cx = x + size * 0.65 * Math.cos(a), cz = z + size * 0.65 * Math.sin(a);
+        const y = h * (0.53 + 0.09 * i);
+        addPart(`${name}-bell-${i}`, cx, y, cz, size, size * 1.24, size, color, { rotationY: -a, rotationZ: 0.32 });
+        addPart(`${name}-pollen-${i}`, cx, y - size * 0.67, cz, size * 0.61, 0.012, size * 0.61, 0xffd79c, { rotationY: -a });
+      }
+    } else {
+      const y = h - 0.18;
+      addPart(name, x, y, z + 0.08, w * 0.48, 0.54, 0.095, palette.trim);
+      addPart(`${name}-glass`, x, y, z, w * 0.59, 0.26, d * 0.8, 0xf5cc81,
+        { emissive: palette.light.color, emissiveIntensity: palette.light.intensity });
+      for (const side of [-1, 1]) {
+        addPart(`${name}-cap-${side}`, x, y + 0.15 * side, z, w, 0.045, d, color);
+        addPart(`${name}-rib-${side}`, x + 0.092 * side, y, z - 0.085, 0.028, 0.3, 0.025, color);
+      }
+      addPart(`${name}-finial`, x, y + 0.208, z, 0.064, 0.08, 0.064, 0xb08a42);
+    }
+  };
+
   for (const spec of BACKROOM_DECORATIONS) {
     activePartParent = roomGroup(spec.room);
-    if (spec.kind === "shelf") addShelf(spec);
+    if (spec.room === "backyard") addGardenDetail(spec);
+    else if (spec.kind === "shelf") addShelf(spec);
     else if (spec.kind === "chair") addChair(spec);
     else if (spec.kind === "stack") addStack(spec);
     else if (spec.kind === "basket") addBasket(spec);
