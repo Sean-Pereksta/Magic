@@ -504,6 +504,43 @@
  #hud #joystickKnob{left:23px;top:23px}
  #hud #attackButton{right:max(6px,env(safe-area-inset-right));height:72px;width:72px}
 }
+
+/* Live atlas. The clock stays reachable when the map fills the screen. */
+#ruler .rv-head-actions{align-items:center}
+#ruler #rvClock{display:flex;gap:6px;align-items:center;justify-content:center;min-width:88px;color:#f8d98a;border-color:#b79962;background:#352f20}
+#ruler #rvClock[aria-pressed=true]{background:linear-gradient(#204a39,#123327);border-color:#629970;color:#adf5bd}
+#rvClock svg{width:14px;height:14px;fill:currentColor}
+#rvClock[aria-pressed=false] .rv-running,#rvClock[aria-pressed=true] .rv-stopped,
+#rvExpand[aria-pressed=false] .rv-shrink,#rvExpand[aria-pressed=true] .rv-grow{display:none}
+#rvTools{position:absolute;left:9px;top:55px;display:grid;gap:4px}
+#ruler #rvTools button{display:grid;place-items:center;width:44px;padding:0;background:#0b2222ee;box-shadow:0 2px 8px #04131260}
+#rvTools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+#ruler.rv-full #rvDesk,#ruler.rv-picking #rvTools,#ruler.rv-full #rvKey{display:none}
+#ruler.rv-full #rvStage{grid-column:1/-1;grid-row:2/-1}
+#ruler #rvTracking{position:absolute;left:50%;top:9px;transform:translateX(-50%);max-width:calc(100% - 136px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#0c2525ed;color:#c9f9d8;border-color:#8ac6a2}
+#ruler .rv-force-choice{grid-template-columns:minmax(0,1fr) auto auto}
+#ruler #rvWatch{padding:6px 10px}
+#ruler .rv-force-live{display:flex;align-items:center;gap:8px;margin:7px 0 14px;font-variant-numeric:tabular-nums}
+#ruler .rv-force-live i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+#ruler .rv-force-live span{flex:1}
+#ruler .rv-force-live b{font-size:12px}
+#ruler #rvCensus{white-space:nowrap}
+@media(max-width:520px){
+ #ruler .rv-header{gap:4px;padding:6px 7px}
+ #ruler .rv-head-actions{gap:4px}
+ #ruler .rv-head-actions button{padding:6px 8px}
+ #ruler #rvClock{min-width:72px;gap:4px}
+ #ruler #rvClock svg{width:12px;height:12px}
+ #rvTools{left:5px;top:43px}
+}
+@media(max-width:360px){
+ #ruler .rv-head-actions button{font-size:11px;padding:5px}
+ #ruler #rvClock{min-width:64px}
+ #ruler h2{font-size:17px}
+ #ruler #rvCensus{font-size:9px}
+ #ruler .rv-force-choice{gap:4px}
+ #ruler .rv-force-choice button{padding:6px}
+}
 </style></head>
 <body>
   <div id="loadingScreen" role="status" aria-live="polite"><div class="loading-card"><div class="loading-crown" aria-hidden="true">♛</div><h2>THE WILD AWAITS.</h2><progress id="artworkProgress" value="0" max="1" aria-label="Loading game artwork"></progress><div class="loading-meta"><span id="loadingDetail">Preparing the forest</span><span id="loadingPercent">0%</span></div></div></div>
@@ -587,11 +624,22 @@
   <section id="ruler" class="screen" hidden aria-label="Ruler View">
     <header class="rv-header">
       <div><h2>Ruler View</h2><div id="rvCensus"></div></div>
-      <div class="rv-head-actions"><button id="rvLegacy">Council</button><button id="rvLeave" class="primary">Resume</button></div>
+      <div class="rv-head-actions">
+        <button id="rvClock" type="button" aria-pressed="false" aria-label="Start live map">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="rv-running" d="M3 2h4v12H3zM10 2h4v12h-4z"/><path class="rv-stopped" d="M4 1l11 7-11 7z"/></svg>
+          <span id="rvTimeState">Paused</span>
+        </button>
+        <button id="rvLegacy">Council</button><button id="rvLeave" class="primary">Field</button>
+      </div>
     </header>
     <div id="rvStage">
-      <canvas id="rvMap" tabindex="0" aria-label="Explored lands. Drag or use arrow keys to pan. Use plus or minus to zoom. Enter orders to the center."></canvas>
+      <canvas id="rvMap" tabindex="0" aria-label="Explored lands. Drag or use arrow keys to pan. Use plus or minus to zoom. Enter orders to the center. Space toggles live and paused play."></canvas>
       <div id="rvZoom"><button id="rvZoomIn" aria-label="Zoom in">+</button><button id="rvZoomOut" aria-label="Zoom out">−</button><button id="rvFit">Fit</button></div>
+      <div id="rvTools">
+        <button id="rvExpand" aria-label="Expand map" title="Expand map" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="rv-grow" d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/><path class="rv-shrink" d="M7 2v5H2M13 2v5h5M13 18v-5h5M7 18v-5H2"/></svg></button>
+        <button id="rvLabels" aria-label="Hide map labels" title="Hide map labels" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h9l7 7-8 8-8-8z"/><circle cx="6.4" cy="7" r="1"/></svg></button>
+      </div>
+      <button id="rvTracking" hidden></button>
       <div id="rvOrder" hidden><span id="rvInstruction"></span><button id="rvCancel">Cancel</button></div>
       <div id="rvNotice" role="status" hidden></div>
       <div id="rvKey"><span>Villages</span><span>Forces</span><span>Humans</span><span>Trade</span></div>
@@ -20263,8 +20311,8 @@ window.ATSTrade={panel,needs,routes,goals,setGoals,reserves,connect,remove,servi
     if(f){
       const card=row(root,'rv-card');
       el(card,'h3',f.name).style.color=f.color;
-      note(card,f.count+' apes · '+f.health+'% health · '+f.losses+' lost');
-      el(card,'p',f.blocked?'Route blocked. Choose a new approach.':f.order+' · '+f.formation+' formation');
+      note(card,f.count+' apes · '+f.health+'% health · '+f.losses+' lost').id='rvStrength';
+      el(card,'p',f.blocked?'Route blocked. Choose a new approach.':f.order+' · '+f.formation+' formation').id='rvActivity';
       const grid=row(card,'rv-grid');
       for(const [cmd,label] of [['move','Move'],['defend','Guard'],['attackArea','Secure area']])
         button(grid,label,()=>context.pick(cmd,f.id),cmd==='move'?'primary':'');
@@ -20313,6 +20361,425 @@ window.ATSTrade={panel,needs,routes,goals,setGoals,reserves,connect,remove,servi
 
 </script>
 <script>
+/* A north-up miniature of the explored world. The surface is sampled from
+   deterministic terrain only. No object queries or chunk loads during a pan. */
+(()=>{
+'use strict';
+const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
+const land={
+ forest:[60,106,68],farmland:[143,137,70],rocky:[90,105,92],
+ wetland:[44,99,90],ruins:[119,111,84]
+};
+const trees=['oak','conifer','fig','ancient','oak','conifer'];
+const posts={
+ communications:'radio',research:'control',experimental:'control',transport:'garage',
+ logging:'tent',hunter:'tent',checkpoint:'guardhouse',prison:'prison',detention:'prison',
+ armoredDepot:'depot',forwardBase:'barracks',regionalCommand:'command',town:'lodge'
+};
+function tile(size){
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=size;
+ return canvas;
+}
+function stroke(c,path,color,width){
+ c.strokeStyle=color;c.lineWidth=width;c.stroke(path);
+}
+function ellipse(c,x,y,rx,ry,color){
+ c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=color;c.fill();
+}
+function art(name){
+ const assets=window.ATSVisualAssets,manifest=assets?.manifest;
+ const frame=manifest?.settlements?.frames[name]||manifest?.environment?.frames[name];
+ const im=frame&&assets.get(frame.atlas);
+ return im?{im,rect:frame.rect}:null;
+}
+class Landscape {
+ constructor(){this.reset()}
+ reset(){
+  this.sprites=new Map();this.pattern=null;this.raster=null;
+ }
+ // Reduce the original 512-pixel paintings once so the smallest canopies
+ // and rooflines keep their shapes on both standard and high DPI screens.
+ sprite(name){
+  if(this.sprites.has(name))return this.sprites.get(name);
+  const source=art(name);if(!source)return null;
+  const canvas=tile(64),c=canvas.getContext('2d');
+  c.imageSmoothingQuality='high';
+  c.drawImage(source.im,...source.rect,0,0,64,64);
+  this.sprites.set(name,canvas);return canvas;
+ }
+ ground(c,atlas,visible,x0,y0,step){
+  const cols=Math.ceil(atlas.w/step)+5,rows=Math.ceil(atlas.h/step)+5;
+  const left=Math.floor(-x0/step)-2,top=Math.floor(-y0/step)-2;
+  // The pixels are terrain samples, not screen pixels. Bilinear scaling
+  // blends the biomes without ever painting beyond the discovery stencil.
+  const raster=this.raster??=tile(1);
+  if(raster.width!==cols)raster.width=cols;
+  if(raster.height!==rows)raster.height=rows;
+  const brush=raster.getContext('2d'),image=brush.createImageData(cols,rows),pixels=image.data;
+  for(const p of visible){
+   const i=4*((p.y-top)*cols+(p.x-left)),tone=land[p.biome]||land.forest;
+   const light=((p.seed>>>8)&31)-16;
+   pixels[i]=tone[0]+light;pixels[i+1]=tone[1]+light;pixels[i+2]=tone[2]+light*.74;pixels[i+3]=255;
+  }
+  brush.putImageData(image,0,0);
+  c.fillStyle='#183831';c.fillRect(0,0,atlas.w,atlas.h);
+  c.imageSmoothingEnabled=true;
+  c.drawImage(raster,x0+left*step,y0+top*step,cols*step,rows*step);
+  if(!this.pattern){
+   const source=art('meadow');
+   if(source){
+    const im=tile(192);
+    im.getContext('2d').drawImage(source.im,...source.rect,0,0,192,192);
+    this.pattern=c.createPattern(im,'repeat');
+   }
+  }
+  if(this.pattern){
+   const u=clamp(step*5,80,256);
+   c.save();c.translate(x0%u,y0%u);c.scale(u/192,u/192);
+   c.globalAlpha=.26;c.fillStyle=this.pattern;
+   c.fillRect(-192,-192,atlas.w*192/u+384,atlas.h*192/u+384);c.restore();
+  }
+ }
+ relief(c,visible,x0,y0,step){
+  if(step<5)return;
+  for(const p of visible){
+   const x=x0+p.x*step,y=y0+p.y*step,b=p.biome;
+   let seed=p.seed;
+   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+   if(b==='farmland'&&step>=12&&p.seed%3){
+    c.save();c.translate(x+step*.5,y+step*.5);c.rotate((p.seed%5-2)*.075);
+    c.fillStyle=p.seed%2?'#d8af5a38':'#69783777';
+    c.fillRect(-step*.45,-step*.43,.9*step,.86*step);
+    c.fillStyle='#463c203e';
+    for(let i=0;i<6;i++)c.fillRect(-step*.38,step*(i*.136-.36),step*.76,step*.042);
+    c.restore();
+   }
+   // Larger scales add fine detail without changing the position of the
+   // first grove. Sparse cells break up forest into glades and ridges.
+   const density=b==='forest'?1:b==='wetland'?.62:b==='rocky'?.75:.19;
+   const budget=clamp(step*step/315,.075,38)*density*(.25+(seed&255)/164);
+   const n=Math.floor(budget+rand());
+   for(let i=0;i<n;i++){
+    const u=rand(),v=rand(),size=clamp(step*.64,7,32)*(.66+rand()*.65);
+    const name=b==='rocky'&&rand()<.76?'mossRock':b==='ruins'&&rand()<.72?'rubble':
+      b==='wetland'&&rand()<.6?'fern':trees[Math.floor(rand()*trees.length)];
+    const im=this.sprite(name);
+    if(!im)continue;
+    const px=x+u*step,py=y+v*step;
+    c.drawImage(im,px-size*.5,py-size*.62,size,size);
+   }
+  }
+ }
+ // Follow the simulation's curved roads, river channels and crossings.
+ network(c,atlas,x0,y0,z){
+  const world=atlas.owner;
+  if(!world._roadInfo||!world._riverInfo||z<.006)return;
+  const x1=-x0/z,x2=(atlas.w-x0)/z,y1=-y0/z,y2=(atlas.h-y0)/z;
+  const roads=new Path2D(),span=Math.max(100,16/z);
+  for(let x=560+Math.ceil((x1-660)/1536)*1536;x<=x2+100;x+=1536){
+   const path=new Path2D();
+   for(let y=y1-span;y<=y2+span;y+=span)path.lineTo(x0+world._roadInfo(x,y).x*z,y0+y*z);
+   roads.addPath(path);
+  }
+  for(let y=120+Math.ceil((y1-220)/1536)*1536;y<=y2+100;y+=1536){
+   const path=new Path2D();
+   for(let x=x1-span;x<=x2+span;x+=span)path.lineTo(x0+x*z,y0+world._roadInfo(x,y).y*z);
+   roads.addPath(path);
+  }
+  c.lineJoin='round';
+  const width=clamp(33*z,1.4,22);
+  stroke(c,roads,'#342c1fa8',width+2);
+  stroke(c,roads,'#9a8055',width);
+  stroke(c,roads,'#e7c5906b',width*.48);
+  if(width>6)stroke(c,roads,'#977a51',width*.25);
+  for(let row=Math.ceil((y1-1550)/2304);row*2304+1090<y2;row++){
+   const axis=row*2304+1320,river=new Path2D(),lower=[],glints=new Path2D(),shore=new Path2D();
+   const stride=Math.max(48,10/z);
+   for(let i=Math.floor(x1/stride)-1;i<=Math.ceil(x2/stride)+1;i++){
+    const x=i*stride,info=world._riverInfo(x,axis);
+    const px=x0+x*z,py=y0+info.centerY*z,r=Math.max(1.2,info.width*z);
+    river.lineTo(px,py-r);shore.lineTo(px,py-r*.86);lower.push(px,py+r);
+    const wave=py+Math.sin(i*3.73)*r*.62;
+    glints.moveTo(px,wave);glints.lineTo(px+stride*z*.53,wave+Math.sin(i)*r*.09);
+   }
+   for(let i=lower.length-2;i>=0;i-=2)river.lineTo(lower[i],lower[i+1]);
+   river.closePath();
+   stroke(c,river,'#193629bf',clamp(33*z,3,16));
+   stroke(c,river,'#9caa72',clamp(14*z,1.2,10));
+   c.fillStyle='#27657b';c.fill(river);
+   stroke(c,river,'#52a69b',clamp(10*z,.8,8));
+   stroke(c,shore,'#b8debb91',clamp(4*z,.5,2));
+   stroke(c,glints,'#92d9dc8a',clamp(3*z,.6,1.5));
+   if(z<.027||!world.crossing)continue;
+   for(let j=Math.ceil((x1-740)/768);560+j*768<=x2+180;j++){
+    const crossing=world.crossing(row,j),x=x0+crossing.x*z,y=y0+crossing.minY*z;
+    const w=clamp(crossing.width*z*.67,3,36),h=(crossing.maxY-crossing.minY)*z;
+    if(crossing.type==='ford'){
+     c.fillStyle='#afdbbc34';c.fillRect(x-w/2,y,w,h);
+     for(let k=1;k<=5;k++)ellipse(c,x+(k%2-.5)*w*.35,y+h*k/6,w*.16,w*.067,'#c0c2a8');
+     continue;
+    }
+    c.fillStyle='#2f2a26';c.fillRect(x-w/2-1,y-1,w+2,h+2);
+    c.fillStyle=crossing.type==='stone'?'#b1ad94':'#b78d59';c.fillRect(x-w/2,y,w,h);
+    c.fillStyle='#453123a6';
+    if(w>4)for(let v=1;v<h;v+=Math.max(2,h/12))c.fillRect(x-w/2,y+v,w,.8);
+    c.fillStyle='#e2cd92';c.fillRect(x-w/2,y,1,h);c.fillRect(x+w/2-1,y,1,h);
+   }
+  }
+ }
+ terrain(c,atlas){
+  const z=atlas.camera.z,step=atlas.cell*z,origin=atlas.point({x:0,y:0});
+  const {x:x0,y:y0}=origin,visible=[],mask=new Path2D();
+  const coarse=step<3;
+  for(const p of atlas.cells){
+   const px=p.x*step+x0,py=p.y*step+y0;
+   if(px+step<0||py+step<0||px>atlas.w||py>atlas.h)continue;
+   p.biome??=atlas.owner.terrain((p.x+.5)*atlas.cell,(p.y+.5)*atlas.cell).biome||'forest';
+   if(coarse){
+    const rgb=land[p.biome]||land.forest;
+    c.fillStyle='rgb('+rgb.join(',')+')';c.fillRect(px,py,step,step);continue;
+   }
+   visible.push(p);
+  }
+  if(!visible.length)return;
+  // Merge adjacent cells so clipping the vegetation stays inexpensive.
+  visible.sort((a,b)=>a.y-b.y||a.x-b.x);
+  for(let i=0;i<visible.length;i++){
+   const {x,y}=visible[i];
+   while(i+1<visible.length&&visible[i+1].y===y&&visible[i+1].x===visible[i].x+1)i++;
+   mask.rect(x0+x*step,y0+y*step,(visible[i].x-x+1)*step,step);
+  }
+  c.save();c.clip(mask);
+  this.ground(c,atlas,visible,x0,y0,step);
+  this.relief(c,visible,x0,y0,step);
+  this.network(c,atlas,x0,y0,z);
+  c.restore();
+ }
+ draw(c,pin,game,zoom){
+  const {x,y,color,p,selected}=pin,town=pin.kind==='town';
+  if(!town&&pin.kind!=='site')return false;
+  const tier=town?window.ATSMetropolis?.info(p)?.tier||0:0;
+  const city=!town&&p.city,large=town?p.population>=100||tier>=2:!!city;
+  const size=clamp(19+Math.sqrt(zoom)*49,24,51)*(large?1.05:town?.9:.77);
+  const key=town?(large?'warLodge':p.population>=40?'lodge':'hut'):
+   p.cleared?'rubble':posts[p.type]||(p.military?'command':'guardhouse');
+  const central=this.sprite(key);
+  if(!central)return false;
+  c.save();c.translate(x,y);
+  const r=size*.53;
+  ellipse(c,0,r*.28,r*1.14,r*.70,'#0c181be0');
+  ellipse(c,0,r*.25,r*1.08,r*.62,color+'4d');
+  c.lineWidth=selected?2.5:1.2;c.strokeStyle=color;c.stroke();
+  if(selected){
+   ellipse(c,0,0,r+5,r+5,color+'21');
+   c.strokeStyle='#ffe6a0';c.lineWidth=1.5;c.stroke();
+  }
+  const piece=(name,dx,dy,w)=>{
+   const im=this.sprite(name);
+   if(im)c.drawImage(im,(dx-w/2)*size,(dy-w)*size,w*size,w*size);
+  };
+  if(city&&!p.cleared&&window.ATSCityArt?.draw(c,1,-size*.28,size*.23,size*.62,size*.82)){
+   ATSCityArt.draw(c,2,size*.27,size*.28,size*.58,size*.65);
+   ATSCityArt.draw(c,0,0,size*.35,size*.97,size*.98);
+  }else if(tier&&window.ATSPainted?.draw(c,(tier-1)*5+4,-size*.34,size*.15,size*.43,size*.68)){
+   ATSPainted.draw(c,(tier-1)*5+1,size*.33,size*.26,size*.54,size*.59);
+   ATSPainted.draw(c,(tier-1)*5,0,size*.38,size*.91,size*.97);
+  }else{
+   if(!p.cleared&&(large||town||p.tier>=3)){
+    piece(town?'lookout':'watchtower',-.31,.17,.54);
+    piece(town?'hut':'depot',.34,.3,.52);
+   }
+   c.drawImage(central,-size*.48,-size*.54,size*.96,size*.96);
+  }
+  if(!p.cleared){
+   const u=r*.62,v=-r*.42;
+   c.fillStyle='#221f18';c.fillRect(u-1,v-10,2,14);
+   c.fillStyle='#fae1a2';c.fillRect(u-1,v-10,1,14);
+   c.beginPath();c.moveTo(u,v-10);c.lineTo(u+10,v-8);c.lineTo(u+7,v-5);
+   c.lineTo(u+9,v-2);c.lineTo(u,v-3);c.closePath();c.fillStyle=color;c.fill();
+   c.strokeStyle='#142420';c.lineWidth=.9;c.stroke();
+  }
+  c.restore();return true;
+ }
+}
+window.ATSRulerLandscape=Landscape;
+})();
+
+</script>
+<script>
+/* Ruler View uses the same eight headings, painted outfits and 12-frame
+   strides as the field. Representatives come from the live roster. Only
+   contacts and bearings are stored here, never orders or simulation state. */
+(() => {
+'use strict';
+const TAU=2*Math.PI, rows=[2,1,0,1,2,3,4,3];
+const body={gorilla:1.06,chimpanzee:.98,orangutan:1.08,gibbon:.91,mandrill:.94,capuchin:.84};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const delta=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function ellipse(c,x,y,rx,ry,color){
+ c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=color;c.fill();
+}
+function polygon(c,pts,color,edge,width=1){
+ c.beginPath();c.moveTo(pts[0],pts[1]);
+ for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);
+ c.closePath();c.fillStyle=color;c.fill();
+ if(edge){c.strokeStyle=edge;c.lineWidth=width;c.stroke()}
+}
+function standard(c,pin,x,y,phase){
+ const ink='#131c1e',color=pin.color,wave=Math.sin(phase)*1.1;
+ c.save();c.translate(x,y);c.lineJoin='round';
+ if(pin.kind==='king'){
+  polygon(c,[-8,-8,-4,-5,0,-10,4,-5,8,-8,6,-1,-6,-1],'#ffe282',ink,1.6);
+  c.fillStyle='#985129';c.fillRect(-4,-4,8,1);c.restore();return;
+ }
+ if(pin.kind==='convoy'){
+  polygon(c,[-6,-8,6,-8,6,1,-6,1],'#b27a3c',ink,1.5);
+  c.fillStyle=color;c.fillRect(-1,-8,2,9);c.fillRect(-6,-6,12,1);c.restore();return;
+ }
+ c.fillStyle=ink;c.fillRect(-1.5,-11,3,19);c.fillStyle='#ffdc97';c.fillRect(-.6,-11,1.2,18);
+ polygon(c,[0,-10,6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave,0,-2],color,ink,1.5);
+ polygon(c,[6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave],'#12273336');
+ polygon(c,[4,-8,6,-6,4,-4,2,-6],ink);ellipse(c,0,-11,1.6,1.6,'#fff0b0');c.restore();
+}
+// Use the mobile armor sheets directly. Opening the atlas must never start a
+// full-resolution outfit decode, or evict artwork from the field renderer.
+function sheet(a,kind,g){
+ if(kind==='danger'){
+  const heavy=['heavy','juggernaut','rotary','shield','breacher'].includes(a?.role);
+  return 'march-human'+(heavy||a?.kind==='machine'?2:a?.kind==='sniper'?3:a?.kind==='pistol'?0:1);
+ }
+ const opts={king:kind==='king',tribeId:a.tribeId||g.tribe?.id};
+ const name=ATSOutfitArt.marchFor(a,opts);
+ if(ATSVisualAssets.images?.['characters-'+name])return name;
+ return ATSVisualAssets.compactFor(name)||ATSOutfitArt.marchBase(a,opts);
+}
+function members(pin,g,limit){
+ const p=pin.p;
+ if(pin.kind==='king')return [g.king];
+ if(pin.kind==='danger'){
+  // No soldiers during a warning or interlude. Leave the alert pin visible.
+  const n=Math.min(limit,p.count||0),out=[];
+  const ids=g.world.sites.get(p.siteId)?.frontierCampaign?.members;
+  for(let i=0;ids&&i<Math.min(ids.length,24)&&out.length<n;i++){
+   const h=g.humansById.get(ids[i]);if(h?.hp>0&&h.siteId===p.siteId)out.push(h);
+  }
+  while(out.length<n)out.push(null);
+  return out;
+ }
+ if(pin.kind==='convoy'){
+  const id=p.kingdomMission?.id,trip=pin.target?.kingdomMissions?.find(m=>m.id===id);
+  if(!trip)return [p];
+  return trip.members.slice(0,3).map(key=>g.apesById.get(key)).filter(a=>a?.hp>0&&a.kingdomMission?.id===id);
+ }
+ const ids=g.fieldArmies?.forces.find(f=>f.id===p.id)?.memberIds;
+ if(!ids?.length)return [];
+ const n=Math.min(ids.length,limit),out=[];
+ for(let i=0;i<n;i++){
+  const a=g.apesById.get(ids[Math.floor(i*ids.length/n)]);
+  if(a?.hp>0)out.push(a);
+ }
+ return out;
+}
+// A representative block changes shape with the selected formation.
+// Squash depth for readable ranks, without changing the group's map anchor.
+function arrange(list,formation,angle,size){
+ const n=list.length,s=Math.sin(angle),c=Math.cos(angle),positions=[];
+ const width=formation==='Column'?Math.min(2,n):formation==='Line'?Math.min(5,n):Math.ceil(Math.sqrt(n));
+ const depth=Math.ceil(n/width),gap=Math.min(size*.78,(size*2.48)/Math.max(width-1,depth-1,1));
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ for(let i=0;i<n;i++){
+  const row=Math.floor(i/width),inRow=Math.min(width,n-row*width);
+  let x=(depth-1)/2-row,y=i%width-(inRow-1)/2;
+  if(formation==='Bands')x-=Math.abs(y)*.4;
+  if(formation==='Loose'){x+=Math.sin(4*i)*.23;y+=Math.cos(5*i)*.24}
+  const u=(c*x-s*y)*gap,v=(s*x+c*y)*gap*.65;
+  minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,v);maxY=Math.max(maxY,v);
+  positions.push({x:u,y:v,a:list[i],i});
+ }
+ for(const p of positions){p.x-=(minX+maxX)/2;p.y-=(minY+maxY)/2}
+ return positions.sort((a,b)=>a.y-b.y||a.x-b.x);
+}
+class Miniatures {
+ constructor(){this.tracks=new Map();this.frames=new Map()}
+ reset(){this.tracks.clear();this.frames.clear()}
+ // Bearings here are north-up screen bearings. An isometric conversion would
+ // turn the troops away from their path. Apply hysteresis at octant edges.
+ track(pin,time){
+  const p=pin.p,key=pin.kind+':'+(p.id??(p.siteId+'>'+p.targetId));
+  let m=this.tracks.get(key);
+  if(!m||time<m.time||time-m.time>1){
+   if(this.tracks.size>=192)this.tracks.delete(this.tracks.keys().next().value);
+   const target=p.target||p.goal;
+   const angle=Number.isFinite(target?.x)&&Number.isFinite(target?.y)?Math.atan2(target.y-p.y,target.x-p.x):p.dir??Math.PI/4;
+   m={x:p.x,y:p.y,time,angle,sector:Math.round(angle*8/TAU),last:-Infinity,phase:0};
+   this.tracks.set(key,m);
+  }
+  const dt=time-m.time,dx=p.x-m.x,dy=p.y-m.y,dist=Math.hypot(dx,dy);
+  if(dt>0&&dist>Math.max(.12,dt*3)){
+   const a=Math.atan2(dy,dx);
+   m.angle+=delta(a-m.angle)*(1-Math.exp(-10*dt));
+   if(Math.abs(delta(m.angle-m.sector*TAU/8))>.49)m.sector=Math.round(m.angle*8/TAU);
+   m.phase=(m.phase+Math.min(.24,dist/76))%1;
+   m.x=p.x;m.y=p.y;m.last=time;
+  }
+  m.time=time;
+  return m;
+ }
+ // Downsample once with a light upper rim so dark fur stays legible against
+ // forest. The bounded 48-pixel cache is shared by every visible formation.
+ frame(name,row,col){
+  const key=name+':'+row+':'+col;
+  let canvas=this.frames.get(key);
+  if(canvas)return canvas;
+  const f=ATSCharacterArt.frameRect(name,row,col),image=ATSVisualAssets.get('characters-'+name);
+  if(!f||!image)return null;
+  canvas=document.createElement('canvas');canvas.width=canvas.height=48;
+  const c=canvas.getContext('2d');
+  c.imageSmoothingQuality='high';c.shadowColor='#ffe5abce';c.shadowOffsetY=-1.4;
+  c.drawImage(image,f.x,f.y,f.w,f.h,24-48*f.anchorX/f.w,43-48*f.anchorY/f.h,48,48);
+  c.shadowColor='transparent';c.globalCompositeOperation='source-atop';c.fillStyle='#ffead416';c.fillRect(0,0,48,48);
+  if(this.frames.size>=384)this.frames.delete(this.frames.keys().next().value);
+  this.frames.set(key,canvas);return canvas;
+ }
+ draw(c,pin,g,zoom){
+  if(!window.ATSVisualAssets?.manifest?.march||!window.ATSCharacterArt||!window.ATSOutfitArt)return false;
+  const {p,kind,selected,color}=pin;
+  if(!['king','host','convoy','danger'].includes(kind))return false;
+  const king=kind==='king',small=zoom<.09,close=zoom>.28;
+  const list=members(pin,g,Math.min(close?9:small?4:6,Math.ceil(Math.sqrt(p.count||9))));
+  if(!list.length)return false;
+  const m=this.track(pin,g.time),dir=(m.sector%8+8)%8;
+  const motion=!window.ATS?.renderer?.reducedMotion,marching=motion&&g.time-m.last<.18;
+  const size=(17+clamp(zoom*21,0,10))*(king?1.4:kind==='convoy'?.82:1);
+  const slots=arrange(list,p.formation,m.angle,size);
+  const rx=Math.max(size*.54,...slots.map(o=>Math.abs(o.x)+size*.42));
+  const ry=Math.max(size*.36,...slots.map(o=>Math.abs(o.y)+size*.22));
+  c.save();c.translate(pin.x,pin.y);c.imageSmoothingEnabled=true;
+  ellipse(c,0,5,rx+3,ry+3,selected?'#06181997':'#0618194a');
+  if(selected){
+   c.lineWidth=2;c.strokeStyle=color;c.stroke();
+   ellipse(c,0,5,rx+6,ry+6,'#fff7ca17');c.lineWidth=1;c.stroke();
+  }
+  standard(c,pin,king?0:-rx*.68,slots[0].y-size*.53,motion?g.time*5:0);
+  let painted=false;
+  for(const {a,x,y,i} of slots){
+   const col=marching?1+Math.floor(((m.phase+i*.37)%1)*12):0;
+   const sprite=this.frame(sheet(a,kind,g),rows[dir],col);
+   if(!sprite)continue;
+   const w=size*(king?1:body[a?.species]||1),foot=y+w*.35;
+   ellipse(c,x,foot,w*.36,w*.1,'#020b0ba0');
+   c.save();c.translate(x,foot);if(dir>2&&dir<6)c.scale(-1,1);
+   c.drawImage(sprite,-w/2,-w*43/48,w,w);c.restore();painted=true;
+  }
+  c.restore();return painted;
+ }
+}
+window.ATSRulerMiniatures=Miniatures;
+})();
+
+</script>
+<script>
 /* North-up atlas. Read only explored cells. Never ask the world to stream
    anything on behalf of a pan, pinch or inspection of a remote province. */
 (() => {
@@ -20322,8 +20789,6 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
 const center = (a,b) => ({x:(a.x+b.x)/2, y:(a.y+b.y)/2});
 const valid = p => p && Number.isFinite(p.x) && Number.isFinite(p.y);
-const forest = ['#26483f','#25463d','#284d41','#23463f','#274b3e'];
-const palettes = {wetland:'#265050', rocky:'#535e56', ruins:'#575644', farmland:'#565e3e'};
 const colors = {town:'#ffd68a', host:'#9ae7c1', site:'#fe9483', king:'#fff0b5', convoy:'#85ddeb', danger:'#ff866e'};
 function line(c, points, color, width=1, fill=false) {
  c.beginPath();
@@ -20364,24 +20829,10 @@ function emblem(c,kind,color,selected){
   line(c,[0,-3,0,1],cut,2);disc(c,0,4,1,cut);
  }
 }
-function terrainStamp(c,kind,x,y,k){
- c.save();c.translate(x,y);c.scale(k,k);
- if(kind==='forest'){
-  line(c,[0,1,0,6],'#132c28',1.6);
-  line(c,[-5,3,-3,0,-4,0,0,-7,4,0,3,0,5,3],'#142e29',1,true);
-  line(c,[-4,0,0,-7,-1,0,-4,2], '#658365',1,true);
- }else if(kind==='rocky'){
-  line(c,[-8,4,-1,-6,2,-2,4,-4,9,4],'#293e39',1,true);
-  line(c,[-7,3,-1,-6,0,0,-2,-2],'#a4ac95',1,true);
- }else if(kind==='water'||kind==='wetland'){
-  line(c,[-5,0,-2,-1,2,0,5,-1],'#74a4a3',.8);
- }else if(kind==='farmland'){
-  for(let i=-3;i<=3;i+=3)line(c,[i-2,3,i+2,-3],'#898555',1);
- }
- c.restore();
-}
 class Atlas {
- constructor(canvas,select){
+ constructor(canvas,select,onPan){
+  this.land=new ATSRulerLandscape();this.units=new ATSRulerMiniatures();
+  this.labels=true;this.onPan=onPan;this.offsets=new Map();
   this.canvas=canvas;this.select=select;
   this.pointers=new Map();this.pins=[];this.frame=0;
   this.camera={x:0,y:0,z:.1};
@@ -20406,11 +20857,13 @@ class Atlas {
    if(!this.pointers.delete(e.pointerId))return;
    const p=pos(e),tap=this.tap;this.tap=null;
    if(e.type!=='pointerup'||!tap||distance(p,tap)>7)return;
-   let hit=null,best=22;
+   let hit=null,best=27;
    for(const pin of this.pins){
     const d=distance(pin,p);
     if(d<=best){best=d;hit=pin}
    }
+   // Allow taps on bodies near the edge of a formation as well as the standard.
+   if(!hit)hit=this.pins.find(pin=>pin.kind==='host'&&Math.abs(p.x-pin.x)<40&&Math.abs(p.y-pin.y)<16);
    this.select(hit,this.worldPoint(p));
   };
   for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end);
@@ -20425,19 +20878,35 @@ class Atlas {
   });
  }
  set(data,reset=false){
-  const w=data.game.world;
-  if(this.owner!==w||this.version!==w.terrainVersion||this.count!==w.discovered.size){
-   this.owner=w;this.count=w.discovered.size;this.version=w.terrainVersion;
-   this.cell=w.revealCellSize||192;
-   this.cells=[];
-   for(const id of w.discovered){
-    const [x,y]=id.split(',').map(Number);
-    if(Number.isFinite(x)&&Number.isFinite(y))this.cells.push({x,y,seed:ATSUtil.hash(id)});
-   }
+  this.data=data;this.syncLand();this.resize(reset);
+ }
+ release(){
+  cancelAnimationFrame(this.frame);this.frame=0;this.pointers.clear();this.tap=null;
+  this.owner=this.source=this.data=this.cache=this.paper=null;this.cells=[];this.pins=[];
+  this.units.reset();this.land.reset?.();this.labels=true;this.offsets.clear();
+ }
+ syncLand(){
+  const w=this.data.game.world;
+  if(this.owner!==w||this.source!==w.discovered||this.version!==w.terrainVersion||w.discovered.size<this.cells.length){
+   this.owner=w;this.source=w.discovered;this.version=w.terrainVersion;
+   this.cell=w.revealCellSize||192;this.cells=[];this.count=0;this.cache=null;
   }
-  this.data=data;this.resize(reset);
+  if(this.count===w.discovered.size)return;
+  const start=this.count;let i=0;
+  for(const id of w.discovered){
+   if(i++<start)continue;
+   const [x,y]=id.split(',').map(Number);
+   if(Number.isFinite(x)&&Number.isFinite(y))this.cells.push({x,y,seed:ATSUtil.hash(id)});
+  }
+  this.count=w.discovered.size;
+ }
+ animate(data){
+  this.data=data;
+  if(this.count!==data.game.world.discovered.size||this.version!==this.owner.terrainVersion)this.syncLand();
+  if(!this.frame&&this.w&&this.h)this.draw();
  }
  resize(reset=false){
+  if(!this.data)return;
   const r=this.canvas.getBoundingClientRect();
   if(!r.width||!r.height)return;
   this.w=r.width;this.h=r.height;this.dpr=Math.min(devicePixelRatio||1,2);
@@ -20473,16 +20942,16 @@ class Atlas {
   const {x,y,z}=this.camera;
   return {x:(p.x-this.w/2)/z+x,y:(p.y-this.h/2)/z+y};
  }
- pan(dx,dy){this.camera.x+=dx/this.camera.z;this.camera.y+=dy/this.camera.z;this.redraw()}
+ pan(dx,dy){this.onPan?.();this.camera.x+=dx/this.camera.z;this.camera.y+=dy/this.camera.z;this.redraw()}
  zoom(factor,from={x:this.w/2,y:this.h/2},to=from){
   const before=this.worldPoint(from);
   this.camera.z=clamp(this.camera.z*factor,this.minZoom||.0001,1.25);
   const after=this.worldPoint(to);this.camera.x+=before.x-after.x;this.camera.y+=before.y-after.y;this.redraw();
  }
  redraw(){
-  if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.canvas.isConnected&&this.canvas.clientWidth)this.draw()});
+  if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;if(this.data&&this.canvas.isConnected&&this.canvas.clientWidth)this.draw()});
  }
- terrain(c){
+ paintGround(c){
   const step=this.cell*this.camera.z;
   const origin=this.point({x:0,y:0});
   c.fillStyle='#0b2025';c.fillRect(0,0,this.w,this.h);
@@ -20511,42 +20980,37 @@ class Atlas {
   const grid=clamp(step*4,60,170);
   for(let x=origin.x%grid;x<this.w;x+=grid)line(c,[x,0,x,this.h],'#c1dac311');
   for(let y=origin.y%grid;y<this.h;y+=grid)line(c,[0,y,this.w,y],'#c1dac311');
-  // Bound detail when zoomed out. Cache terrain samples, not a bitmap the
-  // size of the entire kingdom. A close view samples 64-pace terrain tiles.
-  const detail=step>18?3:1;
-  for(const cell of this.cells){
-   const x=origin.x+cell.x*step,y=origin.y+cell.y*step;
-   if(x+step<0||y+step<0||x>this.w||y>this.h)continue;
-   const d=step/detail;
-   if(!cell[detail]){
-    const samples=[];
-    for(let i=0;i<detail*detail;i++){
-     const t=this.owner.terrain((cell.x+(i%detail+.5)/detail)*this.cell,(cell.y+(Math.floor(i/detail)+.5)/detail)*this.cell);
-     samples.push(t.water?'water':t.road?'road':t.biome);
-    }
-    cell[detail]=samples;
-   }
-   cell[detail].forEach((kind,i)=>{
-    const px=x+(i%detail)*d,py=y+Math.floor(i/detail)*d;
-    const seed=(cell.seed+i*32771)>>>0;
-    c.fillStyle=kind==='water'?'#215064':kind==='road'?'#756949':palettes[kind]||forest[seed%5];
-    c.fillRect(px,py,d+.75,d+.75);
-    if(d<5)return;
-    const stamps=Math.min(8,Math.ceil(d/16));
-    for(let j=0;j<stamps;j++){
-     const u=((seed>>(j*3))&15)/20+.12,v=((seed>>(j*3+5))&15)/20+.12;
-     terrainStamp(c,kind,px+u*d,py+v*d,clamp(d/20,.35,1.25));
-    }
-   });
-  }
+  this.land.terrain(c,this);
   const shade=c.createRadialGradient(this.w/2,this.h/2,0,this.w/2,this.h/2,Math.hypot(this.w,this.h)/2);
-  shade.addColorStop(0,'#04141b00');shade.addColorStop(1,'#04141b66');c.fillStyle=shade;c.fillRect(0,0,this.w,this.h);
+  shade.addColorStop(0,'#04141b00');shade.addColorStop(1,'#04141b45');c.fillStyle=shade;c.fillRect(0,0,this.w,this.h);
+ }
+ // Only the terrain is cached. A margin lets the camera follow a marching
+ // army or pan short distances without re-painting every discovered grove.
+ terrain(c){
+  const {x,y,z}=this.camera,ratio=this.dpr,assets=window.ATSVisualAssets?.status;
+  const pad=Math.ceil(Math.min(112,Math.max(this.w,this.h)*.15));
+  const pw=Math.ceil((this.w+2*pad)*ratio),ph=Math.ceil((this.h+2*pad)*ratio);
+  const now=performance.now();
+  let entry=this.cache;
+  if(!entry||entry.z!==z||entry.ratio!==ratio||entry.layer.width!==pw||entry.layer.height!==ph||
+    Math.abs((x-entry.x)*z)>=pad-1||Math.abs((y-entry.y)*z)>=pad-1||entry.assets!==assets||
+    (entry.count!==this.count&&(!this.data.live||now-entry.painted>=600))){
+   const layer=entry?.layer||document.createElement('canvas');
+   if(layer.width!==pw||layer.height!==ph){layer.width=pw;layer.height=ph}
+   const view=Object.create(this);
+   view.w=this.w+2*pad;view.h=this.h+2*pad;view.canvas=layer;
+   const paint=layer.getContext('2d');paint.save();paint.setTransform(ratio,0,0,ratio,0,0);
+   view.paintGround(paint);paint.restore();this.paper=view.paper;
+   entry=this.cache={x,y,z,ratio,assets,layer,count:this.count,painted:now};
+  }
+  c.save();c.setTransform(1,0,0,1,0,0);
+  c.drawImage(entry.layer,Math.round(((entry.x-x)*z-pad)*ratio),Math.round(((entry.y-y)*z-pad)*ratio));c.restore();
  }
  path(c,a,b,color,dash){
   if(!valid(a)||!valid(b))return;
   const p=this.point(a),q=this.point(b),angle=Math.atan2(q.y-p.y,q.x-p.x);
   line(c,[p.x,p.y,q.x,q.y],'#061b22a8',4);
-  c.setLineDash(dash);line(c,[p.x,p.y,q.x,q.y],color,2);c.setLineDash([]);
+  c.setLineDash(dash);c.lineDashOffset=window.ATS?.renderer?.reducedMotion?0:-this.data.game.time*12;line(c,[p.x,p.y,q.x,q.y],color,1.7);c.setLineDash([]);c.lineDashOffset=0;
   if(distance(p,q)>52){
    const m=center(p,q);c.save();c.translate(m.x,m.y);c.rotate(angle);
    line(c,[-4,-5,4,0,-4,5],color,2);c.restore();
@@ -20591,34 +21055,63 @@ class Atlas {
   if(goal&&valid(goal)){
    const p=this.point(goal);disc(c,p.x,p.y,22,null,'#fff6c4',1.5);
   }
-  this.pins.sort((a,b)=>Number(a.selected)-Number(b.selected));
+  const priority={site:1,town:2,king:3,convoy:4,danger:5,host:6};
+  this.pins.sort((a,b)=>priority[a.kind]-priority[b.kind]||Number(a.selected)-Number(b.selected));
   // Move adjacent markers just enough to pick each one. Keep a leader
   // line back to their true location, used for every order.
-  const occupied=[];
+  const occupied=[],offsets=new Map();
   for(const pin of this.pins){
    const {x,y}=pin;
-   for(let n=0;n<24&&occupied.some(q=>distance(q,pin)<33);n++){
-    const radius=34+Math.floor(n/8)*32,angle=n*Math.PI/4;
+   for(let n=0;n<24&&occupied.some(q=>distance(q,pin)<35);n++){
+    const radius=37+Math.floor(n/8)*32,angle=n*Math.PI/4;
     pin.x=clamp(x+radius*Math.cos(angle),15,this.w-15);pin.y=clamp(y+radius*Math.sin(angle),15,this.h-15);
    }
-   if(pin.x!==x||pin.y!==y)line(c,[x,y,pin.x,pin.y],'#e6ddacac',1.5);
+   // Ease collision displacement only. The world position and camera
+   // always remain exact when the force marches, turns, or gets an order.
+   if(pin.kind!=='site'&&pin.kind!=='town'){
+    const key=pin.kind+':'+(pin.p.id??pin.p.siteId+'>'+pin.p.targetId);
+    const prev=this.offsets.get(key);
+    if(prev&&prev.z===this.camera.z&&this.data.live){
+     const weight=1-Math.exp(-15*Math.max(0,game.time-prev.time));
+     pin.x=x+prev.dx+(pin.x-x-prev.dx)*weight;
+     pin.y=y+prev.dy+(pin.y-y-prev.dy)*weight;
+    }
+    offsets.set(key,{dx:pin.x-x,dy:pin.y-y,z:this.camera.z,time:game.time});
+   }
+   if(Math.hypot(x-pin.x,y-pin.y)>4)line(c,[x,y,pin.x,pin.y],'#e6ddacac',1.5);
    occupied.push(pin);
   }
+  this.offsets=offsets;
   for(const p of this.pins){
-   c.save();c.translate(p.x,p.y);emblem(c,p.kind,p.color,p.selected);c.restore();
+   c.save();
+   const artist=p.kind==='site'||p.kind==='town'?this.land:this.units;
+   const painted=artist.draw(c,p,game,this.camera.z);
+   c.restore();
+   if(!painted){c.save();c.translate(p.x,p.y);emblem(c,p.kind,p.color,p.selected);c.restore()}
+
   }
-  const labels=[];
+  const labels=[];const compact=this.w<580||this.camera.z<.14;
   for(const p of [...this.pins].reverse()){
-   if(!p.label)continue;
-   const name=String(p.label).slice(0,32);
+   if(!p.label||!this.labels)continue;
+   if(compact&&p.kind==='site'&&!p.selected&&tab!=='threats'&&!p.p.city)continue;
+   const name=String(p.label).length>32?String(p.label).slice(0,30)+'…':String(p.label);
    c.font='600 11px system-ui';c.textAlign='center';
    const w=Math.min(168,c.measureText(name).width+14),x=clamp(p.x,w/2+3,this.w-w/2-3);
-   for(const offset of [29,-29]){
+   const before=labels.length;
+   const gap=p.kind==='host'||p.kind==='town'||p.kind==='site'?33:29;
+   for(const offset of [gap,-gap-4]){
     const y=p.y+offset;
-    if(y<11||y>this.h-11||x+w/2>this.w-59&&y<162||labels.some(b=>Math.abs(b.y-y)<21&&Math.abs(b.x-x)<(b.w+w)/2+4)
+    if(y<11||y>this.h-11||x+w/2>this.w-59&&y<162||x-w/2<55&&y<155||x-w/2<92&&y>this.h-45||labels.some(b=>Math.abs(b.y-y)<21&&Math.abs(b.x-x)<(b.w+w)/2+4)
      ||occupied.some(q=>Math.abs(q.y-y)<24&&Math.abs(q.x-x)<w/2+14))continue;
-    c.fillStyle='#07181bea';c.beginPath();c.roundRect(x-w/2,y-10,w,20,5);c.fill();
+    c.fillStyle=p.selected?'#07251cf7':'#061514df';c.beginPath();c.roundRect(x-w/2,y-10,w,20,5);c.fill();
+    if(p.selected){c.strokeStyle=p.color;c.lineWidth=1;c.stroke()}
     c.fillStyle=p.color;c.fillText(name,x,y+3.5,w-10);labels.push({x,y,w});break;
+   }
+   if(before===labels.length&&p.kind==='host'){
+    const tx=clamp(p.x+20,18,this.w-18),ty=clamp(p.y-14,12,this.h-12);
+    const width=c.measureText(String(p.p.count)).width+10;
+    c.fillStyle='#081a1bf5';c.beginPath();c.roundRect(tx-width/2,ty-9,width,18,5);c.fill();
+    c.fillStyle=p.color;c.fillText(String(p.p.count),tx,ty+3);labels.push({x:tx,y:ty,w:width});
    }
   }
   c.save();c.translate(24,27);c.fillStyle='#ded3a6';c.font='bold 10px Georgia';c.textAlign='center';c.fillText('N',0,-9);
@@ -20633,7 +21126,7 @@ window.ATSRulerAtlas=Atlas;
 
 </script>
 <script>
-/* The atlas is a paused command surface over the same run. Only an explicit
+/* The live atlas shares the field clock and can pause for planning. Only an explicit
    order may change a force. Browsing the atlas never changes field scope. */
 (() => {
 'use strict';
@@ -20674,9 +21167,103 @@ function snapshot(game){
  const towns=game.settlements.slice().sort((a,b)=>Number(!!b.attack)-Number(!!a.attack)||b.population-a.population);
  return {game,towns,sites,threats,hosts:ATSFieldArmies.list(game),routes:ATSTrade.routes(game),provinces:ATSRegions.overview(game)};
 }
-function install({getGame,show,save}){
+function install({getGame,show,save,setLive}){
  const screen=$('ruler'),panel=$('rvPanel'),nav=$('rvNav'),status=$('rvNotice');
- const atlas=new ATSRulerAtlas($('rvMap'),selectPin);
+ const atlas=new ATSRulerAtlas($('rvMap'),selectPin,()=>watch(null));
+ let playing=false,tracked=null,lastPaint=0,lastRead=0,lastPanel=0,lastHealth=0,stamp='';
+ const pressed=(btn,state,title)=>{
+  btn.setAttribute('aria-pressed',String(state));btn.title=title;btn.setAttribute('aria-label',title);
+ };
+ function clock(enabled){
+  playing=!!enabled&&!document.hidden&&!getGame()?.ended;
+  pressed($('rvClock'),playing,playing?'Pause live map':'Start live map');
+  $('rvTimeState').textContent=playing?'Live':'Paused';
+  lastHealth=getGame()?.king.hp;setLive(playing);
+ }
+ function pause(){
+  if(playing){clock(false);if(data)readMap(true)}
+ }
+ function toggleClock(){
+  if(playing)pause();else clock(true);
+ }
+ function watch(army){
+  tracked=army?.id??null;
+  const button=$('rvWatch'),badge=$('rvTracking');
+  if(button){
+   const follows=!!army&&army.id===forceId;
+   button.setAttribute('aria-pressed',String(follows));button.textContent=follows?'Unfollow':'Follow';
+  }
+  badge.hidden=!army;
+  if(army){
+   badge.textContent='Following '+army.name+'  ×';badge.setAttribute('aria-label','Stop following '+army.name);
+   atlas.locate(army);
+  }
+ }
+ function full(expanded){
+  screen.classList.toggle('rv-full',expanded);
+  pressed($('rvExpand'),expanded,expanded?'Show orders':'Expand map');
+  if(data)atlas.resize();
+ }
+ function census(g){
+  $('rvCensus').textContent='Night '+g.day+'  ·  '+g.population.toLocaleString()+' / '+g.populationLimit.toLocaleString()+' apes';
+ }
+ function mapData(){
+  return {...data,tab,id:tab==='realm'?null:current()?.id,goal,live:playing};
+ }
+ function summaryKey(){
+  return [data.hosts.map(a=>a.id+'-'+a.blocked),data.towns.map(a=>a.id+'-'+a.population+'-'+!!a.attack),
+    data.provinces.length,data.routes.map(r=>r.route.risk),data.threats.map(t=>t.phase+'-'+t.seconds)].join('|');
+ }
+ // Update moving pieces independently from the order forms. A live roster
+ // must never replace an unfinished name, an open selector or a slider.
+ function readMap(force=false){
+  const game=getGame(),now=performance.now();
+  if(!data||!game)return;
+  data=snapshot(game);census(game);
+  nav.querySelector('[data-tab="threats"]').classList.toggle('rv-warning',!!data.threats.length||data.towns.some(t=>t.attack));
+  const army=data.hosts.find(t=>t.id===forceId);
+  if(tracked!=null&&!data.hosts.some(t=>t.id===tracked))watch(null);
+  if(picking&&!data.hosts.some(t=>t.id===picking.id)){
+   cancelOrder();notify('This force is no longer available.');return;
+  }
+  if(tab==='hosts'&&army){
+   if($('rvStrength'))$('rvStrength').textContent=army.count+' apes · '+army.health+'% health · '+army.losses+' lost';
+   if($('rvActivity'))$('rvActivity').textContent=army.blocked?'Route blocked. Choose a new approach.':army.order+' · '+army.formation+' formation';
+   const options=panel.querySelector('select[aria-label="Field force"]')?.options;
+   if(options)for(const host of data.hosts){
+    const option=Array.from(options).find(o=>o.value===String(host.id));
+    if(option&&option.textContent!==host.name+' · '+host.count)option.textContent=host.name+' · '+host.count;
+   }
+  }
+  const key=summaryKey();
+  const lostSelection=(tab==='hosts'&&forceId!=null&&!army)||(tab!=='realm'&&tab!=='hosts'&&!current()&&!!panel.querySelector('.rv-choice'));
+  if(!picking&&(lostSelection||tab==='realm'&&stamp!==key&&(force||now-lastPanel>1600)&&!panel.matches(':focus-within,:active'))){
+   const scroll=panel.scrollTop;
+   if(lostSelection)clear();
+   render();panel.scrollTop=scroll;lastPanel=now;
+   if(lostSelection)notify('Selection is no longer available.');
+  }else if(force)atlas.set(mapData());
+ }
+ function tick(now){
+  if(!playing||!data)return;
+  const g=data.game;
+  if(g.king.hp<lastHealth){
+   pause();notify('King under attack · Map paused. Return to the field to defend.');return;
+  }
+  lastHealth=g.king.hp;
+  if(now-lastPaint<32)return;
+  lastPaint=now;
+  if(now-lastRead>=320){lastRead=now;readMap()}
+  else data.hosts=ATSFieldArmies.list(g);
+  if(tracked!=null){
+   const a=data.hosts.find(t=>t.id===tracked);
+   if(!a)watch(null);
+   else if(!atlas.pointers.size){
+    atlas.camera.x=a.x;atlas.camera.y=a.y;
+   }
+  }
+  atlas.animate(mapData());
+ }
  let data,tab='realm',townId,siteId,forceId,goal,picking,timer,scopeStamp;
  const current=()=>tab==='hosts'?data.hosts.find(a=>a.id===forceId):
    tab==='threats'?data.sites.find(s=>s.id===siteId):data.towns.find(s=>s.id===townId);
@@ -20690,7 +21277,9 @@ function install({getGame,show,save}){
   timer=setTimeout(()=>status.hidden=true,4300);
  };
  function navigate(key,p,locate=false){
-  clear();tab=key;
+  clear();
+  if(key!=='hosts'||p?.id!==tracked)watch(null);
+  tab=key;
   if(key==='hosts')forceId=p?.id;
   else if(key==='threats')siteId=p?.id;
   else if(p)townId=p.id;
@@ -20707,11 +21296,11 @@ function install({getGame,show,save}){
   clear();
   const army=data.hosts.find(a=>a.id===id);
   if(!army||!verbs[cmd])return notify('Select a field force first.');
-  picking={cmd,id};
+  watch(null);picking={cmd,id};
   screen.classList.add('rv-picking');
   $('rvOrder').hidden=false;
   $('rvInstruction').textContent=verbs[cmd]+' · '+army.name+' · Tap a destination';
-  requestAnimationFrame(()=>atlas.resize(true));
+  requestAnimationFrame(()=>atlas.resize());
  }
  function pickTarget(p,s){
   clear();goal=p;tab='threats';siteId=s.id;render();atlas.locate(p);
@@ -20722,11 +21311,12 @@ function install({getGame,show,save}){
    const target=pin?.p||ground;
    const ok=ATSFieldArmies.order(data.game,id,cmd,target);
    if(!ok)return notify('No route there. Choose explored, open ground or cancel.');
-   const name=data.hosts.find(a=>a.id===id).name;
+   const name=data.hosts.find(a=>a.id===id)?.name||'Force';
    forceId=id;refresh(name+' · '+verbs[cmd]+' order given.');
-   requestAnimationFrame(()=>atlas.resize(true));return;
+   requestAnimationFrame(()=>atlas.resize());return;
   }
   if(!pin)return;
+  if(screen.classList.contains('rv-full'))full(false);
   const p=pin.target;
   switch(pin.kind){
    case 'town':return navigate(['trade','provinces','build'].includes(tab)?tab:'build',p);
@@ -20746,7 +21336,7 @@ function install({getGame,show,save}){
   }
  };
  function cancelOrder(){
-  clear();render();requestAnimationFrame(()=>atlas.resize(true));
+  clear();render();requestAnimationFrame(()=>atlas.resize());
  }
  function dispatch(g,s){
   const card=node('div',null,'rv-card');
@@ -20810,7 +21400,7 @@ function install({getGame,show,save}){
    b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
    if(b.dataset.tab==='threats')b.classList.toggle('rv-warning',!!threats.length||towns.some(t=>t.attack));
   }
-  $('rvCensus').textContent='Night '+g.day+'  ·  '+g.population.toLocaleString()+' / '+g.populationLimit.toLocaleString()+' apes';
+  census(g);stamp=summaryKey();
   panel.replaceChildren();panel.scrollTop=0;
   if(tab==='realm')realm(g);
   else if(goal)dispatch(g,p);
@@ -20821,7 +21411,13 @@ function install({getGame,show,save}){
     const names=group.map(t=>[t.id,locationName(t)+(army?' · '+t.count:front?t.cleared?' · Liberated':'':' · '+t.population)]);
     const choose=node('div',null,'rv-choice');
     choose.append(picker(army?'Field force':front?'Human site':'Settlement',names,p?.id,id=>navigate(tab,group.find(t=>t.id===id),true)),
-      button('Locate',()=>atlas.locate(p)));
+      button('Locate',()=>{watch(null);atlas.locate(current())}));
+    if(army&&p){
+     choose.classList.add('rv-force-choice');
+     const follow=button(tracked===p.id?'Unfollow':'Follow',()=>watch(tracked===p.id?null:current()));
+     follow.id='rvWatch';follow.setAttribute('aria-pressed',String(tracked===p.id));follow.title='Follow this force on the map';
+     choose.append(follow);
+    }
     panel.append(choose);
    }
    if(army||p){
@@ -20829,10 +21425,11 @@ function install({getGame,show,save}){
     panel.append(service.panel(g,p,refresh,context));
    }else panel.append(node('p',front?'Scout a human base or city to reveal its defenses and campaign plans.':'Found a village to get started.'));
   }
-  atlas.set({...data,tab,id:tab==='realm'?null:p?.id,goal});
+  atlas.set(mapData());
  }
- function open(){
-  clear();townId=siteId=forceId=null;tab='realm';render();
+ function open(startLive=true){
+  clear();townId=siteId=forceId=null;tab='realm';watch(null);full(false);
+  lastPaint=lastRead=lastPanel=0;clock(startLive);render();
   atlas.resize(true);
  }
  for(const [key,title,path] of tabs){
@@ -20843,7 +21440,18 @@ function install({getGame,show,save}){
   const line=document.createElementNS(icon.namespaceURI,'path');line.setAttribute('d',path);icon.append(line);
   b.append(icon,node('span',title));nav.append(b);
  }
- $('rvFit').onclick=()=>atlas.fit();
+ $('rvClock').onclick=toggleClock;
+ $('rvTracking').onclick=()=>watch(null);
+ $('rvMap').addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggleClock()}
+ });
+ $('rvExpand').onclick=()=>full(!screen.classList.contains('rv-full'));
+ $('rvLabels').onclick=()=>{
+  atlas.labels=!atlas.labels;
+  pressed($('rvLabels'),atlas.labels,atlas.labels?'Hide map labels':'Show map labels');
+  atlas.redraw();
+ };
+ $('rvFit').onclick=()=>{watch(null);atlas.fit()};
  $('rvZoomIn').onclick=()=>atlas.zoom(1.5);
  $('rvZoomOut').onclick=()=>atlas.zoom(1/1.5);
  $('rvCancel').onclick=cancelOrder;
@@ -20885,13 +21493,13 @@ function install({getGame,show,save}){
   enter.textContent=enter.disabled?'Ruler View · Grow one village to 100 residents ('+n+'/100)':'Open Ruler View';
  }
  function close(){
-  clear();atlas.pointers.clear();atlas.tap=null;panel.replaceChildren();
-  data=atlas.data=null;atlas.pins=[];
+  clear();playing=false;watch(null);panel.replaceChildren();data=null;
+  atlas.release();pressed($('rvLabels'),true,'Hide map labels');
  }
- const resize=()=>{if(!screen.hidden&&data)atlas.resize(true)};
+ const resize=()=>{if(!screen.hidden&&data)atlas.resize(tracked==null)};
  window.addEventListener('resize',resize);
- return {open,close,overview,updateHud,ready,back(){
-  if(picking||goal)cancelOrder();else show('play');
+ return {open,close,tick,pause,live:()=>playing,overview,updateHud,ready,back(){
+  if(picking||goal)cancelOrder();else if(screen.classList.contains('rv-full'))full(false);else show('play');
  }};
 }
 window.ATSRuler={install,ready,snapshot};
@@ -21014,7 +21622,14 @@ const fieldTools=window.ATS.fieldTools=ATSSquads.install({army,renderer,getGame:
 const scopeButton=document.createElement('button');
 scopeButton.id='rvScope';scopeButton.type='button';scopeButton.hidden=true;
 $('fieldTools').insertBefore(scopeButton,$('fieldTray'));
-const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false)});
+const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false),setLive:setRulerLive});
+function setRulerLive(live){
+ if(screen!=='ruler')return;
+ running=!!live&&!!game&&!game.ended&&!document.hidden;
+ // Never simulate the time the player spent planning or in another tab.
+ accumulator=0;lastTime=0;audioElapsed=0;
+ audio.pause(!running);
+}
 window.ATSVisualAssets?.onProgress(assets=>{const loading=assets.status==='loading';$('loadingScreen').hidden=!loading;$('artworkProgress').value=assets.progress;$('loadingPercent').textContent=Math.round(assets.progress*100)+'%';$('loadingDetail').textContent=assets.total?'Preparing the forest · '+assets.completed+' of '+assets.total:'Preparing the forest';$('menu').inert=loading;document.body.setAttribute('aria-busy',String(loading))});
 const championCouncil=window.ATSChampionsUI?.mount($('championCouncil'),{getGame:()=>game,mapCanvas:$('mapCanvas'),onChange:()=>{saveGame(false);updateOverview()}});
 const equipmentCouncil=window.ATSEquipmentUI?.mount($('equipmentCouncil'),{getGame:()=>game,onChange:()=>{saveGame(false);updateBuild()}});
@@ -21035,9 +21650,30 @@ if(saved?.largeReign===1){
 if(saved?.ended||!saved?.king||saved.king.hp<=0)saved=null;
 audio.setSettings(settings);audio.pause(true);renderer.quality=settings.quality;renderer.reducedMotion=settings.reducedMotion;document.body.classList.toggle('reduced-motion',settings.reducedMotion);
 function show(id){
+ if(id==='ruler'&&game?.ended)return;
  if(id==='ruler'&&!ruler.ready(game))id='overview';
+ if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}
+ const wasBuild=screen==='build',startLive=screen==='play'&&!document.hidden;
  if(screen==='ruler'&&id!=='ruler')ruler.close();
- if(id==='play'&&game&&!game.ended&&game.nextCoronation?.()){openCoronation();return}cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;const wasBuild=screen==='build';for(const s of screens)$(s).hidden=s!==id;screen=id;hudTimer=1;running=id==='play';$('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);$('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;$('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;if(game)audio.setReignTier(game.progression?.tier||0);audio.pause(!running);if(id!=='build')buildSettlementId=null;updateMenu();if(id==='overview')updateOverview();if(id==='ruler')ruler.open();if(id==='legacy')renderLegacy();if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}const target=$(id)?.querySelector('button:not(:disabled),input');if(id!=='play')requestAnimationFrame(()=>target?.focus({preventScroll:true}));else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}))}
+ cancelNearestKey();hordeInput.cancel();mobileCommands.cancel();strikePointer=null;
+ for(const s of screens)$(s).hidden=s!==id;
+ screen=id;hudTimer=1;running=id==='play';
+ $('hud').hidden=!(id==='play'||id==='pause'||id==='overview'||id==='build'||id==='settings'&&game);
+ $('hud').inert=id!=='play';$('commandPanel').hidden=true;$('commandToggle').setAttribute('aria-expanded','false');
+ keys.clear();army.cancel();pointer.active=false;pointer.aiming=false;touchMove.x=touchMove.y=0;joy.id=null;
+ $('joystickKnob').style.transform='translate(0px,0px)';accumulator=0;
+ if(game)audio.setReignTier(game.progression?.tier||0);
+ if(id!=='ruler')audio.pause(!running||document.hidden);
+ if(id!=='build')buildSettlementId=null;
+ updateMenu();
+ if(id==='overview')updateOverview();
+ if(id==='ruler')ruler.open(startLive);
+ if(id==='legacy')renderLegacy();
+ if(pendingMenuNotice&&id!=='play'){const notice=pendingMenuNotice;pendingMenuNotice=null;menuFeedback(notice.text,notice.color)}
+ const target=id==='ruler'?$('rvMap'):$(id)?.querySelector('button:not(:disabled),input');
+ if(id!=='play')requestAnimationFrame(()=>{if(screen===id)target?.focus({preventScroll:true})});
+ else if(wasBuild)requestAnimationFrame(()=>($('buildButton').hidden?$('commandToggle'):$('buildButton')).focus({preventScroll:true}));
+}
 function menuFeedback(text,color='gold'){
  const panel=$(screen)?.querySelector('.dialog,.menu-content');if(!panel){pendingMenuNotice={text,color};return}let message=panel.querySelector('.menu-feedback');if(!message){message=document.createElement('p');message.className='menu-feedback';message.setAttribute('role','status');panel.append(message)}message.textContent=text;message.dataset.color=color;
 }
@@ -21256,7 +21892,20 @@ const joyEl=$('joystick');joyEl.addEventListener('pointerdown',e=>{if(screen!=='
 $('attackButton').addEventListener('pointerdown',e=>{if(screen!=='play'||strikePointer!==null)return;e.preventDefault();mobileCommands.cancel();strikePointer=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);pointer.active=true;game.attack(game.aim);audio.unlock()});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('attackButton').addEventListener(event,e=>{if(strikePointer===e.pointerId){strikePointer=null;pointer.active=false}});
 
-window.addEventListener('blur',()=>{cancelNearestKey();hordeInput.cancel();army.cancel();pointer.aiming=false;keys.clear();pointer.active=false;resetJoy();if(screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});document.addEventListener('visibilitychange',()=>{lastTime=0;accumulator=0;audio.pause(document.hidden||!running);if(document.hidden){cancelNearestKey();hordeInput.cancel();army.cancel();pointer.active=false;pointer.aiming=false;keys.clear();resetJoy()}if(document.hidden&&screen==='play'&&game&&!game.ended){saveGame(false);show('pause')}});window.addEventListener('beforeunload',()=>saveGame(false));window.addEventListener('resize',()=>{mobileCommands.cancel();renderer.resize();if(screen==='overview')updateOverview()});
+function pauseUnattended(){
+ cancelNearestKey();hordeInput.cancel();army.cancel();pointer.active=false;pointer.aiming=false;
+ keys.clear();resetJoy();
+ if(!game||game.ended)return;
+ if(screen==='play'){saveGame(false);show('pause')}
+ else if(screen==='ruler'&&ruler.live()){ruler.pause();saveGame(false)}
+}
+window.addEventListener('blur',pauseUnattended);
+document.addEventListener('visibilitychange',()=>{
+ lastTime=0;accumulator=0;
+ if(document.hidden)pauseUnattended();
+ audio.pause(document.hidden||!running);
+});
+window.addEventListener('beforeunload',()=>saveGame(false));window.addEventListener('resize',()=>{mobileCommands.cancel();renderer.resize();if(screen==='overview')updateOverview()});
 const coarsePointer=matchMedia('(pointer:coarse)');
 function input(){
  let sx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touchMove.x,sy=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touchMove.y;
@@ -21278,14 +21927,40 @@ function frame(timestamp){
  if(document.hidden){accumulator=0;requestAnimationFrame(frame);return}
  fieldTools.tick(timestamp);const frameStart=performance.now();let simulationMs=0,renderMs=0,navigationMs=0,stepped=false;
  try{
- if(running&&game){updateNearestKey(timestamp);if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);const simStart=performance.now();accumulator+=dt;const step=stepDuration(game,dt);let steps=0;while(running&&accumulator+1e-9>=step&&steps<3){game.update(step,input());navigationMs+=game.performance.navigationMs;accumulator=Math.max(0,accumulator-step);steps++;stepped=true;if(game.nextCoronation?.()){openCoronation();break}}if(steps===3&&accumulator>=step)accumulator%=step;simulationMs=performance.now()-simStart;
- // Ambient audio ramps over hundreds of milliseconds. Direct action sounds
- // still play immediately through the game hooks.
- audioElapsed+=dt;
- if(audioElapsed>=1/30-1e-9){audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},audioElapsed);audioElapsed=0}
- autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}if(game.ended&&game.deathTimer>2.4)deathScreen()}
+ // Ruler View shares the regular clock, including settlement production,
+ // travel and combat, but observing the map can never move or aim the King.
+ const observing=screen==='ruler';
+ if(running&&game&&(!observing||ruler.live())){
+  if(!observing){
+   updateNearestKey(timestamp);
+   if(game.ended)hordeInput.cancel();else hordeInput.tick(timestamp);
+  }
+  const simStart=performance.now();accumulator+=dt;
+  const step=stepDuration(game,dt);let steps=0;
+  while(running&&accumulator+1e-9>=step&&steps<3){
+   game.update(step,observing?{}:input());
+   navigationMs+=game.performance.navigationMs;
+   accumulator=Math.max(0,accumulator-step);steps++;stepped=true;
+   if(observing&&game.ended)break;
+   if(game.nextCoronation?.()){openCoronation();break}
+  }
+  if(steps===3&&accumulator>=step)accumulator%=step;
+  simulationMs=performance.now()-simStart;
+  // Ambient audio ramps over hundreds of milliseconds. Direct action sounds
+  // still play immediately through the game hooks.
+  if(running){
+   audioElapsed+=dt;
+   if(audioElapsed>=1/30-1e-9){audio.update({king:game.king,world:game.world,humans:game.humans,threat:game.tier,helicopterActive:game.helis.length>0},audioElapsed);audioElapsed=0}
+   autosaveTimer+=dt;if(autosaveTimer>15&&!game.ended){autosaveTimer=0;scheduleAutosave()}
+   if(game.ended&&game.deathTimer>2.4)deathScreen();
+  }
+ }
  const renderStart=performance.now();
+ // A fatal hit must still play the field defeat sequence if it coincided
+ // with a pause, before the map gets its next animation tick.
+ if(screen==='ruler'&&game?.ended)show('play');
  if(screen==='build'&&game?.ended)deathScreen();
+ if(screen==='ruler'&&running&&ruler.live())ruler.tick(timestamp);
  if(screen==='bootError'||screen==='ruler'){lastScene=screen}else if(game&&['play','pause','overview','build','settings','coronation','death'].includes(screen)){
    // The strategic map is opaque and paused menus only need occasional
    // refreshes for late artwork and settings. Resume immediately on close.
