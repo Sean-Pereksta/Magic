@@ -42,10 +42,10 @@ entry.write_bytes(versioned.sub(rb'\g<1>' + release.encode(), template))
 
 # Sparse game-only checkouts can still reproduce the game and ZIP.
 if lobby.exists():
-    catalog, count = re.subn(rb'(/game/hearthmouse/(?:Hearthmouse-Browser\.zip)?\?v=)\w+',
+    catalog, count = re.subn(rb'(/game/hearthmouse/\?v=)\w+',
                              rb'\g<1>' + release.encode(), lobby.read_bytes())
-    if count != 2:
-        raise ValueError('Expected versioned Hearthmouse launch and download URLs')
+    if count != 1:
+        raise ValueError('Expected one versioned Hearthmouse launch URL')
     lobby.write_bytes(catalog)
 
 files = {'index.html', 'README.txt', 'audio/meow.mp3', 'audio/README.txt', bundle.name}

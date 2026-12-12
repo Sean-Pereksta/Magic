@@ -42,6 +42,9 @@ registerFrameVisualStage("title-camera", engine => {
   opening.add(engine);
   engine.playerView.visible = false;
   const camera = engine.camera;
-  camera.position.set(-5.04, .129, 1.53);
-  camera.rotation.set(.119, Math.atan(Math.min(.68, .303 * camera.aspect)), 0, "YXZ");
+  // On a portrait phone the controls are below the actors, not alongside.
+  const portrait = camera.aspect < 1;
+  camera.position.set(-5.04, portrait ? .10 : .129, portrait ? 1.78 : 1.53);
+  camera.rotation.set(portrait ? -.176 : .119,
+    portrait ? -.045 : Math.atan(Math.min(.68, .303 * camera.aspect)), 0, "YXZ");
 });

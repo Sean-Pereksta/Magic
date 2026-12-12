@@ -24,7 +24,7 @@ test("the web client matches the art, gameplay, page, styles and lobby release",
   if (existsSync(lobby)) {
     const page = readFileSync(lobby, "utf8");
     assert.ok(page.includes("/game/hearthmouse/?v=" + release));
-    assert.ok(page.includes("/game/hearthmouse/Hearthmouse-Browser.zip?v=" + release));
+    assert.ok(page.includes('downloadRoute:"/game/hearthmouse/Hearthmouse-Browser.zip"'));
   }
 });
 
