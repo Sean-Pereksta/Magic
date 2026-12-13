@@ -1,10 +1,34 @@
-# MOBA Mania
+# MOBA Mania · Age of Legends
 
-A pixel MOBA with solo and online play at `/game/CatLanes.html`. Standard solo matches have one human hero, two allied bots, and three enemy bots. **Impossible** pits your three-hero team against **four enemy heroes**. Choose among eighteen playable heroes: **Arc Rift**, **Red Dragon Warrior**, **Emerald Druid**, **Pink Angel**, **Dark Ranger**, **Purple Knight**, **Orange Assassin**, **Blue Angel**, **Rivet**, **Brinehook**, **Vela**, **Solstice**, **Ferrite**, **Cadence**, **Mirelle**, **Knell**, **Zephyr**, and **Prism**. There is no mouse character in the roster.
+A stylized 3D MOBA with solo and online play at `/game/CatLanes.html`. Standard solo matches have one human hero, two allied bots, and three enemy bots. **Impossible** pits your three-hero team against **four enemy heroes**. Choose among nineteen playable heroes: **Arc Rift**, **Red Dragon Warrior**, **Emerald Druid**, **Pink Angel**, **Dark Ranger**, **Purple Knight**, **Orange Assassin**, **Blue Angel**, **Rivet**, **Brinehook**, **Vela**, **Solstice**, **Ferrite**, **Cadence**, **Mirelle**, **Knell**, **Zephyr**, **Prism** and **Grubnak**.
+
+## Your first match
+
+Use the hero hall to inspect the 3D cast, plan talent picks and pin a recipe. Select a lane or use Draft to choose a solo lineup. Training lets you practice without overwriting a saved solo match. Career records finished games on the current device.
+
+Grubnak is a tank who commands goblins. Q recruits troops or heals the army at capacity. Tap the E button to regroup, double tap to charge, or drag to an enemy, ally or location to attack, protect or defend. On a keyboard aim E with the mouse or press Shift+E to regroup. R leaps into the fight. F calls nine temporary reinforcements, including a Brute, for 12 seconds. The army panel shows capacity, health, orders and morale. A fallen warlord loses his army.
+
+Each of the original heroes gains an ordered combination at level 8. Inspect their passive for the sequence. The second button lights up for four seconds after the first cast. A successful link has a 14-second cooldown. Grubnak instead rallies his followers at 100 morale.
+
+Hold and flick Orders or use G followed by 1–8 to ping teammates. Tap Orders for the full map. Choose a target priority, graphics preset, music and effects levels or touch layout in Battle settings.
+
+## The Shattered Kingdoms
+
+Green groves heal an injured hero after three seconds out of combat. Wind gates give moving heroes 35% speed for 2.5 seconds. River currents boost movement outside bridges. Each side has the same camp rotations.
+
+| First pack | First respawn | Second respawn |
+| --- | --- | --- |
+| Boars · attack speed | Ember Lizards · burn | Bog Trolls · sustain |
+| Wolves · movement | Thunder Raptors · attack speed | Golden Imps · gold |
+| Golems · defense | Crystal Spiders · mana | Elder Treants · regeneration |
+
+Camp leaders warn before a special attack. The final kill grants a 35-second blessing, replacing the previous one. After the third pack the cycle repeats. Skybreaker arrives at the central crossing on wave 23 and can return every 12 waves. Killing it sends a siege creature down a lane and gives living allied heroes 45 seconds of Skyfire damage.
+
+Waves keep three melee and two ranged slots. Later formations gain Shieldbearers, Banner Guards, Battle Mages and periodic Siege Constructs. Destroy an inner tower to bring in a Crown Guard on that lane.
 
 ## Four additional playable heroes
 
-[Rivet, Brinehook, Vela, and Solstice](HERO-EXPANSION.md) add a sentry engineer, an anchor-wielding initiator, a gunslinger with a six-round magazine, and a time-magic support. Each has four abilities, a signature passive, all seven talent tiers, distinct pixel portraits and combat animations, bot behavior, and cosmetic mastery.
+[Rivet, Brinehook, Vela, and Solstice](HERO-EXPANSION.md) add a sentry engineer, an anchor-wielding initiator, a gunslinger with a six-round magazine, and a time-magic support. Each has four abilities, a signature passive, all seven talent tiers, distinct portraits and combat animations, bot behavior, and cosmetic mastery.
 
 The selection screen stays inside the viewport. Scroll the hero roster to reach every character; selected-hero details and mastery have their own panel. Difficulty, help, and **Solo Match** remain available while either panel scrolls. Selecting a card preserves keyboard focus and the roster scroll position.
 
@@ -14,7 +38,7 @@ The selection screen stays inside the viewport. Scroll the hero roster to reach 
 
 ## Four battlefield specialists
 
-Mirelle fights with poison, slowing brambles and area healing. Knell shields allies and sets up a warned crowd-control strike. Zephyr vaults around enemies and throws a returning quill. Prism fires a spread of bolts and creates a two-beam crossfire. Each has a unique pixel portrait, abilities, a passive and seven talent tiers.
+Mirelle fights with poison, slowing brambles and area healing. Knell shields allies and sets up a warned crowd-control strike. Zephyr vaults around enemies and throws a returning quill. Prism fires a spread of bolts and creates a two-beam crossfire. Each has a unique portrait, abilities, a passive and seven talent tiers.
 
 ## Online 3v3
 
@@ -26,7 +50,7 @@ In online matches, tanks resist hero damage, damage dealers hit heroes harder, s
 
 ## Play
 
-Choose a hero and an AI difficulty, then start a match. Opposing heroes are drafted from the full eighteen-hero roster with seeded random variation and complementary roles; enemy teammates do not repeat the same hero. The draft is preserved when saving and resuming. Destroy outer and inner towers to open a route to the enemy crystal. Your own crystal, towers, and healing well need protection. Each lane sends three footmen and two archers per wave. Jungle camps award experience; neutral beasts appear in the river-side pits, and the team that delivers the killing blow summons a siege beast to attack a lane.
+Choose a hero and an AI difficulty, then start a match. Opposing heroes are drafted from the full nineteen-hero roster with seeded random variation and complementary roles; enemy teammates do not repeat the same hero. The draft is preserved when saving and resuming. Destroy outer and inner towers to open a route to the enemy crystal. Your own crystal, towers, and healing well need protection. Each lane sends three footmen and two archers per wave. Jungle camps award experience; neutral beasts appear in the river-side pits, and the team that delivers the killing blow summons a siege beast to attack a lane.
 
 Waves begin after 4 seconds and repeat every 19 seconds. Jungle camps contain three creatures and respawn 44 seconds after the whole camp is cleared. The first river beast appears after 55 seconds; another spawn opportunity occurs every 100 seconds, alternating between the two pits without duplicating a living beast in a pit.
 
@@ -41,7 +65,7 @@ New river beasts gain a tier every 100 seconds of match time. Each additional ti
 
 Later captures therefore create substantially stronger lane pushes as well as tougher jungle fights. The 100-second spawn schedule, alternating pits, and one living neutral beast per pit stay the same; an existing beast keeps the tier it received when spawned.
 
-Abilities unlock at levels 1, 2, 4, and 6. Talent choices at levels **3, 5, 8, 10, 12, 15, and 18** specialize each hero. Levels 3–10 offer three choices per tier. At levels 12, 15, and 18, a fourth choice adds a new effect to a named ability. The roster has **72 active abilities and 432 talent options**, including 54 new late evolutions. Open the skill tree when its badge lights up. The solo simulation pauses while selecting a talent.
+Abilities unlock at levels 1, 2, 4, and 6. Talent choices at levels **3, 5, 8, 10, 12, 15, and 18** specialize each hero. Levels 3–10 offer three choices per tier. At levels 12, 15, and 18, a fourth choice adds a new effect to a named ability. The roster has **76 active abilities and 456 talent options**, including 57 late evolutions. Open the skill tree when its badge lights up. The solo simulation pauses while selecting a talent.
 
 ### Impossible difficulty
 
@@ -51,21 +75,27 @@ Abilities unlock at levels 1, 2, 4, and 6. Talent choices at levels **3, 5, 8, 1
 
 Heroes can reach **level 18**. Each next level requires `150 + 50 × (level − 1) + 3 × (level − 1)²` XP, so the opening level costs 150 XP and later levels progressively take longer. Reaching level 18 requires 13,838 XP. Health, mana, attack damage, and level-scaled abilities continue growing through the cap. After the first two minutes, XP rewards from lane creatures, jungle camps, and beasts gradually grow to a maximum of four times their opening value. Heroes still have to participate in those kills; time passing awards no XP by itself.
 
-XP belongs to the heroes who participate in a kill. The finishing hero receives the full XP reward; other allied heroes who damaged that target in the previous ten seconds receive half. Effective healing and shields that actually absorb damage can also qualify a supporting hero for a hero-kill assist. Overhealing, unused shields, and self-support do not qualify, and contributing through several methods still awards only one assist. Nearby teammates who did not contribute receive nothing, including when a tower or river beast falls. The scoreboard's assist count records hero-kill assists.
+XP belongs to the heroes who participate in a kill. The finishing hero receives the full XP reward; other allied heroes who damaged that target in the previous ten seconds receive half. Effective healing and shields that actually absorb damage can also qualify a supporting hero for a hero-kill assist. Overhealing, unused shields, and self-support do not qualify, and contributing through several methods still awards only one assist. Nearby teammates who did not contribute receive no XP. The scoreboard's assist count records hero-kill assists.
 
-**Gold comes only from your finishing blows.** Assists, nearby kills, time passing, and unowned allied minions or towers do not earn you gold. Your own projectiles, damage-over-time effects, item procs, and personal summons credit their kills to you. A captured river beast is a team lane attacker, so its subsequent kills do not passively pay its capturer. Finishing a target shows a gold-colored `+N GOLD` notice and updates your personal balance. Hero kill streaks add a visible shutdown bounty of 60 gold per kill beyond the second, capped at 300 bonus gold, paid only to the finishing hero.
+**Gold rewards** favor finishing blows. Effective hero assists also pay 65 gold. An allied lane kill pays other living heroes within 360 units 5 gold each. When a tower or neutral boss falls, the other heroes on the winning side get 55 gold each for participating or 30 each otherwise. Personal summons, projectiles and damage over time credit their owner. A captured siege beast belongs to its team. Hero shutdowns add 60 gold for each kill beyond the second, capped at 300, for the finisher.
 
-Open **SHOP** on desktop or mobile, or press **I**, to buy permanent match upgrades. Solo combat pauses while the shop is open. The three tiers contain fifteen items each:
+### Grand Armory
 
-| Tier | Purchase requirements |
+Press **I** or tap **SHOP**. Solo battles pause while you shop. Online battles continue. Search all 75 items by name or effect, filter by specialty, or show only affordable purchases. Select a tier to clear the filters. Each tier has 15 items.
+
+| Tier | How to buy |
 | --- | --- |
-| Basics | Gold only |
-| Upgrades | Gold and one specified basic item |
-| Epics | Gold, one specified basic item, and one specified upgrade |
+| Common | Start with gold alone. |
+| Rare | Upgrade its Common component. |
+| Epic | Combine one Rare and one Common for a new passive. |
+| Legendary | Improve one Epic with a new effect. |
+| Mythic | Choose one Legendary to complete your build. Only one Mythic can be equipped at a time. |
 
-All 45 items have pixel icons, visible bonuses, prices, and named prerequisites. Purchases activate immediately and appear in the active inventory. Prerequisites stay active after an upgrade; displayed prices are the additional cost, and every item can be purchased once per match. There is no inventory-slot limit. Items improve health, attacks, ability power, cooldowns, and other supported combat stats. Cooldown reduction from items and talents shares a 50% cap. Items and unspent gold survive death and recall; a new match resets both. Bots earn and spend their own final-hit gold under the same purchase rules.
+Each hero can equip six pieces of gear plus one movement item. Purchasing a recipe combines its parts into one slot, retaining the bonuses and passives. Shared ingredients cost gold once and contribute their bonuses once. At six occupied slots, **Forge** lets you buy missing ingredients and complete an Epic in a single transaction if the finished gear fits. Prior saves keep their equipment. Sell excess pieces before adding new slots.
 
-The new Apprentice Lens path grants up to **60% bonus personal kill XP**; Copper Coin’s path grants up to **45% bonus final-hit gold**. Assists keep their normal XP and earn no gold. Burn and poison paths each add up to **75% damage per second** and **35% duration** to their matching status. Rime Shard’s path adds up to **35% slow strength and duration**, with equipment-enhanced slows capped at **65%**; it never lengthens stuns. Ingredient bonuses add together. These rewards work for attributed summons, damage over time, and posthumous finishing blows, without rewarding unowned lane creatures or team siege beasts.
+Open **Equipment & resale** to inspect or sell an item. You get 70% of its total cost excluding shared components still in use. Recover first if removing health or mana gear would leave you below one health or zero mana. Undo refunds the last unused purchase before solo play resumes. In online matches undo is available for up to four seconds while idle at the healing well. Equipment and unspent gold persist through death and recall and reset each match. Bots follow the same rules.
+
+The new Apprentice Lens path grants up to **60% bonus personal kill XP**; Copper Coin’s path grants up to **45% bonus final-hit gold**. These multipliers apply only to the finisher. Burn and poison paths each add up to **75% damage per second** and **35% duration** to their matching status. Rime Shard’s path adds up to **35% slow strength and duration**, with equipment-enhanced slows capped at **65%**; it never lengthens stuns. Ingredient bonuses add together. These rewards work for attributed summons, damage over time, and posthumous finishing blows, without rewarding unowned lane creatures or team siege beasts.
 
 Buying gear immediately updates your hero's stats and future actions. Existing projectiles, already summoned creatures, and cooldowns already counting down keep their original cast values; the next cast uses the new bonuses.
 
@@ -89,7 +119,7 @@ Every epic also adds a distinct passive. [Item expansion design](ITEM-EXPANSION.
 | Pandemic Engine | **Plague Bloom:** Your poison damage warns a 150-radius burst that deals 65 level-scaled damage and infects three other enemies with 60% of its DPS for up to 3s. Recharges in 7s; no chain reactions. |
 | Winter's Dominion | **Whiteout:** A direct damaging ability creates a warned 145-radius frost burst: 45 level-scaled damage and a 30% slow for 2.5s. Recharges in 7s. Slow bonuses never extend stuns. |
 
-The shop displays each passive and its recharge conditions. Pin an advanced item to see its remaining total cost and the next required ingredient. Expand a comparison to see actual before-and-after stats and all four ability cooldowns, including the shared 50% cooldown cap. Recommendations follow each hero's role; Blue Angel favors sword, attack-speed, and mobility upgrades.
+The shop displays each passive and its recharge conditions. Pin an advanced item to see its remaining total cost and the next required ingredient. Expand a comparison to see actual before-and-after stats and all four ability cooldowns, including the shared 50% cooldown cap. Recommendations account for hero abilities, deaths, and visible opponents. A pinned goal lets you buy the next part directly.
 
 | Hero | Theme |
 | --- | --- |
@@ -120,9 +150,9 @@ Heavy attacks such as Royal Quake, Winterfall, and Sky Cleave show their area an
 
 Bots hold threatened secondary lanes, peel for wounded allies, flank when appropriate, and choose talents and recipes that fit their roles. They approach vulnerable minions for last hits and use jungle camps to catch up through their own kills. Purple Knight and Pink Angel deal additional damage to lane and camp creatures so their defensive roles can still earn personal income. Both human and bot heroes follow these rules.
 
-### Pixel combat effects
+### Combat effects
 
-Landed attacks release short, directional pixel bursts. Steel hits scatter sparks, fire throws rising embers, frost breaks into icy fragments, poison splashes green, and healing releases small colored motes. Projectiles leave matching pixel trails, while spell casts, dashes, explosions, and heavy impacts have their own accents. Absorbed hits ripple against a shield; breaking its last protection releases a separate burst of shards.
+Landed attacks release short, directional bursts. Steel hits scatter sparks, fire throws rising embers, frost breaks into icy fragments, poison splashes green, and healing releases small colored motes. Projectiles leave matching trails, while spell casts, dashes, explosions, and heavy impacts have their own accents. Absorbed hits ripple against a shield; breaking its last protection releases a separate burst of shards.
 
 Active shields surround the protected unit with a translucent, faceted shell. Their interiors remain transparent enough to see the hero and animation. The shield's source determines its appearance: Dragon uses orange fire and scales, Arc Rift uses cyan energy, Purple Knight uses amethyst plates, Pink Angel uses rose-gold light, Blue Angel uses icy facets, and Emerald Druid uses green growth. Rivet adds copper plates and sparks, Brinehook teal foam and cracks, Vela ivory chamber marks, and Solstice golden hourglass facets. A stronger existing shield keeps its identity when a weaker shield refreshes it. A remaining damage-reduction buff can retain a lighter guard outline after the absorb shield breaks.
 
@@ -130,7 +160,7 @@ These effects follow the actual hit, shield, healing, and buff state. They respe
 
 ### Character motion and the living battlefield
 
-All eighteen heroes have distinct attack and casting poses, directional weapon motion, and recovery frames. Knights brace for a bash, the ranger draws the bow, the assassin crouches into thrusts, and both angels use their wings and weapons during their abilities. Small hit reactions offset only the drawn sprite. Immediate attacks show their strike immediately; delayed slams prepare against the real impact deadline. Cosmetic movement does not shift a unit's collision position or add a combat delay.
+All nineteen heroes have distinct attack and casting poses, directional weapon motion, and recovery frames. Knights brace for a bash, the ranger draws the bow, the assassin crouches into thrusts, and both angels use their wings and weapons during their abilities. Small hit reactions offset only the drawn sprite. Immediate attacks show their strike immediately; delayed slams prepare against the real impact deadline. Cosmetic movement does not shift a unit's collision position or add a combat delay.
 
 River Maw opens and snaps its jaw during its bite; Moss Colossus lifts its arm and sends rocks toward the existing impact warnings. Higher beast tiers add plates, spines, and luminous details with a bounded set of art stages. Capturing a beast adds a team-colored transformation. Jungle creatures have idle poses, and permanent camp scenery distinguishes wolf dens, boar mud patches, and golem runestones without revealing whether a concealed camp is occupied.
 
@@ -174,9 +204,12 @@ The results screen records hero and structure damage, effective healing, absorbe
 
 ## Files and hosting
 
-`data.mjs` defines heroes, talents, map geometry, difficulty settings, progression rules, and beast growth. `items.mjs` defines the 45-item catalog, prerequisites, stat bonuses, passive descriptions, purchase validation, and pixel item icons. `engine.mjs` runs deterministic combat, individual rewards, item activation, and AI without browser dependencies; `hero-skills.mjs` implements the knight, assassin, and sword angel abilities. `hero-expansion.mjs` and `solstice-runtime.mjs` implement the four additional heroes’ devices, pulls, ammunition, channels, wards, and cooldown mechanics. `resonance-data.mjs` and `resonance-heroes.mjs` define Ferrite and Cadence’s talents, resources, terrain-safe displacement, musical score, and finale variants. `progression.mjs` handles signature passives, late evolutions, item effects, and delayed impacts. `strategy.mjs` handles shared vision, role assignments, build plans, and match metrics. `save-state.mjs` validates and restores the simulation. `profile.mjs` handles local mastery, settings, recipe planning, and shop comparisons. `renderer.mjs` draws the battlefield, fog, warnings, animated pixel sprites, cosmetics, focus markers, and icons. `combat-visuals.mjs` draws bounded pixel bursts, trails, spell accents, and translucent shields; `unit-animation.mjs` selects combat poses and summon motion; `world-visuals.mjs` draws camp scenery, reactive terrain, destruction, spell aftermath, summons, and reward presentations. `expansion-visuals.mjs` supplies the four additional hero silhouettes, icons, devices, and spell presentations. `ui.mjs` connects the simulation to keyboard, pointer, touch, local persistence, and the short victory/defeat finale; `style.css` styles the compact HUD and menus.
+The battle canvas combines an orthographic WebGL layer with a transparent HUD for fog, aim, warnings and feedback. `battlefield.mjs` batches shared geometries in `models3d.mjs`, and `terrain3d.mjs` builds a textured world with animated water and foliage. `renderer.mjs` also supplies a software-compatible 2D path. The menu shares the same character rigs. `score.mjs` synthesizes the score and horns. `icons.mjs` draws hero, equipment and talent art. The WebGL smoke test verifies a horde, projection and draw-state isolation before the compatibility suite runs across desktop, phone orientations and the offline pack.
 
-Serve the existing `game/CatLanes.html` alongside the complete `game/moba-mania/` runtime directory. Native JavaScript modules need an HTTP(S) origin; opening the HTML directly from `file://` is not supported. Solo play runs without a multiplayer server or external art assets. Pixel art is defined in code, so there is no separate model download or asset-host configuration.
+
+`data.mjs` defines heroes, talents, map geometry, difficulty settings, progression rules, and beast growth. `items.mjs` defines the 75-item catalog with `relics.mjs`, prerequisites, stat bonuses, passive descriptions, purchase validation, and item icons. `engine.mjs` runs deterministic combat, individual rewards, item activation, and AI without browser dependencies; `hero-skills.mjs` implements the knight, assassin, and sword angel abilities. `hero-expansion.mjs` and `solstice-runtime.mjs` implement the four additional heroes’ devices, pulls, ammunition, channels, wards, and cooldown mechanics. `resonance-data.mjs` and `resonance-heroes.mjs` define Ferrite and Cadence’s talents, resources, terrain-safe displacement, musical score, and finale variants. `progression.mjs` handles signature passives, late evolutions, item effects, and delayed impacts. `strategy.mjs` handles shared vision, role assignments, build plans, and match metrics. `save-state.mjs` validates and restores the simulation. `profile.mjs` handles local mastery, settings, recipe planning, and shop comparisons. `renderer.mjs` draws the battlefield, fog, warnings, animated pixel sprites, cosmetics, focus markers, and icons. `combat-visuals.mjs` draws bounded pixel bursts, trails, spell accents, and translucent shields; `unit-animation.mjs` selects combat poses and summon motion; `world-visuals.mjs` draws camp scenery, reactive terrain, destruction, spell aftermath, summons, and reward presentations. `expansion-visuals.mjs` supplies the four additional hero silhouettes, icons, devices, and spell presentations. `ui.mjs` connects the simulation to keyboard, pointer, touch, local persistence, and the short victory/defeat finale; `style.css` styles the compact HUD and menus.
+
+Serve the existing `game/CatLanes.html` alongside the complete `game/moba-mania/` runtime directory. Native JavaScript modules need an HTTP(S) origin; opening the HTML directly from `file://` is not supported. Solo play runs without a multiplayer server or external art assets. The bundled Three.js r160 module and license ship with the runtime. Art, models and audio are generated locally. WebGL 2 provides the 3D world and hero showcase. Devices without WebGL 2 use the compatibility renderer.
 
 The website's existing `/hub/play-signal.mjs` integration remains on the normal route. The desktop pack builder removes that script and copies the complete adjacent runtime to `packs/mobamania/moba-mania/`, keeping `index.html` as the pack entry. On file systems where the historical `CatLanes.html` and `catlanes.html` names collide, it reads the exact uppercase entry from Git.
 
@@ -200,5 +233,5 @@ The browser suite uses the Playwright-managed Chromium installation by default; 
 
 The mechanics suite checks combat behavior, talent restrictions, all signature and advanced-item passives, individual XP/gold attribution, progression through level 18, recipes and real stat effects, structure protection, wave composition, different beast attacks and captures, fair visibility, support assists, crowd-control limits, warning countdowns, deterministic save/resume, corrupt-save recovery, mastery, bot builds and roles, offline dependencies, and completed simulated matches. The browser suite checks desktop and both phone orientations, hero selection, input, multi-touch aimed casting while holding attack, camera following and minimap peeking, display of all seven talent tiers, shop pinning/comparisons/purchases, control settings, save/reload/resume, saved-match replacement, mastery, results/replay, and offline module dependencies. It injects its inspection hooks only into the test-served module; production code has no cheat or test global.
 
-The pacing benchmark reports match duration, level 6/10/12/15/18 timing, first upgrade and advanced item, final inventory, personal gold, combat/travel activity, and contribution metrics as JSON Lines. It uses deterministic bot-led matches and is a regression aid, not a human win-rate or balance estimate. Defaults cover all eighteen heroes on normal and hard for up to eighteen minutes; use `--heroes`, `--difficulties`, `--minutes`, and `--seed` to select a sample.
+The pacing benchmark reports match duration, level 6/10/12/15/18 timing, first upgrade and advanced item, final inventory, personal gold, combat/travel activity, and contribution metrics as JSON Lines. It uses deterministic bot-led matches and is a regression aid, not a human win-rate or balance estimate. Defaults cover all nineteen heroes on normal and hard for up to eighteen minutes; use `--heroes`, `--difficulties`, `--minutes`, and `--seed` to select a sample.
 

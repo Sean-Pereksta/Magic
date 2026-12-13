@@ -17,7 +17,7 @@ function addHero(game,id,team,x,y=1100){const h=game.makeHero(id,team,1);Object.
 const aim=(game,hero,slot,target=null,retreat=false)=>expansionBotAim(game,hero,game.getAbility(hero,slot),target,retreat,DIFFICULTIES.hard);
 
 test('the expansion supplies four complete identities and 96 exclusive talents without changing controls',()=>{
-  assert.equal(Object.keys(HEROES).length,18);
+  assert.equal(Object.keys(HEROES).length,19);
   const abilityIds=new Set(),talentIds=new Set();let count=0;
   for(const hero of Object.values(HEROES)){
     assert.deepEqual(hero.abilities.map(a=>a.unlock),[1,2,4,6]);
@@ -29,7 +29,7 @@ test('the expansion supplies four complete identities and 96 exclusive talents w
     for(const a of hero.abilities){assert.equal(a.icon,a.id);assert(['copper','tide','ivory','time'].includes(a.theme));assert(a.cooldown>0&&a.mana>0);}
     count+=hero.talents.reduce((n,t)=>n+t.choices.length,0);
   }
-  assert.equal(count,96);assert.equal(talentIds.size,432);assert.equal(abilityIds.size,72);
+  assert.equal(count,96);assert.equal(talentIds.size,456);assert.equal(abilityIds.size,76);
   assert.equal(HEROES.solstice.abilities[1].type,'ally');
   assert(HEROES.vela.abilities[1].mobility);assert(!HEROES.brinehook.abilities.some(a=>a.mobility));
 });

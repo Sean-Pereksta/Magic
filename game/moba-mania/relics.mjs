@@ -1,0 +1,36 @@
+// Each epic has one legendary upgrade, then a mutually exclusive mythic capstone.
+// The workshop treats these as additions to the same equipped slot.
+export const RELICS = [
+  // Item, title, component, additional cost, bonuses, passive, tooltip, icon, tint
+  ['mountain-heart','Heart of the Mountain','sovereign-aegis',520,{armor:.10},'Stone shell','Every fourth hit suffered from a hero grants a ward worth 8% of max health for 3s. 8s recharge.','heart','#a3dcfd'],
+  ['titans-gauntlet','Titan’s Gauntlet','worldsplitter',570,{hp:.12},'Aftershock','Every fourth basic hit sends a delayed 50% attack shockwave around its victim.','gauntlet','#ffce74'],
+  ['archive','Archmage’s Codex','starfire-scepter',580,{mana:.15},'Final chapter','Cast three different abilities in 6s to prime the next direct spell hit for an extra 70 scaled damage within 5s. 10s recharge.','codex','#c295ff'],
+  ['moon-mirror','Moon Mirror','eternity-hourglass',490,{magicResist:.12},'Silver lining','Casting your ultimate refunds 25% of maximum mana. 15s recharge.','dial','#92cbf5'],
+  ['soul-lantern','Soul Lantern','celestial-font',530,{healing:.12},'Guiding light','Healing another hero grants nearby allies a 55 scaled shield for 3s. 7s recharge.','censer','#ffdb85'],
+  ['windwalkers','Windwalker Boots','tempest-wings',480,{abilityRange:.05},'Slipstream','Movement abilities give nearby teammates 15% speed for 3s. 6s recharge.','greaves','#9af5ec'],
+  ['stormcaller','Stormcaller','thunderbolt-crossbow',580,{attackSpeed:.10},'Static charge','Every fifth basic hit calls down a delayed 70 scaled lightning strike on the impact area.','crossbow','#ffed81'],
+  ['orchid','Sunrise Orchid','phoenix-crown',490,{manaRegen:1.2},'Bloom','Healing another hero restores 5% of your missing health. 3s recharge.','sun','#f692aa'],
+  ['horde-crown','Crown of the Horde','elderwood-staff',530,{jungleDamage:.12},'Rally','A summon hit rallies your nearby creatures for 3s with 20% attack haste and 18% damage reduction. 8s shared recharge.','crown','#ade577'],
+  ['blood-moon','Blood Moon Fang','crimson-relic',540,{attackSpeed:.12},'Hunger','After four basic hits against heroes, restore 6% of missing health. 5s recharge.','fang','#fa7e99'],
+  ['hunter-moon','Hunter’s Moon','ascendant-codex',480,{jungleDamage:.22},'Wild spoils','A personal monster kill restores 6% mana and grants 25% speed for 3s. 5s recharge.','lens','#7be6df'],
+  ['conquest','Banner of Conquest','kings-ransom',550,{basicDamage:.12},'March','Attacking a structure gives nearby lane minions 25% haste and a 65 scaled ward for 4s. 8s recharge.','contract','#ffd97e'],
+  ['dragonheart','Dragonheart','inferno-heart',540,{hp:.12},'Last ember','Taking damage below 35% health grants 25% damage reduction and burns nearby foes for 3s. 20s recharge.','inferno','#ff9963'],
+  ['wilt','Crown of Thorns','pandemic-engine',520,{spellDamage:.10},'Blight','Direct hits reduce enemy hero healing by 35% for 3s.','mask','#ceea82'],
+  ['ice-mail','Winter King’s Armor','winters-dominion',550,{armor:.10},'Cold snap','Taking a basic hit triggers a 30% slow around you for 2s. 8s recharge.','plate','#adf5ff'],
+
+  ['phoenix-heart','Phoenix Heart','mountain-heart',880,{hp:.08},'Rebirth','Survive lethal damage with 15% health. 95s recharge.','heart','#ffab59'],
+  ['sunbreaker','Sunbreaker','titans-gauntlet',820,{damage:.10},'Daybreak','Your basic attacks against heroes burn for 20 scaled damage per second for 3s. 6s recharge.','greatsword','#ffe278'],
+  ['void-star','Void Star','archive',860,{area:.10},'Collapse','Casting your ultimate creates a delayed blast with 120 scaled damage and a 35% slow. 20s recharge.','scepter','#cb9ffa'],
+  ['second-dawn','Second Dawn','moon-mirror',850,{spellDamage:.10},'Rewind','An ultimate refunds up to 3s on Q, E and R and grants 20% haste for 3s. 20s recharge.','hourglass','#a5fff6'],
+  ['sanctuary','Sanctuary','soul-lantern',800,{shield:.14},'Shelter','Shielding a teammate grants them 20% damage reduction for 3s. 6s recharge.','aegis','#ffe895'],
+  ['cloudstep','Cloudstep','windwalkers',790,{basicRange:.10},'High road','Using a movement ability grants a 120 scaled ward for 3s and removes slows. 8s recharge.','wings','#a0ddff'],
+  ['arclight','Arclight','stormcaller',850,{basicRange:.08},'Tempest','Every sixth basic hit deals 110% extra attack damage to a non-structure target.','bow','#ffe882'],
+  ['aurora','Aurora','orchid',800,{magicResist:.10},'Sunrise','Your ultimate heals nearby allies for 105 scaled health and grants 15% movement speed for 3s. 20s recharge.','font','#fff2a5'],
+  ['wild-court','Court of the Wild','horde-crown',860,{summonHaste:.12},'Royal feast','An ultimate heals your summoned allies within 420 for 30% health and grants 30% movement for 5s. 20s recharge.','totem','#b9fa93'],
+  ['executioner','Executioner’s Mark','blood-moon',840,{speed:.04},'Cull','Three basics on the same hero within 5s deal 8% of their missing health as bonus damage. 6s recharge.','sickle','#fca6b4'],
+  ['leviathan','Leviathan’s Eye','hunter-moon',780,{area:.10},'Trophy','Defeating a neutral beast grants your whole living team a 180 scaled ward for 8s.','crystal','#83eddf'],
+  ['radiant-standard','Radiant Standard','conquest',820,{hp:.10},'Rallying point','An ultimate gives nearby allies 25% attack haste and 15% protection for 5s. 20s recharge.','ransom','#ffd269'],
+  ['caldera','Caldera','dragonheart',860,{armor:.10},'Eruption','Basic hits on burning heroes trigger a delayed 120 scaled fire blast. 7s recharge.','brazier','#ff9d74'],
+  ['adder','Emerald Adder','wilt',820,{abilityRange:.07},'Paralysis','Hitting a poisoned hero directly slows them by 35% for 2s and restores 6% of your health. 8s recharge.','vial','#a4ff92'],
+  ['permafrost','Permafrost','ice-mail',840,{magicResist:.12},'Avalanche','Directly striking a slowed hero warns a 0.8s freeze in a small area after 0.65s. 12s recharge.','rime','#c4f5ff'],
+];

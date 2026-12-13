@@ -14,7 +14,7 @@ function arena(hero='angel'){
 function hero(game,id,team,x=1520,y=1100){const h=game.makeHero(id,team,1);Object.assign(h,{x,y,bot:false,attackTimer:0});game.rebuildGrid();return h;}
 function advance(game,seconds){for(let t=0;t<seconds-1e-9;t+=.05)game.update(Math.min(.05,seconds-t));}
 
-test('useful healing and absorbed shields earn one personal hero assist, never gold',()=>{
+test('useful healing and absorbed shields earn one personal hero assist with support income',()=>{
   const {game,player}=arena(),ally=hero(game,'dragon',0),enemy=hero(game,'ranger',1,1570);
   game.damage(ally,100,enemy);game.damage(enemy,1,ally);
   const healed=game.heal(ally,60,player);assert.equal(healed,60);
@@ -22,7 +22,7 @@ test('useful healing and absorbed shields earn one personal hero assist, never g
   assert.equal(player.metrics.shieldingDone,20);assert.equal(player.metrics.healingDone,60);
   game.damage(enemy,10000,ally);
   assert.equal(player.assists,1);assert.equal(player.metrics.assists,1);assert.equal(player.xp,81);
-  assert.equal(player.gold,0);assert.equal(player.kills,0);assert.equal(ally.gold,190);
+  assert.equal(player.gold,65);assert.equal(player.kills,0);assert.equal(ally.gold,190);
 });
 
 test('full-health heals, unabsorbed shields, self-support, and expired aid give no support assist',()=>{
@@ -39,7 +39,7 @@ test('full-health heals, unabsorbed shields, self-support, and expired aid give 
 test('shutdowns cap at300 extra gold and reward only the final hitter',()=>{
   const {game,player}=arena('dragon'),assistant=hero(game,'ranger',0),enemy=hero(game,'ember',1,1570);
   enemy.streak=30;game.damage(enemy,1,assistant);game.damage(enemy,10000,player);
-  assert.equal(player.gold,190+300);assert.equal(assistant.gold,0);assert.equal(enemy.streak,0);
+  assert.equal(player.gold,190+300);assert.equal(assistant.gold,65);assert.equal(enemy.streak,0);
   assert.equal(player.streak,1);assert.equal(player.metrics.bestStreak,1);assert.equal(player.metrics.shutdowns,1);
   assert.equal(player.metrics.lastHits,1);assert.equal(player.metrics.goldEarned,490);
 });
@@ -122,7 +122,7 @@ test('later farming rewards grow only on personal kills or contributions and nev
   assert.equal(xp(player),22);assert.equal(player.gold,18);
   game.time=660;const before=xp(player),late=game.addUnit('footman',1,1500,1100,{hp:100});game.damage(late,1,helper);game.damage(late,1000,player);
   assert.equal(xp(player)-before,88,'late wave reward reaches the capped4x value');assert.equal(xp(helper),44);
-  assert.equal(player.gold,36);assert.equal(helper.gold,0);assert.equal(xp(bystander),0);assert.equal(bystander.gold,0);
+  assert.equal(player.gold,36);assert.equal(helper.gold,10);assert.equal(xp(bystander),0);assert.equal(bystander.gold,10);
   const saved={xp:xp(player),gold:player.gold};game.time+=600;
   assert.deepEqual({xp:xp(player),gold:player.gold},saved,'time alone grants nothing');
 });

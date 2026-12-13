@@ -1,0 +1,42 @@
+#kingdoms{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#kingdoms+#battlefield{image-rendering:auto;background:transparent}
+#hud .glass,#hud #shop-button,#hud #objective-status,#hud #target-status,#hud #army,#hud #wild-status{
+ background:linear-gradient(118deg,#102839f5,#0b1526ef);border:1px solid #f7d59477;border-radius:11px;
+ box-shadow:inset 0 1px #fff2,0 4px 16px #07102242;color:#fff2d5;font-family:system-ui,sans-serif
+}
+#hud #hero-portrait{image-rendering:auto;border-radius:7px}
+#hud #health-fill{background:linear-gradient(#95eda0,#36b887 53%,#119a77)}
+#hud #mana-fill{background:linear-gradient(#5debff,#3f97e3 60%,#4b64dc)}
+#hud #xp-fill{background:linear-gradient(90deg,#ed9c41,#ffe495)}
+#hud #minimap{border-radius:7px;image-rendering:auto}
+#hud #army,#hud #wild-status{position:absolute;pointer-events:none;left:max(12px,env(safe-area-inset-left));padding:6px 9px;font-size:10px;font-weight:700}
+#hud #army{top:138px;min-width:126px}
+#army strong{color:#ffe592;display:block;text-transform:uppercase;letter-spacing:.55px}
+#army-health{color:#c4e8cd;display:block;margin:2px 0}
+#army i{display:block;background:#23384c;border-radius:4px;overflow:hidden}
+#army b{height:4px;display:block;background:linear-gradient(90deg,#ff8048,#ffe86d);transition:width .12s}
+#hud #wild-status{top:140px}
+#hud #army:not([hidden])+#wild-status{top:196px}
+#hud #announcement{background:#101f32ed;border-radius:14px;font:600 12px system-ui}
+body.touch #hud #announcement{top:18%;max-width:49vw;pointer-events:none;padding:4px 9px;font-size:10px}
+#controls-dialog{max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+#controls-dialog .control-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#controls-dialog .control-settings label{min-width:0}
+#controls-dialog .control-settings select{width:100%;min-width:0}
+@media(max-width:700px){
+ #hud #army,#hud #wild-status{top:165px;left:8px;padding:5px;font-size:9px;min-width:95px}
+ #hud #army:not([hidden])+#wild-status{top:214px}
+ body.touch #hud #announcement{top:26%;max-width:62vw}
+}
+@media(max-height:510px){
+ #hud #army,#hud #wild-status{left:122px;top:88px;min-width:94px;font-size:8px;padding:4px}
+ #hud #army:not([hidden])+#wild-status{top:130px}
+ body.touch #hud #announcement{top:7px;left:50%;max-width:30vw;font-size:9px}
+ #hud #target-status{display:none}
+}
+#hud #shop-button .gold-coin{border-radius:50%;background:radial-gradient(circle at 37% 36%,#ffee9e,#e4a32a 65%,#b26d23);box-shadow:inset 0 0 0 2px #fff2a5,inset 0 0 0 4px #bc771c,0 0 8px #ffea9740}
+#hud #pause-button{font:900 14px system-ui;letter-spacing:1px;color:#fff3cb}
+#hud #attack-button{background:radial-gradient(ellipse at 50% 0,#884429,#661f29 64%,#310e20);border:2px solid #facf88;box-shadow:inset 0 0 0 3px #310e20a3,0 4px 10px #170f1f66}
+#hud #attack-button.held{background:radial-gradient(ellipse at 50% 0,#ff8b37,#aa342c 64%,#400f1a);box-shadow:0 0 19px #fbb845aa}
+#hud .attack-symbol{font-size:0;display:block;width:30px;height:30px;margin:auto;background:linear-gradient(90deg,#fff7de 50%,#fea944 50%);clip-path:polygon(50% 0,67% 19%,60% 63%,88% 62%,90% 77%,58% 74%,58% 100%,42% 100%,42% 74%,10% 77%,12% 62%,40% 63%,33% 19%);transform:rotate(40deg)}
+#hud #control-hint{font-size:10px;color:white;background:#091721af;border-radius:10px;padding:4px 9px;bottom:103px}

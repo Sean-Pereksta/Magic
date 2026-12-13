@@ -45,7 +45,7 @@ test('a hero kill pays full personal XP and gold; only recent contributors recei
   helper.x=100;bystander.x=victim.x+5;
   game.damage(victim,50,helper);game.damage(victim,1e6,player);
   assert.equal(totalXP(player),162);assert.equal(player.gold,190);assert.equal(player.goldEarned,190);
-  assert.equal(totalXP(helper),81);assert.equal(helper.gold,0);assert.equal(helper.assists,1);
+  assert.equal(totalXP(helper),81);assert.equal(helper.gold,65);assert.equal(helper.assists,1);
   assert.equal(totalXP(bystander),0);assert.equal(bystander.gold,0);assert.equal(bystander.assists,0);
   assert.equal(player.kills,1);assert.equal(player.assists,0);
   assert.equal(player.lastGoldGain.amount,190);assert(game.texts.some(t=>t.text==='+190 GOLD'));
@@ -53,12 +53,13 @@ test('a hero kill pays full personal XP and gold; only recent contributors recei
   assert.equal(player.gold,190);assert.equal(totalXP(player),162);assert.equal(helper.assists,1,'a defeated unit pays once');
 });
 
-for(const kind of ['footman','archer','camp','tower','beast'])test(`${kind}: rewards are personal even on shared objectives`,()=>{
+for(const kind of ['footman','archer','camp','tower','beast'])test(`${kind}: personal XP and shared gold depend on participation`,()=>{
   const {game,player}=arena(),helper=hero(game,0,1),bystander=hero(game,0,2);
   const target=game.addUnit(kind,kind==='camp'||kind==='beast'?-1:1,1600,1100,{hp:300,lane:1,tier:0});
   game.damage(target,10,helper);game.damage(target,1e6,player);
   assert(totalXP(player)>0);assert.equal(totalXP(helper),totalXP(player)/2);
-  assert(player.gold>0);assert.equal(helper.gold,0);assert.equal(bystander.gold,0);assert.equal(totalXP(bystander),0);
+  const objective=kind==='tower'||kind==='beast',lane=kind==='footman'||kind==='archer';
+  assert(player.gold>0);assert.equal(helper.gold,objective?55:lane?5:0);assert.equal(bystander.gold,objective?30:lane?5:0);assert.equal(totalXP(bystander),0);
   assert.equal(helper.assists,0,'the hero K/D/A counter does not count minion or objective assists');
 });
 
@@ -66,19 +67,19 @@ test('assists expire after10 seconds; shield damage counts but a zero-damage hit
   for(const [elapsed,expected] of [[10,81],[10.01,0]]){
     const {game,player}=arena(),helper=hero(game,0,1),victim=hero(game);
     victim.shield=100;game.damage(victim,20,helper);game.time=elapsed;
-    game.damage(victim,1e6,player);assert.equal(totalXP(helper),expected);assert.equal(helper.gold,0);
+    game.damage(victim,1e6,player);assert.equal(totalXP(helper),expected);assert.equal(helper.gold,expected?65:0);
   }
   const {game,player}=arena(),helper=hero(game,0,1),victim=hero(game);
   victim.status.guard={factor:0,remaining:5};game.damage(victim,20,helper);delete victim.status.guard;
   game.damage(victim,1e6,player);assert.equal(totalXP(helper),0);assert.equal(helper.assists,0);
 });
 
-test('allied minion and tower finishers give contributors assist XP, never personal gold or kill credit',()=>{
+test('allied minion and tower finishers give contributors assist XP and assist gold without kill credit',()=>{
   for(const kind of ['footman','archer','tower']){
     const {game,player}=arena(),victim=hero(game),ally=minion(game,0,1560,kind);
     game.damage(victim,30,player);game.damage(victim,1e6,ally);
-    assert.equal(totalXP(player),81);assert.equal(player.gold,0);assert.equal(player.kills,0);assert.equal(player.assists,1);
-    assert.equal(game.stats.kills[0],1);assert.equal(player.lastGoldGain,null);
+    assert.equal(totalXP(player),81);assert.equal(player.gold,65);assert.equal(player.kills,0);assert.equal(player.assists,1);
+    assert.equal(game.stats.kills[0],1);assert.equal(player.lastGoldGain.shared,true);
   }
 });
 
@@ -87,7 +88,7 @@ test('captured siege beasts belong to the team and do not farm personal income f
   game.damage(beast,1e6,player);
   const siege=game.units.find(u=>u.alive&&u.kind==='beast'&&u.team===0);
   assert(siege);assert.equal(siege.ownerId,undefined);
-  const before={gold:player.gold,xp:totalXP(player)},victim=minion(game);
+  const before={gold:player.gold,xp:totalXP(player)},victim=minion(game,1,2500);
   game.damage(victim,1e6,siege);assert.equal(player.gold,before.gold);assert.equal(totalXP(player),before.xp);
 });
 
@@ -117,7 +118,7 @@ test('posthumous damage and assists still earn personal rewards without reviving
   game.kill(player,victim);assert.equal(player.hp,0);
   game.applyStatus(victim,'burn',2,{dps:1e6,sourceId:player.id});game.tickStatuses(victim,.1);
   assert.equal(player.alive,false);assert.equal(player.hp,0);assert.equal(player.level,2);assert.equal(player.gold,200,'the victim reached level2 before its delayed defeat');
-  assert.equal(helper.alive,false);assert.equal(helper.hp,0);assert.equal(helper.assists,1);assert.equal(helper.gold,0);
+  assert.equal(helper.alive,false);assert.equal(helper.hp,0);assert.equal(helper.assists,1);assert.equal(helper.gold,65);
 });
 
 test('respawns and neutral leash resets discard old contribution records',()=>{
@@ -181,8 +182,9 @@ test('item stats affect real basic damage, spell damage, and ability cooldowns',
 
 test('all purchases survive death, keep cooldown reductions capped, and reset only in a new match',()=>{
   const {game,player}=arena();player.gold=100000;
-  for(const item of ITEMS){buyRequirements(game,player,item);if(!player.items.includes(item.id))assert(game.buyItem(player,item.id));}
-  assert.equal(player.items.length,45);const owned=[...player.items],gold=player.gold,maxHp=player.maxHp;
+  const gear=['second-dawn','starfire-scepter','sovereign-aegis','elderwood-staff','worldsplitter','tempest-wings'];
+  for(const id of gear){buyRequirements(game,player,ITEM_BY_ID[id]);assert(game.buyItem(player,id));}
+  assert(gear.every(id=>player.items.includes(id)));const owned=[...player.items],gold=player.gold,maxHp=player.maxHp;
   assert(game.getAbility(player,0).cooldown>=HEROES.arc.abilities[0].cooldown*.5);
   const foe=hero(game);game.kill(player,foe);game.respawn(player);
   assert.deepEqual(player.items,owned);assert.equal(player.gold,gold);assert.equal(player.maxHp,maxHp);assert.equal(player.hp,maxHp);

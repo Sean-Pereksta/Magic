@@ -19,7 +19,7 @@ function buildOfflinePack() {
   const pack = path.join(temp,'packs/mobamania');
   const entry = fs.readFileSync(path.join(pack,'index.html'),'utf8');
   assert(!entry.includes('/hub/play-signal.mjs'),'offline pack must not call the web hub');
-  for(const module of ['data.mjs','items.mjs','profile.mjs','engine.mjs','hero-skills.mjs','hero-expansion.mjs','solstice-runtime.mjs','resonance-data.mjs','resonance-heroes.mjs','hero-frontier-data.mjs','hero-frontier.mjs','late-talents.mjs','frontier-art.mjs','render-motion.mjs','renderer.mjs','combat-visuals.mjs','unit-animation.mjs','world-visuals.mjs','expansion-visuals.mjs','ui.mjs','style.css']) assert(fs.existsSync(path.join(pack,'moba-mania',module)),`offline pack missing ${module}`);
+  for(const module of ['hall.mjs','menu.mjs','kingdom.mjs','menu.css','practice.mjs','models3d.mjs','terrain3d.mjs','battlefield.mjs','three.mjs','icons.mjs','paths.mjs','paths.css','grubnak.mjs','data.mjs','items.mjs','relics.mjs','armory.css','profile.mjs','engine.mjs','hero-skills.mjs','hero-expansion.mjs','solstice-runtime.mjs','resonance-data.mjs','resonance-heroes.mjs','hero-frontier-data.mjs','hero-frontier.mjs','late-talents.mjs','frontier-art.mjs','render-motion.mjs','renderer.mjs','combat-visuals.mjs','unit-animation.mjs','world-visuals.mjs','expansion-visuals.mjs','ui.mjs','style.css']) assert(fs.existsSync(path.join(pack,'moba-mania',module)),`offline pack missing ${module}`);
   assert(!fs.existsSync(path.join(pack,'moba-mania/CONTRACT.md')),'implementation coordination notes are not shipped');
   return pack;
 }
@@ -47,7 +47,7 @@ async function inspectBounds(page, selectors) {
 }
 async function verifyHeroMenu(page,context,device,saved=false) {
   const initial=await page.locator('#hero-grid [aria-pressed="true"]').getAttribute('data-hero');
-  await inspectBounds(page,['.menu-heading','#hero-grid','.hero-loadout','#difficulty','#start-match','.menu-footer']);
+  await inspectBounds(page,['.hall-head','#hero-grid','.hero-loadout','#difficulty','#start-match','.hall-launch']);
   const before=await page.evaluate(()=>{
     const grid=document.querySelector('#hero-grid'),menu=document.querySelector('#menu-screen'),start=document.querySelector('#start-match').getBoundingClientRect();
     return {overflow:grid.scrollHeight>grid.clientHeight+1,startY:start.y,gridHeight:grid.clientHeight,menuHeight:menu.clientHeight,menuContent:menu.scrollHeight};
@@ -76,8 +76,8 @@ async function verifyHeroMenu(page,context,device,saved=false) {
   assert(selected.inView,'the selected final card remains inside the roster viewport');
   if(before.overflow)assert(selected.top>0,'selecting a hero does not reset the roster to its first row');
   await page.locator('.hero-loadout').evaluate(el=>el.scrollTop=el.scrollHeight);
-  await inspectBounds(page,['#difficulty','#start-match','.menu-footer']);
-  if(saved)await inspectBounds(page,['#resume-saved-match']);
+  await inspectBounds(page,['#difficulty','#start-match','.hall-launch']);
+  if(saved){await page.locator('#resume-saved-match').scrollIntoViewIfNeeded();await inspectBounds(page,['#resume-saved-match']);}
   const after=await page.evaluate(()=>({menu:document.querySelector('#menu-screen').scrollTop,page:document.scrollingElement.scrollTop,startY:document.querySelector('#start-match').getBoundingClientRect().y}));
   assert.equal(after.menu,0,'hero selection never scrolls the whole menu');assert.equal(after.page,0);
   assert(Math.abs(after.startY-before.startY)<1,'start button stays anchored while both panels scroll');
@@ -228,7 +228,7 @@ async function verifyAttackOrders(page,context,device) {
   });
 }
 async function verifyShop(page,device,items) {
-  // Earn the first coins through actual combat. Assist XP must never mint gold.
+  // Earn the first coins through actual combat. An allied finish pays the small lane stipend.
   const earned=await page.evaluate(()=>{
     const g=__mobaTest.game,h=g.player;
     g.cancelPlayerOrder();
@@ -244,7 +244,7 @@ async function verifyShop(page,device,items) {
     return {gold,assistGold,afterGold:h.gold,before,after,idleBefore,idleAfter:total(bystander),gain:h.lastGoldGain,
       floating:g.texts.some(t=>/GOLD/.test(t.text))};
   });
-  assert.equal(earned.assistGold,earned.gold,'an actual assist earns no gold');
+  assert.equal(earned.assistGold,earned.gold+5,'nearby lane participation pays five gold');
   assert(earned.after.level>earned.before.level||earned.after.xp>earned.before.xp,'an actual contributor earns personal XP');
   assert.deepEqual(earned.idleAfter,earned.idleBefore,'uninvolved nearby teammate gets no XP');
   assert(earned.afterGold>earned.gold&&earned.gain.amount>0&&earned.floating,'a final hit earns visible gold');
@@ -255,7 +255,7 @@ async function verifyShop(page,device,items) {
   await page.waitForTimeout(120);
   assert.equal(await page.evaluate(()=>__mobaTest.game.time),paused,'shopping pauses combat');
   await inspectBounds(page,['#shop-dialog','#shop-balance','#close-shop']);
-  for(const tier of [1,2,3]) {
+  for(const tier of [1,2,3,4,5]) {
     await page.locator(`[data-shop-tier="${tier}"]`).click();
     assert.equal(await page.locator('#shop-items [data-item-id]').count(),15,`tier ${tier} has fifteen items`);
     assert.equal(await page.locator('#shop-items .shop-item-heading > canvas').count(),15,`tier ${tier} has fifteen item icons`);
@@ -364,6 +364,12 @@ async function verifyExperience(page,context,device){
 async function verifyEpicExpansion(page,device,items){
   await page.locator('#shop-button').click();
   await page.evaluate(()=>{__mobaTest.game.player.gold=20000;__mobaTest.renderShop();});
+  // Free the previous build before buying a different loadout.
+  await page.locator('#shop-owned summary').click();
+  const sale=page.locator('[data-owned-item="sovereign-aegis"] button:last-child');
+  await sale.click();
+  assert(!await sale.count(),'selling a complete recipe frees its slot');
+  await page.locator('#shop-owned summary').click();
   const goals=['ascendant-codex','kings-ransom','inferno-heart','pandemic-engine','winters-dominion'];
   for(const goal of goals){
     const plan=await page.evaluate(id=>__mobaTest.itemPlan(__mobaTest.game.player,id),goal);
@@ -500,7 +506,40 @@ async function main(){
   buildOfflinePack();
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const origin='http://127.0.0.1:'+server.address().port;
-  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+  // Exercise real GL separately from the input timing suite. On software GL a
+  // single readback can take longer than a simulated press.
+  const launch={headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})};
+  const gpu=await chromium.launch({...launch,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--ignore-gpu-blocklist']});
+  try{
+    const page=await gpu.newPage({viewport:{width:880,height:520},hasTouch:true}),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
+    await page.goto(origin+'/game/CatLanes.html');
+    await page.waitForFunction(()=>!!window.__mobaTest);
+    await page.locator('#hero-grid [data-hero=grubnak]').evaluate(el=>el.click());
+    await page.waitForFunction(()=>document.querySelector('#hall-fallback').hidden);
+    await page.locator('#start-match').evaluate(el=>el.click());
+    const report=await page.evaluate(()=>{
+      const {game:g,renderer:r}=__mobaTest,h=g.player;
+      if(!r.stage)throw Error('3D renderer was not initialized');
+      h.level=18;g.refreshStats(h);h.mana=h.maxMana;
+      const {stage}=r;
+      h.x=1470;h.y=1100;g.rebuildGrid();r.hasCamera=false;
+      g.cast(h,0,h);g.cast(h,3,h);g.update(1/30);
+      const before=JSON.stringify(g.serialize());
+      r.draw(g);
+      const p=r.worldToScreen(1502,1123),v=r.screenToWorld(p.x,p.y);
+      const count=g.units.filter(u=>u.goblinRole&&stage.actors.has(u.id)).length;
+      return {count,aligned:Math.hypot(v.x-1502,v.y-1123)<.01,calls:stage.gl.info.render.calls,
+        triangles:stage.gl.info.render.triangles,pure:before===JSON.stringify(g.serialize())};
+    });
+    assert.equal(report.count,11);assert(report.aligned&&report.pure);
+    assert(report.calls>0&&report.calls<180&&report.triangles>1000);
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>__mobaTest.renderer.width===390);
+    assert.deepEqual(errors,[]);console.log(JSON.stringify({webgl:report}));
+  }finally{await gpu.close();}
+  const browser=await chromium.launch({...launch,args:['--no-sandbox','--disable-webgl']});
   try{
     for(const device of [
       {name:'desktop',width:1280,height:800,touch:false,hero:'arc'},
@@ -512,7 +551,7 @@ async function main(){
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto(origin+'/game/CatLanes.html');
       await page.waitForFunction(()=>!!window.__mobaTest);
-      assert.equal(await page.locator('#hero-grid [data-hero]').count(),18,'all eighteen heroes are selectable');
+      assert.equal(await page.locator('#hero-grid [data-hero]').count(),19,'all nineteen heroes are selectable');
       assert.equal(await page.locator('#hero-grid [data-hero="mouse"]').count(),0,'mouse removed from roster');
       await verifyHeroMenu(page,context,device);
       await page.locator(`#hero-grid [data-hero="${device.hero}"]`).click();
@@ -571,6 +610,17 @@ async function main(){
       assert.equal(await page.evaluate(()=>__mobaTest.game.paused),true,'talent choices pause solo match');
       assert.equal(await page.locator('[data-talent-choice][data-tier="3"]').count(),3,'every tier offers three talent paths');
       assert.equal(await page.locator('.talent-option canvas').count(),HEROES[device.hero].talents.reduce((n,t)=>n+t.choices.length,0),'every talent choice has an icon');
+      assert.equal(await page.locator('#talent-tree .path-row:visible').count(),1,'quick pick opens to the next available level');
+      await page.locator('#path-all').click();
+      assert.equal(await page.locator('#talent-tree .path-row:visible').count(),7,'full tree exposes every level');
+      await page.locator('[data-path-id="tier-18"]').click();
+      assert.equal(await page.locator('[data-talent-choice][data-tier="18"]:disabled').count(),4,'late evolutions stay locked');
+      const planned=page.locator('[data-section="18"] .path-pin').last();
+      await planned.click();
+      assert.equal(await planned.getAttribute('aria-pressed'),'true','locked options can be planned');
+      assert.equal(await page.evaluate(()=>__mobaTest.game.player.talents[18]),undefined,'planning never spends a point');
+      await page.locator('[data-path-id="tier-3"]').click();
+      await page.locator('#path-all').click();
       const talent=page.locator('[data-talent-choice][data-tier="3"]').first();
       const choice=await talent.getAttribute('data-talent-choice');await talent.click();
       assert.equal(await page.evaluate(()=>__mobaTest.game.player.talents[3]),choice,'talent choice reaches simulation');
@@ -584,7 +634,7 @@ async function main(){
       await verifyLivingBattlefield(page,device,HEROES);
       if(qaOutput){fs.mkdirSync(qaOutput,{recursive:true});await page.screenshot({path:path.join(qaOutput,device.name+'.png')});}
       await finishMatch(page,device.name);
-      assert.equal(await page.locator('#end-stats > div').count(),16,'all personal contribution metrics are shown');
+      assert.equal(await page.locator('#end-stats > div').count(),17,'all personal contribution metrics are shown');
       assert(await page.locator('#end-badges > span').count()>0,'match badges are visible');
       assert.match(await page.locator('#end-mastery').textContent(),/mastery XP/);
       assert.equal(await page.evaluate(()=>localStorage.getItem('moba-mania.match.v1')),null,'completed match clears its save slot');
@@ -602,7 +652,7 @@ async function main(){
       assert(rewards.unlock&&rewards.level&&rewards.gold,'earned levels, new abilities and finishing-blow gold animate their HUD controls');
       assert(rewards.target&&rewards.target.x>=0&&rewards.target.x<=device.width&&rewards.target.y>=0&&rewards.target.y<=device.height,'gold flies toward the visible shop counter');
       assert.deepEqual(errors,[],device.name+' must not emit runtime errors');
-      console.log(JSON.stringify({device:device.name,hero:device.hero,move:true,camera:true,nearestAttack:true,primaryClickAttacks:true,noDistantChase:true,enemyFocus:true,autoRetarget:true,moveCancelsAttack:true,talentIcons:HEROES[device.hero].talents.reduce((n,t)=>n+t.choices.length,0),saveResume:true,pinnedBuild:true,controlSettings:true,minimapPeek:true,mastery:true,shopItems:45,prerequisites:true,purchases:true,personalRewards:true,maxLevel:18,replay:true,errors:0}));
+      console.log(JSON.stringify({device:device.name,hero:device.hero,move:true,camera:true,nearestAttack:true,primaryClickAttacks:true,noDistantChase:true,enemyFocus:true,autoRetarget:true,moveCancelsAttack:true,talentIcons:HEROES[device.hero].talents.reduce((n,t)=>n+t.choices.length,0),saveResume:true,pinnedBuild:true,controlSettings:true,minimapPeek:true,mastery:true,shopItems:75,prerequisites:true,purchases:true,personalRewards:true,maxLevel:18,replay:true,errors:0}));
       await verifyNewHeroSessions(page,device);assert.deepEqual(errors,[],device.name+' new hero sessions have no runtime errors');
       await verifyImpossibleMatch(page,device);assert.deepEqual(errors,[],device.name+' Impossible has no runtime errors');
       await context.close();

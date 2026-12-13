@@ -194,7 +194,40 @@ export function onCast(game,hero,ability,{at,angle,slot=0,power:spellPower}={}){
   state.castHistory=state.castHistory.filter(c=>game.time-c.time<=6).slice(-15);state.castHistory.push({slot,time:game.time});
   const distinctCasts=new Set(state.castHistory.map(c=>c.slot)).size;
   const mobility=ability.mobility||['rift-step','sky-cleave'].includes(ability.id);
+  if(has(hero,'archive')&&distinctCasts>=3&&ready(game,hero,'archive',10)){
+    state.archiveUntil=game.time+5;
+    game.float(hero,'SPELL PRIMED','#cc99ff');
+  }
+  if(slot===3){
+    if(has(hero,'moon-mirror')&&ready(game,hero,'moon-mirror',15))hero.mana=Math.min(hero.maxMana,hero.mana+hero.maxMana*.25);
+    if(has(hero,'void-star')&&ready(game,hero,'void-star',20))scheduleImpact(game,hero,{kind:'void-star',x:point.x,y:point.y,r:155,delay:.75,damage:120*p,slow:.35,slowDuration:2,proc:true,interruptible:false,color:'#c295ff'});
+    if(has(hero,'second-dawn')&&ready(game,hero,'second-dawn',20)){
+      hero.cooldowns=hero.cooldowns.map((cd,i)=>i===3?cd:Math.max(0,cd-3));
+      haste(game,hero,hero,0,.2,.2,3);
+    }
+    if(has(hero,'aurora')&&ready(game,hero,'aurora',20)){
+      healingPulse(game,hero,hero,230,105*p);
+      haste(game,hero,hero,230,.15,0,3);
+    }
+    if(has(hero,'wild-court')&&ready(game,hero,'wild-court',20)){
+      for(const unit of allies(game,hero,hero,420))if(unit.kind==='summon'&&unit.ownerId===hero.id){
+        heal(game,hero,unit,unit.maxHp*.30);
+        game.applyStatus(unit,'haste',5,{factor:.3,sourceId:hero.id});
+      }
+      game.effect('heal',hero.x,hero.y,420,'#b9fa93',.6,{team:hero.team,theme:'nature'});
+    }
+    if(has(hero,'radiant-standard')&&ready(game,hero,'radiant-standard',20)){
+      haste(game,hero,hero,240,0,.25,5);
+      for(const ally of allies(game,hero,hero,240))game.applyStatus(ally,'guard',5,{factor:.85,sourceId:hero.id});
+      game.effect('shield',hero.x,hero.y,240,'#ffdd7d',.65,{team:hero.team});
+    }
+  }
   if(mobility){
+    if(has(hero,'windwalkers')&&ready(game,hero,'windwalkers',6))haste(game,hero,hero,220,.15,0,3);
+    if(has(hero,'cloudstep')&&ready(game,hero,'cloudstep',8)){
+      ward(game,hero,hero,120*p,3);
+      delete hero.status.slow;
+    }
     state.mobilityReadyUntil=game.time+3.5;
     if(has(hero,'tempest-wings')){state.tempestReadyUntil=game.time+4;game.applyStatus(hero,'haste',3,{factor:.25,attack:.15,sourceId:hero.id,color:'#a1efda'});}
   }
@@ -292,11 +325,25 @@ export function onSummon(game,hero,summon,index=0){
   }
 }
 
+export function avertLethal(game,target){
+  if(target.kind!=='hero'||!has(target,'phoenix-heart')||!ready(game,target,'phoenix-heart',95))return false;
+  target.hp=Math.ceil(target.maxHp*.15);
+  game.effect('heal',target.x,target.y,120,'#ffae61',.9,{team:target.team,theme:'fire'});
+  game.float(target,'REBIRTH','#ffb473');
+  return true;
+}
 export function onDamage(game,source,target,actual,{basic=false,periodic=false}={}){
   if(!(actual>0))return;
   // Defensive identities react to real health damage, including damage from non-heroes.
   if(aliveHero(target)){
     const victim=ensureEvolution(target),vp=power(target),vb=key=>bonus(game,target,key);
+    if(has(target,'mountain-heart')&&owns(game,source)?.kind==='hero'&&count(target,'shell')%4===0&&ready(game,target,'mountain-heart',8))ward(game,target,target,target.maxHp*.08,3);
+    if(has(target,'ice-mail')&&basic&&ready(game,target,'ice-mail',8))slowRing(game,target,target,175,.30,2);
+    if(has(target,'dragonheart')&&target.hp<target.maxHp*.35&&ready(game,target,'dragonheart',20)){
+      game.applyStatus(target,'guard',3,{factor:.75,sourceId:target.id});
+      for(const foe of enemies(game,target,target,180))if(!structure(foe))game.applyStatus(foe,'burn',3,{dps:15*vp,sourceId:target.id,proc:true});
+      game.effect('flame',target.x,target.y,180,'#ff9d74',.6,{team:target.team,theme:'fire'});
+    }
     if(target.heroId==='bulwark'){
       victim.retaliateUntil=game.time+4;
       if(vb('bulwarkUnbroken')&&victim.unbrokenUntil>game.time&&target.hp<target.maxHp*.35&&ready(game,target,'unbroken',30)){
@@ -321,6 +368,13 @@ export function onDamage(game,source,target,actual,{basic=false,periodic=false}=
   }
   const state=ensureEvolution(hero),b=key=>bonus(game,hero,key),p=power(hero),direct=source?.id===hero.id;
   if(source?.kind==='summon'){
+    if(has(hero,'horde-crown')&&ready(game,hero,'horde-crown',8)){
+      for(const ally of allies(game,hero,hero,360))if(ally.kind==='summon'&&ally.ownerId===hero.id){
+        game.applyStatus(ally,'haste',3,{factor:0,attack:.20,sourceId:hero.id});
+        game.applyStatus(ally,'guard',3,{factor:.82,sourceId:hero.id});
+      }
+      game.effect('ring',hero.x,hero.y,360,'#ade577',.6,{team:hero.team,theme:'nature'});
+    }
     if(source.elderGuardian&&has(hero,'elderwood-staff')&&basic&&ready(game,hero,'elder-pulse',3)){
       for(const foe of enemies(game,hero,target,105))if(foe.id!==target.id&&!structure(foe)&&game.clearLine(target,foe,4))hit(game,hero,foe,source.damage*.5,'magic');
       game.effect('quake',target.x,target.y,105,'#b8e69d',.5,{team:hero.team,theme:'nature'});
@@ -329,6 +383,19 @@ export function onDamage(game,source,target,actual,{basic=false,periodic=false}=
     if(hero.heroId==='druid'&&ready(game,hero,'wild-bond',4)){const ally=allies(game,hero,hero,220).filter(u=>u.kind==='hero'&&u.hp<u.maxHp).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];if(ally)heal(game,hero,ally,12*p);}
   }
   if(!direct)return;
+  if(!basic&&!periodic&&has(hero,'archive')&&state.archiveUntil>game.time){
+    state.archiveUntil=0;
+    hit(game,hero,target,70*p);
+  }
+  if(!periodic&&aliveHero(target)){
+    if(has(hero,'wilt'))target.status.blight={sourceId:hero.id,remaining:3};
+    if(has(hero,'adder')&&target.status.poison&&ready(game,hero,'adder',8)){
+      game.applyStatus(target,'slow',2,{factor:.35,sourceId:hero.id});
+      heal(game,hero,hero,hero.maxHp*.06);
+    }
+    if(has(hero,'permafrost')&&target.status.slow&&ready(game,hero,'permafrost',12))
+      scheduleImpact(game,hero,{kind:'winter-field',x:target.x,y:target.y,r:105,delay:.65,stun:.8,proc:true,interruptible:false,color:'#c4f5ff',theme:'frost'});
+  }
   if(has(hero,'starfire-scepter')&&!basic&&!periodic&&ready(game,hero,'starfire',5))scheduleImpact(game,hero,{kind:'starfire',x:target.x,y:target.y,r:135,delay:.45,damage:80*p,proc:true,interruptible:false,color:'#c3adff',theme:'arcane'});
   if(has(hero,'winters-dominion')&&!structure(target)&&!basic&&!periodic&&ready(game,hero,'winter-field',7))scheduleImpact(game,hero,{kind:'winter-field',x:target.x,y:target.y,r:145,delay:.55,damage:45*p,slow:.30,slowDuration:2.5,proc:true,interruptible:false,color:'#b1edff',theme:'frost'});
   if(periodic&&!structure(target)){
@@ -345,6 +412,30 @@ export function onDamage(game,source,target,actual,{basic=false,periodic=false}=
     }
   }
   if(basic){
+    const burst=(kind,damage,theme,color)=>scheduleImpact(game,hero,{kind,x:target.x,y:target.y,r:112,delay:.55,damage,damageType:theme==='fire'?'fire':theme==='steel'?'physical':'magic',theme,color,proc:true,interruptible:false});
+    if(has(hero,'titans-gauntlet')&&count(hero,'titans-gauntlet')%4===0)burst('aftershock',hero.damage*.5,'steel','#ffce74');
+    if(has(hero,'stormcaller')&&count(hero,'stormcaller')%5===0)burst('static-charge',70*p,'arcane','#ffe278');
+    if(has(hero,'arclight')&&!structure(target)&&count(hero,'arclight')%6===0)hit(game,hero,target,hero.damage*1.1,'physical');
+    if(has(hero,'conquest')&&structure(target)&&ready(game,hero,'conquest',8)){
+      for(const unit of allies(game,hero,hero,280))if(['footman','archer'].includes(unit.kind)){
+        game.applyStatus(unit,'haste',4,{factor:.25,attack:.25,sourceId:hero.id});
+        ward(game,hero,unit,65*p,4);
+      }
+      game.effect('shield',hero.x,hero.y,280,'#ffe278',.6,{team:hero.team});
+    }
+    if(aliveHero(target)){
+      if(has(hero,'sunbreaker')&&ready(game,hero,'sunbreaker',6))game.applyStatus(target,'burn',3,{dps:20*p,sourceId:hero.id,proc:true});
+      if(has(hero,'caldera')&&target.status.burn&&ready(game,hero,'caldera',7))burst('inferno-chain',120*p,'fire','#ff9d74');
+      if(has(hero,'blood-moon')&&count(hero,'blood-moon')%4===0&&ready(game,hero,'blood-moon',5))heal(game,hero,hero,(hero.maxHp-hero.hp)*.06);
+      if(has(hero,'executioner')){
+        const mark=state.execution;
+        if(mark?.id!==target.id||game.time>mark.until)state.execution={id:target.id,until:game.time+5,n:0};
+        if(++state.execution.n>=3&&ready(game,hero,'executioner',6)){
+          delete state.execution;
+          hit(game,hero,target,(target.maxHp-target.hp)*.08,'physical');
+        }
+      }
+    }
     if(has(hero,'worldsplitter')&&count(hero,'worldsplitter')%3===0){
       const angle=Math.atan2(target.y-hero.y,target.x-hero.x);
       hit(game,hero,target,hero.damage*.35,'physical');
@@ -397,6 +488,10 @@ export function onDamage(game,source,target,actual,{basic=false,periodic=false}=
 export function onHeal(game,source,target,actual){
   const hero=owns(game,source);if(!aliveHero(hero)||!(actual>=6)||target.team!==hero.team)return;
   const state=ensureEvolution(hero),p=power(hero),b=key=>bonus(game,hero,key);
+  if(target.kind==='hero'&&target!==hero){
+    if(has(hero,'soul-lantern')&&ready(game,hero,'soul-lantern',7))protect(game,hero,target,195,55*p,3);
+    if(has(hero,'orchid')&&ready(game,hero,'orchid',3))heal(game,hero,hero,(hero.maxHp-hero.hp)*.05);
+  }
   if(has(hero,'phoenix-crown')&&target.kind==='hero'&&ready(game,hero,'phoenix-crown',5)){
     ward(game,hero,target,90*p,4);
     const ally=allies(game,hero,target,210).filter(u=>u.kind==='hero'&&u.id!==target.id&&u.hp<u.maxHp).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp||a.id-b.id)[0];
@@ -415,6 +510,7 @@ export function onHeal(game,source,target,actual){
 export function onShield(game,source,target,added){
   const hero=owns(game,source);if(!aliveHero(hero)||!(added>=12)||target.team!==hero.team)return;
   const p=power(hero);
+  if(target.kind==='hero'&&target!==hero&&has(hero,'sanctuary')&&ready(game,hero,'sanctuary',6))game.applyStatus(target,'guard',3,{factor:.8,sourceId:hero.id});
   if(has(hero,'sovereign-aegis')&&ready(game,hero,'sovereign',7)){
     const recipients=allies(game,hero,target,240).filter(u=>u.kind==='hero'&&u.id!==target.id).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp||a.id-b.id).slice(0,2);
     for(const ally of recipients){ward(game,hero,ally,90*p,4);if(!ally.status.guard||ally.status.guard.factor>.85)game.applyStatus(ally,'guard',2.5,{factor:.85,sourceId:hero.id});}
@@ -424,6 +520,15 @@ export function onShield(game,source,target,added){
 }
 /** Kill buffs contain no damage and may safely run for a finisher from an item proc. */
 export function onItemKill(game,hero,target){
+  if(aliveHero(hero)&&target.team===-1){
+    if(has(hero,'hunter-moon')&&ready(game,hero,'hunter-moon',5)){
+      hero.mana=Math.min(hero.maxMana,hero.mana+hero.maxMana*.06);
+      game.applyStatus(hero,'haste',3,{factor:.25,sourceId:hero.id});
+    }
+    if(has(hero,'leviathan')&&target.kind==='beast'){
+      for(const ally of game.units)if(aliveHero(ally)&&ally.team===hero.team)ward(game,hero,ally,180*power(hero),8);
+    }
+  }
   if(!aliveHero(hero)||target?.kind!=='hero')return;
   if(has(hero,'ascendant-codex')&&ready(game,hero,'ascension',12)){
     ward(game,hero,hero,100*power(hero),4);

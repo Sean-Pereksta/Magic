@@ -1,3 +1,4 @@
+import { WAYPOINTS } from './waypoints.mjs';
 import { WORLD, HEROES } from './data.mjs';
 import { FRONTIER_HEROES } from './hero-frontier-data.mjs';
 import { assassinTarget } from './hero-skills.mjs';
@@ -8,8 +9,7 @@ import { unitPose, summonPose, drawHitGlint, drawMonsterRocks } from './unit-ani
 import { drawCampScenery, drawReactiveTerrain, drawStructureDamage, isWorldEffect, drawWorldEffect, drawGoldFlight } from './world-visuals.mjs';
 import { EXPANSION_HEROES, drawExpansionHero, drawDevice, drawMagazine, drawResonanceResource, drawExpansionUnitAccents, drawExpansionIcon, drawExpansionWarning, drawExpansionAim, drawExpansionProjectile, drawExpansionEffect, drawExpansionZones } from './expansion-visuals.mjs';
 
-// All artwork is authored here in pixels. No remote textures, fonts or image
-// decoding are needed: the same sprites work in the site and the offline pack.
+// The tactical overlay and the no-WebGL fallback share visibility and camera math.
 const TEAM = ['#67dfef', '#ff8f87'];
 const TEAM_DARK = ['#236d97', '#983f58'];
 const INK = '#152838';
@@ -88,6 +88,43 @@ function diamond(c, x, y, w, h, color, highlight = '#e5fcff') {
   line(c, '#ffffffaa', x, y - h / 2 + 6, x + w / 3, y - 1, 2);
 }
 
+// Portrait and software-rendering fallback for the Scrap Horde.
+function drawScrapGoblin(c,role,step,stage,tint,back=false){
+  const king=role==='king',brute=role==='brute',cloak=king?'#a12035':'#8d593c';
+  const metal=tint||'#55567c',skin=brute?'#5b8b34':'#86bd46',gold='#ffbb36';
+  const swing=stage===2||stage===3?5:0;
+  const b=(color,x,y,w,h)=>box(c,color,x,y,w,h);
+  b(INK,10,21,20,18);b(cloak,6,21,27,18);b('#682140',7,35,25,4);
+  for(const side of [-1,1]){
+    const x=side<0?11:22;
+    b(INK,x,35+side*step,8,8);b('#855832',x,37+side*step,8,3);
+    b(INK,x-4,21,15,9);b(metal,x-3,22,13,6);b(gold,x-3,23,13,2);
+  }
+  b(metal,13,25,15,9);b(INK,12,32,17,3);b(gold,18,31,5,5);
+  for(const side of [-1,1]){
+    const x=side<0?0:30;
+    b(INK,x,8,10,7);b(skin,x+1,9,8,5);b('#597c31',x+2,12,7,5);
+  }
+  b(INK,8,5,24,17);b(skin,9,6,22,15);b('#638837',11,18,19,5);
+  if(!back){
+    b(INK,13,12,6,4);b(INK,23,12,6,4);b('#ffff88',16,12,3,3);b('#ffff88',25,12,3,3);
+    b(INK,15,19,13,2);b('#fff5d6',15,17,2,5);b('#fff5d6',26,17,2,5);
+  }
+  if(king){
+    b(gold,8,5,24,5);b('#ffed9b',8,5,24,2);b('#b32638',18,4,5,5);
+    for(const x of [9,18,27])b(gold,x,x===18?0:2,4,5);
+    b('#49202b',3,1,2,35);b('#dc3247',-5,1,9,12);b(gold,-4,4,6,4);
+  }
+  if(role==='shield'){b(INK,24,19,15,20);b(metal,26,20,11,16);b(gold,29,20,4,16);}
+  else if(role==='drummer'){b('#ae3a28',13,26,17,12);b('#fff0c7',13,25,17,4);b(gold,13,35,17,3);}
+  else if(role==='shaman'){b('#8e6939',35,15,3,25);diamond(c,36,12,8,12,'#70e5b9');}
+  else if(role==='slinger'){line(c,'#955325',34,29,30,17);line(c,'#955325',34,29,39,16);b(metal,31,15,6,5);}
+  else{
+    const x=32+swing;
+    b('#965932',x,17+swing,3,18);
+    b(INK,x,10+swing,10,14);b('#9dafc5',x+1,11+swing,8,11);b('#f9ffff',x+7,12+swing,2,10);
+  }
+}
 function heroSprite(id, frame, facing, attacking, cosmetics = {}, poseStage = 0, aimDirection = 0, casting = false, variant = '') {
   frame=poseStage&&poseStage<5?0:frame%4;aimDirection=poseStage?aimDirection:0;casting=poseStage?casting:false;
   const tint = cosmeticColor(cosmetics?.armorTint);
@@ -98,6 +135,12 @@ function heroSprite(id, frame, facing, attacking, cosmetics = {}, poseStage = 0,
   const spriteWidth = id==='brinehook'?96:id==='vela'?88:(EXPANSION_HEROES[id]||FRONTIER_HEROES[id])?80:id === 'druid' ? 88 : id === 'arc' || id === 'seraph' ? 80 : id === 'ranger' ? 72 : expanded ? 64 : 60;
   const out = makeCanvas(spriteWidth, 68), c = out.getContext('2d');
   out.groundPadding = 12; out.bodyTop = 12;
+  if(id==='grubnak'){
+    if(facing===2){c.translate(spriteWidth,0);c.scale(-1,1);}
+    c.translate((spriteWidth-40)/2,12);
+    drawScrapGoblin(c,'king',[0,1,0,-1][frame],poseStage,tint,facing===3);
+    return cacheSprite(key,out);
+  }
   if(FRONTIER_HEROES[id]){
     if(facing===2){c.translate(spriteWidth,0);c.scale(-1,1);}
     c.translate((spriteWidth-40)/2,12);
@@ -428,6 +471,11 @@ function creatureSprite(type, frame, team, flip, poseStage = 0, tier = 1, idleFr
   const spirit = /spirit|warrior|wisp/.test(t), tree = /tree|treant|bloom/.test(t);
   const stone = /golem|stone|titan|sentinel|warden|colossus/.test(t), wolf = /wolf|fox|fang/.test(t);
   const bear = /bear|boar|brute/.test(t), dragon = /dragon|drake|wyrm/.test(t);
+  if(t.startsWith('goblin')){
+    c.translate(4,0);
+    drawScrapGoblin(c,t.split(':')[1]||'scrapper',w,poseStage,team?'#903f53':'#38678b');
+    return cacheSprite(key,out);
+  }
   if (spirit) {
     box(c, '#183e70', 17, 12, 16, 20); box(c, '#438dd4', 19, 13, 12, 17);
     box(c, '#8be4f5', 20, 13, 4, 12); box(c, '#d5f9fc', 20, 15, 9, 3);
@@ -719,7 +767,7 @@ function buildTerrain() {
 
 export class Renderer {
   constructor(canvas) {
-    this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
+    this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: true });
     this.terrain = buildTerrain();
     this.camera = { x: 0, y: 0, width: 960, height: 540, zoom: 1 };
     this.lastTime = null; this.hasCamera = false; this.width = 1280; this.height = 720;
@@ -730,13 +778,13 @@ export class Renderer {
   }
   resize(width, height) {
     this.width = Math.max(1, width); this.height = Math.max(1, height);
-    // One backing-store pixel covers two CSS pixels. Device-pixel ratio never
-    // turns these sprites blurry or makes a phone render a giant framebuffer.
-    this.canvas.width = Math.ceil(this.width / 2); this.canvas.height = Math.ceil(this.height / 2);
-    this.ctx.imageSmoothingEnabled = false;
-    const cssZoom = Math.min(1.6, Math.max(0.8, this.width / 940));
+    const ratio=this.stage?Math.min(1.5,devicePixelRatio||1):.5;
+    this.canvas.width = Math.ceil(this.width*ratio); this.canvas.height = Math.ceil(this.height*ratio);
+    this.ctx.imageSmoothingEnabled = !!this.stage;
+    this.stage?.resize(this.width,this.height);
+    const cssZoom = this.stage ? Math.max(.64,Math.min(1.95, Math.max(this.width/960,this.height/1090))) : Math.min(1.6, Math.max(0.8, this.width / 940));
     this.camera.width = this.width / cssZoom;
-    this.camera.height = this.height / cssZoom;
+    this.camera.height = this.height / (cssZoom*(this.stage?.slope||1));
     this.camera.zoom = this.canvas.width / this.camera.width;
     this.fogCanvas = null;
   }
@@ -790,31 +838,68 @@ export class Renderer {
     const finalCore = e => game.winner != null && e.type === 'structure-collapse' && e.kind === 'core';
     for (const e of game.effects || []) if (this.visible(e.x, e.y, (e.r || 80) + 150) && (isEffectVisible(game, team, e) || finalCore(e))) effects.push(e);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
-    c.fillStyle = '#142c31'; c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if(this.stage){
+      c.clearRect(0,0,this.canvas.width,this.canvas.height);
+      this.stage.draw(game,cam,presentationTime,effects,this.visible.bind(this),shown,this.motionPreference?.matches,view.frameDelta);
+    }else{
+      c.fillStyle = '#142c31'; c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     const sx = this.canvas.width / cam.width, sy = this.canvas.height / cam.height;
     c.setTransform(sx, 0, 0, sy, Math.round(-cam.x * sx), Math.round(-cam.y * sy));
-    c.drawImage(this.terrain, 0, 0, WORLD.width, WORLD.height);
-    this.drawWater(c, time);
-    this.drawWells(c, time);
-    drawReactiveTerrain(c,game,time,u=>this.visible(u.x,u.y,100),this.effectBudget);
+    if(!this.stage){
+      c.drawImage(this.terrain, 0, 0, WORLD.width, WORLD.height);
+      this.drawWater(c, time);
+      this.drawWells(c, time);
+      drawReactiveTerrain(c,game,time,u=>this.visible(u.x,u.y,100),this.effectBudget);
+    }
+    for(let i=0;i<WAYPOINTS.length;i++){
+      const {x,y,r,kind,color,cooldown}=WAYPOINTS[i];
+      if(!this.visible(x,y,50))continue;
+      const remaining=(game.siteReadyAt?.[i]??0)-time;
+      const spent=remaining>0&&seenPoint(x,y);
+      if(!this.stage){
+        disc(c,'#243f48',x,y,r);
+        ring(c,spent?'#567478':color,x,y,r,3);
+        if(!spent){
+          if(kind==='grove'){box(c,color,x-11,y-3,22,6);box(c,color,x-3,y-11,6,22);}
+          else for(const dx of [-6,5]){
+            line(c,color,x+dx-4,y-9,x+dx+4,y,3);line(c,color,x+dx+4,y,x+dx-4,y+9,3);
+          }
+        }
+      }
+      if(spent){
+        c.save();c.strokeStyle=color;c.lineWidth=3;c.beginPath();
+        c.arc(x,y,r-2,-Math.PI/2,Math.PI*(1.5-2*remaining/cooldown));
+        c.stroke();c.restore();
+      }
+    }
     drawExpansionZones(c,game,time,(x,y,r)=>this.visible(x,y,r||100),this.effectBudget);
     this.drawObjectiveGround(c, game);
     this.drawCombatIndicators(c, game);
     for (const e of effects) if (!finalCore(e)) this.effect(c, e, isWorldEffect(e)?presentationTime:time, true);
-    const sorted = [];
-    for (const o of WORLD.obstacles || []) if (this.visible(o.x, o.y)) sorted.push({ y: o.y, obstacle: o });
-    for (const u of game.units || []) if (this.visible(u.x, u.y, 160) && shown(u)) sorted.push({ y: u.y, unit: u });
-    sorted.sort((a, b) => a.y - b.y);
-    for (const item of sorted) {
-      if (item.obstacle) {
-        const o = item.obstacle, p = game.player;
-        // Canopies become translucent when the player's body is behind one.
-        c.save();
-        if (p && Math.abs(p.x - o.x) < (o.r || 30) * 1.6 && p.y < o.y && p.y > o.y - (o.r || 30) * 3.2) c.globalAlpha = 0.5;
-        tree(c, o, time); c.restore();
-      } else this.unit(c, item.unit, game);
+    if(this.stage){
+      for(const u of game.units)if(alive(u)&&this.visible(u.x,u.y,120)&&shown(u)){
+        const height=u.kind==='hero'?65:(u.r||15)*2;
+        if(u.shield>0&&!u.goblinRole)drawShieldShell(c,u,time,height,height,true,this.effectBudget);
+        if(u.kind==='hero')drawExpansionUnitAccents(c,u,time,this.effectBudget);
+        if(u.status?.stun?.remaining>0)this.label(c,u.status.stun.remaining.toFixed(1)+'s',u.x,u.y-height-23,'#ffe7a3',11);
+      }
+    }else{
+      const sorted = [];
+      for (const o of WORLD.obstacles || []) if (this.visible(o.x, o.y)) sorted.push({ y: o.y, obstacle: o });
+      for (const u of game.units || []) if (this.visible(u.x, u.y, 160) && shown(u)) sorted.push({ y: u.y, unit: u });
+      sorted.sort((a, b) => a.y - b.y);
+      for (const item of sorted) {
+        if (item.obstacle) {
+          const o = item.obstacle, p = game.player;
+          // Canopies become translucent when the player's body is behind one.
+          c.save();
+          if (p && Math.abs(p.x - o.x) < (o.r || 30) * 1.6 && p.y < o.y && p.y > o.y - (o.r || 30) * 3.2) c.globalAlpha = 0.5;
+          tree(c, o, time); c.restore();
+        } else this.unit(c, item.unit, game);
+      }
+      for (const p of game.projectiles || []) if (this.visible(p.x, p.y, 140) && seenPoint(p.x, p.y)) this.projectile(c, p, time, game);
     }
-    for (const p of game.projectiles || []) if (this.visible(p.x, p.y, 140) && seenPoint(p.x, p.y)) this.projectile(c, p, time, game);
     drawMonsterRocks(c,game,time,(x,y)=>this.visible(x,y,100),this.effectBudget);
     for (const e of effects) if (e.type !== 'combat-burst' && !finalCore(e)) this.effect(c, e, isWorldEffect(e)?presentationTime:time, false);
     // Fresh impacts win the cosmetic allowance when a crowded fight reaches its
@@ -828,7 +913,15 @@ export class Renderer {
     this.drawTelegraphs(c, game);
     this.drawAim(c, game, view);
     for (const u of game.units || []) if (alive(u) && this.visible(u.x, u.y, 90) && shown(u)) this.unitBars(c, u, game);
-    for (const t of (game.texts || []).slice(-110)) if (seenPoint(t.x, t.y)) this.floatText(c, t);
+    const textCells=new Set();
+    for (const t of (game.texts || []).slice(-110).reverse()) if (seenPoint(t.x, t.y)) {
+      if(this.stage&&t.importance!=='heavy'&&/^[+-]?[0-9]+$/.test(t.text)){
+        const cell=Math.floor(t.x/42)+128*Math.floor(t.y/28);
+        if(textCells.has(cell))continue;
+        textCells.add(cell);
+      }
+      this.floatText(c, t);
+    }
     this.playerMarker(c, game);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
     if (view.rewardTarget) {
@@ -1115,7 +1208,7 @@ export class Renderer {
     } else if (u.kind === 'footman' || u.kind === 'archer') {
       sprite = soldierSprite(u.kind, u.team, attackFrame, flip); width = 34; height = 42; scale=width/sprite.width;
     } else {
-      sprite = creatureSprite(u.subtype || u.heroId || u.kind,frame,u.team,flip,pose.stage,u.kind==='beast'?u.tier:1,pose.idleFrame);
+      sprite = creatureSprite(u.goblinRole?'goblin:'+u.goblinRole:u.subtype || u.heroId || u.kind,frame,u.team,flip,pose.stage,u.kind==='beast'?u.tier:1,pose.idleFrame);
       const big = u.kind === 'beast', r = u.r || (big ? 35 : 20);
       width = big ? Math.min(140, Math.max(94, r * 2.8) + Math.min(6, (u.tier || 1) - 1) * 2) : Math.max(48, r * 2.5) * (u.scale || 1); height = width * 44 / 48; scale=width/48;
     }
@@ -1210,6 +1303,7 @@ export class Renderer {
   }
   unitBars(c, u, game) {
     const hero = u.kind === 'hero', structure = u.kind === 'core' || u.kind === 'tower', boss = u.kind === 'beast';
+    if(this.stage && u.goblinRole && u.id!==game.player.targetId && u.hp>u.maxHp*.4)return;
     if (!hero && !structure && !boss && u.hp >= u.maxHp) return;
     const w = u.kind === 'core' ? 104 : hero ? 58 : structure || boss ? 70 : 30;
     const y = u.y - (u.kind === 'core' ? 133 : u.kind === 'tower' ? 116 : boss ? Math.max(105, (u.r || 35) * 2.7) : hero ? 77 : 48);
@@ -1245,7 +1339,7 @@ export class Renderer {
       box(c, '#66aff0', x, y + h + 3, w * clamp((u.mana || 0) / (u.maxMana || 1), 0, 1), 2);
       box(c, '#172d3c', x - 17, y - 2, 14, 13);
       this.label(c, String(u.level || 1), x - 10, y + 8, '#eff4c7', 10);
-      if (u !== game.player && u.id !== game.playerId) this.label(c, HEROES[u.heroId]?.name || u.name || '', u.x, y - 8, u.team === 0 ? '#d4e9dc' : '#ffd1c0', 9);
+      if (u !== game.player && u.id !== game.playerId && (!this.stage || !game.units.some(v=>v.id!==u.id&&v.kind==='hero'&&v.alive&&Math.abs(v.x-u.x)<86&&Math.abs(v.y-u.y)<64&&game.canSee(game.player.team,v)))) this.label(c, HEROES[u.heroId]?.name || u.name || '', u.x, y - 8, u.team === 0 ? '#d4e9dc' : '#ffd1c0', 9);
       const bounty = u.shutdownBounty ?? Math.min(300, Math.max(0, (u.streak || 0) - 2) * 60);
       if (bounty > 0) this.label(c, `+${bounty} BOUNTY`, u.x, y - 22, '#ffd37d', 9);
       drawMagazine(c,u,x+w+8,y+1,game.time);
@@ -1287,6 +1381,7 @@ export class Renderer {
     c.restore();
   }
   effect(c, e, time, ground) {
+    if (this.stage && (e.type==='summon-depart'||e.subtype==='goblin'&&e.type==='summon-arrive')) return;
     if (isWorldEffect(e)) { drawWorldEffect(c,e,time,ground,this.effectBudget,this.worldEffectOptions); return; }
     if (e.type === 'combat-burst') { drawCombatBurst(c, e, time, ground, this.effectBudget); return; }
     if(drawExpansionEffect(c,e,time,ground,this.effectBudget))return;
@@ -1446,7 +1541,7 @@ export class Renderer {
     const life = t.maxLife ? clamp(t.life / t.maxLife, 0, 1) : clamp(t.life, 0, 1);
     c.save(); c.globalAlpha = Math.min(1, life * 2.8)*(t.importance==='ambient'?.43:1);
     const text = String(t.text ?? t.value ?? ''), size = t.importance==='heavy'||/CRIT|LEVEL|!/.test(text) ? 17 : t.importance==='ambient'?11:13;
-    c.font = 'bold ' + size + 'px monospace'; c.textAlign = 'center';
+    c.font = this.stage ? 'bold '+(size*1.22)+'px system-ui' : 'bold ' + size + 'px monospace'; c.textAlign = 'center';
     c.lineWidth = 4; c.strokeStyle = '#172a37'; c.strokeText(text, Math.round(t.x), Math.round(t.y));
     c.fillStyle = t.color || '#fff0c6'; c.fillText(text, Math.round(t.x), Math.round(t.y)); c.restore();
   }
@@ -1457,7 +1552,7 @@ export class Renderer {
     c.fillStyle = '#e8f4b7'; c.beginPath(); c.moveTo(p.x - 5, y); c.lineTo(p.x + 5, y); c.lineTo(p.x, y + 6); c.closePath(); c.fill();
   }
   label(c, text, x, y, color = '#d8e9d2', size = 11) {
-    c.font = 'bold ' + size + 'px monospace'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = this.stage ? 'bold '+(size*1.22)+'px system-ui' : 'bold ' + size + 'px monospace'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     c.lineWidth = 3; c.strokeStyle = '#1a3039'; c.strokeText(text, Math.round(x), Math.round(y));
     c.fillStyle = color; c.fillText(text, Math.round(x), Math.round(y));
   }
@@ -1478,6 +1573,13 @@ export class Renderer {
         c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2);
       }
       c.clip(); c.drawImage(this.terrain, 0, 0, width, height); c.restore();
+    }
+    for(const site of WAYPOINTS){
+      const x=Math.round(site.x*sx),y=Math.round(site.y*sy);
+      c.fillStyle='#172d37';c.fillRect(x-2,y-2,5,5);
+      c.fillStyle=site.color;
+      if(site.kind==='grove'){c.fillRect(x-2,y,5,1);c.fillRect(x,y-2,1,5);}
+      else c.fillRect(x-1,y-1,3,3);
     }
     for (const ghost of Object.values(game.lastSeen?.[team] || {})) {
       const unit = game.units.find(u => u.id === ghost.id), age = game.time - ghost.time;

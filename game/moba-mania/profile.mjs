@@ -67,7 +67,7 @@ export function saveMatch(storage,game,ui={},replace=false) {
       let old;try{old=JSON.parse(previous);}catch{return {ok:false,reason:'A different saved match needs your confirmation before replacement.'};}
       if(old.matchId!==game.matchId)return {ok:false,reason:'Another match was saved in this browser. Resume it or confirm starting a new match.'};
     }
-    const record={schema:1,savedAt:Date.now(),matchId:game.matchId,heroId:game.player.heroId,snapshot:game.serialize(),ui:{pinnedGoal:ITEM_BY_ID[ui.pinnedGoal]?.tier===3?ui.pinnedGoal:null}};
+    const record={schema:1,savedAt:Date.now(),matchId:game.matchId,heroId:game.player.heroId,snapshot:game.serialize(),ui:{pinnedGoal:ITEM_BY_ID[ui.pinnedGoal]?.tier>=3?ui.pinnedGoal:null}};
     const encoded=JSON.stringify(record);if(encoded.length>4_000_000)throw new Error('Save is too large');
     storage.setItem(SAVE_KEY,encoded);return {ok:true,record};
   } catch{return {ok:false,reason:'This browser could not save the match. Keep it open to continue.'};}
@@ -85,11 +85,12 @@ export function itemPlan(hero,goalId) {
   const owned=new Set(hero?.items||[]),visited=new Set(),remaining=[];
   function visit(id){if(visited.has(id)||owned.has(id))return;visited.add(id);const item=ITEM_BY_ID[id];if(!item)return;item.requires.forEach(visit);remaining.push(item);}
   visit(goalId);
-  const next=remaining.find(item=>item.requires.every(id=>owned.has(id)))||null;
+  const bundle=remaining.find(item=>item.tier===3&&purchaseState(hero,item.id).materials.length);
+  const next=bundle||remaining.find(item=>item.requires.every(id=>owned.has(id)))||null;
   return {goal,remaining,cost:remaining.reduce((sum,item)=>sum+item.cost,0),next,affordable:!!next&&purchaseState(hero,next.id).ok};
 }
 export function recommendedItems(hero) {
-  const weights={bulwark:{hp:8,shield:7,healing:2},dragon:{hp:5,damage:6,lifesteal:8,burnPower:10},ember:{damage:9,speed:6,lifesteal:7,killGold:3},ranger:{attackSpeed:9,damage:7,speed:3,poisonPower:9,killXp:3},druid:{summonPower:10,summonHaste:8,healing:5},angel:{healing:10,shield:8,cooldown:7},seraph:{damage:8,attackSpeed:7,cooldown:4,shield:3,speed:4,slowPower:5},arc:{spellDamage:10,cooldown:8,mana:2,slowPower:4},rivet:{summonPower:12,summonHaste:9,cooldown:7,shield:3,hp:2},brinehook:{hp:8,shield:9,cooldown:6},vela:{attackSpeed:10,damage:7,lifesteal:10,speed:5,killGold:10},solstice:{shield:10,healing:8,cooldown:10,mana:2,slowPower:4},ferrite:{hp:9,shield:8,cooldown:6,spellDamage:3,slowPower:4},cadence:{spellDamage:8,cooldown:8,shield:9,slowPower:3,killXp:6}}[hero?.heroId]||{};
+  const weights={grubnak:{summonPower:15,summonHaste:10,hp:5},mirelle:{poisonPower:9,healing:7},knell:{shield:8,hp:8},zephyr:{speed:8,attackSpeed:9},prism:{spellDamage:10,area:6},bulwark:{hp:8,shield:7,healing:2},dragon:{hp:5,damage:6,lifesteal:8,burnPower:10},ember:{damage:9,speed:6,lifesteal:7,killGold:3},ranger:{attackSpeed:9,damage:7,speed:3,poisonPower:9,killXp:3},druid:{summonPower:10,summonHaste:8,healing:5},angel:{healing:10,shield:8,cooldown:7},seraph:{damage:8,attackSpeed:7,cooldown:4,shield:3,speed:4,slowPower:5},arc:{spellDamage:10,cooldown:8,mana:2,slowPower:4},rivet:{summonPower:12,summonHaste:9,cooldown:7,shield:3,hp:2},brinehook:{hp:8,shield:9,cooldown:6},vela:{attackSpeed:10,damage:7,lifesteal:10,speed:5,killGold:10},solstice:{shield:10,healing:8,cooldown:10,mana:2,slowPower:4},ferrite:{hp:9,shield:8,cooldown:6,spellDamage:3,slowPower:4},cadence:{spellDamage:8,cooldown:8,shield:9,slowPower:3,killXp:6}}[hero?.heroId]||{};
   return ITEMS.filter(item=>item.tier===3).sort((a,b)=>{
     const score=item=>Object.entries(weights).reduce((n,[key,weight])=>n+(item.bonuses[key]||0)*weight,0);
     return score(b)-score(a)||a.cost-b.cost;
@@ -98,7 +99,7 @@ export function recommendedItems(hero) {
 /** Uses the same stat and cooldown functions as combat without mutating the hero. */
 export function previewItem(game,hero,itemId) {
   if(!ITEM_BY_ID[itemId])return null;
-  const after={...hero,items:[...new Set([...(hero.items||[]),itemId])],talents:{...hero.talents}};
+  const after={...hero,horde:hero.horde&&{...hero.horde},items:[...new Set([...(hero.items||[]),...itemPlan(hero,itemId).remaining.map(item=>item.id)])],talents:{...hero.talents}};
   game.refreshStats(after);
   const snapshot=h=>({hp:h.maxHp,mana:h.maxMana,damage:h.damage,speed:h.speed,attackInterval:h.attackRate,
     spellMultiplier:(1+game.bonus(h,'damage'))*(1+game.bonus(h,'spellDamage')),

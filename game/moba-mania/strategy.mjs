@@ -1,5 +1,5 @@
 import { HEROES, WORLD, segmentDistance } from './data.mjs';
-import { ITEM_BY_ID } from './items.mjs';
+import { ITEM_BY_ID, purchaseState } from './items.mjs';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const structure=u=>u.kind==='tower'||u.kind==='core';
@@ -81,6 +81,7 @@ export function assignTeamJobs(game,team,plan){
 }
 
 const BUILD_PATHS={
+  grubnak:['elderwood-staff','sovereign-aegis','worldsplitter'],
   arc:['starfire-scepter','eternity-hourglass','sovereign-aegis'],
   dragon:['inferno-heart','worldsplitter','sovereign-aegis'],
   druid:['elderwood-staff','phoenix-crown','celestial-font'],
@@ -103,15 +104,30 @@ const BUILD_PATHS={
 export function nextBuildItem(hero){
   const owned=new Set(hero.items||[]),path=hero.buildPlan?.length?hero.buildPlan:(BUILD_PATHS[hero.heroId]||BUILD_PATHS.arc);
   hero.buildPlan=[...path];
-  const next=id=>{const item=ITEM_BY_ID[id];if(!item||owned.has(id))return null;for(const requirement of item.requires){const missing=next(requirement);if(missing)return missing;}return item;};
+  const next=id=>{
+    const item=ITEM_BY_ID[id];
+    if(!item||owned.has(id))return null;
+    if(item.tier===3&&purchaseState(hero,id).materials.length)return item;
+    for(const requirement of item.requires){const missing=next(requirement);if(missing)return missing;}
+    return item;
+  };
   for(const id of path){const item=next(id);if(item){hero.buildGoal=id;return item;}}
-  // After completing the coherent core, fill remaining recipes in stable order.
-  for(const item of Object.values(ITEM_BY_ID)){const missing=next(item.id);if(missing){hero.buildGoal=item.id;return missing;}}
+  // Complete one mythic and upgrade the other build slots before branching out.
+  const items=Object.values(ITEM_BY_ID);
+  const legendary=path.map(id=>items.find(i=>i.tier===4&&i.requires.includes(id))).filter(Boolean);
+  const upgrades=legendary.map(item=>items.find(i=>i.tier===5&&i.requires.includes(item.id))).filter(Boolean);
+  const desired=[...legendary.slice(0,1),...upgrades,...legendary.slice(1),ITEM_BY_ID['tempest-wings'],...items.filter(i=>i.tier===3)];
+  const funded={...hero,gold:1e6};
+  for(const item of desired){
+    const missing=next(item.id);
+    if(missing&&purchaseState(funded,missing.id).ok){hero.buildGoal=item.id;return missing;}
+  }
   return null;
 }
 
 export function chooseBotTalent(hero,tier){
   const expansionPath={
+    grubnak:['grubnak-crowd','grubnak-wall','grubnak-sling','grubnak-trio','grubnak-drum','grubnak-brute','grubnak-endless'],
     rivet:['rivet-reinforced-casing','rivet-repair-routine','rivet-hot-rivets','rivet-quick-assembly','rivet-crossfire','rivet-shared-tools','rivet-fortified-position'],
     brinehook:['brinehook-thick-coat','brinehook-weatherproof','brinehook-steady-footing','brinehook-iron-captain','brinehook-crew-cover','brinehook-calm-waters','brinehook-safe-harbor'],
     vela:['vela-quick-draw','vela-fast-hands','vela-clean-chambers','vela-field-medic','vela-opening-pair','vela-spare-magazine','vela-perfect-rhythm'],
@@ -152,6 +168,7 @@ function refundValue(game,ally){
 
 /** Additive target preference: inputs are visible candidates, never hidden state. */
 export function expansionTargetBias(game,hero,target){
+  if(hero.bot&&target?.subtype==='goblin')return target.goblinRole==='shaman'?-68:target.temporary?75:24;
   if(!isExpansionHero(hero)||!target?.alive||!canSee(game,hero.team,target))return 0;
   if(hero.heroId==='rivet')return ownedDevices(game,hero,'sentry').some(u=>distance(u,target)<=u.range+target.r)?-45:0;
   if(hero.heroId==='brinehook'&&target.kind==='hero'){
@@ -293,4 +310,91 @@ export function expansionBotMovement(game,hero,target,cfg,dt){
   const safe=safeCastPoint(game,hero,point,120);
   if(safe)game.moveToward(hero,safe,dt);
   hero.aiState='spacing during reload';return true;
+}
+
+// Pit spawns are public. Health, moving positions and opponents are only
+// considered after scouting. Avoid splitting between an easy pit and a trap.
+export function chooseRiverFight(game,team,heroes,visibleEnemies){
+  const ready=heroes.filter(u=>u.hp/u.maxHp>.55);
+  if(ready.length<2)return null;
+  const old=game.teamPlans[team];
+  let best=null,score=-Infinity;
+  for(const boss of game.units){
+    if(!boss.alive||boss.kind!=='beast'||boss.team!==-1)continue;
+    const pit=WORLD.beastPits.find(p=>p.id===boss.pitId)||{x:boss.homeX,y:boss.homeY,lane:boss.lane};
+    const visible=game.canSee(team,boss);
+    const rivals=visibleEnemies.filter(u=>distance(pit,u)<535);
+    const support=ready.filter(u=>distance(pit,u)<600);
+    const finishing=visible&&boss.hp/boss.maxHp<.2&&support.length;
+    if(!finishing&&rivals.length>=2&&rivals.length>support.length)continue;
+    const rotation=ready.map(h=>distance(h,pit)/Math.max(h.speed,1)).sort((a,b)=>a-b);
+    const value=(finishing?20:0)+support.length*3-rivals.length*3-rotation[1]+(old?.beastId===boss.id?2:0);
+    if(value>score){
+      score=value;
+      best={type:'beast',lane:pit.lane,beastId:boss.id,x:pit.x,y:pit.y,until:game.time+8};
+    }
+  }
+  return best;
+}
+
+export function riverJob(game,h,plan,cfg){
+  const beast=game.units.find(u=>u.id===plan.beastId&&u.alive)||game.units.find(u=>u.alive&&u.team===-1&&u.kind==='beast');
+  if(!beast)return false;
+  const sight=game.canSee(h.team,beast);
+  const pit=WORLD.beastPits.find(p=>p.id===beast.pitId)||{x:beast.homeX,y:beast.homeY};
+  const meet={x:pit.x+(h.team?1:-1)*300,y:pit.y};
+  const close=distance(h,pit)<540;
+  const partners=game.units.filter(u=>u!==h&&u.alive&&u.kind==='hero'&&u.team===h.team&&distance(u,pit)<540);
+  const rival=game.units.filter(u=>u.alive&&u.kind==='hero'&&u.team===1-h.team&&distance(u,pit)<460&&game.canSee(h.team,u))
+    .sort((a,b)=>game.targetScore(h,a)-game.targetScore(h,b))[0];
+  h.lane=beast.lane;
+  if(cfg.coordination>.5&&close&&sight&&beast.hp/beast.maxHp<.16){
+    h.brain={action:'secure',targetId:beast.id};h.aiState='securing the beast';
+  }else if(cfg.coordination>.5&&close&&!partners.length&&!rival&&sight&&beast.hp/beast.maxHp>.55&&beast.damage*8>=h.hp*.6&&game.units.some(u=>u!==h&&u.alive&&u.team===h.team&&u.kind==='hero'&&u.hp/u.maxHp>.55)){
+    h.brain={action:'rally',goal:meet};h.aiState='waiting for backup';
+  }else if(cfg.coordination>.5&&close&&partners.length&&rival&&HEROES[h.heroId].specialty.id==='tank'){
+    h.brain={action:'peel',targetId:rival.id};h.aiState='screening the pit';
+  }else{
+    h.brain={action:'beast',targetId:sight?beast.id:null,goal:{x:pit.x,y:pit.y}};h.aiState='contesting beast';
+  }
+  return true;
+}
+
+// Do not burn single-target attacks on every disposable follower. Pressure
+// the commander or the healer, use a wide spell and kite out of the pack.
+export function answerSwarm(game,h,foes,cfg){
+  const pack=foes.filter(t=>t.kind==='summon'&&!t.stationary&&distance(t,h)<280);
+  if(pack.length<3||cfg.coordination<.5)return false;
+  const owner=foes.filter(t=>t.kind==='hero'&&pack.some(u=>u.ownerId===t.id)&&distance(h,t)<Math.max(135,h.range+40))
+    .sort((a,b)=>game.targetScore(h,a)-game.targetScore(h,b))[0];
+  const target=owner||pack.sort((a,b)=>game.targetScore(h,a)-game.targetScore(h,b))[0];
+  let center={x:0,y:0};
+  for(const u of pack){center.x+=u.x/pack.length;center.y+=u.y/pack.length;}
+  const angle=Math.atan2(h.y-center.y,h.x-center.x);
+  const kite=h.range>130&&pack.some(t=>distance(h,t)<135);
+  const goal=kite?game.safePoint({x:h.x+Math.cos(angle)*104,y:h.y+Math.sin(angle)*104},h.r):null;
+  h.brain={action:'swarm',targetId:target.id,center,goal};
+  h.aiState=kite?'escaping the horde':owner?'focusing the summoner':'clearing summons';
+  return true;
+}
+
+// A visible, avoidable warning has priority over path following. Test both
+// sides of a ray so the bot does not dodge along its axis or into a tower.
+export function sidestepWarning(game,h,dt){
+  const danger=z=>z.team!==h.team&&(z.shape==='line'
+    ? segmentDistance(h.x,h.y,z,{x:z.x+Math.cos(z.angle)*z.range,y:z.y+Math.sin(z.angle)*z.range})<z.width+h.r
+    :distance(h,z)<z.r+h.r);
+  const threat=game.zones.find(z=>['storm','bomb','wild-slam','maw-bite','colossus-rock','sky-storm'].includes(z.type)&&z.tickIn>.08&&danger(z))
+    ||game.scheduledImpacts.find(z=>z.executeAt-game.time>.08&&danger(z)&&(z.damage||z.slow||z.stun));
+  if(!threat)return false;
+  const angle=threat.shape==='line'?threat.angle+Math.PI/2:Math.atan2(h.y-threat.y,h.x-threat.x);
+  const options=(threat.shape==='line'?[0,Math.PI]:[0,.7,-.7]).map(offset=>({
+    x:h.x+Math.cos(angle+offset)*75,y:h.y+Math.sin(angle+offset)*75
+  })).sort((a,b)=>distance(b,threat)-distance(a,threat));
+  for(const goal of options){
+    if(!game.clearLine(h,goal,h.r)||game.towerThreatOnPath(h,goal,null,false))continue;
+    game.moveDirect(h,goal.x-h.x,goal.y-h.y,dt);
+    h.aiState='dodging';return true;
+  }
+  return false;
 }

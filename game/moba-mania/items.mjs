@@ -1,6 +1,6 @@
-// Permanent match upgrades. Buying a recipe never consumes its prerequisites:
-// every purchased item remains active, and its listed cost is an additional cost.
+import { RELICS } from './relics.mjs';
 export const ITEM_PASSIVES=Object.freeze({
+  ...Object.fromEntries(RELICS.map(([id,,,,,name,description])=>[id,Object.freeze({name,description})])),
   'sovereign-aegis':Object.freeze({name:'Royal Bulwark',description:'A meaningful shield wards up to two other allied heroes within 240 for 90 scaled shielding and 15% damage reduction for 2.5s. Recharges in 7s.'}),
   'worldsplitter':Object.freeze({name:'Earthcleaver',description:'Every third basic hit strikes its victim for 35% extra attack damage and cleaves a 175-radius cone for 75% attack damage.'}),
   'starfire-scepter':Object.freeze({name:'Falling Star',description:'A direct ability hit warns a 135-radius impact, then deals 80 level-scaled damage after 0.45s. Recharges in 5s.'}),
@@ -12,7 +12,7 @@ export const ITEM_PASSIVES=Object.freeze({
   'elderwood-staff':Object.freeze({name:'Elder Guardian',description:'The first summon of each cast gains 40% health, 25% damage and a 100 level-scaled ward. Guardian attacks pulse 50% of their damage to nearby enemies; shared 3s recharge.'}),
   'crimson-relic':Object.freeze({name:'Blood Ascendant',description:'A basic hit on a hero while below 60% health restores 10% health and grants an 85 level-scaled ward for 3s. Recharges in 7s.'}),
   'ascendant-codex':Object.freeze({name:'Ascension',description:'Personal kills earn bonus XP. A hero finishing blow grants a 100 level-scaled ward for 4s and refunds up to 2s from Q/E/R, leaving 0.5s. Recharges in 12s; assists get no bonus.'}),
-  'kings-ransom':Object.freeze({name:'Victor\'s Spoils',description:'Personal finishing blows earn bonus gold, including owned summons and damage over time. A hero finishing blow grants 25% movement and 20% attack haste for 4s; 10s recharge. No assist or passive income.'}),
+  'kings-ransom':Object.freeze({name:'Victor\'s Spoils',description:'Personal finishing blows earn bonus gold, including owned summons and damage over time. A hero finishing blow grants 25% movement and 20% attack haste for 4s; 10s recharge. Assist gold is unchanged.'}),
   'inferno-heart':Object.freeze({name:'Wildfire',description:'Your burn damage warns a 135-radius blast that deals 55 level-scaled fire damage and spreads half its DPS for up to 3s to three other enemies. Recharges in 6s; no chain reactions.'}),
   'pandemic-engine':Object.freeze({name:'Plague Bloom',description:'Your poison damage warns a 150-radius burst that deals 65 level-scaled damage and infects three other enemies with 60% of its DPS for up to 3s. Recharges in 7s; no chain reactions.'}),
   'winters-dominion':Object.freeze({name:'Whiteout',description:'A direct damaging ability creates a warned 145-radius frost burst: 45 level-scaled damage and a 30% slow for 2.5s. Recharges in 7s. Slow bonuses never extend stuns.'})
@@ -69,6 +69,7 @@ export const ITEMS = Object.freeze([
   item('inferno-heart','Inferno Heart',3,650,['cinder-brazier','spark-crystal'],{burnPower:.35,burnDurationPct:.20,spellDamage:.12},'An explosive burn build: the full path adds 75% burn DPS and 35% duration.','#ffb079','inferno'),
   item('pandemic-engine','Pandemic Engine',3,650,['plague-mask','spark-crystal'],{poisonPower:.35,poisonDurationPct:.20,spellDamage:.12},'Make poison spread through clustered opponents. Full path: 75% poison DPS and 35% duration.','#c6e991','pandemic'),
   item('winters-dominion','Winter\'s Dominion',3,640,['frost-compass','blue-flask'],{slowPower:.10,slowDurationPct:.20,hp:.10},'Control ground with frost bursts. Full path adds 35% slow strength and duration; boosted slows cap at 65%.','#b1edff','dominion'),
+  ...RELICS.map(([id,name,base,cost,bonuses,passive,description,icon,color],i)=>item(id,name,i<15?4:5,cost,[base],bonuses,description,color,icon)),
 ]);
 
 export const ITEM_BY_ID = Object.freeze(Object.assign(Object.create(null),Object.fromEntries(ITEMS.map(value=>[value.id,value]))));
@@ -111,24 +112,95 @@ export function modifyItemStatus(game,target,type,duration,extra={}) {
   return {duration,extra:scaled};
 }
 
+// The item ledger is intentionally flat so legacy saves, item procs and shared
+// recipe costs stay compatible. Only the outermost equipment occupies slots.
+export function equipped(hero){
+  const components=new Set();
+  const active=Array.isArray(hero?.items)?hero.items.map(id=>ITEM_BY_ID[id]).filter(Boolean):[];
+  for(const item of active)for(const req of item.requires)components.add(req);
+  return active.filter(item=>!components.has(item.id));
+}
+const movement=new Set(['swift-boots','wind-striders','tempest-wings','windwalkers','cloudstep']);
+export function slots(hero){
+  const items=equipped(hero);
+  return {items,gear:items.filter(item=>!movement.has(item.id)).length,boots:items.some(item=>movement.has(item.id)),mythic:items.find(item=>item.tier===5)};
+}
+// Undo is only available before the next simulation step (solo shop pauses).
+// Live matches get a short window while stationary at the well instead.
+export function canUndo(game,hero){
+  const receipt=hero.receipt;
+  return !!receipt&&hero.items.at(-1)===receipt.id&&hero.hp===receipt.hp&&hero.mana===receipt.mana&&
+    (game.online?game.time>=receipt.at&&game.time-receipt.at<=4&&receipt.at>=hero.lastDamageAt&&
+      receipt.x===hero.x&&receipt.y===hero.y&&receipt.safe&&hero.goldEarned===receipt.earned:receipt.at===game.time);
+}
+export function saleState(hero,id){
+  const current=equipped(hero);
+  if(!current.some(item=>item.id===id))return null;
+  const keep=new Set();
+  function add(key){
+    if(keep.has(key))return;
+    keep.add(key);ITEM_BY_ID[key].requires.forEach(add);
+  }
+  for(const item of current)if(item.id!==id)add(item.id);
+  const value=hero.items.reduce((sum,key)=>sum+(keep.has(key)?0:ITEM_BY_ID[key].cost),0);
+  return {items:hero.items.filter(key=>keep.has(key)),refund:Math.floor(value*7/10)};
+}
+export function sell(game,hero,id,undo=false){
+  if(game.winner!==null||hero?.kind!=='hero'||!game.units.includes(hero))return false;
+  const sale=saleState(hero,id);
+  if(!sale||undo&&(!canUndo(game,hero)||hero.receipt.id!==id))return false;
+  const hp=hero.maxHp,mana=hero.maxMana;
+  const after=undo?hero.items.slice(0,-(hero.receipt.count||1)):sale.items;
+  // Refuse a sale that would remove more current HP or mana than the hero has.
+  // Clamping to 1 HP or 0 mana here would let a repeated repurchase restore it.
+  const candidate={...hero,items:after,horde:hero.horde&&{...hero.horde}};
+  game.refreshStats(candidate);
+  if(hero.alive&&(hero.hp+candidate.maxHp-hp<1||hero.mana+candidate.maxMana-mana<0))return false;
+  hero.gold+=undo?hero.items.slice(after.length).reduce((cost,key)=>cost+ITEM_BY_ID[key].cost,0):sale.refund;
+  hero.items=after;
+  game.refreshStats(hero);
+  if(hero.alive){
+    hero.hp=Math.max(1,hero.hp+hero.maxHp-hp);
+    hero.mana=Math.max(0,hero.mana+hero.maxMana-mana);
+  }
+  delete hero.receipt;
+  return true;
+}
+
 /** Read-only purchase validation shared by the engine and the shop. */
 export function purchaseState(hero,itemId) {
   const selected=ITEM_BY_ID[itemId]||null;
   const owned=new Set(Array.isArray(hero?.items)?hero.items:[]);
-  const missing=selected?selected.requires.filter(id=>!owned.has(id)):[];
+  let missing=selected?selected.requires.filter(id=>!owned.has(id)):[];
+  // In the sixth slot a two-branch recipe can fit even though its separate
+  // ingredients cannot. Price all missing steps on the host and commit once.
+  const materials=[];
+  if(selected?.tier===3&&missing.length&&slots(hero).gear===6){
+    const collect=id=>{
+      if(owned.has(id)||materials.includes(id))return;
+      ITEM_BY_ID[id].requires.forEach(collect);
+      materials.push(id);
+    };
+    missing.forEach(collect);
+    missing=[];
+  }
+  const cost=materials.reduce((sum,id)=>sum+ITEM_BY_ID[id].cost,selected?.cost||0);
   const validGold=Number.isFinite(hero?.gold)&&hero.gold>=0;
-  const goldNeeded=selected?Math.max(0,selected.cost-(validGold?hero.gold:0)):0;
+  const goldNeeded=selected?Math.max(0,cost-(validGold?hero.gold:0)):0;
   let reason='Ready to buy';
   if(!selected)reason='Unknown item';
-  else if(hero?.kind!=='hero')reason='Choose a hero first';
+  else if(hero?.kind!=='hero'||!Array.isArray(hero.items)||hero.items.some(id=>!ITEM_BY_ID[id]))reason='Choose a hero first';
   else if(owned.has(itemId))reason='Already active';
   else if(missing.length)reason='Requires '+missing.map(id=>ITEM_BY_ID[id].name).join(' + ');
+  else if(selected.tier===5&&slots(hero).mythic)reason='One Mythic only';
+  else if(slots({items:[...owned,...materials,itemId]}).gear>6)reason='Sell equipment to make room';
   else if(!validGold)reason='Gold unavailable';
   else if(goldNeeded>0)reason=`Need ${Math.ceil(goldNeeded)} more gold`;
-  return {ok:reason==='Ready to buy',reason,item:selected,missing,goldNeeded};
+  return {ok:reason==='Ready to buy',reason,item:selected,missing,goldNeeded,cost,materials};
 }
 
 const BONUS_LABELS=Object.freeze({
+  magicResist:'magic resistance',armor:'physical resistance',abilityRange:'skill range',basicRange:'attack range',basicDamage:'basic damage',jungleDamage:'monster damage',
   hp:'health',damage:'damage',spellDamage:'ability damage',cooldown:'cooldown reduction',mana:'mana',
   manaRegen:'mana/sec',speed:'move speed',attackSpeed:'attack speed',healing:'healing',shield:'shields',
   summonPower:'summon health & damage',summonHaste:'summon attack speed',area:'ability area',lifesteal:'lifesteal',
@@ -253,6 +325,8 @@ export function drawItemIcon(ctx,value,x=0,y=0,size=32) {
     case 'dominion':
       p(main,4,11,12,5);p(light,5,15,10,2);p(main,3,6,3,6);p(main,14,6,3,6);p(main,8,3,4,9);p(white,9,4,2,7);p('#4b839d',6,12,8,2);diamond(light,10,12,2);line(main,4,4,7,7);line(main,16,4,13,7);p(white,4,6,1,4);p(white,15,6,1,4);break;
   }
+  if(selected.tier>=4){diamond(light,4,4,1);diamond(main,15,4,1);}
+  if(selected.tier>=5){diamond(light,15,14,1);diamond(main,4,14,1);}
   // Tier pips remain visible even where differently colored equipment is similar.
   for(let i=0;i<selected.tier;i++)p(light,2+i*3,17,2,1);
   ctx.restore();

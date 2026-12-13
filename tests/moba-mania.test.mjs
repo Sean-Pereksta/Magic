@@ -23,8 +23,8 @@ function arena(hero='arc'){
 const aim=u=>({x:u.x,y:u.y});
 function summons(game,subtype){return game.units.filter(u=>u.kind==='summon'&&(!subtype||u.subtype===subtype));}
 
-test('eighteen playable hero types fill exactly six heroes, one human and five bots',()=>{
-  assert.deepEqual(Object.keys(HEROES).sort(),['angel','arc','brinehook','bulwark','cadence','dragon','druid','ember','ferrite','knell','mirelle','prism','ranger','rivet','seraph','solstice','vela','zephyr']);
+test('nineteen playable hero types fill exactly six heroes, one human and five bots',()=>{
+  assert.deepEqual(Object.keys(HEROES).sort(),['angel','arc','brinehook','bulwark','cadence','dragon','druid','ember','ferrite','grubnak','knell','mirelle','prism','ranger','rivet','seraph','solstice','vela','zephyr']);
   for(const hero of Object.keys(HEROES)){
     const game=gameFor(hero),units=game.units.filter(u=>u.kind==='hero');
     assert.equal(units.length,6);assert.equal(units.filter(u=>u.bot).length,5);

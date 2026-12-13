@@ -3,6 +3,7 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const live = u => u?.alive !== false && u?.hp > 0;
 const motion = Object.freeze({
+  grubnak: { back:5, strike:6, crouch:4, tilt:.1 },
   arc: { back:2, strike:3, crouch:0, tilt:.04 },
   dragon: { back:4, strike:5, crouch:2, tilt:.09 },
   druid: { back:1, strike:2, crouch:3, tilt:.03 },

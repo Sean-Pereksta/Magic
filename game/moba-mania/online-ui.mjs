@@ -1,3 +1,4 @@
+import {paintPortrait} from './hall.mjs';
 import { HEROES } from './data.mjs';
 import { drawPortrait } from './renderer.mjs';
 
@@ -108,7 +109,8 @@ export function createOnlineLobby({ getHero, onSnapshot, onLobby, onStatus, onEx
         if (occupant) {
           const portrait = document.createElement('canvas');
           portrait.setAttribute('aria-hidden', 'true');
-          drawPortrait(portrait, occupant.id, 34);
+          portrait.width=portrait.height=68;
+          if(!paintPortrait(portrait,occupant.id))drawPortrait(portrait, occupant.id, 34);
           row.append(portrait);
         }
         title.textContent = isMe ? 'You' : seat.bot ? (live ? 'Bot' : 'Bot on start') : seat.name;

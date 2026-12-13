@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101e28">
-  <meta name="description" content="A tactical pixel MOBA with eighteen heroes, 45 items, skill trees, and wild beasts. Battle 3v3 or face four enemy heroes on Impossible difficulty.">
-  <title>MOBA Mania · The Wild Rift</title>
+  <meta name="description" content="Choose a hero, forge equipment, train and battle in the Shattered Kingdoms. Battle 3v3 or face four enemy heroes on Impossible difficulty.">
+  <title>MOBA Mania · Age of Legends</title>
   <link rel="stylesheet" href="./moba-mania/style.css">
+  <link rel="stylesheet" href="./moba-mania/menu.css">
+  <link rel="stylesheet" href="./moba-mania/armory.css">
+  <link rel="stylesheet" href="./moba-mania/paths.css">
+  <link rel="stylesheet" href="./moba-mania/battlefield.css">
+  <link rel="stylesheet" href="./moba-mania/signals.css">
   <script type="module" src="/hub/play-signal.mjs" data-catnmice-game="mobamania" data-confirmed="engine"></script>
 </head>
 <body>
@@ -15,37 +20,81 @@
     <div class="edge-shade" aria-hidden="true"></div>
 
     <section id="menu-screen" aria-labelledby="game-title">
-      <div class="menu-shell">
-        <header class="menu-heading">
-          <div class="eyebrow"><span class="pixel-star">✦</span> THREE LANES. ONE CRYSTAL. YOUR LEGEND.</div>
-          <h1 id="game-title">MOBA <span>MANIA</span></h1>
-          <p class="tagline">Little heroes. Wild battles.</p>
+      <div id="kingdom" aria-hidden="true"></div>
+      <div class="hall">
+        <header class="hall-head">
+          <h1 id="game-title">MOBA <em>MANIA</em><small>AGE OF LEGENDS</small></h1>
+          <nav aria-label="Prepare for battle">
+            <button id="open-heroes" aria-current="page">Heroes</button>
+            <button id="open-draft">Draft</button>
+            <button id="open-armory">Armory</button>
+            <button id="open-paths">Talents</button>
+            <button id="open-career">Career</button>
+          </nav>
+          <button id="menu-controls" title="Settings" aria-label="Settings">⚙</button>
+          <button id="menu-help" title="Field guide" aria-label="Field guide">?</button>
         </header>
-        <div class="hero-selection">
-          <section class="hero-roster" aria-labelledby="hero-selection-title">
-            <div class="selection-heading"><h2 id="hero-selection-title">Choose your hero</h2><span><b id="hero-count">14 HEROES</b> · <span id="match-format">3 vs 3</span></span></div>
-            <div id="hero-grid" role="group" aria-label="Choose your hero" tabindex="0"></div>
-          </section>
-          <div class="hero-loadout" tabindex="0" role="region" aria-label="Selected hero details and mastery">
-            <section id="hero-detail" aria-live="polite"></section>
-            <section id="mastery-panel" aria-label="Hero cosmetic mastery"><div><strong id="mastery-title">Hero mastery</strong><span id="mastery-progress"></span></div><div id="mastery-options" role="group" aria-label="Choose cosmetic set"></div><p>Earn mastery by finishing matches. Unlock armor colors, trails, portrait frames, and victory crests. Cosmetics never change combat stats.</p></section>
-            <section id="saved-match-panel" hidden><div><strong id="saved-match-title">Your rift awaits</strong><p id="saved-match-description"></p></div><button id="resume-saved-match">RESUME SAVED MATCH</button></section>
+        <section class="hall-roster" aria-label="Choose your hero">
+          <div class="hall-search">
+            <label id="hero-count" for="hero-filter">Heroes</label>
+            <select id="hero-filter" aria-label="Filter heroes">
+              <option value="">All heroes</option><option>Favorites</option><option>Beginner</option>
+              <option>Tank</option><option>Fighter</option><option>Assassin</option><option>Mage</option>
+              <option>Marksman</option><option>Damage</option><option>Control</option>
+              <option>Support</option><option>Summoner</option><option>Jungle</option>
+            </select>
           </div>
-        </div>
-        <div class="match-settings">
-          <label for="difficulty">Rival difficulty<select id="difficulty"></select></label>
-          <p id="difficulty-description"></p>
-          <button id="start-match" class="primary">SOLO MATCH <span>→</span></button>
-        </div>
-        <div class="online-menu-actions">
-          <button id="online-lobbies">ONLINE LOBBIES</button>
-          <button id="online-live" class="primary">LIVE JOIN <span>→</span></button>
+          <div id="hero-grid" role="group" aria-label="Choose your hero" tabindex="0"></div>
+          <p id="empty-roster" hidden>Use the star beside a hero’s name to mark a favorite.</p>
+        </section>
+        <section class="hall-stage" aria-label="Hero showcase">
+          <div class="hall-nameplate">
+            <span id="hall-role"></span>
+            <h2><span id="hall-name"></span> <button id="favorite-hero" aria-label="Favorite this hero" title="Favorite this hero">☆</button></h2>
+          </div>
+          <div id="hall-view">
+            <canvas id="hall-model" tabindex="0" aria-label="Hero model. Drag or use left and right arrows to turn."></canvas>
+            <canvas id="hall-fallback" width="192" height="192" aria-hidden="true"></canvas>
+            <span id="turn-hint">↶ &nbsp; DRAG TO ROTATE &nbsp; ↷</span>
+          </div>
+          <div id="hall-skills" role="group" aria-label="Inspect skills"></div>
+        </section>
+        <aside class="hero-loadout hall-info" tabindex="0" aria-label="Selected hero details and mastery">
+          <section id="saved-match-panel" hidden><div><strong id="saved-match-title">Your saved match</strong><p id="saved-match-description"></p></div><button id="resume-saved-match">RESUME SAVED MATCH</button></section>
+          <section id="hero-detail" aria-live="polite"></section>
+          <section id="mastery-panel" aria-label="Hero cosmetic mastery"><div><strong id="mastery-title">Hero mastery</strong><span id="mastery-progress"></span></div><div id="mastery-options" role="group" aria-label="Choose cosmetic set"></div><p>Finish matches to unlock new colors and crests.</p></section>
+        </aside>
+        <footer class="hall-launch">
+          <div class="hall-options">
+            <label for="difficulty">Rivals · <span id="match-format">3 vs 3</span><select id="difficulty"></select></label>
+            <label>Solo lane<select id="hall-lane"><option value="0">Top</option><option value="1" selected>Mid</option><option value="2">Bottom</option></select></label>
+            <p id="difficulty-description"></p>
+          </div>
+          <div class="hall-modes">
+            <button id="hall-practice" title="Practice in the training grounds">Training</button>
+            <button id="online-lobbies">Online <span>lobbies</span></button>
+            <button id="online-live">Live join</button>
+            <button id="start-match" class="primary" aria-label="Play solo match">PLAY <small>Solo match</small></button>
+          </div>
           <p id="online-menu-status" role="status"></p>
-        </div>
-        <div class="menu-footer"><p>Push with minions. Hunt the jungle. Claim a beast. Break their crystal.</p><span><button id="menu-controls" class="text-button">Touch controls</button><button id="menu-help" class="text-button">How to play</button></span></div>
+        </footer>
       </div>
     </section>
-
+    <dialog id="guidebook" aria-labelledby="guidebook-title">
+      <div class="guidebook-head"><h2 id="guidebook-title"></h2><button id="guidebook-close" class="icon-button" aria-label="Close">✕</button></div>
+      <div id="guidebook-body"></div>
+    </dialog>
+    <dialog id="practice-options" aria-labelledby="practice-title">
+      <div class="dialog-header"><h2 id="practice-title">Training grounds</h2><button id="practice-close" class="icon-button" aria-label="Close">✕</button></div>
+      <p class="muted">Practice freely. Your saved match and mastery stay untouched.</p>
+      <div class="practice-tools">
+        <button id="practice-up">Level up</button><button id="practice-max">Level 18</button>
+        <button id="practice-heal">Heal & reset cooldowns</button><button id="practice-talents">Reset talents</button>
+        <label>Training partner<select id="practice-rival"></select></label><button id="practice-hero">Summon rival</button>
+        <label>Jungle encounter<select id="practice-animal"><option value="wolf">Wolf pack</option><option value="boar">Bramble boars</option><option value="golem">Stone golems</option></select></label><button id="practice-camp">Call a pack</button>
+        <button id="practice-clear">Clear targets</button><button id="practice-leave">Leave training</button>
+      </div>
+    </dialog>
     <section id="hud" hidden aria-label="Match status">
       <div id="vitals" class="glass">
         <div class="hud-face"><canvas id="hero-portrait" width="48" height="48" aria-hidden="true"></canvas><span id="hero-level">1</span></div>
@@ -56,8 +105,10 @@
         </div>
       </div>
       <div id="scoreboard" class="glass"><span class="team-dawn" id="blue-score">0</span><span id="match-clock">0:00</span><span class="team-dusk" id="red-score">0</span><div class="core-health"><i id="ally-core" title="Your crystal"></i><i id="enemy-core" title="Enemy crystal"></i></div></div>
-      <div id="top-actions"><button id="sound-button" class="icon-button" aria-label="Mute sound" title="Sound">♪</button><button id="pause-button" class="icon-button" aria-label="Pause match" title="Pause (Esc)">Ⅱ</button></div>
+      <div id="top-actions"><button id="practice-tools" hidden>Training</button><button id="sound-button" class="icon-button" aria-label="Mute sound" title="Sound">♪</button><button id="pause-button" class="icon-button" aria-label="Pause match" title="Pause (Esc)"><span aria-hidden="true">II</span></button></div>
       <button id="shop-button" title="Item shop (I)" aria-label="Open item shop, 0 gold"><span class="gold-coin" aria-hidden="true"></span><span>SHOP <kbd>I</kbd><b id="shop-gold">0</b></span><i id="shop-ready" hidden>READY</i></button><span id="gold-earned" hidden aria-live="polite"></span>
+      <div id="army" hidden><strong id="army-state"></strong><span id="army-health"></span><i><b id="morale"></b></i></div>
+      <div id="wild-status" hidden></div>
       <div id="objective-status"></div>
       <div id="target-status" hidden></div>
       <div id="beast-choice" hidden role="group" aria-label="Choose your captured beast lane"><span id="beast-choice-label"></span><button data-beast-lane="0">TOP</button><button data-beast-lane="1">MID</button><button data-beast-lane="2">BOT</button></div>
@@ -97,23 +148,51 @@
 
     <dialog id="shop-dialog" aria-labelledby="shop-title" aria-describedby="shop-rules">
       <div class="shop-shell">
-        <div class="dialog-header shop-heading"><div><div class="eyebrow">EARN IT. BUILD YOUR HERO.</div><h2 id="shop-title">Rift shop</h2></div><div class="shop-wallet"><span class="gold-coin" aria-hidden="true"></span><strong id="shop-balance">0</strong><small>GOLD</small></div><button id="close-shop" class="icon-button" aria-label="Close item shop">✕</button></div>
-        <p id="shop-rules">Final hits earn gold. Assists earn XP only. Every purchase activates immediately and lasts for this match.</p>
+        <div class="dialog-header shop-heading"><div><div class="eyebrow">THE SHATTERED KINGDOMS</div><h2 id="shop-title">Grand Armory</h2></div><div class="shop-wallet"><span class="gold-coin" aria-hidden="true"></span><strong id="shop-balance">0</strong><small>GOLD</small></div><button id="close-shop" class="icon-button" aria-label="Close item shop">✕</button></div>
+        <p id="shop-rules">Six gear slots, one movement slot and one Mythic limit. Recipes combine components into one slot. Shared bonuses count once.</p>
         <div id="shop-stats" aria-label="Current hero stats"></div>
-        <div id="shop-build"><div id="shop-goal" hidden><div><strong id="shop-goal-title"></strong><span id="shop-goal-cost"></span></div><button id="shop-goal-next"></button><button id="shop-goal-clear" class="icon-button" aria-label="Unpin build goal">✕</button></div><div id="shop-recommendations" aria-label="Recommended epics for your hero"></div></div>
-        <div id="shop-tiers" role="group" aria-label="Choose an item tier"><button data-shop-tier="1" aria-pressed="true"><b>1</b><span>STARTERS<small>15 items · no requirements</small></span></button><button data-shop-tier="2" aria-pressed="false"><b>2</b><span>UPGRADES<small>15 items · needs a starter</small></span></button><button data-shop-tier="3" aria-pressed="false"><b>3</b><span>EPICS<small>15 items · needs both tiers</small></span></button></div>
+        <div id="shop-build"><div id="shop-goal" hidden><div><strong id="shop-goal-title"></strong><span id="shop-goal-cost"></span></div><button id="shop-goal-next"></button><button id="shop-goal-clear" class="icon-button" aria-label="Unpin build goal">✕</button></div><div id="shop-recommendations" aria-label="Suggested equipment"></div></div>
+        <div class="armory-tools">
+          <input type="search" id="shop-search" placeholder="Search all equipment & effects" autocomplete="off" aria-label="Search all equipment and effects">
+          <select id="shop-category" aria-label="Filter equipment"><option value="">All specialties</option><option>Attack</option><option>Magic</option><option>Defense</option><option>Summoning</option><option>Movement</option><option>Support</option><option>Jungle</option><option>Economy</option><option>Control</option></select>
+          <button id="shop-afford" aria-pressed="false">Can buy</button>
+          <button id="shop-undo" disabled>Undo</button>
+        </div>
+        <div id="shop-tiers" role="group" aria-label="Choose an item tier">
+          <button data-shop-tier="1" aria-pressed="true">Common</button>
+          <button data-shop-tier="2" aria-pressed="false">Rare</button>
+          <button data-shop-tier="3" aria-pressed="false">Epic</button>
+          <button data-shop-tier="4" aria-pressed="false">Legendary</button>
+          <button data-shop-tier="5" aria-pressed="false">Mythic</button>
+        </div>
         <div id="shop-message" role="status" aria-live="polite">Choose a starter to begin your build.</div>
         <div id="shop-items" tabindex="0" role="region" aria-label="Tier 1 items"></div>
-        <details id="shop-owned"><summary>Active items <span id="shop-owned-count">0 / 45</span></summary><div id="shop-inventory"></div></details>
-        <p class="shop-note">Requirements stay active. Prices are additional costs. Cooldown reduction caps at 50%. Match paused.</p>
+        <details id="shop-owned"><summary>Equipment &amp; resale <span id="shop-owned-count">0 / 6</span></summary><div id="shop-inventory"></div></details>
+        <p class="shop-note">Final hits, hero assists, nearby lane and team objectives earn gold. Undo before using your purchase.</p>
       </div>
     </dialog>
-    <dialog id="talent-dialog" aria-labelledby="talent-title"><div class="dialog-header"><div><div class="eyebrow">MAKE THIS HERO YOURS</div><h2 id="talent-title">Skill tree</h2></div><button id="close-talents" class="icon-button" aria-label="Close skill tree">✕</button></div><p class="muted">Choose one talent per tier. Levels 12, 15, and 18 include an extra ability evolution. Each choice lasts for this match.</p><div id="talent-tree"></div><p class="dialog-note">The match is paused while you choose.</p></dialog>
-    <dialog id="pause-dialog" aria-labelledby="pause-title"><h2 id="pause-title">Rift paused</h2><p class="muted" id="pause-message">Your next great play can wait a moment.</p><div class="pause-actions"><button id="resume-match" class="primary">BACK TO THE BATTLE</button><button id="match-reconnect" hidden>Reconnect</button><button id="save-match">Save match</button><button id="pause-controls">Touch controls</button><button id="pause-help">Controls & objectives</button><button id="fullscreen-button">Toggle fullscreen</button><button id="quit-match" class="subtle">Save & return to heroes</button></div></dialog>
-    <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-header"><h2 id="help-title">A little field guide</h2><button id="close-help" class="icon-button" aria-label="Close controls">✕</button></div><div class="guide-grid"><section><h3>Win the rift</h3><p>Escort your waves through a lane. Break its outer tower, then its inner tower, to expose the enemy crystal. Destroy the crystal to win.</p><h3>Make a power play</h3><p>Jungle creatures give XP. The great beasts awaken in the river pits between lanes. Your team's finishing blow summons that beast to push a lane for you.</p><h3>Grow your hero</h3><p>Level up to 18 through your own kills and assists. Nearby teammates do not share your XP. Skills unlock at levels 1, 2, 4, and 6; talents at 3, 5, 8, 10, 12, 15, and 18. Retreat to your healing well, or recall to recover health and mana.</p><h3>Build your loadout</h3><p>Only your finishing hits earn gold, including minions and jungle creatures. Open SHOP or press I to buy permanent match upgrades. Choose from 15 starters, 15 upgrades, and 15 epics with powerful special effects. Upgrade paths can improve personal kill XP or gold, burn, poison, or slows. Each epic requires a starter and an upgrade. All purchased items and their requirements stay active, even after death. The shop pauses your match.</p></section><section><h3>Keyboard & mouse</h3><dl><dt>WASD / arrows</dt><dd>Move</dd><dt>Mouse</dt><dd>Aim</dd><dt>Click / Space / ATTACK</dt><dd>Attack the nearest nearby enemy; wait if none is nearby</dd><dt>Click an enemy</dt><dd>Focus it, then attack the next nearby enemy</dd><dt>Right click</dt><dd>Move; cancel your attack order</dd><dt>Q · E · R · F</dt><dd>Hold to aim, release to cast</dd><dt>I / SHOP</dt><dd>Item shop</dd><dt>B / T / Tab / Esc</dt><dd>Recall / skills / map / pause</dd></dl><h3>Touch</h3><p>Move with the left stick. Drag a skill button to aim, then release to cast. Or tap a skill, then tap the battlefield. Tap ATTACK or the battlefield to fight the nearest nearby enemy, or tap an enemy to focus it. Attacking continues after release and switches to the next nearby enemy when your target falls. If none is nearby, your hero waits in place. Ground taps attack; use the stick to move. Moving, dashing or issuing a new team order cancels it. Ordinary spells keep your attack order. Tap SHOP beneath your status panel to spend your gold. Hold or drag the mini map to look around; release to return to your hero. Tap CALL THE PLAY for team orders. Adjust control size, height, inset, or handedness from Pause → Touch controls.</p></section></div></dialog>
+    <dialog id="talent-dialog" aria-labelledby="talent-title" aria-describedby="talent-note">
+      <header class="path-header">
+        <canvas id="talent-emblem" aria-hidden="true"></canvas>
+        <div><span id="talent-label"></span><h2 id="talent-title">Paths of Power</h2></div>
+        <span id="talent-progress" aria-live="polite"></span>
+        <button id="path-all" aria-controls="talent-tree">Full tree</button>
+        <button id="close-talents" class="icon-button" aria-label="Close talents">✕</button>
+      </header>
+      <nav id="path-levels" aria-label="Talent levels"></nav>
+      <div id="talent-tree"></div>
+      <footer><span id="talent-note"></span><span>☆ Plan a future pick</span></footer>
+    </dialog>
+    <dialog id="pause-dialog" aria-labelledby="pause-title"><h2 id="pause-title">Rift paused</h2><p class="muted" id="pause-message">Your next great play can wait a moment.</p><div class="pause-actions"><button id="resume-match" class="primary">BACK TO THE BATTLE</button><button id="match-reconnect" hidden>Reconnect</button><button id="save-match">Save match</button><button id="pause-controls">Battle settings</button><button id="pause-help">Controls & objectives</button><button id="fullscreen-button">Toggle fullscreen</button><button id="quit-match" class="subtle">Save & return to heroes</button></div></dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-header"><h2 id="help-title">A little field guide</h2><button id="close-help" class="icon-button" aria-label="Close controls">✕</button></div><div class="guide-grid"><section><h3>Win the rift</h3><p>Escort your waves through a lane. Break its outer tower, then its inner tower, to expose the enemy crystal. Destroy the crystal to win.</p><h3>Make a power play</h3><p>Clear a camp to win a 35-second blessing. A new species moves in after 44 seconds. Green groves restore health and mana after 3 seconds out of combat. Run through a wind gate for a speed boost. The river gives 9% movement speed outside bridges. Skybreaker arrives at 7:02 and grants the winning team Skyfire for 45 seconds. The great beasts awaken in the river pits between lanes. Your team's finishing blow summons that beast to push a lane for you.</p><h3>Grow your hero</h3><p>Level up to 18 through your own kills and assists. Nearby teammates do not share your XP. Skills unlock at levels 1, 2, 4, and 6; talents at 3, 5, 8, 10, 12, 15, and 18. Retreat to your healing well, or recall to recover health and mana.</p><h3>Build your loadout</h3><p>Earn gold from final hits, assists, lane presence and objectives. Open the Armory with I or SHOP. Build six pieces plus boots. Choose a single Mythic. Solo games pause in the shop. Online matches keep running.</p><h3>Command your horde</h3><p>Grubnak recruits with Q. Tap the E button to regroup, tap twice for a charge, or drag onto a target to attack, guard an ally or hold ground. With a keyboard, aim E with the mouse. Hold Shift and press E to regroup. R leaps and F calls the Great Horde.</p></section><section><h3>Keyboard & mouse</h3><dl><dt>WASD / arrows</dt><dd>Move</dd><dt>Mouse</dt><dd>Aim</dd><dt>Click / Space / ATTACK</dt><dd>Attack the nearest nearby enemy; wait if none is nearby</dd><dt>Click an enemy</dt><dd>Focus it, then attack the next nearby enemy</dd><dt>Right click</dt><dd>Move; cancel your attack order</dd><dt>Q · E · R · F</dt><dd>Hold to aim, release to cast</dd><dt>I / SHOP</dt><dd>Item shop</dd><dt>B / T / Tab / Esc</dt><dd>Recall / skills / map / pause</dd></dl><h3>Touch</h3><p>Move with the left stick. Drag a skill button to aim, then release to cast. Or tap a skill, then tap the battlefield. Tap ATTACK or the battlefield to fight the nearest nearby enemy, or tap an enemy to focus it. Attacking continues after release and switches to the next nearby enemy when your target falls. If none is nearby, your hero waits in place. Ground taps attack; use the stick to move. Moving, dashing or issuing a new team order cancels it. Ordinary spells keep your attack order. Tap SHOP beneath your status panel to spend your gold. Hold or drag the mini map to look around; release to return to your hero. Tap Orders for the map or hold and flick to signal your teammates. On a keyboard, press G and then 1–8. Adjust control size, height, inset, or handedness from Pause → Battle settings.</p></section></div></dialog>
     <dialog id="map-dialog" aria-labelledby="map-title"><div class="dialog-header"><h2 id="map-title">Call the play</h2><button id="close-map" class="icon-button" aria-label="Close tactical map">✕</button></div><canvas id="tactical-map" width="640" height="440" aria-label="Full battlefield map"></canvas><div class="team-orders"><label for="order-lane">Lane<select id="order-lane"><option value="0">Top · Briarway</option><option value="1" selected>Mid · Rivergate</option><option value="2">Bottom · Mossrun</option></select></label><button data-command="push">↑ Push</button><button data-command="defend">◇ Defend</button><button data-command="beast">✦ Hunt beast</button></div><p class="dialog-note">Allies respond when healthy. They still protect the crystal and retreat from losing fights.</p></dialog>
     <dialog id="end-dialog" aria-labelledby="end-title"><div id="end-crest">✦</div><div class="eyebrow" id="end-eyebrow">THE RIFT REMEMBERS</div><h2 id="end-title">Victory!</h2><p id="end-description"></p><div id="end-stats"></div><div id="end-badges" aria-label="Match achievements"></div><p id="end-mastery"></p><div class="end-actions"><button id="play-again" class="primary">PLAY AGAIN</button><button id="change-hero">CHOOSE ANOTHER HERO</button></div></dialog>
-    <dialog id="controls-dialog" aria-labelledby="controls-title"><div class="dialog-header"><h2 id="controls-title">Touch controls</h2><button id="close-controls" class="icon-button" aria-label="Close touch controls">✕</button></div><p class="muted">Choose a comfortable layout. Your settings stay on this device.</p><div class="control-settings"><label>Button size <output id="control-size-value"></output><input id="control-size" type="range" min="80" max="125" step="5" value="100"></label><label>Lift from bottom <output id="control-height-value"></output><input id="control-height" type="range" min="0" max="120" step="10" value="0"></label><label>Move toward center <output id="control-inset-value"></output><input id="control-inset" type="range" min="0" max="48" step="4" value="0"></label><label>Skills on<select id="control-handed"><option value="right">Right side</option><option value="left">Left side</option></select></label></div><div class="control-presets"><button data-control-preset="default">Default</button><button data-control-preset="compact">Compact</button><button data-control-preset="large">Large & raised</button></div><p class="dialog-note">Controls stay inside the screen. Match paused while adjusting.</p></dialog>
+    <dialog id="controls-dialog" aria-labelledby="controls-title"><div class="dialog-header"><h2 id="controls-title">Battle settings</h2><button id="close-controls" class="icon-button" aria-label="Close touch controls">✕</button></div><p class="muted">Choose a comfortable layout. Your settings stay on this device.</p><div class="control-settings">
+      <label>Graphics<select id="quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
+      <label>Attack priority<select id="priority"><option value="nearest">Nearest</option><option value="hero">Heroes first</option><option value="low">Lowest health</option><option value="percent">Lowest health %</option><option value="creature">Creatures first</option><option value="structure">Structures first</option></select></label>
+      <label>Music<input type="range" id="music" value="36" min="0" max="100"></label>
+      <label>Effects<input type="range" id="effects" value="70" min="0" max="100"></label>
+      <label>Button size <output id="control-size-value"></output><input id="control-size" type="range" min="80" max="125" step="5" value="100"></label><label>Lift from bottom <output id="control-height-value"></output><input id="control-height" type="range" min="0" max="120" step="10" value="0"></label><label>Move toward center <output id="control-inset-value"></output><input id="control-inset" type="range" min="0" max="48" step="4" value="0"></label><label>Skills on<select id="control-handed"><option value="right">Right side</option><option value="left">Left side</option></select></label></div><div class="control-presets"><button data-control-preset="default">Default</button><button data-control-preset="compact">Compact</button><button data-control-preset="large">Large & raised</button></div><p class="dialog-note">Controls stay inside the screen. Match paused while adjusting.</p></dialog>
     <dialog id="replace-save-dialog" aria-labelledby="replace-save-title"><h2 id="replace-save-title">Start a new rift?</h2><p id="replace-save-description">Starting a new match replaces your saved match on this device. Your cosmetic mastery stays.</p><div class="pause-actions"><button id="keep-saved-match" class="primary">KEEP SAVED MATCH</button><button id="replace-saved-match">REPLACE & START NEW</button></div></dialog>
     <div id="load-error" hidden role="alert">The rift couldn't load. Please refresh this page.</div>
     <noscript>MOBA Mania needs JavaScript to play.</noscript>

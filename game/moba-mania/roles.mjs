@@ -29,6 +29,7 @@ const roles = {
 };
 
 const specialties = {
+  grubnak: ['tank', 'goblin warlord', 'Send goblins ahead with Warlord’s Command, then leap in to rally them with The Great Horde.'],
   arc: ['control', 'area denial', 'Cover an escape route with Forcefield, then make opponents move with Blue Storm.'],
   dragon: ['tank', 'fire bruiser', 'Lead the charge with Dragon Shield and keep enemies burning at close range.'],
   druid: ['support', 'summoning', 'Set healing groves behind the frontline and summon guardians to help hold it.'],

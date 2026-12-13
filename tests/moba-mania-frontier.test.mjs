@@ -41,7 +41,7 @@ test('each frontier hero has four castable live abilities and can resume the res
   }
 });
 
-test('all 54 late evolutions add a live follow-up and survive serialization',()=>{
+test('all 57 late evolutions add a live follow-up and survive serialization',()=>{
   for(const definition of Object.values(HEROES)){
     for(const level of [12,15,18]){
       const {game,player,ally}=arena(definition.id);

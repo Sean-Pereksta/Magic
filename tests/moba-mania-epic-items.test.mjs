@@ -37,12 +37,12 @@ test('economy paths add retained components once and expose explicit reward/stat
   assert.deepEqual(ITEM_BONUS_CAPS,{killXp:.60,killGold:.45,burnPower:.75,burnDurationPct:.35,poisonPower:.75,poisonDurationPct:.35,slowPower:.35,slowDurationPct:.35});
 });
 
-test('kill bonuses affect the finisher only; an equipped assistant still receives base assist XP and zero gold',()=>{
+test('kill bonuses affect the finisher only; an equipped assistant still receives base assist XP and unmodified assist gold',()=>{
   const {game,hero,add}=arena(),helper=add('hero',0,1400),bystander=add('hero',0,1400,1150),victim=add('hero');
   for(const owner of [hero,helper,bystander])economy(game,owner);
   game.damage(victim,10,helper);game.damage(victim,1e6,hero);
   close(totalXP(hero),162*1.6);assert.equal(hero.gold,275);assert.equal(hero.lastGoldGain.bonus,85);
-  close(totalXP(helper),81);assert.equal(helper.gold,0);assert.equal(helper.assists,1);
+  close(totalXP(helper),81);assert.equal(helper.gold,65);assert.equal(helper.assists,1);
   assert.equal(totalXP(bystander),0);assert.equal(bystander.gold,0);
   game.kill(victim,hero);assert.equal(hero.gold,275,'a defeated unit cannot pay twice');
 });
@@ -74,9 +74,9 @@ test('owned summons, expired summon projectiles and posthumous DOT keep boosted 
 test('equipped helpers gain no bonus from allied minion final hits or idle time',()=>{
   const {game,hero,add}=arena();economy(game,hero);
   const victim=add(),ally=add('footman',0,1480);game.damage(victim,10,hero);game.damage(victim,1e6,ally);
-  close(totalXP(hero),11);assert.equal(hero.gold,0);assert.equal(hero.lastGoldGain,null);
+  close(totalXP(hero),11);assert.equal(hero.gold,5);assert.equal(hero.lastGoldGain.shared,true);
   game.units=[hero];for(let n=0;n<20;n++)game.update(.05);
-  close(totalXP(hero),11);assert.equal(hero.gold,0);
+  close(totalXP(hero),11);assert.equal(hero.gold,5);
 });
 
 test('economy epics grant finite hero-kill rewards even when the finishing blow is an item proc',()=>{

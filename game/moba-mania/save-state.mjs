@@ -1,3 +1,4 @@
+import { WAYPOINTS } from './waypoints.mjs';
 import { HEROES, DIFFICULTIES, WORLD, RULES } from './data.mjs';
 import { ITEM_BY_ID } from './items.mjs';
 import { makeMetrics } from './strategy.mjs';
@@ -21,10 +22,33 @@ function checkEvolution(evolution,time){
     if(key!=='marks'&&Object.values(values).some(value=>!number(value,0,1e9)||(key==='counts'&&!Number.isInteger(value))))fail('invalid evolution counter');
   }
   if(evolution.castHistory!==undefined&&(!Array.isArray(evolution.castHistory)||evolution.castHistory.length>16||evolution.castHistory.some(c=>!record(c)||!Number.isInteger(c.slot)||!number(c.slot,0,3)||!number(c.time,0,time))))fail('invalid cast history');
-  for(const key of ['mobilityReadyUntil','tempestReadyUntil','dragonMeteorUntil','unbrokenUntil','retaliateUntil','judgementUntil'])if(!optionalNumber(evolution[key],0,1e9))fail('invalid evolution timer');
+  if(evolution.execution!==undefined&&(!record(evolution.execution)||!entityId(evolution.execution.id)||!number(evolution.execution.until,0,time+5.01)||!Number.isSafeInteger(evolution.execution.n)||evolution.execution.n<0))fail('invalid execution mark');
+  for(const key of ['archiveUntil','mobilityReadyUntil','tempestReadyUntil','dragonMeteorUntil','unbrokenUntil','retaliateUntil','judgementUntil'])if(!optionalNumber(evolution[key],0,1e9))fail('invalid evolution timer');
   if(evolution.lastMarkedId!==undefined&&!entityId(evolution.lastMarkedId))fail('invalid marked target');
 }
 
+function checkHorde(unit,units,time){
+  if(unit.heroId==='grubnak'){
+    const s=unit.horde;
+    const point=p=>record(p)&&number(p.x,-200,WORLD.width+200)&&number(p.y,-200,WORLD.height+200);
+    const members=units.filter(u=>u?.alive&&u.subtype==='goblin'&&u.ownerId===unit.id);
+    if(unit.kind!=='hero'||!point(s)||!['follow','protect','attack','defend','charge'].includes(s.order)
+      ||!number(s.morale,0,100)||!Number.isInteger(s.cap)||!number(s.cap,3,13)||!Number.isInteger(s.combo)||!number(s.combo,0,2)
+      ||s.count!==members.filter(u=>!u.temporary).length||s.count>s.cap||s.drummer!==members.some(u=>u.goblinRole==='drummer')
+      ||members.filter(u=>u.temporary).length>9||new Set(members.map(u=>u.temporary+':'+u.rank)).size!==members.length
+      ||(!unit.alive&&members.length)||![s.targetId,s.markId].every(id=>id===null||entityId(id)))fail('invalid horde');
+    for(const key of ['markUntil','doubleUntil','frenzyUntil','ultimateUntil','lastCombat','armyHitAt','healAt','chargeUntil','impactAt','endlessAt']){
+      if(!number(s[key],0,time+13))fail('invalid horde timer');
+    }
+    if(s.camp!==null&&(!point(s.camp)||!number(s.camp.nextAt,0,time+4)||unit.talents[18]!=='grubnak-evolved-18'))fail('invalid horde camp');
+  }else if(unit.horde!==undefined)fail('unexpected horde');
+  if(unit.subtype==='goblin'){
+    if(unit.kind!=='summon'||!units.some(h=>h?.heroId==='grubnak'&&h.id===unit.ownerId&&h.team===unit.team)
+      ||!['scrapper','slinger','shield','shaman','brute','drummer'].includes(unit.goblinRole)
+      ||typeof unit.temporary!=='boolean'||typeof unit.armored!=='boolean'||!Number.isInteger(unit.rank)||!number(unit.rank,0,unit.temporary?8:12)
+      ||!number(unit.lifetime,0,12.01)||!number(unit.healAt,0,time+5)||!optionalNumber(unit.scanAt,0,time+1))fail('invalid goblin');
+  }
+}
 function checkExpansionUnit(unit,units){
   if(!optionalNumber(unit.displacementRecoveryUntil,0,1e9)||!optionalNumber(unit.overclockUntil,0,1e9))fail('invalid expansion timer');
   if(unit.magazine!==undefined){
@@ -109,6 +133,7 @@ function checkImpact(impact,units){
   for(const key of ['damage','healing','shield','burn','poison'])if(!optionalNumber(impact[key],0,1e8))fail('invalid impact effect');
   for(const key of ['stun','slowDuration','burnDuration','poisonDuration','duration','push'])if(!optionalNumber(impact[key],0,10000))fail('invalid impact duration');
   for(const key of ['slow','guard'])if(!optionalNumber(impact[key],0,1))fail('invalid impact factor');
+  if(impact.kind==='kings-landing'&&(owner.heroId!=='grubnak'||!number(impact.stun,0,1)||!number(impact.slow,0,1)||!number(impact.slowDuration,0,2)))fail('invalid landing impact');
   if(['polarity-pulse','lodestone-storm','lodestone-echo'].includes(impact.kind)&&(!['pull','push'].includes(impact.polarity)||!Number.isInteger(impact.scrap)||!number(impact.scrap,0,3)||owner.heroId!=='ferrite'))fail('invalid magnetic impact');
   if(['grand-finale','finale-echo','note-echo'].includes(impact.kind)&&(!Number.isInteger(impact.finaleNote)||!number(impact.finaleNote,0,2)||owner.heroId!=='cadence'))fail('invalid musical impact');
   for(const key of ['echoDamage','monolith'])if(!optionalNumber(impact[key],0,1e8))fail('invalid resonance impact damage');
@@ -163,6 +188,8 @@ export function restoreGame(Game,snapshot){
   if(snapshot?.version!==VERSION||!state||typeof state!=='object')fail('unsupported version');
   for(const name of Object.keys(state))if(TRANSIENT.has(name)||name in Game.prototype)fail('unexpected field');
   if(!DIFFICULTIES[state.difficulty]||!number(state.time,0,172800)||!number(state.seed,1,4294967295)||!number(state.randomState,0,4294967295))fail('missing match settings');
+  if(state.siteReadyAt!==undefined&&(!Array.isArray(state.siteReadyAt)||state.siteReadyAt.length!==WAYPOINTS.length||
+    state.siteReadyAt.some((at,i)=>!number(at,0,state.time+WAYPOINTS[i].cooldown))))fail('invalid waypoint recharge');
   if(![null,0,1].includes(state.winner)||typeof state.paused!=='boolean')fail('missing match state');
   for(const key of ['units','projectiles','zones','effects','texts','events','campStates','teamPlans'])if(!Array.isArray(state[key]))fail('missing '+key);
   for(const [key,limit] of Object.entries(COLLECTION_LIMITS))if(state[key]!==undefined&&(!Array.isArray(state[key])||state[key].length>limit))fail('too many '+key);
@@ -175,6 +202,15 @@ export function restoreGame(Game,snapshot){
     for(const key of ['attackAnim','attackTimer','splashIn','deathTime','shield','shieldTime'])if(!number(unit[key],-10,1e8))fail('missing unit timer');
     if(unit.kind==='hero'){
       if(!HEROES[unit.heroId]||!number(unit.level,1,RULES.maxLevel)||!Number.isInteger(unit.level)||!number(unit.gold,0,1e9)||!Array.isArray(unit.items)||new Set(unit.items).size!==unit.items.length||unit.items.some(id=>!ITEM_BY_ID[id]))fail('invalid hero build');
+      if(unit.lastLink!==undefined&&(!record(unit.lastLink)||!['Q','E','R','F'].includes(unit.lastLink.key)||!number(unit.lastLink.at,0,state.time)))fail('invalid combo');
+      if(!optionalNumber(unit.linkReady,0,state.time+14.01))fail('invalid combo cooldown');
+      if(unit.blessing!==undefined&&(!record(unit.blessing)||!['wolf','golem','boar','troll','imp','raptor','lizard','spider','treant','skybreaker'].includes(unit.blessing.id)||!number(unit.blessing.until,0,state.time+45.01)))fail('invalid jungle reward');
+      if(unit.items.filter(id=>ITEM_BY_ID[id].tier===5).length>1)fail('invalid mythic count');
+      if(unit.receipt!==undefined){
+        const r=unit.receipt;
+        if(!record(r)||!ITEM_BY_ID[r.id]||r.id!==unit.items.at(-1)||!number(r.at,0,state.time)||
+          !number(r.hp,0,1e8)||!number(r.mana,0,1e8)||!Number.isInteger(r.count)||!number(r.count,1,Math.min(4,unit.items.length)))fail('invalid purchase receipt');
+      }
       if(!Array.isArray(unit.cooldowns)||unit.cooldowns.length!==4||unit.cooldowns.some(c=>!number(c,0,1e5)))fail('invalid cooldowns');
       if(!number(unit.mana,0,1e8)||!number(unit.maxMana,0,1e8)||!number(unit.xp,0,1e9)||!number(unit.xpNext,0,1e9)||!record(unit.metrics)||!record(unit.brain)||!number(unit.respawnIn,0,1e5)||!record(unit.talents))fail('missing hero state');
       if(Object.keys(makeMetrics()).some(key=>!number(unit.metrics[key],0,1e10)))fail('invalid hero metrics');
@@ -182,7 +218,7 @@ export function restoreGame(Game,snapshot){
       for(const [level,id] of Object.entries(unit.talents||{}))if(!HEROES[unit.heroId].talents.some(t=>t.level===Number(level)&&unit.level>=t.level&&t.choices.some(c=>c.id===id)))fail('invalid talent');
     }
     for(const status of Object.values(unit.status))if(!status||!number(status.remaining,-1,1e6)||(status.layers&&(!Array.isArray(status.layers)||status.layers.some(layer=>!number(layer.remaining,-1,1e6)))))fail('invalid status');
-    checkExpansionUnit(unit,state.units);checkResonanceUnit(unit,state.time);
+    checkHorde(unit,state.units,state.time);checkExpansionUnit(unit,state.units);checkResonanceUnit(unit,state.time);
   }
   const player=state.units.find(u=>u.id===state.playerId&&u.kind==='hero'&&u.isPlayer&&u.team===0);
   if(!player||state.units.filter(u=>u.isPlayer).length!==1)fail('missing player');
@@ -195,7 +231,7 @@ export function restoreGame(Game,snapshot){
   for(const zone of state.zones)if(zone.type==='resonance-stage'&&(!state.units.some(u=>u.id===zone.ownerId&&u.heroId==='cadence'&&u.team===zone.team)||!number(zone.maxLife,4,6)||zone.life>zone.maxLife||zone.finaleNote!==2||!number(zone.slow,0,1)||!number(zone.slowDuration,0,1000)||typeof zone.itemScaled!=='boolean'))fail('invalid musical stage');
   if(state.teamPlans.length!==2||state.campStates.length>WORLD.camps.length)fail('invalid map state');
   for(const plan of state.teamPlans)if(!plan||!['lanes','push','defend','beast'].includes(plan.type)||![0,1,2].includes(plan.lane))fail('invalid team plan');
-  for(const camp of state.campStates)if(!WORLD.camps.some(c=>c.id===camp.id)||typeof camp.spawned!=='boolean'||!number(camp.respawnIn,-10,1e6))fail('invalid camp');
+  for(const camp of state.campStates)if(!WORLD.camps.some(c=>c.id===camp.id&&c.type===camp.type)||(camp.cycle!==undefined&&![0,1,2].includes(camp.cycle))||typeof camp.spawned!=='boolean'||!number(camp.respawnIn,-10,1e6))fail('invalid camp');
   for(const camp of state.campStates)if(camp.scoutedEmptyUntil!==undefined&&(!Array.isArray(camp.scoutedEmptyUntil)||camp.scoutedEmptyUntil.length!==2||camp.scoutedEmptyUntil.some(t=>!number(t,0,state.time+10))))fail('invalid camp observation');
   for(const impact of state.scheduledImpacts||[])checkImpact(impact,state.units);
   if(!Array.isArray(state.lastSeen)||state.lastSeen.length!==2||!Array.isArray(state.assignments)||state.assignments.length!==2)fail('missing team information');

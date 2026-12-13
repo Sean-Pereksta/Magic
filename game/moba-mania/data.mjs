@@ -1,3 +1,5 @@
+import {describeCombinations} from './combinations.mjs';
+import { GRUBNAK } from './grubnak.mjs';
 import { RESONANCE_HEROES } from './resonance-data.mjs';
 import { FRONTIER_HEROES } from './hero-frontier-data.mjs';
 import { addLateTalents } from './late-talents.mjs';
@@ -360,7 +362,9 @@ for(const id of ['rivet','brinehook','vela','solstice'])for(const talent of HERO
 
 Object.assign(HEROES, RESONANCE_HEROES, FRONTIER_HEROES);
 addLateTalents(HEROES);
+HEROES.grubnak=GRUBNAK;
 applyHeroSpecialties(HEROES);
+describeCombinations(HEROES);
 
 export const DIFFICULTIES = {
   easy:{id:'easy',name:'Relaxed',description:'Forgiving bots. Slower reactions, simple lane plans and generous retreats.',think:0.9,lead:0,retreat:.27,coordination:.4,aimError:85,dodge:false},

@@ -220,10 +220,10 @@ test('an already released item blast can finish a target after its owner dies wi
   cast(game,hero,0,target);secondary.hp=1;game.kill(hero,target);
   advance(game,.5);assert(!secondary.alive);assert.equal(hero.gold,18);assert(!hero.alive);assert.equal(hero.hp,0);
 });
-test('equipment proc final hits retain personal gold and never generate chain income or assist gold',()=>{
+test('equipment proc final hits retain personal gold and only award nearby allies ordinary lane income',()=>{
   const {game,hero,target,add}=arena('dragon'),secondary=add(hero.x+95,hero.y+35),helper=add(hero.x-10,hero.y,0,'hero');
   equip(game,hero,'worldsplitter');hero.gold=0;hero.goldEarned=0;secondary.hp=1;
   game.damage(secondary,.1,helper);basic(game,hero,target);basic(game,hero,target);basic(game,hero,target);
-  assert(!secondary.alive);assert.equal(hero.gold,18);assert.equal(helper.gold,0);
+  assert(!secondary.alive);assert.equal(hero.gold,18);assert.equal(helper.gold,5);
   assert.equal(game.progressionDepth,0);assert.equal(game.scheduledImpacts.length,0);
 });

@@ -1,13 +1,22 @@
+import {bindSignals} from './signals.mjs';
+import {createStage} from './battlefield.mjs';
+import {Score} from './score.mjs';
+import {paintPortrait} from './hall.mjs';
+import {launchMenu, selectHero, placeTeam, pinnedFor, summarize, soloDraft} from './menu.mjs';
+import {practiceControls, setupTraining} from './practice.mjs';
 import { HEROES, DIFFICULTIES, WORLD, RULES } from './data.mjs';
 import { prismAimPoint, prismPlacement, prismPylons } from './prism.mjs';
 import { Game } from './engine.mjs';
-import { Renderer, drawPortrait, drawIcon } from './renderer.mjs';
+import {renderPaths} from './paths.mjs';
+import {combos} from './combinations.mjs';
+import {paintIcon} from './icons.mjs';
+import { Renderer, drawPortrait } from './renderer.mjs';
 import { resonanceResource } from './expansion-visuals.mjs';
 import { pickEnemyAt } from './input.mjs';
 import { captureMotion, renderMotion } from './render-motion.mjs';
 import { applyOnlineSnapshot } from './online-match.mjs';
 import { createOnlineLobby } from './online-ui.mjs';
-import { ITEMS, ITEM_BY_ID, purchaseState, describeBonuses, drawItemIcon } from './items.mjs';
+import { ITEMS, ITEM_BY_ID, purchaseState, describeBonuses, slots, canUndo, saleState } from './items.mjs';
 import { PROFILE_KEY, SAVE_KEY, COSMETICS, readProfile, writeProfile, heroCosmetics, equipCosmetic, recordMatch, readSavedMatch, saveMatch, clearSavedMatch, itemPlan, recommendedItems, previewItem, normalizeControls, matchBadges } from './profile.mjs';
 
 const $ = id => document.getElementById(id);
@@ -37,7 +46,24 @@ let announcementUntil = 0, ended = false;
 let endSequence = null;
 const finaleSeconds = 1.2;
 let helpReturn = null;
-let audioContext = null, lastToneAt = 0;
+let audioContext = null, lastToneAt = 0, score=null;
+let triedStage=false;
+const battleSettings=['quality','priority','music','effects'];
+function mix(){
+  score?.volumes(soundEnabled?Number($('music').value):0,soundEnabled?Number($('effects').value):0);
+}
+for(const id of battleSettings){
+  const control=$(id);
+  if(saved.battle?.[id]!=null){
+    control.value=saved.battle[id];
+    if(!control.value)control.selectedIndex=0;
+  }
+  control.addEventListener('input',()=>{
+    if(id==='quality')renderer.stage?.setQuality(control.value);
+    mix();savePreferences();
+  });
+}
+window.addEventListener('pointerdown',unlockAudio,{once:true});
 let shopTier = 1, shopRenderKey = '', pinnedGoal=null;
 let controls=normalizeControls(saved.controls),controlsReturn=null;
 let saveTimer=0,savedMatchState={status:'empty'};
@@ -56,7 +82,7 @@ const online = createOnlineLobby({
 });
 
 function savePreferences() {
-  try { localStorage.setItem(preferenceKey, JSON.stringify({hero:selectedHero, difficulty:$('difficulty').value, sound:soundEnabled,controls})); } catch { /* The game does not require storage. */ }
+  try { localStorage.setItem(preferenceKey, JSON.stringify({hero:selectedHero, difficulty:$('difficulty').value, sound:soundEnabled,controls,battle:Object.fromEntries(battleSettings.map(id=>[id,$(id).value]))})); } catch { /* The game does not require storage. */ }
 }
 function formatTime(seconds) {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -72,6 +98,7 @@ function unlockAudio() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
     audioContext ||= new Audio();
+    if(!score){score=new Score(audioContext);mix();}
     if (audioContext.state === 'suspended') audioContext.resume().catch(()=>{});
   } catch { /* Audio is optional. */ }
 }
@@ -89,7 +116,7 @@ function tone(kind='cast', slot=0) {
     gain.gain.setValueAtTime(0,now+index*.06);
     gain.gain.linearRampToValueAtTime(kind === 'hurt' ? .017 : .014,now+index*.06+.008);
     gain.gain.exponentialRampToValueAtTime(.0001,now+index*.06+.13);
-    osc.connect(gain); gain.connect(audioContext.destination);
+    osc.connect(gain); gain.connect(score.effects);
     osc.start(now+index*.06); osc.stop(now+index*.06+.15);
     osc.onended=()=>{osc.disconnect();gain.disconnect();};
   });
@@ -105,56 +132,16 @@ function rewardPulse(element, className) {
   void element.offsetWidth;
   element.classList.add(className);
 }
+launchMenu(profile,id=>{
+  selectedHero=id;drawMenu();savePreferences();unlockAudio();tone('cast');
+  document.querySelector('.hall-info').scrollTop=0;
+},drawPortrait);
+practiceControls(beginMatch,()=>game,openDialog,()=>$('quit-match').click());
 function drawMenu() {
-  const grid=$('hero-grid'),scrollTop=grid.scrollTop,firstDraw=!grid.children.length;
-  const focusedHero=document.activeElement?.dataset.hero,focusedCosmetic=document.activeElement?.dataset.cosmetic;
-  grid.replaceChildren();$('hero-count').textContent=`${Object.keys(HEROES).length} HEROES`;
-  Object.values(HEROES).forEach(hero=>{
-    const button = document.createElement('button');
-    button.className = `hero-card${hero.id === selectedHero ? ' selected' : ''}`;
-    button.dataset.hero=hero.id;
-    button.style.setProperty('--hero-color',hero.color);
-    button.setAttribute('aria-pressed',String(hero.id === selectedHero));
-    const portrait = document.createElement('canvas'); portrait.width=96; portrait.height=96; portrait.setAttribute('aria-hidden','true');
-    const name = document.createElement('strong'); name.textContent=hero.name;
-    const role = document.createElement('small'); role.textContent=hero.role;
-    button.append(portrait,name,role);
-    button.addEventListener('click',()=>{selectedHero=hero.id;drawMenu();savePreferences();unlockAudio();tone('cast');});
-    grid.append(button);
-    drawPortrait(portrait,hero.id,96,heroCosmetics(profile,hero.id));
-  });
-  const hero = HEROES[selectedHero];
-  const detail = $('hero-detail'); detail.replaceChildren();
-  const info=document.createElement('div');
-  const title=document.createElement('h3');title.textContent=hero.title;
-  const desc=document.createElement('p');desc.textContent=hero.description;
-  info.append(title,desc);
-  if(hero.specialty){
-    const role=document.createElement('p');
-    role.className='online-specialty';
-    role.style.setProperty('--role-color',hero.specialty.color);
-    role.textContent=hero.role+' · '+hero.specialty.description;
-    info.append(role);
-  }
-  if(hero.passive){const passive=document.createElement('p');passive.className='hero-passive';passive.textContent=`${hero.passive.name} · ${hero.passive.description}`;info.append(passive);}
-  const skills=document.createElement('div');skills.className='hero-skills';
-  hero.abilities.forEach(ability=>{
-    const item=document.createElement('div');item.className='hero-skill';item.title=`Level ${ability.unlock}: ${ability.description}`;
-    const icon=document.createElement('canvas');icon.width=32;icon.height=32;icon.setAttribute('aria-hidden','true');
-    const label=document.createElement('span');label.textContent=ability.name;
-    item.append(icon,label);skills.append(item);drawIcon(icon,ability);
-  });
-  detail.append(info,skills);renderMastery();
-  grid.scrollTop=scrollTop;
-  // Replacing a card must not lose keyboard focus or jump the independent roster.
-  if(focusedHero)grid.querySelector(`[data-hero="${focusedHero}"]`)?.focus({preventScroll:true});
-  else if(focusedCosmetic)$('mastery-options').querySelector(`[data-cosmetic="${focusedCosmetic}"]`)?.focus({preventScroll:true});
-  if(firstDraw)requestAnimationFrame(()=>{
-    const card=grid.querySelector(`[data-hero="${selectedHero}"]`);if(!card)return;
-    const bounds=grid.getBoundingClientRect(),selected=card.getBoundingClientRect();
-    if(selected.bottom>bounds.bottom-5)grid.scrollTop+=selected.bottom-bounds.bottom+5;
-    else if(selected.top<bounds.top+5)grid.scrollTop+=selected.top-bounds.top-5;
-  });
+  const focusedCosmetic=document.activeElement?.dataset.cosmetic;
+  selectHero(selectedHero,profile,drawPortrait);
+  renderMastery();
+  if(focusedCosmetic)$('mastery-options').querySelector(`[data-cosmetic="${focusedCosmetic}"]`)?.focus({preventScroll:true});
 }
 function renderMastery(){
   const entry=profile.heroes[selectedHero],next=COSMETICS.find(c=>c.xp>entry.xp);
@@ -185,7 +172,7 @@ Object.values(DIFFICULTIES).forEach(difficulty=>{
 $('difficulty').value=DIFFICULTIES[saved.difficulty] ? saved.difficulty : 'normal';
 function updateDifficulty() {
   const difficulty=DIFFICULTIES[$('difficulty').value];
-  $('difficulty-description').textContent=difficulty.description;
+  $('difficulty-description').textContent=difficulty.description;$('difficulty').title=difficulty.description;
   $('match-format').textContent=`3 vs ${difficulty.enemyHeroes||3}`;
   savePreferences();
 }
@@ -206,7 +193,7 @@ function buildAbilities() {
     const cost=document.createElement('span');cost.className='ability-cost';cost.textContent=`${ability.mana} MP`;
     const cooldown=document.createElement('span');cooldown.className='ability-cooldown';cooldown.setAttribute('aria-hidden','true');
     const status=document.createElement('span');status.className='ability-status';status.hidden=true;status.setAttribute('aria-hidden','true');
-    button.append(key,icon,name,cost,cooldown,status);$('ability-bar').append(button);drawIcon(icon,ability);
+    button.append(key,icon,name,cost,cooldown,status);$('ability-bar').append(button);paintIcon(icon,'ability',ability);
     abilities.push({button,cooldown,status,ability});
     button.addEventListener('pointerdown',event=>{
       if(!playing() || !canArm(slot))return;
@@ -222,12 +209,16 @@ function buildAbilities() {
       const effective=game.getAbility(game.player,slot);
       const range=effective.range||effective.radius||130;
       const reach=Math.min(1,distance/78)*range;
-      aim={x:game.player.x+dx/(distance||1)*reach,y:game.player.y+dy/(distance||1)*reach};
+      const worldY=renderer.stage?dy/.78:dy, length=Math.hypot(dx,worldY)||1;
+      aim={x:game.player.x+dx/length*reach,y:game.player.y+worldY/length*reach};
       pointer.valid=false;
     });
     button.addEventListener('pointerup',event=>{
       if(!castDrag || castDrag.id!==event.pointerId)return;
       const drag=castDrag;castDrag=null;
+      if(!drag.dragged&&ability.id==='warlord-command'){
+        aim={x:game.player.x,y:game.player.y};castSelected();return;
+      }
       if(drag.dragged || ability.type==='self') castSelected();
     });
     button.addEventListener('pointercancel',()=>{castDrag=null;cancelAim();});
@@ -263,26 +254,37 @@ function beginMatch(restored=null,ui={},replace=false,networkGame=null) {
   clearInput();
   onlineMatch=Boolean(networkGame);
   if(!networkGame)selectedHero=restored?.player.heroId||(HEROES[selectedHero]?selectedHero:'arc');
-  game=networkGame||restored||new Game({hero:selectedHero,difficulty:$('difficulty').value,seed:Math.floor(Math.random()*0x7fffffff)});
+  game=networkGame||restored||new Game({hero:selectedHero,soloDraft:ui.practice?null:soloDraft(selectedHero),difficulty:$('difficulty').value,seed:Math.floor(Math.random()*0x7fffffff)});
+  if(!networkGame&&!restored){
+    if(ui.practice)setupTraining(game);
+    else placeTeam(game);
+  }
+  $('practice-tools').hidden=!game.training;
   if(!game.matchId)game.matchId=globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const heroId=game.player.heroId;
   game.player.cosmetics=heroCosmetics(profile,heroId);
   ended=false;endSequence=null;document.body.classList.remove('core-finale');$('shop-button').classList.remove('gold-pulse');$('hero-level').classList.remove('level-pulse');lastEventId=null;lastLevel=game.player.level;lastHealth=game.player.hp;lastShield=game.player.shield||0;lastGoldSound=game.player.lastGoldGain?.time??null;accumulator=0;hudTimer=0;saveTimer=0;lastFrame=performance.now();
-  shopTier=1;shopRenderKey='';pendingPurchase=null;pinnedGoal=ITEM_BY_ID[ui.pinnedGoal]?.tier===3?ui.pinnedGoal:null;$('shop-owned').open=false;
+  shopTier=1;shopRenderKey='';pendingPurchase=null;pinnedGoal=ITEM_BY_ID[ui.pinnedGoal]?.tier>=3?ui.pinnedGoal:restored?null:pinnedFor(heroId);$('shop-owned').open=false;
   $('menu-screen').hidden=true;$('hud').hidden=false;
-  $('save-match').hidden=onlineMatch;
-  $('quit-match').textContent=onlineMatch?'Leave online lobby':'Save & return to heroes';
+  $('save-match').hidden=onlineMatch||!!game.training;
+  $('quit-match').textContent=onlineMatch?'Leave online lobby':game.training?'Leave training':'Save & return to heroes';
   $('pause-title').textContent=onlineMatch?'Match options':'Rift paused';
   $('pause-button').setAttribute('aria-label',onlineMatch?'Match options':'Pause match');
   $('pause-button').title=onlineMatch?'Match options (Esc)':'Pause (Esc)';
-  $('play-again').textContent=onlineMatch?'Return to lobby':'PLAY AGAIN';
+  $('play-again').textContent=onlineMatch?'Return to lobby':game.training?'TRAIN AGAIN':'PLAY AGAIN';
   $('change-hero').textContent=onlineMatch?'Leave online lobby':'CHOOSE ANOTHER HERO';
   const captions=document.querySelectorAll('.map-caption span');
   captions[0].textContent=onlineMatch?'AZURE':'DAWN';
   captions[1].textContent=onlineMatch?'ROSE':'DUSK';
   showOnlineStatus('');
   $('hero-name').textContent=HEROES[heroId].name;
-  drawPortrait($('hero-portrait'),heroId,48,game.player.cosmetics);
+  if(!paintPortrait($('hero-portrait'),heroId))drawPortrait($('hero-portrait'),heroId,48,game.player.cosmetics);
+  if(!triedStage){
+    triedStage=true;
+    try{renderer.stage=createStage(canvas,$('quality').value);}
+    catch(error){console.warn('3D battlefield unavailable. Using compatibility renderer.',error);}
+  }
+  if(!renderer.stage)$('quality').disabled=true;
   aim={x:game.player.x+300,y:game.player.y};pointer.valid=false;
   buildAbilities();renderer.hasCamera=false;renderer.lastTime=null;renderer.peek=null;renderer.resize(innerWidth,innerHeight);
   refreshHUD();savePreferences();unlockAudio();applyControls();
@@ -290,11 +292,11 @@ function beginMatch(restored=null,ui={},replace=false,networkGame=null) {
   if(restored){
     setPaused(true);$('pause-message').textContent='Saved match restored. Press Back to the battle when you are ready.';$('pause-dialog').showModal();
   }else{
-    game.paused=false;saveCurrent(false,replace);notify('Stay with your wave. The river beasts awaken soon.',4200);canvas.focus({preventScroll:true});
+    game.paused=false;saveCurrent(false,replace);notify(game.training?'Training · Use the Training button to add targets or adjust your hero.':'Stay with your wave. The river beasts awaken soon.',4200);canvas.focus({preventScroll:true});
   }
 }
 function saveCurrent(manual=false,replace=false){
-  if(onlineMatch||!game||ended||game.winner!=null)return false;
+  if(onlineMatch||!game||game.training||ended||game.winner!=null)return false;
   const result=saveMatch(storage,game,{pinnedGoal},replace);saveTimer=0;
   if(manual)$('pause-message').textContent=result.ok?'Match saved on this device. It will resume paused.':result.reason;
   return result.ok;
@@ -352,6 +354,7 @@ function canArm(slot,quiet=false) {
   if(!hero?.alive) { if(!quiet)notify('Your hero is returning to the healing well.'); return false; }
   const ability=game.getAbility(hero,slot);
   if(hero.level<ability.unlock) { if(!quiet)notify(`${ability.name} unlocks at level ${ability.unlock}.`);return false; }
+  if(ability.id==='warlord-command'&&hero.horde?.doubleUntil>game.time)return true;
   if((hero.cooldowns[slot]||0)>0) { if(!quiet)notify(`${ability.name} ready in ${Math.ceil(hero.cooldowns[slot])}s.`,1600);return false; }
   if(hero.mana<ability.mana) { if(!quiet)notify('Low mana. Recall to your well to recover.',2200);return false; }
   return true;
@@ -374,7 +377,7 @@ function castSelected() {
   if(ability.id==='mirror-veil'&&!prismPlacement(game,game.player,prismAimPoint(game.player,aim,ability.range),ability.range)){
     notify('Aim at open ground away from you and your other mirror.',1800);return;
   }
-  if(order({type:'cast',slot,x:aim.x,y:aim.y},()=>game.cast(game.player,slot,aim))) {const id=HEROES[game.player.heroId].abilities[slot].id;tone(['winterfall','glacial-sweep'].includes(id)?'frost':['royal-quake','sky-cleave','execution-cut','shield-bash'].includes(id)?'heavy':'cast',slot);moveTo=null; }
+  if(order({type:'cast',slot,x:aim.x,y:aim.y},()=>game.cast(game.player,slot,aim))) {const id=HEROES[game.player.heroId].abilities[slot].id;if(game.player.horde&&soundEnabled)score?.horn(slot);else tone(['winterfall','glacial-sweep'].includes(id)?'frost':['royal-quake','sky-cleave','execution-cut','shield-bash'].includes(id)?'heavy':'cast',slot);moveTo=null; }
   else if(canArm(slot)) notify('Cannot cast while stunned or recalling.',1500);
   cancelAim();refreshHUD();
 }
@@ -393,7 +396,8 @@ function enemyAt(clientX,clientY,pointerType) {
 function attackNearest() {
   if(!playing()||!game.player.alive)return;
   moveTo=null;
-  order({type:'attack'},()=>game.attackNearest());
+  const priority=$('priority').value;
+  order({type:'attack',priority},()=>game.attackNearest(game.player,priority));
   refreshHUD();
 }
 function movePlayerTo(point) {
@@ -449,7 +453,9 @@ window.addEventListener('keyup',event=>{
   keys.delete(event.code);
   if(onlineMatch&&playing())sendOnlineMove(performance.now());
   const slot=hotkeys.indexOf(event.code);
-  if(slot>=0 && selectedSlot===slot && playing()){event.preventDefault();castSelected();}
+  if(slot>=0 && selectedSlot===slot && playing()){event.preventDefault();
+    if(slot===1&&game.player.horde&&(event.shiftKey||game.player.horde.doubleUntil>game.time||!pointer.valid))aim={x:game.player.x,y:game.player.y};
+    castSelected();}
 });
 window.addEventListener('blur',()=>{if(playing())openPause();else clearInput();saveCurrent();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing())openPause();saveCurrent();}});
@@ -508,7 +514,7 @@ $('match-reconnect').addEventListener('click',()=>{online.reconnect();$('match-r
 $('resume-match').addEventListener('click',()=>closeDialog('pause-dialog'));
 $('quit-match').addEventListener('click',()=>{
   if(onlineMatch){online.leave();return;}
-  if(!saveCurrent(true))return;
+  if(!game?.training&&!saveCurrent(true))return;
   $('hud').hidden=true;$('menu-screen').hidden=false;game=null;clearInput();
   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());drawMenu();refreshSavedMenu();
   delete document.documentElement.dataset.catnmicePlaying;
@@ -521,7 +527,7 @@ $('menu-help').addEventListener('click',()=>openHelp());
 $('pause-help').addEventListener('click',()=>openHelp('pause-dialog'));
 $('close-help').addEventListener('click',()=>closeDialog('help-dialog'));
 $('help-dialog').addEventListener('close',()=>{if(helpReturn){const target=helpReturn;helpReturn=null;openDialog(target);}});
-$('sound-button').addEventListener('click',()=>{soundEnabled=!soundEnabled;updateSoundButton();savePreferences();if(soundEnabled){unlockAudio();tone('cast');}});
+$('sound-button').addEventListener('click',()=>{soundEnabled=!soundEnabled;mix();updateSoundButton();savePreferences();if(soundEnabled){unlockAudio();tone('cast');}});
 function updateSoundButton(){$('sound-button').textContent=soundEnabled?'♪':'×♪';$('sound-button').setAttribute('aria-label',soundEnabled?'Mute sound':'Enable sound');}
 updateSoundButton();
 
@@ -551,28 +557,98 @@ for(const id of ['control-size','control-height','control-inset','control-handed
 for(const button of document.querySelectorAll('[data-control-preset]'))button.addEventListener('click',()=>{
   controls={...controls,...({default:{scale:1,height:0,inset:0},compact:{scale:.85,height:0,inset:0},large:{scale:1.2,height:30,inset:4}}[button.dataset.controlPreset])};applyControls();savePreferences();
 });
+const gearTimers={
+  'sovereign-aegis':'sovereign','starfire-scepter':'starfire','eternity-hourglass':'hourglass','celestial-font':'font',
+  'elderwood-staff':'elder-pulse','crimson-relic':'crimson','ascendant-codex':'ascension','kings-ransom':'victors-spoils',
+  'inferno-heart':'inferno-chain','pandemic-engine':'pandemic-burst','winters-dominion':'winter-field'
+};
+let gearKey=null;
+const gearRow=document.createElement('span');
+gearRow.id='equipment-row';$('shop-button').append(gearRow);
+function refreshGear(hero){
+  const key=hero.items.join(',');
+  if(gearKey!==key){
+    gearRow.replaceChildren();
+    for(const item of slots(hero).items){
+      const slot=document.createElement('span'),counter=document.createElement('b');
+      slot.title=item.name+' · '+(item.passive?.description||item.description);
+      slot.style.setProperty('--gear-color',item.color);
+      counter.dataset.timer=gearTimers[item.id]||item.id;slot.append(itemIcon(item,24),counter);gearRow.append(slot);
+    }
+    gearKey=key;
+  }
+  if(!key)return;
+  for(const node of document.querySelectorAll('#equipment-row [data-timer],#shop-inventory [data-timer]')){
+    const left=Math.ceil((hero.evolution?.readyAt?.[node.dataset.timer]||0)-game.time);
+    const label=left>0?left+'s':'';
+    if(node.textContent!==label)node.textContent=label;
+  }
+}
 function shopStateKey(hero) {
-  return [pinnedGoal,hero.gold,(hero.items||[]).join(','),hero.level,Object.values(hero.talents).join(',')].join('|');
+  return [pinnedGoal,!!canUndo(game,hero),hero.gold,(hero.items||[]).join(','),hero.level,Object.values(hero.talents).join(',')].join('|');
 }
 function itemIcon(item, size=40) {
   const icon=document.createElement('canvas');icon.width=size;icon.height=size;icon.setAttribute('aria-hidden','true');
-  drawItemIcon(icon.getContext('2d'),item,0,0,size);return icon;
+  icon.style.width=size+'px';icon.style.height=size+'px';
+  paintIcon(icon,'item',item);return icon;
 }
 function openShop() {
   if(!game||ended||$('hud').hidden)return;
-  $('shop-message').textContent='Choose an item. Its bonuses become active as soon as you buy it.';
+  clearArmorySearch();
+  $('shop-message').textContent=onlineMatch?'Live match · Undo within 4s while idle at your well.':'Match paused · Select ◆ to plan a build. Undo before resuming.';
+  document.querySelector('.shop-note').textContent='Prices show extra gold for each step. Selling returns 70% of unshared costs. One Mythic can be equipped.';
   renderShop();openDialog('shop-dialog');
 }
 function showShopTier(tier, focusItem=null) {
-  shopTier=tier;renderShop();
+  clearArmorySearch();shopTier=tier;renderShop();
   if(focusItem){
     const card=[...$('shop-items').children].find(el=>el.dataset.itemId===focusItem);
     card?.scrollIntoView({block:'nearest'});card?.focus({preventScroll:true});
   }else $('shop-items').scrollTop=0;
 }
+const rarityNames=['','Common','Rare','Epic','Legendary','Mythic'];
+const armoryRoles={
+  Attack:/attack|blade|lifesteal|critical|basic|strike/i,Magic:/mana|spell|ability damage|cooldown|arcane|magic/i,
+  Defense:/health|ward|shield|resistance|damage reduction|protection/i,Summoning:/summon|creature|horde|guardian attacks/i,
+  Movement:/movement|move speed|slipstream|haste/i,Support:/healing|heal |shield|ally|allies|teammate/i,
+  Jungle:/monster|jungle|beast/i,Economy:/gold|income|personal kill XP/i,Control:/slow|freeze|frost|stun/i
+};
+const searchable=item=>[item.name,item.description,item.passive?.name,item.passive?.description,describeBonuses(item),rarityNames[item.tier]].join(' ').toLowerCase();
+const searchIndex=new Map(ITEMS.map(item=>[item.id,searchable(item)]));
+function clearArmorySearch(){
+  $('shop-search').value='';$('shop-category').value='';$('shop-afford').setAttribute('aria-pressed','false');
+}
+function armoryOffers(hero){
+  const threats=game.units.filter(u=>u.kind==='hero'&&u.team!==hero.team).map(u=>u.heroId);
+  const offers=new Map();
+  const add=(id,reason)=>{if(!hero.items.includes(id)&&offers.size<3&&!offers.has(id))offers.set(id,reason);};
+  if(hero.heroId==='grubnak'||hero.heroId==='druid'||hero.heroId==='rivet')add('horde-crown','Rally your summons');
+  if(hero.deaths>hero.kills+1)add('mountain-heart','Stay in the fight');
+  if(threats.some(id=>['grubnak','druid','rivet'].includes(id)))add('worldsplitter','Clear enemy summons');
+  if(threats.some(id=>['angel','mirelle','solstice'].includes(id)))add('wilt','Limit enemy healing');
+  if(threats.filter(id=>['arc','mirelle','prism','cadence','solstice'].includes(id)).length>=2)add('moon-mirror','Resist spell damage');
+  for(const item of recommendedItems(hero))add(item.id,'Fits your abilities');
+  return offers;
+}
+function changeEquipment(id,undo=false){
+  const hero=game.player,item=ITEM_BY_ID[id];
+  if(onlineMatch){
+    const requested=online.command({type:undo?'undoBuy':'sell',id});
+    $('shop-message').textContent=requested?'Awaiting your host. Check equipment for changes.':'Reconnecting to the host.';
+  }else{
+    const ok=undo?game.undoPurchase(hero,id):game.sellItem(hero,id);
+    $('shop-message').textContent=ok?item.name+(undo?' refunded.':' sold.'):'Recover health and mana before selling that gear.';
+    if(ok){renderShop();refreshHUD();saveCurrent();}
+  }
+}
 function renderShop() {
   if(!game)return;
   const hero=game.player,owned=new Set(hero.items||[]);
+  const filter=$('shop-search').value.trim().toLowerCase(),role=$('shop-category').value;
+  const affordable=$('shop-afford').getAttribute('aria-pressed')==='true',across=!!filter||!!role||affordable;
+  const equipment=slots(hero);
+  $('shop-undo').disabled=!canUndo(game,hero);
+  $('shop-undo').title=$('shop-undo').disabled?'Undo your last unused purchase':'Refund '+ITEM_BY_ID[hero.receipt.id].name;
   shopRenderKey=shopStateKey(hero);
   $('shop-balance').textContent=String(Math.floor(hero.gold||0));
   const stats=$('shop-stats');stats.replaceChildren();
@@ -582,36 +658,41 @@ function renderShop() {
     amount.textContent=String(value);caption.textContent=label;stat.append(amount,caption);stats.append(stat);
   }
   document.querySelectorAll('[data-shop-tier]').forEach(button=>{
-    const tier=Number(button.dataset.shopTier),count=ITEMS.filter(item=>item.tier===tier).length;
-    button.setAttribute('aria-pressed',String(tier===shopTier));
-    button.querySelector('small').textContent=`${count} items · ${tier===1?'no requirements':tier===2?'needs a starter':'needs both tiers'}`;
+    button.setAttribute('aria-pressed',String(!across&&Number(button.dataset.shopTier)===shopTier));
   });
-  renderBuildGoal();
-  const recommended=new Set(recommendedItems(hero).map(item=>item.id));
-  const list=$('shop-items'),scrollTop=list.scrollTop;list.replaceChildren();list.setAttribute('aria-label',`Tier ${shopTier} items`);
-  for(const item of ITEMS.filter(item=>item.tier===shopTier)){
+  const recommended=armoryOffers(hero);
+  renderBuildGoal(recommended);
+  const list=$('shop-items'),scrollTop=list.scrollTop;
+  const expanded=new Set([...list.querySelectorAll('details[open]')].map(n=>n.closest('[data-item-id]').dataset.itemId));
+  list.replaceChildren();list.setAttribute('aria-label',across?'Matching equipment':rarityNames[shopTier]+' items');
+  for(const item of ITEMS){
+    const text=searchIndex.get(item.id);
+    if(!across&&item.tier!==shopTier||filter&&!text.includes(filter)||role&&!armoryRoles[role].test(text))continue;
+    if(affordable&&!purchaseState(hero,item.id).ok)continue;
     const state=purchaseState(hero,item.id),isOwned=owned.has(item.id);
-    const card=document.createElement('article');card.className=`shop-item ${item.tier===3?'epic ':''}${isOwned?'owned':state.ok?'ready':state.missing.length?'locked':'short'}`;
+    const card=document.createElement('article');card.className=`shop-item ${item.tier>=3?'epic ':''}${isOwned?'owned':state.ok?'ready':state.missing.length?'locked':'short'}`;
     card.dataset.itemId=item.id;card.dataset.itemState=isOwned?'owned':state.ok?'ready':state.missing.length?'locked':'short';card.tabIndex=-1;
     card.style.setProperty('--item-color',item.color);
     const heading=document.createElement('div');heading.className='shop-item-heading';
     const title=document.createElement('h3');title.textContent=item.name;
-    const price=document.createElement('span');price.className='shop-price';price.textContent=`${item.cost} gold`;
+    const price=document.createElement('span');price.className='shop-price';price.textContent=state.cost+' gold'+(state.materials.length?' with parts':'');
     const titleBlock=document.createElement('div');titleBlock.append(title,price);heading.append(itemIcon(item),titleBlock);
-    if(item.tier===3){
-      const rarity=document.createElement('small');rarity.className='shop-rarity';rarity.textContent='EPIC';titleBlock.append(rarity);
+    card.dataset.rarity=item.tier;
+    if(item.tier>=3){
+      const rarity=document.createElement('small');rarity.className='shop-rarity';rarity.textContent=rarityNames[item.tier].toUpperCase();titleBlock.append(rarity);
       const pin=document.createElement('button');pin.className='shop-pin';pin.dataset.pinItem=item.id;pin.textContent=pinnedGoal===item.id?'◆':'◇';
       pin.setAttribute('aria-pressed',String(pinnedGoal===item.id));pin.setAttribute('aria-label',`${pinnedGoal===item.id?'Unpin':'Pin'} ${item.name} as build goal`);
       pin.addEventListener('click',()=>{pinnedGoal=pinnedGoal===item.id?null:item.id;renderShop();refreshHUD();saveCurrent();});heading.append(pin);
-      if(recommended.has(item.id)){const tag=document.createElement('small');tag.className='shop-recommended';tag.textContent='RECOMMENDED';titleBlock.append(tag);}
+      if(recommended.has(item.id)){const tag=document.createElement('small');tag.className='shop-recommended';tag.textContent=recommended.get(item.id);titleBlock.append(tag);}
     }
     const bonuses=document.createElement('p');bonuses.className='shop-bonuses';bonuses.textContent=describeBonuses(item);
     const description=document.createElement('p');description.className='shop-description';description.textContent=item.description;
     if(item.passive){const passiveName=document.createElement('strong');passiveName.textContent=item.passive.name;description.replaceChildren(passiveName,document.createTextNode(` · ${item.passive.description}`));}
     const compare=createItemComparison(hero,item);
+    compare.open=expanded.has(item.id);
     const requirements=document.createElement('div');requirements.className='shop-requirements';
     if(item.requires.length){
-      const label=document.createElement('small');label.textContent='REQUIRES';requirements.append(label);
+      const label=document.createElement('small');label.textContent='REQUIRES · '+itemPlan(hero,item.id).cost+'G TO FINISH';requirements.append(label);
       for(const id of item.requires){
         const required=ITEM_BY_ID[id],hasItem=owned.has(id),button=document.createElement('button');
         button.className=`shop-requirement ${hasItem?'met':'missing'}`;button.dataset.requiresItem=id;
@@ -620,9 +701,18 @@ function renderShop() {
         button.append(itemIcon(required,24),name);button.addEventListener('click',()=>showShopTier(required.tier,id));requirements.append(button);
       }
     }else{const label=document.createElement('small');label.textContent='NO REQUIREMENTS';requirements.append(label);}
+    const upgrades=ITEMS.filter(next=>next.requires.includes(item.id));
+    if(upgrades.length){
+      const links=document.createElement('div');links.className='armory-next';
+      for(const upgrade of upgrades){
+        const link=document.createElement('button');link.textContent='↗ '+upgrade.name;link.addEventListener('click',()=>showShopTier(upgrade.tier,upgrade.id));
+        links.append(link);
+      }
+      requirements.append(links);
+    }
     const action=document.createElement('button');action.className='shop-buy';action.dataset.buyItem=item.id;action.disabled=!state.ok;
-    action.textContent=isOwned?'✓ ACTIVE':state.ok?`BUY · ${item.cost} GOLD`:state.missing.length?'REQUIRES ITEMS':`NEED ${state.goldNeeded} MORE GOLD`;
-    action.setAttribute('aria-label',isOwned?`${item.name} is owned and active`:`Buy ${item.name} for ${item.cost} gold. ${state.ok?'Ready to buy.':state.reason}`);
+    action.textContent=isOwned?'✓ ACTIVE':state.ok?`${state.materials.length?'FORGE':'BUY'} · ${state.cost} GOLD`:state.missing.length?'REQUIRES ITEMS':state.reason;
+    action.setAttribute('aria-label',isOwned?`${item.name} is owned and active`:`Buy ${item.name} for ${state.cost} gold. ${state.ok?'Ready to buy.':state.reason}`);
     action.title=state.ok?`${describeBonuses(item)} · Activates immediately`:state.reason;
     action.addEventListener('click',()=>{
       if(onlineMatch){
@@ -641,29 +731,38 @@ function renderShop() {
     });
     card.append(heading,bonuses,description,requirements,compare,action);list.append(card);
   }
-  list.scrollTop=scrollTop;
-  $('shop-owned-count').textContent=`${owned.size} / ${ITEMS.length}`;
-  const inventory=$('shop-inventory');inventory.replaceChildren();
-  for(const item of ITEMS.filter(item=>owned.has(item.id))){
-    const badge=document.createElement('div');badge.className='shop-owned-item';badge.dataset.ownedItem=item.id;
-    badge.title=`${item.name} · ${describeBonuses(item)}${item.passive?` · ${item.passive.name}: ${item.passive.description}`:''}`;
-    const name=document.createElement('span');name.textContent=item.name;badge.append(itemIcon(item,28),name);inventory.append(badge);
+  if(!list.children.length){
+    const empty=document.createElement('p');empty.textContent='No matching equipment. Select a tier to clear filters.';list.append(empty);
   }
-  if(!owned.size){const empty=document.createElement('p');empty.textContent='Your purchased items will appear here. All of them stay active.';inventory.append(empty);}
+  list.scrollTop=scrollTop;
+  $('shop-owned-count').textContent=equipment.gear+'/6 gear · '+Number(equipment.boots)+'/1 movement · '+Number(!!equipment.mythic)+'/1 Mythic';
+  const inventory=$('shop-inventory');inventory.replaceChildren();
+  for(const item of equipment.items){
+    const badge=document.createElement('div');badge.className='shop-owned-item';badge.dataset.ownedItem=item.id;
+    const inspect=document.createElement('button');inspect.title=item.name+' · '+describeBonuses(item);
+    const timer=document.createElement('b');timer.dataset.timer=gearTimers[item.id]||item.id;
+    inspect.append(itemIcon(item,28),item.name,timer);inspect.addEventListener('click',()=>showShopTier(item.tier,item.id));
+    const sell=document.createElement('button');sell.textContent='Sell +'+saleState(hero,item.id).refund+'G';
+    sell.setAttribute('aria-label','Sell '+item.name+' for '+saleState(hero,item.id).refund+' gold');
+    sell.addEventListener('click',()=>changeEquipment(item.id));
+    badge.append(inspect,sell);inventory.append(badge);
+  }
+  if(!owned.size){const empty=document.createElement('p');empty.textContent='No gear equipped. Buy a Common item or select a recommendation.';inventory.append(empty);}
 }
-function renderBuildGoal(){
+function renderBuildGoal(recommended){
   const plan=itemPlan(game.player,pinnedGoal);
   $('shop-goal').hidden=!plan.goal;$('shop-recommendations').hidden=!!plan.goal;
   if(plan.goal){
     $('shop-goal-title').textContent=`◆ ${plan.goal.name}`;
-    $('shop-goal-cost').textContent=plan.remaining.length?`${plan.cost} gold remaining · ${plan.remaining.length} purchases`:'Build complete · all items active';
+    $('shop-goal-cost').textContent=plan.remaining.length?`${plan.cost} gold remaining · ${plan.remaining.length} parts`:'Build complete';
     const next=$('shop-goal-next');next.hidden=!plan.next;
-    if(plan.next){next.textContent=`${plan.affordable?'BUYABLE':'NEXT'} · ${plan.next.name} · ${plan.next.cost}G`;next.dataset.goalNext=plan.next.id;next.classList.toggle('affordable',plan.affordable);}
+    if(plan.next){next.textContent=`${plan.affordable?'BUY':'NEXT'} · ${plan.next.name} · ${purchaseState(game.player,plan.next.id).cost}G`;next.dataset.goalNext=plan.next.id;next.classList.toggle('affordable',plan.affordable);}
   }else{
     const recommendations=$('shop-recommendations');recommendations.replaceChildren();
     const label=document.createElement('span');label.textContent=`${HEROES[game.player.heroId].name} builds`;recommendations.append(label);
-    for(const item of recommendedItems(game.player)){
-      const button=document.createElement('button');button.dataset.recommendItem=item.id;button.textContent=item.name;button.title=`Pin this epic as your build goal. ${describeBonuses(item)}`;
+    for(const [id,reason] of recommended){
+      const item=ITEM_BY_ID[id];
+      const button=document.createElement('button');button.dataset.recommendItem=item.id;button.textContent=item.name;button.title=reason;const why=document.createElement('small');why.textContent=reason;button.append(why);
       button.addEventListener('click',()=>{pinnedGoal=item.id;renderShop();refreshHUD();saveCurrent();});recommendations.append(button);
     }
   }
@@ -691,53 +790,55 @@ function createItemComparison(hero,item){
   if(preview.capped){cooldown.className='cap-warning';cooldown.textContent+=' 50% cap reached; extra reduction adds no benefit.';}details.append(cooldown);
   if(hasSpecial){const limits=document.createElement('p');limits.className='muted';limits.textContent='Item bonuses are capped: kill XP 60%, kill gold 45%, burn/poison damage 75%, effect duration 35%, slow strength 35%. Reward bonuses apply to your finishing blows; assists keep their ordinary XP.';details.append(limits);}
   if(item.passive){const passive=document.createElement('p');passive.textContent=`${item.passive.name}: ${item.passive.description}`;details.append(passive);}
-  const note=document.createElement('p');note.className='muted';note.textContent='Shows this item at your current level. Other missing ingredients add their own bonuses. Active cooldowns and existing casts keep their original values.';details.append(note);
+  const note=document.createElement('p');note.className='muted';note.textContent='Includes all missing components at your current level. Active cooldowns and existing casts keep their original values.';details.append(note);
   return details;
 }
-$('shop-goal-next').addEventListener('click',()=>{const next=itemPlan(game.player,pinnedGoal).next;if(next)showShopTier(next.tier,next.id);});
+$('shop-goal-next').addEventListener('click',()=>{const next=itemPlan(game.player,pinnedGoal).next;if(next){
+  showShopTier(next.tier,next.id);
+  if(purchaseState(game.player,next.id).ok)$('shop-items').querySelector('[data-buy-item="'+next.id+'"]')?.click();
+}});
 $('shop-goal-clear').addEventListener('click',()=>{pinnedGoal=null;renderShop();refreshHUD();saveCurrent();});
 $('shop-button').addEventListener('click',openShop);
 $('close-shop').addEventListener('click',()=>closeDialog('shop-dialog'));
 for(const button of document.querySelectorAll('[data-shop-tier]'))button.addEventListener('click',()=>showShopTier(Number(button.dataset.shopTier)));
 
+$('shop-search').addEventListener('input',()=>{renderShop();$('shop-items').scrollTop=0;});
+$('shop-category').addEventListener('change',()=>{renderShop();$('shop-items').scrollTop=0;});
+$('shop-afford').addEventListener('click',event=>{
+  const btn=event.currentTarget;btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));
+  renderShop();$('shop-items').scrollTop=0;
+});
+$('shop-undo').addEventListener('click',()=>{if(canUndo(game,game.player))changeEquipment(game.player.receipt.id,true);});
+
+let pathView={level:null,all:false};
 function openTalents() {
   if(!game||ended)return;
+  pathView={level:null,all:false};
   renderTalents();openDialog('talent-dialog');
+  $('talent-tree').scrollTop=0;
 }
 function renderTalents() {
   const hero=game.player,definition=HEROES[hero.heroId];
   talentRenderKey=[hero.level,...Object.values(hero.talents)].join('|');
-  $('talent-title').textContent=`${definition.name} · Skill tree`;
-  const tree=$('talent-tree');tree.replaceChildren();
-  definition.talents.forEach(tier=>{
-    const chosen=hero.talents[tier.level];
-    const unlocked=hero.level>=tier.level;
-    const section=document.createElement('section');section.className=`talent-tier${unlocked?'':' locked'}`;
-    const title=document.createElement('h3');title.textContent=`LEVEL ${tier.level}`;
-    const state=document.createElement('span');state.textContent=chosen?'Path chosen':unlocked?'Choose your path':`Reach level ${tier.level}`;title.append(state);
-    const choices=document.createElement('div');choices.className='talent-options';
-    tier.choices.forEach(choice=>{
-      const button=document.createElement('button');button.className=`talent-option${chosen===choice.id?' chosen':''}`;
-      button.dataset.talentChoice=choice.id;button.dataset.tier=String(tier.level);button.disabled=!unlocked||!!chosen;
-      const name=document.createElement('strong');name.textContent=choice.name;
-      const heading=document.createElement('span');heading.className='talent-heading';
-      const icon=document.createElement('canvas');icon.width=32;icon.height=32;icon.setAttribute('aria-hidden','true');
-      heading.append(icon,name);
-      const desc=document.createElement('small');desc.textContent=choice.description;
-      button.append(heading,desc);drawIcon(icon,{...choice,color:choice.color||definition.color});
-      button.addEventListener('click',()=>{
-        if(onlineMatch){online.command({type:'talent',level:tier.level,id:choice.id});return;}
-        if(game.chooseTalent(hero,tier.level,choice.id)){tone('level');renderTalents();refreshHUD();saveCurrent();}
-      });
-      choices.append(button);
-    });section.append(title,choices);tree.append(section);
+  renderPaths($('talent-dialog'),game,definition,onlineMatch,pathView,(level,id)=>{
+    if(onlineMatch){
+      if(online.command({type:'talent',level,id})&&!pathView.all)closeDialog('talent-dialog');
+      return;
+    }
+    if(!game.chooseTalent(hero,level,id))return;
+    tone('level');refreshHUD();saveCurrent();
+    const remaining=game.availableTalents(hero);
+    if(!pathView.all&&!remaining.length){closeDialog('talent-dialog');return;}
+    if(!pathView.all)pathView.level=remaining[0].level;
+    renderTalents();
   });
 }
 $('talent-button').addEventListener('click',openTalents);
 $('close-talents').addEventListener('click',()=>closeDialog('talent-dialog'));
 function openMap(){if(!game||ended)return;renderer.drawMinimap($('tactical-map'),game);openDialog('map-dialog');}
 $('map-button').addEventListener('click',event=>{if(ignoreMapClick){ignoreMapClick=false;event.preventDefault();return;}openMap();});
-$('map-orders-button').addEventListener('click',openMap);
+const updateSignals=bindSignals($('map-orders-button'),()=>game,playing,
+  (id,lane)=>order({type:'ping',order:id,lane,quick:true},()=>game.command(id,lane,game.player,true)),openMap,notify);
 function peekAt(event){
   pointer.valid=false;
   const rect=$('minimap').getBoundingClientRect();
@@ -771,26 +872,43 @@ for(const button of document.querySelectorAll('[data-beast-lane]'))button.addEve
 $('close-map').addEventListener('click',()=>closeDialog('map-dialog'));
 for(const button of document.querySelectorAll('[data-command]'))button.addEventListener('click',()=>{
   const lane=Number($('order-lane').value),command=button.dataset.command;
-  order({type:'ping',order:command,lane},()=>game.command(command,lane));
+  if(game.player.nextPingAt>game.time||!order({type:'ping',order:command,lane},()=>game.command(command,lane))){notify('Team signal recharging.',1000);return;}
   closeDialog('map-dialog');notify(button.dataset.command==='beast'?'Called a river beast hunt.':`Called ${button.dataset.command} on ${$('order-lane').selectedOptions[0].textContent}.`,2500);
 });
 
 function refreshAbilityHUD() {
   if(!game)return;
   const hero=game.player;
+  const link=hero.level>=8&&hero.alive&&combos[hero.heroId];
+  const primed=link&&hero.lastLink?.key===link[0][0]&&!(hero.linkReady>game.time)&&game.time-hero.lastLink.at<=4;
   abilities.forEach(({button,cooldown,status,ability},slot)=>{
-    const remaining=hero.cooldowns[slot]||0,locked=hero.level<ability.unlock,ready=!locked&&remaining<=0&&hero.mana>=ability.mana&&hero.alive;
+    const recast=ability.id==='warlord-command'&&hero.horde?.doubleUntil>game.time;
+    const remaining=recast?0:hero.cooldowns[slot]||0,locked=hero.level<ability.unlock,ready=!locked&&remaining<=0&&hero.mana>=ability.mana&&hero.alive;
     button.classList.toggle('locked',locked);button.classList.toggle('cooling',!locked&&remaining>0);button.classList.toggle('ready',ready);button.classList.toggle('selected',selectedSlot===slot);
     button.setAttribute('aria-disabled',String(!ready));
     cooldown.textContent=locked?`LV ${ability.unlock}`:remaining>=1?String(Math.ceil(remaining)):remaining>0?remaining.toFixed(1):'';
     const evolution=HEROES[hero.heroId].talents.flatMap(tier=>tier.choices.filter(choice=>choice.id===hero.talents[tier.level]&&choice.evolution?.slot===slot));
-    button.title=[ability.description,...evolution.map(choice=>choice.description)].join('\n');
+    const details=game.getAbility(hero,slot);
+    const effectiveCooldown=Number(details.cooldown.toFixed(1));
+    const chain=ready&&primed&&'QERF'[slot]===link[0][1];
+    button.classList.toggle('linked',!!chain);
+    button.classList.toggle('awakened',!!evolution.length);
+    button.classList.toggle('dry',!locked&&remaining<=0&&hero.mana<ability.mana);
+    if(remaining>0)button.style.setProperty('--sweep',Math.min(1,remaining/Math.max(.01,details.cooldown))*360+'deg');
+    button.title=[ability.name+' · '+details.mana+' MP · '+effectiveCooldown+'s',ability.description,...evolution.map(choice=>choice.description)].join('\n');
     button.setAttribute('aria-label',`${ability.name}. ${locked?`Unlocks at level ${ability.unlock}`:remaining>0?`${Math.ceil(remaining)} second cooldown`:hero.mana<ability.mana?'Not enough mana':'Ready'}. ${button.title}`);
+    if(chain){
+      button.title+='\n'+link[1]+' · '+link[2];
+      button.setAttribute('aria-label',button.getAttribute('aria-label')+' '+link[1]+' available. '+link[2]);
+    }
     const recent=hero.cooldownRefunds,refund=recent&&game.time-recent.at<1.7?recent.amounts[slot]||0:0;
     const volley=ability.id==='silver-volley'?hero.channel:null;
     const pylonCount=ability.id==='mirror-veil'&&!locked?prismPylons(game,hero).length:null;
-    status.textContent=volley?`${volley.nextShot}/${volley.shotCount}`:refund>=.05?`−${refund.toFixed(1)}s`:pylonCount!==null?`${pylonCount}/2`:'';
+    const activeHorde=ability.id==='great-horde'&&hero.horde?.ultimateUntil>game.time;
+    status.textContent=chain?'LINK '+Math.max(1,Math.ceil(4-(game.time-hero.lastLink.at))):recast?'CHARGE':activeHorde?Math.ceil(hero.horde.ultimateUntil-game.time)+'s':volley?`${volley.nextShot}/${volley.shotCount}`:refund>=.05?`−${refund.toFixed(1)}s`:pylonCount!==null?`${pylonCount}/2`:'';
     status.hidden=!status.textContent;
+    if(recast)button.setAttribute('aria-label',button.getAttribute('aria-label')+' Press again to charge.');
+    if(activeHorde)button.setAttribute('aria-label',button.getAttribute('aria-label')+' Reinforcements active for '+Math.ceil(hero.horde.ultimateUntil-game.time)+' seconds.');
     if(volley)button.setAttribute('aria-label',button.getAttribute('aria-label')+` ${volley.nextShot} of ${volley.shotCount} rounds fired.`);
     if(refund>=.05)button.setAttribute('aria-label',button.getAttribute('aria-label')+` ${refund.toFixed(1)} seconds refunded.`);
     if(pylonCount!==null)button.setAttribute('aria-label',button.getAttribute('aria-label')+` ${pylonCount} of two pylons deployed.`);
@@ -801,9 +919,28 @@ function refreshAbilityHUD() {
     }
   });
 }
+function updateArmy(hero){
+  const h=hero.horde;
+  $('army').hidden=!h;
+  if(h){
+    const units=game.units.filter(u=>u.alive&&u.ownerId===hero.id&&u.goblinRole);
+    const health=units.reduce((sum,u)=>sum+u.hp,0);
+    const max=units.reduce((sum,u)=>sum+u.maxHp,0);
+    const extra=units.filter(u=>u.temporary).length;
+    const time=h.ultimateUntil-game.time;
+    $('army-state').textContent=h.count+'/'+h.cap+(extra?' +'+extra:'')+' · '+h.order+(time>0?' · '+Math.ceil(time)+'s':'');
+    $('army-health').textContent=(max?Math.round(100*health/max)+'% HP':'Recruit · Q')+' · '+(h.frenzyUntil>game.time?'Frenzy':Math.floor(h.morale)+' morale');
+    $('morale').style.width=(h.frenzyUntil>game.time?100:h.morale)+'%';
+  }
+  const effects=[hero.blessing,hero.attunement].filter(e=>e?.until>game.time);
+  $('wild-status').hidden=!effects.length;
+  if(effects.length)$('wild-status').textContent=effects.map(e=>e.name+' · '+Math.ceil(e.until-game.time)+'s').join('  ');
+}
 function refreshHUD() {
   if(!game)return;
   const hero=game.player;
+  updateSignals(game);
+  updateArmy(hero);
   const resource=resonanceResource(hero,game.time),heroName=HEROES[hero.heroId].name;
   $('hero-name').textContent=resource?`${heroName} · ${resource.short}`:heroName;
   $('hero-name').title=resource?.detail||heroName;
@@ -819,7 +956,8 @@ function refreshHUD() {
   const plan=itemPlan(hero,pinnedGoal);$('shop-ready').hidden=!plan.affordable;$('shop-button').classList.toggle('goal-ready',plan.affordable);
   $('shop-ready').title=plan.next?`${plan.next.name} is affordable`:'';
   $('shop-button').setAttribute('aria-label',`Open item shop, ${gold} gold`);
-  $('shop-button').title=`Item shop (I) · ${gold} gold · Final hits earn gold`;
+  $('shop-button').title=`Grand Armory (I) · ${gold} gold`;
+  refreshGear(hero);
   const goldGain=hero.lastGoldGain,showGold=goldGain&&game.time-goldGain.time>=0&&game.time-goldGain.time<2;
   $('gold-earned').hidden=!showGold;
   if(showGold){$('gold-earned').textContent=`+${goldGain.amount} GOLD`;if(goldGain.time!==lastGoldSound){lastGoldSound=goldGain.time;tone('gold');rewardPulse($('shop-button'),'gold-pulse');}}
@@ -850,7 +988,7 @@ function refreshHUD() {
   $('talent-count').hidden=points===0;$('talent-count').textContent=String(points);$('talent-button').classList.toggle('available',points>0);
   $('talent-button').setAttribute('aria-label',points?`Skill tree: ${points} talent choices available`:'View skill tree');
   const river=game.units.filter(unit=>unit.alive&&unit.kind==='beast'&&unit.team===-1);
-  $('objective-status').textContent=river.length?`✦ RIVER BEAST${river.length>1?'S':''} · TIER ${Math.max(...river.map(b=>b.tier||b.level||1))}`:`✦ Beasts in ${formatTime(game.beastIn)} · Wave ${Math.ceil(game.waveIn||0)}s`;
+  $('objective-status').textContent=game.training?'Training grounds · Practice at your own pace':river.length?`✦ RIVER BEAST${river.length>1?'S':''} · TIER ${Math.max(...river.map(b=>b.tier||b.level||1))}`:`✦ Beasts in ${formatTime(game.beastIn)} · Wave ${Math.ceil(game.waveIn||0)}s`;
   const attacking=!!game.attackOrder&&hero.alive;
   const target=attacking&&game.units.find(unit=>unit.alive&&unit.id===hero.targetId);
   $('attack-button').classList.toggle('held',attacking||touchAttack);
@@ -879,30 +1017,33 @@ function beginEndSequence(now=performance.now()) {
   setPaused(true);
   const core=game.units.find(u=>u.kind==='core'&&!u.alive&&u.team!==game.winner);
   // Resolve persistence immediately, even if the tab closes during the finale.
-  const reward=recordMatch(profile,game),persisted=writeProfile(storage,profile);
-  clearSavedMatch(storage,game.matchId);
+  const reward=game.training?{earned:0,unlocks:[]}:recordMatch(profile,game),persisted=game.training||writeProfile(storage,profile);
+  if(!game.training)clearSavedMatch(storage,game.matchId);
   endSequence={game,startedAt:now,coreId:core?.id,focus:core?{x:core.x,y:core.y}:null,reward,persisted};
   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
   document.body.classList.add('core-finale');
   if(core){renderer.peek=endSequence.focus;renderer.hasCamera=false;}
 }
 function endMatch() {
-  ended=true;document.body.classList.remove('core-finale');setPaused(true);cancelAim();clearSavedMatch(storage,game.matchId);
+  ended=true;document.body.classList.remove('core-finale');setPaused(true);cancelAim();if(!game.training)clearSavedMatch(storage,game.matchId);
   const won=game.winner===game.player.team,hero=game.player,m=hero.metrics||{},variant=hero.cosmetics?.victory||'classic';
   $('end-dialog').dataset.victory=variant;
   $('end-title').textContent=won?'Victory!':'Defeat';
   $('end-crest').textContent=({classic:won?'✦':'◇',verdant:'❧',astral:'✧',sovereign:'♛'})[variant]||'✦';
-  $('end-description').textContent=won?'Their crystal is shattered. The Wild Rift belongs to your team.':'Your crystal has fallen. A new strategy awaits in the next rift.';
+  $('end-description').textContent=won?'Their crystal is shattered. Your kingdom prevails.':'Your crystal has fallen. A new strategy awaits in the next rift.';
   $('end-stats').replaceChildren();
-  for(const [value,label] of [[`${hero.kills||0}/${hero.deaths||0}/${hero.assists||0}`,'KILLS / DEATHS / ASSISTS'],[hero.level,'HERO LEVEL'],[formatTime(game.time),'MATCH TIME'],[Math.round(m.damageDealt||0),'TOTAL DAMAGE'],[Math.round(m.damageToHeroes||0),'HERO DAMAGE'],[Math.round(m.damageToStructures||0),'STRUCTURE DAMAGE'],[Math.round(m.healingDone||0),'HEALING'],[Math.round(m.shieldingDone||0),'SHIELDING'],[Math.round(m.goldEarned??hero.goldEarned??0),'GOLD EARNED'],[m.lastHits||0,'FINAL HITS'],[m.minionLastHits||0,'MINION FINAL HITS'],[m.jungleLastHits||0,'JUNGLE FINAL HITS'],[m.towersDestroyed||0,'TOWERS'],[m.beastsCaptured||0,'BEASTS CAPTURED'],[m.bestStreak||0,'BEST STREAK'],[m.shutdowns||0,'SHUTDOWNS']]){
+  for(const [value,label] of [[`${hero.kills||0}/${hero.deaths||0}/${hero.assists||0}`,'KILLS / DEATHS / ASSISTS'],[hero.level,'HERO LEVEL'],[formatTime(game.time),'MATCH TIME'],[Math.round(m.damageDealt||0),'TOTAL DAMAGE'],[Math.round(m.damageTaken||0),'DAMAGE TAKEN'],[Math.round(m.damageToHeroes||0),'HERO DAMAGE'],[Math.round(m.damageToStructures||0),'STRUCTURE DAMAGE'],[Math.round(m.healingDone||0),'HEALING'],[Math.round(m.shieldingDone||0),'SHIELDING'],[Math.round(m.goldEarned??hero.goldEarned??0),'GOLD EARNED'],[m.lastHits||0,'FINAL HITS'],[m.minionLastHits||0,'MINION FINAL HITS'],[m.jungleLastHits||0,'JUNGLE FINAL HITS'],[m.towersDestroyed||0,'TOWERS'],[m.beastsCaptured||0,'BEASTS CAPTURED'],[m.bestStreak||0,'BEST STREAK'],[m.shutdowns||0,'SHUTDOWNS']]){
     const block=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=String(value);small.textContent=label;block.append(strong,small);$('end-stats').append(block);
   }
   $('end-badges').replaceChildren();for(const text of matchBadges(hero)){const badge=document.createElement('span');badge.textContent=text;$('end-badges').append(badge);}
   const reward=endSequence?.game===game?endSequence.reward:recordMatch(profile,game),persisted=endSequence?.game===game?endSequence.persisted:writeProfile(storage,profile);
   $('end-mastery').textContent=`+${reward.earned} ${HEROES[hero.heroId].name} mastery XP · ${profile.heroes[hero.heroId].xp} total${reward.unlocks.length?` · Unlocked ${reward.unlocks.join(', ')}`:''}${persisted?'':' · Available this session; browser storage is unavailable.'}`;
+  if(game.training){$('end-record')?.remove();$('end-mastery').textContent='Training complete';}
+  else summarize(game,formatTime(game.time));
   $('end-dialog').showModal();if(won)tone('win');
 }
 $('play-again').addEventListener('click',()=>{
+  if(game?.training){beginMatch(null,{practice:true});return;}
   if(!onlineMatch){startMatch();return;}
   exitOnline();
   online.returnToLobby();
@@ -942,6 +1083,7 @@ window.addEventListener('resize',resize);resize();
 function frame(now) {
   animationFrame=requestAnimationFrame(frame);
   const delta=Math.min(.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
+  if(soundEnabled&&(!game||!game.paused))score?.step(game);
   if(!game)return;
   if(minimapDrag&&!minimapDrag.active&&now-minimapDrag.started>=160){minimapDrag.active=true;peekAt({clientX:minimapDrag.x,clientY:minimapDrag.y});}
   if(lastMotionGame!==game){lastMotionGame=game;previousMotion=null;accumulator=0;lastCombatCue=null;}
@@ -960,7 +1102,7 @@ function frame(now) {
   }else{previousMotion=null;accumulator=0;}
   if(game.winner!=null&&!ended)beginEndSequence(now);
   const interpolation=onlineMatch?Math.min(1,(now-snapshotAt)/snapshotSpan):accumulator*30;
-  renderer.draw(renderMotion(game,previousMotion,interpolation),{...battleView(now),frameDelta:delta});
+  if(!game.paused||endSequence||renderer.lastTime!==game.time)renderer.draw(renderMotion(game,previousMotion,interpolation),{...battleView(now),frameDelta:delta});
   if(endSequence?.game===game&&!ended&&now-endSequence.startedAt>=finaleSeconds*1000)endMatch();
   if(!ended){saveTimer+=delta;if(saveTimer>=10)saveCurrent();}
   hudTimer+=delta;if(hudTimer>.09){hudTimer=0;refreshHUD();}

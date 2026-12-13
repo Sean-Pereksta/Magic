@@ -1,0 +1,62 @@
+#map-orders-button{
+  touch-action:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  min-height:28px;
+}
+#map-button{position:relative}
+#signal-wheel[hidden],#signal-marker[hidden]{display:none}
+#signal-wheel,#signal-marker{
+  position:absolute;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  z-index:24;
+  font:700 11px/1.1 system-ui,sans-serif;
+}
+#signal-wheel{
+  position:fixed;
+  aspect-ratio:1;
+  border:1px solid #b68a55;
+  background:radial-gradient(circle,#0c1723f0 24%,#304153de 25%,#101d31f5 28%,#071421eb 69%,#f2ce79 71%);
+  box-shadow:0 10px 22px #0009,0 0 0 5px #11192899;
+}
+#signal-wheel span{
+  position:absolute;
+  width:31%;
+  padding:5px 0;
+  border:1px solid transparent;
+  border-radius:12px;
+  transform:translate(-50%,-50%);
+  color:#e6edef;
+  text-align:center;
+  font-size:10px;
+}
+#signal-wheel b{
+  display:block;
+  color:var(--signal);
+  font-size:21px;
+  margin-bottom:3px;
+}
+#signal-wheel .pointed{
+  background:#254260;
+  border-color:var(--signal);
+  box-shadow:0 0 14px #72d2ff52;
+}
+#signal-wheel strong{color:#ffdf9b;width:52px;text-align:center}
+#signal-marker{
+  width:18px;
+  height:18px;
+  line-height:18px;
+  background:#101927;
+  border:1px solid currentColor;
+  font-size:14px;
+  animation:signal-bloom 1s ease-out infinite;
+}
+@keyframes signal-bloom{
+  from{box-shadow:0 0 0 1px currentColor}
+  to{box-shadow:0 0 0 9px transparent}
+}
+@media(prefers-reduced-motion:reduce){#signal-marker{animation:none}}

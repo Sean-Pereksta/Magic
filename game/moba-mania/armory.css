@@ -1,0 +1,141 @@
+/* The Grand Armory. The central shelf scrolls independently of the wallet and loadout. */
+#shop-dialog {
+  width:min(1080px,96vw);height:min(865px,95dvh);max-height:95dvh;color:#f0f3f8;
+  border:1px solid #b79763;border-radius:14px;
+  background:radial-gradient(ellipse at 30% -5%,#243850 0%,transparent 65%),#0b1626;
+  box-shadow:0 15px 100px #000a,inset 0 0 0 4px #101b29;
+}
+#shop-dialog .shop-shell {padding:18px 22px}
+#shop-dialog .shop-heading h2 {font:700 29px Georgia,serif;color:#ffe6ae;letter-spacing:.02em;margin:2px 0}
+#shop-dialog canvas {image-rendering:auto;border-radius:7px}
+#shop-dialog button {box-shadow:none;border-radius:6px}
+#shop-dialog button:disabled {cursor:default}
+#shop-dialog button:focus-visible,#shop-dialog input:focus-visible,#shop-dialog select:focus-visible {outline:2px solid #ffdf93;outline-offset:1px}
+#shop-dialog .shop-wallet {color:#fbd492}
+#shop-dialog .gold-coin {border-radius:50%;width:19px;height:19px}
+#shop-rules {margin:5px 0 10px;font-size:12px;color:#b9cce1}
+#shop-stats {margin-bottom:8px}
+#shop-stats>div {background:#0d1c2b;border-color:#354c62;border-radius:6px}
+#shop-stats small,#shop-owned-count,#shop-dialog .shop-note {color:#a0b5cd}
+#shop-build {margin:0 0 9px}
+#shop-recommendations {gap:7px;flex-wrap:nowrap}
+#shop-recommendations button {flex:1;background:linear-gradient(125deg,#213947,#162a3d);border-color:#456171;color:#ffe3a5;font-weight:bold;font-size:12px;padding:6px}
+#shop-recommendations button:hover {border-color:#ffd67e}
+#shop-recommendations small {display:block;color:#9ecce6;font-size:10px;font-weight:normal;margin-top:2px}
+#shop-recommendations>span {color:#bdcfe0;font-size:12px}
+#shop-goal {background:linear-gradient(100deg,#283344,#3e373c);border-color:#a79162}
+#shop-goal-title,#shop-goal-next {font-size:12px}
+#shop-goal-cost {font-size:11px;color:#bdd7ee}
+#shop-goal-next.affordable,#shop-dialog .shop-item.ready .shop-buy {background:linear-gradient(180deg,#ffe09a,#d6a556);color:#27202b;border-color:#ffdb8f;font-weight:bold}
+.armory-tools {display:grid;grid-template-columns:2fr 1fr auto auto;gap:7px;margin-bottom:8px}
+.armory-tools>* {min-width:0;min-height:36px;font-family:inherit;font-size:13px;margin:0;padding:5px 11px;color:#dceefe;border:1px solid #3c566f;background:#0c1a2b;border-radius:6px}
+.armory-tools input {user-select:text;-webkit-user-select:text}
+.armory-tools input::placeholder {color:#9bb1c8}
+#shop-dialog .armory-tools button:not(:disabled):hover {border-color:#e7ce8c}
+#shop-afford[aria-pressed=true] {background:#145447;color:#afffdb;border-color:#51ce9b}
+#shop-undo:disabled {color:#788ca2}
+#shop-tiers {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#shop-tiers>button {font-size:13px;justify-content:center;background:#152538;border-color:#324964;color:#a7bfd7;min-height:38px;padding:5px}
+#shop-tiers>button:nth-child(2){color:#8dc7ff}
+#shop-tiers>button:nth-child(3){color:#dab7ff}
+#shop-tiers>button:nth-child(4){color:#ffd795}
+#shop-tiers>button:nth-child(5){color:#ffabbf}
+#shop-tiers>button[aria-pressed=true] {background:#2a4058;border-color:currentColor;box-shadow:inset 0 -2px currentColor;font-weight:bold}
+#shop-message {font-size:12px;color:#d0e1eb;min-height:28px;padding:6px 0}
+#shop-items {gap:12px;scrollbar-color:#5a7998 #111d2a}
+#shop-dialog .shop-item {background:linear-gradient(145deg,#1d3047,#111e30);border:1px solid #37506a;border-radius:10px;padding:14px;gap:10px}
+#shop-dialog .shop-item.epic {background:linear-gradient(140deg,color-mix(in srgb,var(--item-color) 13%,#152239),#111e30);border-top:2px solid var(--item-color)}
+#shop-dialog .shop-item.owned {border-color:#88c8ac}
+#shop-dialog .shop-item.ready {border-color:#d7bd81}
+#shop-dialog .shop-item h3 {font-size:15px;color:#f0eadf}
+#shop-dialog .shop-rarity {font-size:9px;color:var(--item-color);margin-left:8px}
+#shop-dialog .shop-recommended {font-size:11px;color:#96d7bc}
+#shop-dialog .shop-price {font-size:12px;color:#ffdc90}
+#shop-dialog .shop-bonuses {font-size:13px;color:#a9dfd7}
+#shop-dialog .shop-description {display:block;color:#b7c8de;font-size:12px}
+#shop-dialog .shop-description strong {color:var(--item-color)}
+#shop-dialog .shop-pin {width:34px;height:34px}
+#shop-dialog .shop-requirements small {font-size:9px;color:#91abc5}
+#shop-dialog .shop-requirement {font-size:11px;min-height:32px;background:#121e2f}
+#shop-dialog .shop-compare summary {font-size:12px;color:#a8c6df}
+#shop-dialog .shop-compare :is(table,p) {font-size:11px}
+#shop-dialog .shop-buy {min-height:38px;font-size:12px}
+#shop-dialog .shop-buy:disabled {color:#9db5d1;border-color:#324964;background:#101e30}
+#shop-dialog .shop-item.owned .shop-buy {color:#a6e4c5;border-color:#508979}
+.armory-next {display:flex;gap:4px;flex-wrap:wrap;width:100%}
+.armory-next button {font-size:11px;min-height:30px;background:#1c3146;color:#c6e0ff;border-color:#37506a}
+#shop-owned {border-color:#3e556d}
+#shop-owned>summary {font-size:13px;min-height:28px;color:#e2d2af}
+#shop-owned-count {font-size:11px}
+#shop-inventory {padding-top:0}
+#shop-inventory .shop-owned-item {padding:3px;border:1px solid #455b72;background:#111f31}
+#shop-inventory button {display:flex;align-items:center;gap:4px;font-size:11px;min-height:34px;padding:3px 6px;background:transparent;color:#bfe4ff;border:0}
+#shop-inventory button:last-child {background:#412a36;color:#ffc6bc}
+#shop-dialog .shop-note {font-size:11px;margin:0}
+@media(max-width:760px),(max-height:650px){
+  #shop-dialog .shop-shell {padding:10px 12px}
+  #shop-dialog .shop-heading h2 {font-size:22px}
+  #shop-rules,#shop-stats,#shop-dialog .shop-note,#shop-recommendations>span,#shop-dialog .shop-heading .eyebrow {display:none}
+  #shop-dialog .shop-heading {margin:0 0 5px}
+  #shop-message {font-size:11px;min-height:23px;padding:4px 0}
+  #shop-build {margin:0 0 6px}
+  #shop-recommendations button {min-width:0;font-size:11px;padding:5px 2px}
+  #shop-goal {padding:4px}
+  #shop-goal>div {display:block}
+  #shop-goal-title,#shop-goal-next,#shop-goal-cost {font-size:10px}
+  .armory-tools {gap:4px;margin-bottom:5px}
+  .armory-tools>* {font-size:12px;padding:4px}
+  #shop-dialog .shop-item {padding:10px;gap:7px;display:flex}
+  #shop-dialog .shop-item h3 {font-size:13px}
+  #shop-dialog .shop-bonuses,#shop-dialog .shop-description {font-size:12px}
+  #shop-items {gap:8px}
+  #shop-owned {margin-top:4px;padding-top:5px}
+  #shop-owned>summary {font-size:11px;min-height:24px}
+  #shop-owned-count {font-size:10px}
+  #shop-tiers {gap:3px}
+  #shop-tiers>button {font-size:11px;padding:4px 1px}
+}
+@media(max-width:520px){
+  .armory-tools {grid-template-columns:1.15fr 1fr auto auto}
+  #shop-items {grid-template-columns:1fr}
+  #shop-tiers>button {font-size:clamp(9px,2.6vw,12px)}
+  #shop-dialog .shop-shell {padding:10px}
+}
+@media(max-height:480px){
+  #shop-dialog {overflow:auto}
+  #shop-dialog .shop-shell {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto minmax(115px,1fr) auto;align-content:stretch;gap:3px 7px;min-height:285px}
+  #shop-dialog .shop-heading {grid-column:1;gap:5px;margin:0}
+  #shop-dialog .shop-heading h2 {font-size:17px}
+  #shop-dialog .shop-wallet strong {font-size:14px}
+  #shop-dialog .shop-wallet small {display:none}
+  #shop-build {grid-row:2;grid-column:1/-1;margin:0}
+  #shop-recommendations small {display:inline;margin-left:6px}
+  .armory-tools {grid-column:2;grid-row:1;grid-template-columns:1fr 1fr auto auto;margin:0}
+  .armory-tools>* {min-height:28px;font-size:10px}
+  #shop-tiers {grid-column:1/-1}
+  #shop-tiers>button {min-height:30px}
+  #shop-items {grid-column:1/-1;grid-row:4;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #shop-message {grid-row:5;grid-column:2}
+  #shop-owned {grid-row:5;grid-column:1}
+  #shop-inventory {max-height:50px;flex-wrap:nowrap}
+  #shop-inventory .shop-owned-item {flex:none}
+}
+@media(max-height:480px) and (min-width:560px){
+  #shop-dialog .shop-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:4px 6px;padding:8px}
+  #shop-dialog .shop-item-heading {grid-column:1/-1;min-height:34px}
+  #shop-dialog .shop-item-heading canvas {width:33px!important;height:33px!important}
+  #shop-dialog .shop-item h3 {font-size:12px;margin-bottom:1px}
+  #shop-dialog .shop-item-heading .shop-recommended {display:none}
+  #shop-dialog .shop-price {font-size:10px}
+  #shop-dialog .shop-bonuses {grid-column:1/-1;font-size:11px;line-height:1.3}
+  #shop-dialog .shop-item .shop-buy {grid-column:1/-1;grid-row:3;min-height:34px;margin:0}
+  #shop-dialog .shop-description,#shop-dialog .shop-requirements {grid-column:1/-1;margin:0}
+  #shop-dialog .shop-item.owned .shop-description {color:#9db5d1}
+}
+#equipment-row{display:none}
+@media(min-width:900px) and (min-height:550px){
+  body:not(.touch) #hud #shop-button #equipment-row:not(:empty){position:absolute;display:flex;align-items:center;gap:4px;left:calc(100% + 8px);top:50%;transform:translateY(-50%)}
+  #equipment-row>span{display:grid;border:1px solid var(--gear-color);border-radius:6px;background:#0a1425;overflow:hidden;box-shadow:0 2px 5px #0005}
+  #equipment-row canvas,#equipment-row b{grid-area:1/1;image-rendering:auto}
+  #equipment-row b:not(:empty){display:grid;place-items:center;color:white;background:#091220ca;font-size:10px}
+}

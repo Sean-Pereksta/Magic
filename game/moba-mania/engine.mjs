@@ -1,12 +1,17 @@
+import { activateSite, inCurrent } from './waypoints.mjs';
+import { signalTeam } from './signals.mjs';
+import { link } from './combinations.mjs';
+import { nextPack, bless, blessed, campAttack, regiment, raiseBanner, skybreaker, skyStorm } from './wilds.mjs';
 import { HEROES, DIFFICULTIES, WORLD, RULES, lanePoint, segmentDistance, xpToNextLevel, beastScaling } from './data.mjs';
+import { initHorde, limit as hordeLimit, tuneHordeSkill, resolveLanding, tickHorde, tickGoblin, hordeDeath, hordeAttack, hordeDefense, hordeHit, castHorde, isCharge, hordeBotAim } from './grubnak.mjs';
 import { FRONTIER_HEROES } from './hero-frontier-data.mjs';
 import { castFrontierSkill, frontierBotAim } from './hero-frontier.mjs';
 import { castHeroSkill, botSkillAim } from './hero-skills.mjs';
 import { prismPlacement, refractPrismBolt, tickPrismPylon } from './prism.mjs';
-import { ITEMS, itemBonus, purchaseState, killRewardBonus, modifyItemStatus } from './items.mjs';
-import { makeMetrics, canSee, updateVision, scoutJungle, strength, assignTeamJobs, nextBuildItem, chooseBotTalent, isExpansionHero, expansionBotAim, expansionTargetBias, expansionBotMovement } from './strategy.mjs';
+import { ITEMS, sell, itemBonus, purchaseState, killRewardBonus, modifyItemStatus } from './items.mjs';
+import { chooseRiverFight, answerSwarm, riverJob, sidestepWarning, makeMetrics, canSee, updateVision, scoutJungle, strength, assignTeamJobs, nextBuildItem, chooseBotTalent, isExpansionHero, expansionBotAim, expansionTargetBias, expansionBotMovement } from './strategy.mjs';
 import { serializeGame, restoreGame } from './save-state.mjs';
-import { onCast, onDamage, onHeal, onShield, onKill, onItemKill, onSummon, tickProgression, scheduleImpact, interruptGreatSilence } from './progression.mjs';
+import { avertLethal, onCast, onDamage, onHeal, onShield, onKill, onItemKill, onSummon, tickProgression, scheduleImpact, interruptGreatSilence } from './progression.mjs';
 import { initExpansionHero, adjustExpansionAbility, castExpansionSkill, resolveExpansionImpact, tickExpansionDevice, tickExpansionHero, tickExpansion, expansionAttackPreview, prepareExpansionAttack, expansionProjectileDamage, onExpansionProjectileHit, onExpansionHealthLoss, onExpansionKill, onExpansionDeath, cancelExpansionChannel } from './hero-expansion.mjs';
 import { selectTimeWardTarget, onSolsticeAbsorb, onSolsticeHealthLoss, clearSolsticeWard, solsticeDamageFactor } from './solstice-runtime.mjs';
 import { initResonanceHero, adjustResonanceAbility, castResonanceSkill, resolveResonanceImpact, onResonanceDamage, onResonanceProjectileHit, tickResonanceHero, tickResonance, onResonanceDeath } from './resonance-heroes.mjs';
@@ -18,7 +23,7 @@ const structure=u=>u.kind==='tower'||u.kind==='core';
 const hostile=(a,b)=>a.team!==b.team && b.alive;
 const COLORS={physical:'#fff1cf',magic:'#86d8ff',fire:'#ff9e5b',poison:'#a9ee78',heal:'#98f2b8',shield:'#beccff'};
 const COMBAT_COLORS={steel:'#ffe8b5',fire:'#ff9948',arcane:'#69cfff',nature:'#8fe69a',poison:'#b0e86b',holy:'#ffa8d6',frost:'#9deaff',violet:'#bf97ff',stone:'#d7b68c',copper:'#e6a261',tide:'#8fe1ce',ivory:'#f4efdc',time:'#e7b951',magnet:'#ec727e',resonance:'#ffc89c'};
-const HERO_THEMES={arc:'arcane',dragon:'fire',druid:'nature',angel:'holy',ranger:'poison',bulwark:'violet',ember:'fire',seraph:'frost',rivet:'copper',brinehook:'tide',vela:'ivory',solstice:'time',ferrite:'magnet',cadence:'resonance',mirelle:'nature',knell:'copper',zephyr:'tide',prism:'violet'};
+const HERO_THEMES={grubnak:'copper',arc:'arcane',dragon:'fire',druid:'nature',angel:'holy',ranger:'poison',bulwark:'violet',ember:'fire',seraph:'frost',rivet:'copper',brinehook:'tide',vela:'ivory',solstice:'time',ferrite:'magnet',cadence:'resonance',mirelle:'nature',knell:'copper',zephyr:'tide',prism:'violet'};
 const PRESENTATION_TYPES=new Set(['ground-mark','structure-collapse','summon-arrive','summon-depart','beast-capture','reward-gold','reward-item','reward-level']);
 const effectPool=type=>type==='combat-burst'?'burst':PRESENTATION_TYPES.has(type)?'presentation':'spell';
 const movementStatus=layers=>{
@@ -34,7 +39,7 @@ const hasMovement=move=>Math.hypot(Number(move?.x)||0,Number(move?.y)||0)>.05;
 
 /** Deterministic, DOM-free battle simulation; all durations are seconds. */
 export class Game {
-  constructor({hero='arc',difficulty='normal',seed=Date.now(),teams=null}={}) {
+  constructor({hero='arc',difficulty='normal',seed=Date.now(),teams=null,soloDraft=null}={}) {
     this.difficulty=DIFFICULTIES[difficulty]?difficulty:'normal';
     this.seed=Number(seed)>>>0||1; this.randomState=this.seed;
     this.time=0; this.paused=false; this.winner=null; this.units=[]; this.projectiles=[];
@@ -49,7 +54,7 @@ export class Game {
     if(teams){
       this.online=true;this.humanControls=new Map();this.teamOrders=[null,null];this.pendingBeastChoices=[null,null];
     }
-    const rosters=teams||this.soloRosters(hero);
+    const rosters=teams||this.soloRosters(hero,soloDraft);
     for(let team=0;team<2;team++) {
       const base=WORLD.bases[team];
       this.addUnit('core',team,base.x,base.y,{r:48,hp:7200,range:290,damage:90,attackRate:1.15,name:team?'Rose Crystal':'Azure Crystal'});
@@ -69,20 +74,35 @@ export class Game {
     this.rebuildGrid();
     this.announce('Protect your crystal. Break a lane, then destroy theirs.','start');
   }
-  soloRosters(hero){
+  soloRosters(hero,draft=null){
     const chosen=HEROES[hero]?hero:'arc';
-    const partners={arc:['dragon','druid'],dragon:['angel','ranger'],druid:['bulwark','seraph'],angel:['dragon','ember'],ranger:['bulwark','seraph'],bulwark:['arc','ember'],ember:['bulwark','angel'],seraph:['bulwark','ranger'],rivet:['brinehook','solstice'],brinehook:['vela','angel'],vela:['brinehook','solstice'],solstice:['dragon','rivet'],ferrite:['cadence','ranger'],cadence:['ferrite','vela'],mirelle:['knell','zephyr'],knell:['prism','mirelle'],zephyr:['prism','knell'],prism:['zephyr','mirelle']};
+    const partners={grubnak:['cadence','prism'],arc:['dragon','druid'],dragon:['angel','ranger'],druid:['bulwark','seraph'],angel:['dragon','ember'],ranger:['bulwark','seraph'],bulwark:['arc','ember'],ember:['bulwark','angel'],seraph:['bulwark','ranger'],rivet:['brinehook','solstice'],brinehook:['vela','angel'],vela:['brinehook','solstice'],solstice:['dragon','rivet'],ferrite:['cadence','ranger'],cadence:['ferrite','vela'],mirelle:['knell','zephyr'],knell:['prism','mirelle'],zephyr:['prism','knell'],prism:['zephyr','mirelle']};
     const allies=[chosen,...(partners[chosen]||Object.keys(HEROES).filter(id=>id!==chosen).slice(0,2))];
     const pool=Object.keys(HEROES).filter(id=>!allies.includes(id));
     // A seeded shuffle drafts distinct opposing heroes; Impossible adds one extra opponent.
     for(let i=pool.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
     const enemies=[],enemyCount=DIFFICULTIES[this.difficulty].enemyHeroes||3;
-    for(const roles of [['bulwark','dragon','seraph','brinehook','ferrite','knell'],['ranger','ember','arc','vela','zephyr','prism'],['angel','druid','seraph','solstice','rivet','cadence','mirelle']]){
+    for(const roles of [['bulwark','dragon','seraph','brinehook','ferrite','knell','grubnak'],['ranger','ember','arc','vela','zephyr','prism'],['angel','druid','seraph','solstice','rivet','cadence','mirelle']]){
       const selected=pool.find(id=>!enemies.includes(id)&&roles.includes(id)&&!(id==='druid'&&enemies.includes('arc')));
       if(selected)enemies.push(selected);
     }
     for(const id of pool)if(enemies.length<enemyCount&&!enemies.includes(id)&&!(['arc','druid'].includes(id)&&enemies.some(h=>['arc','druid'].includes(h))))enemies.push(id);
     for(const id of pool)if(enemies.length<enemyCount&&!enemies.includes(id))enemies.push(id);
+    // Solo-only overrides leave the local player in seat 0. Reserve explicit
+    // picks first, then fill vacancies with the original seeded draft.
+    if(Array.isArray(draft)){
+      const defaults=[...allies.slice(1),...enemies],used=new Set([chosen]);
+      const picks=defaults.map((_,i)=>{
+        const id=draft[i];
+        if(typeof id!=='string'||!Object.hasOwn(HEROES,id)||used.has(id))return null;
+        used.add(id);return id;
+      });
+      for(let i=0;i<picks.length;i++)if(!picks[i]){
+        const id=[defaults[i],...defaults,...pool].find(key=>!used.has(key));
+        used.add(id);picks[i]=id;
+      }
+      return [[chosen,...picks.slice(0,2)],picks.slice(2)];
+    }
     return [allies,enemies];
   }
   controlFor(hero){return this.humanControls?this.humanControls.get(hero?.id):this;}
@@ -107,7 +127,13 @@ export class Game {
   static restore(snapshot){return restoreGame(Game,snapshot);}
   canSee(team,unit){return canSee(this,team,unit);}
   visionSources(team){return this.units.filter(u=>u.alive&&u.team===team&&!u.noVision).map(u=>({x:u.x,y:u.y,r:u.kind==='hero'?580:structure(u)?520:u.kind==='summon'?360:u.siege?430:300}));}
-  pointVisible(team,x,y){return this.visionSources(team).some(s=>Math.hypot(x-s.x,y-s.y)<=s.r);}
+  pointVisible(team,x,y){
+    return this.units.some(u=>{
+      if(!u.alive||u.team!==team||u.noVision)return false;
+      const r=u.kind==='hero'?580:structure(u)?520:u.kind==='summon'?360:u.siege?430:300;
+      return (x-u.x)**2+(y-u.y)**2<=r*r;
+    });
+  }
   lastHitDamage(attacker,target){
     if(!attacker?.alive||!target?.alive||attacker.team===target.team||this.isProtected(target))return 0;
     let value=expansionAttackPreview(this,attacker)*this.heroDamageMultiplier(attacker,target);
@@ -119,12 +145,17 @@ export class Game {
     }
     if(['bulwark','angel'].includes(attacker.heroId)&&['footman','archer','camp'].includes(target.kind))value*=1.65;
     if(target.team===-1)value*=1+this.bonus(attacker,'jungleDamage');
+    if(attacker.horde)value*=hordeAttack(this,attacker);
+    if(target.horde||target.subtype==='goblin')value*=hordeDefense(this,target);
+    if(blessed(target,'golem',this.time))value*=.88;
+    if(blessed(attacker,'skybreaker',this.time))value*=1.15;
+    if(attacker.regiment==='siege'&&structure(target))value*=2.7;
     if(target.status.guard)value*=target.status.guard.factor;
     return Math.max(0,value-(target.shield||0));
   }
   progressionHook(fn,...args){if(this.progressionDepth)return;this.progressionDepth++;try{fn(this,...args);}finally{this.progressionDepth--;}}
-  resolveHeroImpact(hero,impact){return resolveResonanceImpact(this,hero,impact)||resolveExpansionImpact(this,hero,impact);}
-  expansionSummonCreated(hero,summon){this.progressionHook(onSummon,hero,summon,0);}
+  resolveHeroImpact(hero,impact){return resolveLanding(this,hero,impact)||resolveResonanceImpact(this,hero,impact)||resolveExpansionImpact(this,hero,impact);}
+  expansionSummonCreated(hero,summon,index=0){this.progressionHook(onSummon,hero,summon,index);}
   addUnit(kind,team,x,y,opts={}) {
     const u={id:this.nextId++,kind,team,x,y,r:12,hp:100,maxHp:100,mana:0,maxMana:0,alive:true,angle:team?Math.PI:0,
       moving:false,attackAnim:0,attackTimer:.1,status:{},shield:0,shieldTime:0,level:1,speed:120,range:42,damage:20,attackRate:1,
@@ -134,11 +165,12 @@ export class Game {
   }
   makeHero(heroId,team,slot,isPlayer=false){
     const def=HEROES[heroId],well=WORLD.bases[team].well;
-    const h=this.addUnit('hero',team,well.x+(team?-45:45),well.y+(slot-1)*38,{heroId,name:isPlayer?def.name:def.name+' · '+(team?'Rose':'Azure'),
+    const h=this.addUnit('hero',team,well.x+(team?-1:1)*(slot===0?45:slot===3?-60:-20),well.y+[0,-77,77,0][slot],{heroId,name:isPlayer?def.name:def.name+' · '+(team?'Rose':'Azure'),
       hp:def.hp,mana:def.mana,speed:def.speed,range:def.range,damage:def.damage,attackRate:def.attackRate,r:17,
       isPlayer,bot:!isPlayer,slot,lane:slot===0||slot===3?1:slot===1?0:2,role:slot===2?'jungler':heroId==='angel'?'support':'laner',
       xp:0,xpNext:xpToNextLevel(1),level:1,cooldowns:[0,0,0,0],talents:{},kills:0,deaths:0,assists:0,gold:0,goldEarned:0,items:[],lastGoldGain:null,shopIn:1,respawnIn:0,aiState:'departing',
       thinkIn:this.random()*.25,brain:{},lastDamageAt:-100,contributors:{},supportContributors:{},supporters:{},combatTargets:{},metrics:makeMetrics(),streak:0,evolution:{},recallIn:0,baseHp:def.hp,baseMana:def.mana});
+    if(heroId==='grubnak')initHorde(h);
     initExpansionHero(h);initResonanceHero(h);return h;
   }
   bonus(hero,key){
@@ -156,6 +188,7 @@ export class Game {
     if(raw.id==='northern-inspire')radius*=1+this.bonus(hero,'inspireArea');
     if(raw.id==='rampart-rush')range*=1+this.bonus(hero,'rushDistance');
     if(raw.id==='cinder-dash'||raw.id==='flicker-strike')range*=1+this.bonus(hero,'dashDistance');
+    if(hero.horde)return tuneHordeSkill(this,hero,{...raw,range,radius,cooldown:raw.cooldown*(1-Math.min(.5,this.bonus(hero,'cooldown')))});
     return adjustResonanceAbility(this,hero,adjustExpansionAbility(this,hero,{...raw,range,radius,cooldown:raw.cooldown*(1-Math.min(.5,this.bonus(hero,'cooldown')))}));
   }
   availableTalents(hero){return HEROES[hero?.heroId]?.talents.filter(t=>t.level<=hero.level&&!hero.talents[t.level])||[];}
@@ -168,21 +201,25 @@ export class Game {
     if(hero.isPlayer)this.announceFor(hero,choice.name+' learned.','talent');return true;
   }
   refreshStats(hero){
+    if(hero.horde)hero.horde.cap=hordeLimit(this,hero);
     const def=HEROES[hero.heroId];hero.maxHp=Math.round((def.hp+(hero.level-1)*62)*(1+this.bonus(hero,'hp')));
     hero.maxMana=Math.round((def.mana+(hero.level-1)*18)*(1+this.bonus(hero,'mana')));
     hero.damage=(def.damage+(hero.level-1)*4.2)*(1+this.bonus(hero,'damage'))*(1+this.bonus(hero,'basicDamage'));
     hero.range=def.range*(1+this.bonus(hero,'range')+this.bonus(hero,'basicRange'))*(1+(hero.status.steadyAim?.rangeBonus||0));hero.speed=def.speed*(1+this.bonus(hero,'speed'));
     hero.attackRate=def.attackRate/(1+this.bonus(hero,'attackSpeed'));
   }
+  sellItem(hero,itemId){return sell(this,hero,itemId);}
+  undoPurchase(hero,itemId){return sell(this,hero,itemId,true);}
   buyItem(hero,itemId){
     if(hero?.kind!=='hero'||!this.units.includes(hero)||this.winner!==null)return false;
     const state=purchaseState(hero,itemId);if(!state.ok)return false;
     const oldHp=hero.maxHp,oldMana=hero.maxMana;
-    hero.gold-=state.item.cost;hero.items.push(state.item.id);this.refreshStats(hero);
+    hero.gold-=state.cost;hero.items.push(...state.materials,state.item.id);this.refreshStats(hero);
     // A health upgrade adds its new capacity once; it never heals a dead hero or refills missing HP.
     if(hero.alive){hero.hp=Math.min(hero.maxHp,hero.hp+hero.maxHp-oldHp);hero.mana=Math.min(hero.maxMana,hero.mana+hero.maxMana-oldMana);}
+    if(!hero.bot)hero.receipt={id:itemId,count:state.materials.length+1,at:this.time,hp:hero.hp,mana:hero.mana,x:hero.x,y:hero.y,earned:hero.goldEarned,safe:dist(hero,WORLD.bases[hero.team].well)<RULES.wellRadius};
     if(hero.isPlayer)this.announceFor(hero,state.item.name+' equipped. Its bonuses are active.','purchase');
-    if(state.item.tier===3)this.presentation('reward-item',hero,2.1,{ownerId:hero.id,itemId:state.item.id,name:state.item.name,followId:hero.id});
+    if(state.item.tier>=3)this.presentation('reward-item',hero,2.1,{ownerId:hero.id,itemId:state.item.id,name:state.item.name,followId:hero.id});
     return true;
   }
   gainXP(hero,amount){
@@ -255,6 +292,7 @@ export class Game {
   heal(target,amount,source=null,quiet=false){
     if(!target?.alive||structure(target)||amount<=0)return 0;
     const owner=this.owner(source);
+    if(target.status.blight)amount*=.65;
     const n=Math.min(target.maxHp-target.hp,amount*(1+this.bonus(source,'healing'))*this.allyProtectionMultiplier(owner,target));target.hp+=n;
     if(n>0&&owner?.kind==='hero'){
       owner.metrics.healingDone+=n;this.recordSupport(owner,target);
@@ -313,6 +351,11 @@ export class Game {
     if(this.isProtected(target)){if(!quiet&&source?.isPlayer&&(!target.protectTextAt||this.time-target.protectTextAt>1)){this.float(target,'SHIELDED','#a6b7f0');target.protectTextAt=this.time;}return 0;}
     const owner=this.owner(source);
     amount*=this.heroDamageMultiplier(owner,target);
+    if(target.kind==='hero'){
+      delete target.receipt;
+      amount*=1-Math.min(.40,itemBonus(target,type==='physical'?'armor':'magicResist'));
+    }
+    if(owner?.receipt)delete owner.receipt;
     if(structure(target)){
       if(source&&(source.kind==='footman'||source.kind==='archer'))amount*=.32;
       if(source?.kind==='summon')amount*=.22;
@@ -324,7 +367,13 @@ export class Game {
     if(structure(source)&&target.kind==='summon')amount*=1.5;
     if(source?.kind==='hero'&&['bulwark','angel'].includes(source.heroId)&&['footman','archer','camp'].includes(target.kind))amount*=1.65;
     if((target.kind==='camp'||(target.kind==='beast'&&target.team===-1))&&owner?.heroId)amount*=1+this.bonus(owner,'jungleDamage');
+    if(blessed(target,'golem',this.time))amount*=.88;
+    if(blessed(source,'skybreaker',this.time))amount*=1.15;
+    if(source?.regiment==='siege'&&structure(target))amount*=2.7;
     if(target.status.guard)amount*=target.status.guard.factor;
+    if(target.horde||target.subtype==='goblin')amount*=hordeDefense(this,target);
+    if(source?.horde&&context.basic)amount*=hordeAttack(this,source);
+    if(source?.temporary&&structure(target))amount*=.4;
     amount*=solsticeDamageFactor(this,target);
     const impact=amount,shieldTheme=target.shieldVisual?.theme||target.status.guard?.visualTheme||this.combatTheme(target);
     let absorbed=0;
@@ -359,8 +408,13 @@ export class Game {
     if(!quiet&&(actual>0||absorbed>0))target.visualHit={at:this.time,angle:context.angle??Math.atan2(target.y-(source?.y??target.y),target.x-(source?.x??target.x)),power:clamp(Math.sqrt(actual+absorbed)/15,.3,1.5)};
     if(absorbed>0&&(!quiet||target.shield<=0))this.combatBurst(target,source,target.shield>0?'shield-hit':'shield-break',shieldTheme,.6+Math.sqrt(absorbed)/14,{angle:context.angle??Math.atan2(target.y-(source?.y??target.y),target.x-(source?.x??target.x))});
     if(actual>0&&!quiet)this.combatBurst(target,source,'hit',this.combatTheme(source,type,context),.55+Math.sqrt(actual)/13,{angle:context.angle??Math.atan2(target.y-(source?.y??target.y),target.x-(source?.x??target.x))});
-    if(target.hp<=0)this.kill(target,source);
+    if(target.hp<=0&&!avertLethal(this,target))this.kill(target,source);
+    if(actual>0&&context.basic&&owner?.horde&&!this.progressionDepth)hordeHit(this,owner,source,target);
     if(actual>0&&!this.progressionDepth)onResonanceDamage(this,source,target,actual,context);
+    if(actual>0&&source?.alive&&!context.periodic&&!structure(target)){
+      if(blessed(source,'troll',this.time))this.heal(source,actual*.04,source,true);
+      if(blessed(source,'lizard',this.time)&&context.basic&&target.alive)this.applyStatus(target,'burn',2,{dps:7+source.level,sourceId:source.id});
+    }
     if(actual>0)this.progressionHook(onDamage,source,target,actual,context);
     return actual;
   }
@@ -373,12 +427,12 @@ export class Game {
     this.combatBurst(target,source,'death',structure(target)?'stone':this.combatTheme(target,'physical'),target.kind==='hero'||structure(target)?1.7:.8);
     target.alive=false;target.hp=0;target.deathTime=.7;target.shield=0;target.shieldLayers=[];delete target.shieldVisual;
     clearSolsticeWard(this,target);onExpansionDeath(this,target);onResonanceDeath(this,target);
+    if(target.horde||target.subtype==='goblin')hordeDeath(this,target);
     const owner=this.owner(source),team=owner?.team??source?.team;
     this.effect(target.kind==='core'?'explosion':'ring',target.x,target.y,target.kind==='core'?170:target.r*2.5,target.team===0?'#64caff':target.team===1?'#ff98be':'#e5d698',.7);
     const growth=1+Math.min(3,Math.max(0,this.time-120)/180);
-    const xp=(target.kind==='hero'?150+target.level*12:target.kind==='tower'?115:target.kind==='camp'?55:target.kind==='beast'?200+40*((target.tier||1)-1):target.kind==='footman'?22:target.kind==='archer'?28:target.kind==='summon'?9:0)*(['footman','archer','camp','beast'].includes(target.kind)?growth:1);
-    // Only an actual hero finisher and its recent combat partners receive personal rewards.
-    // Proximity, an allied objective capture, and owning an ordinary lane unit grant nothing.
+    const xp=(target.kind==='hero'?150+target.level*12:target.kind==='tower'?115:target.kind==='camp'?55:target.kind==='beast'?200+40*((target.tier||1)-1):target.kind==='footman'?22:target.kind==='archer'?28:target.kind==='summon'&&!target.temporary?9:0)*(['footman','archer','camp','beast'].includes(target.kind)?growth:1);
+    // XP and item multipliers stay personal. Participation pays a smaller flat stipend.
     const killer=owner?.kind==='hero'&&owner.team!==target.team&&(team===0||team===1)?owner:null;
     let assistants=[];
     if(team===0||team===1){
@@ -389,9 +443,22 @@ export class Game {
       if(killer)this.gainXP(killer,xp*(1+killRewardBonus(killer,'xp')));
       for(const hero of assistants)this.gainXP(hero,xp*RULES.assistXpFraction);
     }
+    if(team===0||team===1){
+      for(const ally of this.units){
+        if(ally.kind!=='hero'||ally.team!==team||ally===killer)continue;
+        const assist=assistants.includes(ally);
+        const lane=['footman','archer'].includes(target.kind)&&ally.alive&&dist(ally,target)<=360;
+        const objective=target.kind==='tower'||target.kind==='beast'&&target.team===-1;
+        const amount=objective?(assist?55:30):target.kind==='hero'&&assist?65:lane?5:0;
+        if(amount){
+          ally.gold+=amount;ally.goldEarned+=amount;ally.metrics.goldEarned+=amount;
+          ally.lastGoldGain={amount,bonus:0,time:this.time,x:ally.x,y:ally.y,shared:true};
+        }
+      }
+    }
     const shutdown=target.kind==='hero'?Math.min(300,Math.max(0,(target.streak||0)-2)*60):0;
-    const baseGold=(target.kind==='hero'?180+target.level*10:target.kind==='tower'?130:target.kind==='camp'?40:target.kind==='beast'?180+40*((target.tier||1)-1):target.kind==='footman'?18:target.kind==='archer'?24:target.kind==='summon'?6:0)+shutdown;
-    const bonusGold=killer?Math.floor(baseGold*killRewardBonus(killer,'gold')+1e-9):0,gold=baseGold+bonusGold;
+    const baseGold=(target.kind==='hero'?180+target.level*10:target.kind==='tower'?130:target.kind==='camp'?40:target.kind==='beast'?180+40*((target.tier||1)-1):target.kind==='footman'?18:target.kind==='archer'?24:target.kind==='summon'&&!target.temporary?6:0)+shutdown;
+    const bonusGold=killer?Math.floor(baseGold*(killRewardBonus(killer,'gold')+(blessed(killer,'imp',this.time)?.2:0))+1e-9):0,gold=baseGold+bonusGold;
     if(killer&&gold){
       killer.gold+=gold;killer.goldEarned+=gold;killer.lastGoldGain={amount:gold,bonus:bonusGold,time:this.time,x:target.x,y:target.y};
       killer.metrics.goldEarned+=gold;killer.metrics.lastHits++;if(shutdown){killer.metrics.shutdowns++;this.announce(HEROES[killer.heroId].name+' claims a '+shutdown+' gold shutdown bonus!','kill');}
@@ -414,10 +481,11 @@ export class Game {
     }
     if(target.kind==='camp'){
       const camp=this.campStates.find(c=>c.id===target.campId);
-      if(camp&&!this.units.some(u=>u.alive&&u.kind==='camp'&&u.campId===camp.id)){camp.respawnIn=RULES.campRespawn;camp.spawned=false;if(owner?.isPlayer)this.announceFor(owner,'Camp cleared · returns in '+RULES.campRespawn+'s.','camp');}
+      if(camp&&!this.units.some(u=>u.alive&&u.kind==='camp'&&u.campId===camp.id)){camp.respawnIn=RULES.campRespawn;camp.spawned=false;bless(this,killer,target.subtype);}
     }
     if(target.kind==='beast'&&target.team===-1&&(team===0||team===1)){
       this.stats.beasts[team]++;
+      if(target.subtype==='skybreaker')for(const ally of this.units)if(ally.team===team&&ally.kind==='hero')bless(this,ally,'skybreaker');
       if(killer)killer.metrics.beastsCaptured++;
       const lane=this.teamPlans[team]?.lane??target.lane,p=lanePoint(lane,.5);
       const tier=target.tier||1;
@@ -489,6 +557,7 @@ export class Game {
       const p=lanePoint(lane,team?.985:.015),ranged=i>=3;
       const u=this.addUnit(ranged?'archer':'footman',team,p.x+(team?1:-1)*i*15,p.y+(i%3-1)*15,{hp:Math.round((ranged?100:155)*scaling),damage:(ranged?23:17)*scaling,
         range:ranged?185:34,speed:ranged?107:113,r:ranged?9:11,attackRate:ranged?1.12:.9,lane,waypoint:0});
+      regiment(this,u,i);
       u.path=this.lanePath(lane,team,u);
     }
   }
@@ -501,10 +570,10 @@ export class Game {
     return path;
   }
   spawnCamp(camp){
-    const config={boar:{hp:225,damage:23,speed:112,r:15},wolf:{hp:175,damage:26,speed:150,r:13},golem:{hp:315,damage:28,speed:87,r:19}}[camp.type];
+    const config=nextPack(camp);
     for(let i=0;i<3;i++){
       const angle=i*Math.PI*2/3,u=this.addUnit('camp',-1,camp.x+Math.cos(angle)*30,camp.y+Math.sin(angle)*30,{...config,hp:config.hp*(i===0?1.4:.7),damage:config.damage*(i===0?1.2:.75),
-        subtype:camp.type,campId:camp.id,homeX:camp.x,homeY:camp.y,range:36,attackRate:1.2,aggroUntil:0,name:camp.type==='golem'?'Grove Golem':camp.type==='boar'?'Bramble Boar':'Wild Wolf',leader:i===0});
+        campId:camp.id,homeX:camp.x,homeY:camp.y,range:36,attackRate:1.2,aggroUntil:0,leader:i===0});
       u.scale=i===0?1.15:.8;
     }
     camp.spawned=true;camp.respawnIn=0;
@@ -523,21 +592,16 @@ export class Game {
     hero.recallIn=RULES.recallTime;hero.recallStart={x:hero.x,y:hero.y};hero.targetId=null;
     if(hero.isPlayer)this.announceFor(hero,'Recalling · stay still for '+RULES.recallTime+' seconds.','recall');return true;
   }
-  command(type,lane=1,hero=this.player){
-    if(!['push','defend','beast'].includes(type)||this.winner!==null)return false;
-    this.cancelPlayerOrder(hero);
-    const team=hero?.team??0,order={type,lane:clamp(Number(lane)||0,0,2),until:this.time+22};
-    if(this.online)this.teamOrders[team]=order;
-    else this.order=order;
-    this.teamPlans[team]={...order};
-    this.announce(type==='beast'?'Team: contest the river beast!':'Team: '+(type==='push'?'push ':'defend ')+WORLD.lanes[order.lane].name.toLowerCase()+' lane.','ping',this.online?{team}:undefined);return true;
+  command(type,lane=1,hero=this.player,quick=false){
+    return signalTeam(this,hero,type,lane,quick);
   }
   cast(hero,slot,aim){
     const a=this.getAbility(hero,slot);
-    if(!a||!hero.alive||hero.level<a.unlock||hero.cooldowns[slot]>0||hero.mana<a.mana||hero.status.stun||this.paused||this.winner!==null)return false;
+    const charge=isCharge(this,hero,slot,aim);
+    if(!a||!hero.alive||hero.level<a.unlock||(hero.cooldowns[slot]>0&&!charge)||hero.mana<a.mana||hero.status.stun||this.paused||this.winner!==null)return false;
     if(!aim||!Number.isFinite(aim.x)||!Number.isFinite(aim.y))return false;
     this.rebuildGrid();
-    const dx=aim.x-hero.x,dy=aim.y-hero.y,d=Math.hypot(dx,dy)||1,angle=d>1?Math.atan2(dy,dx):hero.angle;
+    const dx=aim.x-hero.x,dy=aim.y-hero.y,d=Math.hypot(dx,dy)||1,angle=d>1&&!(a.id==='warlord-command'&&d<=24)?Math.atan2(dy,dx):hero.angle;
     let at={x:clamp(hero.x+dx/d*Math.min(d,a.range),28,WORLD.width-28),y:clamp(hero.y+dy/d*Math.min(d,a.range),28,WORLD.height-28)};
     if(a.id==='time-ward'&&!selectTimeWardTarget(this,hero,at))return false;
     if(a.id==='bolt-sentry'||a.id==='shock-mine'){
@@ -549,7 +613,7 @@ export class Game {
       if(!at)return false;
     }
     initExpansionHero(hero);initResonanceHero(hero);cancelExpansionChannel(this,hero);
-    hero.mana-=a.mana;hero.cooldowns[slot]=a.cooldown;hero.recallIn=0;hero.angle=angle;hero.attackAnim=.32;
+    delete hero.receipt;hero.mana-=a.mana;hero.cooldowns[slot]=a.cooldown;hero.recallIn=0;hero.angle=angle;hero.attackAnim=.32;
     this.visualAction(hero,'cast',.42,{abilityId:a.id,angle,toX:at.x,toY:at.y});
     hero.revealedUntil=this.time+2;this._castSource=hero;
     const power=(1+(hero.level-1)*.075)*(1+this.bonus(hero,'damage'))*(1+this.bonus(hero,'spellDamage'));
@@ -566,6 +630,8 @@ export class Game {
     };
     const shieldAmount=n=>n*(1+this.bonus(hero,'shield'))*(1+(hero.level-1)*.08);
     switch(a.id){
+      case 'call-horde':case 'warlord-command':case 'kings-landing':case 'great-horde':
+        castHorde(this,hero,a,{at,power,charge,scheduleImpact});break;
       case 'blue-storm':
         zone('storm',3.6,{delay:.55,tickIn:.55,damage:44*power*(1+this.bonus(hero,'stormDamage')),color:a.color,detonated:false});
         this.effect('storm',at.x,at.y,a.radius,a.color,3.6,{delay:.55,team:hero.team});break;
@@ -608,7 +674,7 @@ export class Game {
     if(a.mobility||['rift-step','sky-cleave'].includes(a.id)){hero.visualAction.toX=hero.x;hero.visualAction.toY=hero.y;hero.visualAction.snapMotion=true;}
     this.combatBurst(hero,hero,'cast',this.combatTheme(hero),.8,{angle,abilityId:a.id});
     const control=hero.isPlayer?this.controlFor(hero):null;
-    if(control){
+    if(control&&a.id!=='warlord-command'){
       control.moveTarget=null;
       if(control.attackOrder)hero.attackTimer=Math.max(hero.attackTimer,.16);
       if(a.mobility||['rift-step','sky-cleave'].includes(a.id)){
@@ -616,7 +682,16 @@ export class Game {
         this.cancelPlayerOrder(hero);
       }
     }
+    // Free orders must not recharge items, restore mana or trigger other cast procs.
+    if(a.id==='warlord-command'){
+      if(!charge&&this.bonus(hero,'goblinStampede')){
+        for(const ally of this.nearby(hero.x,hero.y,140))if(ally.team===hero.team&&dist(hero,ally)<120)this.applyStatus(ally,'guard',2,{factor:.82,sourceId:hero.id});
+        this.effect('shield',hero.x,hero.y,120,a.color,.5,{team:hero.team});
+      }
+      this._castSource=null;return true;
+    }
     const restore=this.bonus(hero,'castHeal');if(restore)this.heal(hero,hero.maxHp*restore,hero);
+    link(this,hero,slot,at,a.color);
     this.progressionHook(onCast,hero,a,{at,angle,power,slot});this._castSource=null;
     return true;
   }
@@ -657,13 +732,19 @@ export class Game {
     if(!unit?.alive||!target?.alive||!hostile(unit,target)||this.isProtected(target)||unit.attackTimer>0||unit.status.stun||unit.recallIn||(unit.team>=0&&!this.canSee(unit.team,target)))return false;
     const d=dist(unit,target);if(d>unit.range+target.r+unit.r*.35)return false;
     const expansion=prepareExpansionAttack(this,unit);if(expansion===false)return false;
-    unit.attackTimer=unit.attackRate/(1+(unit.status.haste?.attack||0))*(expansion?.intervalFactor||1);unit.attackAnim=.26;unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
+    if(unit.receipt)delete unit.receipt;
+    unit.attackTimer=unit.attackRate/(1+(unit.status.haste?.attack||0)+(blessed(unit,'boar',this.time)?.18:blessed(unit,'raptor',this.time)?.25:0))*(expansion?.intervalFactor||1);unit.attackAnim=.26;unit.angle=Math.atan2(target.y-unit.y,target.x-unit.x);
     if(!(unit.visualAction?.impactAt>this.time))this.visualAction(unit,'attack',.32,{toX:target.x,toY:target.y});
     if(expansion?.sixthRound&&unit.visualAction)unit.visualAction.sixthRound=true;
     unit.revealedUntil=this.time+2;
     if(unit.range>100){
       const color=unit.kind==='tower'||unit.kind==='core'?(unit.team?'#ff98bc':'#87d5ff'):HEROES[unit.heroId]?.color||'#edd8a0';
       let attackDamage=expansion?.damage??unit.damage;
+      if(unit.regiment==='mage'){
+        this.zones.push({type:'mage-pulse',shape:'circle',theme:'arcane',x:target.x,y:target.y,team:unit.team,ownerId:unit.id,r:55,
+          delay:.52,maxDelay:.52,life:.62,maxLife:.62,tickIn:.52,damage:attackDamage,color:'#da9afe'});
+        return true;
+      }
       if(structure(unit)){
         const continuing=unit.focusId===target.id&&this.time-(unit.lastShotAt??-100)<3.2;
         unit.focusShots=target.kind==='hero'?(continuing?Math.min(3,(unit.focusShots||0)+1):0):0;
@@ -691,7 +772,7 @@ export class Game {
     this.time+=dt;this.waveIn-=dt;this.beastIn-=dt;
     if(this.beastIn<=15&&this.beastIn>0&&this.warnedBeastIndex!==this.beastIndex){this.warnedBeastIndex=this.beastIndex;this.announce('River beast awakens in '+Math.ceil(this.beastIn)+' seconds. Prepare the river!','beast');}
     for(const team of [0,1]){const choice=this.beastChoice(team);if(choice&&this.time>=choice.expiresAt)this.setBeastChoice(team,null);}
-    if(this.waveIn<=0){this.spawnWave(0);this.spawnWave(1);this.waveNumber++;this.waveIn+=RULES.waveInterval;}
+    if(this.waveIn<=0){skybreaker(this);this.spawnWave(0);this.spawnWave(1);this.waveNumber++;this.waveIn+=RULES.waveInterval;}
     if(this.beastIn<=0){this.spawnBeast(this.beastIndex++);this.beastIn+=RULES.beastInterval;}
     for(const camp of this.campStates)if(!camp.spawned){camp.respawnIn-=dt;if(camp.respawnIn<=0)this.spawnCamp(camp);}
     this.rebuildGrid();this.planIn-=dt;if(this.planIn<=0){this.planIn=1.6;this.planTeams();}
@@ -702,8 +783,10 @@ export class Game {
       if(unit.kind==='hero'){
         tickExpansionHero(this,unit,dt);
         tickResonanceHero(this,unit,dt);
+        if(unit.horde)tickHorde(this,unit,dt);
         for(let i=0;i<4;i++)unit.cooldowns[i]=Math.max(0,unit.cooldowns[i]-dt);
-        unit.mana=Math.min(unit.maxMana,unit.mana+(3.7+this.bonus(unit,'manaRegen'))*dt);
+        if(blessed(unit,'treant',this.time))this.heal(unit,unit.maxHp*.01*dt,unit,true);
+        unit.mana=Math.min(unit.maxMana,unit.mana+(3.7+(blessed(unit,'spider',this.time)?7:0)+this.bonus(unit,'manaRegen'))*dt);
         if(this.time-unit.lastDamageAt>6)this.heal(unit,1.5*dt,null,true);
         const well=WORLD.bases[unit.team].well;
         if(dist(unit,well)<RULES.wellRadius){this.heal(unit,unit.maxHp*.17*dt,null,true);unit.mana=Math.min(unit.maxMana,unit.mana+unit.maxMana*.2*dt);}
@@ -714,7 +797,9 @@ export class Game {
         if(unit.status.stun)continue;
         if(control)this.tickPlayer(unit,dt,playerInput,control);
         else if(unit.bot)this.tickBot(unit,dt);
-      }else if(unit.kind==='summon'&&unit.stationary)this.tickSummon(unit,dt);
+        activateSite(this,unit);
+      }else if(unit.subtype==='goblin')tickGoblin(this,unit,dt);
+      else if(unit.kind==='summon'&&unit.stationary)this.tickSummon(unit,dt);
       else if(unit.status.stun)continue;
       else if(structure(unit))this.tickStructure(unit);
       else if(unit.team===-1)this.tickNeutral(unit,dt);
@@ -752,18 +837,24 @@ export class Game {
     }
   }
   respawn(h){
-    const well=WORLD.bases[h.team].well;h.x=well.x+(h.team?-36:36);h.y=well.y+(h.slot-1)*30;h.hp=h.maxHp;h.mana=h.maxMana;h.alive=true;h.status={};h.shield=0;h.recallIn=0;
+    const well=WORLD.bases[h.team].well;h.x=well.x+(h.team?-1:1)*(h.slot===0?45:h.slot===3?-60:-20);h.y=well.y+([0,-77,77,0][h.slot]||0);h.hp=h.maxHp;h.mana=h.maxMana;h.alive=true;h.status={};h.shield=0;h.recallIn=0;
     h.cooldowns=h.cooldowns.map(c=>Math.min(c,3));h.contributors={};h.supportContributors={};h.supporters={};h.combatTargets={};h.shieldLayers=[];delete h.shieldVisual;delete h.visualAction;delete h.visualHit;delete h.visualDeath;delete h.visualSpawn;h.brain={};h.path=null;h.pathGoal=null;h.targetId=null;h.thinkIn=0;h.aiState='departing';h.ccRecoveryUntil=0;
+    delete h.lastLink;delete h.attunement;delete h.blessing;
     delete h.timeWard;delete h.displacementRecoveryUntil;if(h.heroId==='vela'){initExpansionHero(h);this.refreshStats(h);}
     if(h.isPlayer)this.cancelPlayerOrder(h);this.effect('level',h.x,h.y,60,HEROES[h.heroId].color,.9);
   }
   validPlayerTarget(target,hero=this.player){return !!target&&target.alive&&hostile(hero,target)&&!this.isProtected(target)&&this.canSee(hero.team,target);}
   playerAttackSearchRadius(hero=this.player){return Math.max(360,hero.range+140);}
-  nearestPlayerEnemy(hero=this.player){
+  nearestPlayerEnemy(hero=this.player,priority='nearest'){
     // Automatic attacks engage locally. Explicit orders can pursue targets farther.
     let nearest=null,distance=Infinity;const radius=this.playerAttackSearchRadius(hero);
     for(const target of this.units)if(this.validPlayerTarget(target,hero)){
-      const d=dist(hero,target);if(d<=radius+target.r&&d-target.r<distance){nearest=target;distance=d-target.r;}
+      const d=dist(hero,target)-target.r;
+      if(d>radius)continue;
+      const preferred=priority==='hero'?target.kind==='hero':priority==='structure'?structure(target):
+        priority==='creature'?target.kind!=='hero'&&!structure(target):false;
+      const score=priority==='low'?target.hp:priority==='percent'?target.hp/target.maxHp:d-(preferred?1000:0);
+      if(score<distance){nearest=target;distance=score;}
     }
     return nearest;
   }
@@ -772,12 +863,14 @@ export class Game {
     if(control){control.attackOrder=null;control.moveTarget=null;}
     if(hero){hero.targetId=null;hero.path=null;hero.pathGoal=null;hero.navPath=null;hero.navGoal=null;hero.navTime=0;}
   }
-  attackNearest(hero=this.player){
+  attackNearest(hero=this.player,priority='nearest'){
+    if(!['nearest','hero','structure','creature','low','percent'].includes(priority))return false;
     const control=this.controlFor(hero);
     if(!control||!hero?.alive||this.paused||this.winner!==null)return false;
     this.cancelPlayerOrder(hero);hero.recallIn=0;
-    const target=this.nearestPlayerEnemy(hero);
+    const target=this.nearestPlayerEnemy(hero,priority);
     control.attackOrder={type:'attack',targetId:target?.id??null,explicit:false};
+    if(priority!=='nearest')control.attackOrder.priority=priority;
     hero.targetId=control.attackOrder.targetId;return true;
   }
   attackTarget(targetId,hero=this.player){
@@ -818,10 +911,10 @@ export class Game {
     if(!order)return;
     let target=this.units.find(u=>u.id===order.targetId);
     if(!order.explicit||!this.validPlayerTarget(target,h)){
-      const previousId=target?.id, nearest=this.nearestPlayerEnemy(h);
+      const previousId=target?.id, nearest=this.nearestPlayerEnemy(h,order.priority);
       const edge=u=>dist(h,u)-u.r;
       if(!this.validPlayerTarget(target,h)||edge(target)>this.playerAttackSearchRadius(h)||
-        (nearest&&edge(nearest)+18<edge(target)))target=nearest;
+        (nearest&&(order.priority||edge(nearest)+18<edge(target))))target=nearest;
       order.targetId=target?.id??null;order.explicit=false;
       if(target?.id!==previousId){h.path=null;h.pathGoal=null;h.navPath=null;h.navGoal=null;h.navTime=0;}
     }
@@ -845,6 +938,7 @@ export class Game {
     else{u.focusId=null;u.focusShots=0;}
   }
   tickLaneUnit(u,dt){
+    if(u.regiment==='standard')raiseBanner(this,u);
     let target=this.units.find(v=>v.id===u.targetId&&v.alive&&v.team!==u.team&&v.team>=0&&dist(v,u)<290&&!this.isProtected(v)&&this.canSee(u.team,v));
     if(!target)target=this.findTarget(u,225,false);
     if(target){u.targetId=target.id;if(!this.basicAttack(u,target)&&dist(u,target)>u.range+target.r+u.r*.3)this.moveToward(u,target,dt);}
@@ -868,13 +962,15 @@ export class Game {
   tickNeutral(u,dt){
     const home={x:u.homeX,y:u.homeY};let target=this.units.find(v=>v.id===u.aggroId&&v.alive&&v.team>=0&&dist(v,home)<280);
     if(target&&u.aggroUntil>this.time&&dist(u,home)<270){
+      if(u.kind==='camp'&&u.leader)campAttack(this,u,target,dt);
       if(u.kind==='camp')for(const ally of this.nearby(u.x,u.y,140))if(ally.kind==='camp'&&ally.campId===u.campId&&!ally.aggroId){ally.aggroId=target.id;ally.aggroUntil=this.time+6;}
       if(!this.basicAttack(u,target)&&dist(u,target)>u.range+target.r)this.moveToward(u,target,dt);
       if(u.kind==='beast'){
         u.slamIn-=dt;
         if(u.slamIn<=0){
           const scale=beastScaling(u.tier).special;
-          if(u.subtype==='maw'){
+          if(u.subtype==='skybreaker')skyStorm(this,u,target,scale);
+          else if(u.subtype==='maw'){
             u.slamIn=5.5;const angle=Math.atan2(target.y-u.y,target.x-u.x),delay=.75;
             this.visualAction(u,'maw-bite',delay+.3,{impactAt:this.time+delay,angle,toX:target.x,toY:target.y});
             this.zones.push({type:'maw-bite',shape:'cone',x:u.x,y:u.y,r:195,range:195,angle,arc:Math.PI*.58,life:delay+.1,maxLife:delay+.1,delay,maxDelay:delay,tickIn:delay,ownerId:u.id,team:-1,damage:95*scale,color:'#e8b170',charge:120,createdAt:this.time,fromX:u.x,fromY:u.y});
@@ -962,13 +1058,19 @@ export class Game {
       z.life-=dt;z.tickIn-=dt;if(z.tickIn>0)continue;
       const source=this.units.find(u=>u.id===z.ownerId);if(!source){z.life=0;continue;}
       const units=this.nearby(z.x,z.y,z.r+55).filter(u=>u.alive&&dist(u,z)<z.r+u.r);
-      if(z.type==='maw-bite'||z.type==='colossus-rock'){
+      if(['maw-bite','colossus-rock','sky-storm','wild-strike'].includes(z.type)){
         if(!source.alive){z.life=0;continue;}
         for(const t of units)if(t.team!==z.team&&t.team>=0&&(!z.arc||Math.abs(Math.atan2(Math.sin(Math.atan2(t.y-z.y,t.x-z.x)-z.angle),Math.cos(Math.atan2(t.y-z.y,t.x-z.x)-z.angle)))<=z.arc/2)){
           this.damage(t,z.damage,source,'physical',false,{periodic:true});this.applyStatus(t,'slow',1.2,{factor:z.slow||.25});
         }
         if(z.charge){const p=this.safePoint({x:source.x+Math.cos(z.angle)*z.charge,y:source.y+Math.sin(z.angle)*z.charge},source.r);source.x=p.x;source.y=p.y;}
         this.effect('explosion',z.x,z.y,z.r,z.color,.6,{theme:z.theme||this.combatTheme(source,'physical')});z.life=0;
+      }else if(z.type==='mage-pulse'){
+        if(source.alive){
+          for(const t of units)if(t.team===1-z.team)this.damage(t,z.damage,source,'magic',false,{periodic:true});
+          this.effect('explosion',z.x,z.y,z.r,z.color,.34,{theme:'arcane',team:z.team});
+        }
+        z.life=0;
       }else if(z.type==='bomb'||z.type==='wild-slam'){
         for(const t of units)if(t.team!==z.team){this.damage(t,z.damage*(structure(t)?.35:1),source,z.type==='bomb'?'magic':'physical',false,{periodic:true});if(z.stun)this.applyStatus(t,'stun',z.stun,{sourceId:source.id});else this.applyStatus(t,'slow',1.5,{factor:.35,sourceId:source.id});}
         this.effect('explosion',z.x,z.y,z.r,z.color,.6,{theme:z.theme||this.combatTheme(source,'physical')});z.life=0;
@@ -976,7 +1078,7 @@ export class Game {
         const damage=z.damage*(z.detonated?1:1.65);z.detonated=true;for(const t of units)if(t.team!==z.team)this.damage(t,damage*(structure(t)?.35:1),source,'magic',false,{periodic:true});
         this.effect('explosion',z.x,z.y,z.r,z.color,.4,{theme:z.theme||this.combatTheme(source)});z.tickIn=.7;
       }else if(z.type==='field'){
-        for(const t of units)if(t.team===z.team){if(!z.applied.has(t.id)){this.shield(t,z.shield,5,source);z.applied.add(t.id);}if(z.healing)this.heal(t,z.healing*.5,source);}
+        for(const t of units)if(t.team===z.team){if(z.shield&&!z.applied.has(t.id)){this.shield(t,z.shield,5,source);z.applied.add(t.id);}if(z.healing)this.heal(t,z.healing*.5,source);}
         else this.applyStatus(t,'slow',z.slowDuration??.6,{factor:z.slow??.25,sourceId:source.id,itemScaled:!!z.itemScaled});z.tickIn=.5;
       }else if(z.type==='tree'||z.type==='heal'){
         for(const t of units)if(t.team===z.team)this.heal(t,z.healing,source);
@@ -988,7 +1090,9 @@ export class Game {
   }
   rebuildGrid(){this.grid.clear();for(const u of this.units)if(u.alive){const key=(Math.floor(u.x/160))+','+(Math.floor(u.y/160));let list=this.grid.get(key);if(!list)this.grid.set(key,list=[]);list.push(u);}}
   nearby(x,y,r){const result=[];for(let gx=Math.floor((x-r)/160);gx<=Math.floor((x+r)/160);gx++)for(let gy=Math.floor((y-r)/160);gy<=Math.floor((y+r)/160);gy++){const list=this.grid.get(gx+','+gy);if(list)result.push(...list);}return result;}
-  speed(u){return u.speed*(1-(u.status.slow?.factor||0))*(1+(u.status.haste?.factor||0))*(1-(u.status.steadyAim?.penalty||0));}
+  speed(u){
+    const current=u.kind==='hero'&&!u.status.slow&&inCurrent(u)?1.09:1;
+    return u.speed*current*(blessed(u,'wolf',this.time)?1.12:1)*(1-(u.status.slow?.factor||0)*(u.frenzyUntil>this.time?.5:1))*(1+(u.status.haste?.factor||0))*(1-(u.status.steadyAim?.penalty||0));}
   safePoint(p,r=17){
     const out={x:clamp(p.x,r+15,WORLD.width-r-15),y:clamp(p.y,r+15,WORLD.height-r-15)};
     for(let pass=0;pass<3;pass++)for(const o of WORLD.obstacles){const dx=out.x-o.x,dy=out.y-o.y,d=Math.hypot(dx,dy),min=r+o.r;if(d<min){const a=d?Math.atan2(dy,dx):0;out.x=o.x+Math.cos(a)*(min+1);out.y=o.y+Math.sin(a)*(min+1);}}
@@ -1005,7 +1109,7 @@ export class Game {
     u.x=p.x;u.y=p.y;
     if(Math.hypot(u.x-oldX,u.y-oldY)>.001)cancelExpansionChannel(this,u);
     u.vx=(u.x-oldX)/dt;u.vy=(u.y-oldY)/dt;u.moving=Math.hypot(u.vx,u.vy)>3;if(u.moving){u.angle=Math.atan2(u.vy,u.vx);u.recallIn=0;}
-    if(u.moving&&u.splashIn<=0&&WORLD.river.slice(1).some((p,i)=>segmentDistance(u.x,u.y,WORLD.river[i],p)<WORLD.riverWidth/2)){u.splashIn=.22;this.effect('splash',u.x,u.y,15,'#a1e6ef',.38);}
+    if(u.moving&&u.splashIn<=0&&inCurrent(u)){u.splashIn=.22;this.effect('splash',u.x,u.y,15,'#a1e6ef',.38);}
   }
   moveToward(u,goal,dt){
     if(!goal||!Number.isFinite(goal.x)||!Number.isFinite(goal.y))return;
@@ -1065,14 +1169,14 @@ export class Game {
       for(const s of structures){const foes=this.nearby(s.x,s.y,430).filter(u=>u.alive&&u.team===1-team&&!structure(u)&&dist(u,s)<430&&this.canSee(team,u));const score=foes.reduce((n,u)=>n+(u.kind==='hero'?3:u.siege?4:.5),0)*(s.kind==='core'?2:1)+(foes.length?1-s.hp/s.maxHp:0);if(score>best){best=score;danger=s;}}
       const cfg=DIFFICULTIES[this.difficulty],old=this.teamPlans[team];
       const core=structures.find(s=>s.kind==='core');
-      const coreThreat=core&&this.nearby(core.x,core.y,400).some(u=>u.alive&&u.team===1-team&&!structure(u)&&dist(core,u)<370);
+      const coreThreat=core&&this.nearby(core.x,core.y,400).some(u=>u.alive&&u.team===1-team&&!structure(u)&&dist(core,u)<370&&this.canSee(team,u));
       if(coreThreat){this.teamPlans[team]={type:'defend',lane:1,x:core.x,y:core.y,until:this.time+5};continue;}
       const order=this.teamOrder(team);
       if(order?.until>this.time){this.teamPlans[team]={...order};continue;}
       if(danger&&best>=3){this.teamPlans[team]={type:'defend',lane:danger.lane??1,x:danger.x,y:danger.y,until:this.time+5};continue;}
-      const beast=this.units.find(u=>u.alive&&u.kind==='beast'&&u.team===-1);
-      if(beast&&heroes.filter(h=>h.hp/h.maxHp>.55).length>=2&&this.time>60&&cfg.coordination>.5&&(!old||old.type==='beast'||this.time%75<40)){
-        this.teamPlans[team]={type:'beast',lane:beast.lane,beastId:beast.id,x:beast.x,y:beast.y,until:this.time+8};continue;
+      if(this.time>60&&cfg.coordination>.5&&(!old||old.type==='beast'||this.time%75<40)){
+        const fight=chooseRiverFight(this,team,heroes,enemyHeroes);
+        if(fight){this.teamPlans[team]=fight;continue;}
       }
       if(this.time>65){
         const scores=[0,1,2].map(lane=>{
@@ -1151,6 +1255,7 @@ export class Game {
     }
     const target=this.units.find(u=>u.id===brain.targetId&&u.alive&&this.canSee(h.team,u));
     if(h.channel&&expansionBotMovement(this,h,target,cfg,dt))return;
+    if(cfg.dodge&&sidestepWarning(this,h,dt))return;
     if(!target&&brain.targetId){const seen=this.lastSeen[h.team][brain.targetId];if(seen&&this.time-seen.time<4)brain.goal={x:seen.x,y:seen.y};brain.targetId=null;}
     if(target){
       const dangerous=this.towerThreatOnPath(h,target,target);
@@ -1161,6 +1266,10 @@ export class Game {
       if(!target.alive)return;
       if(expansionBotMovement(this,h,target,cfg,dt))return;
       const d=dist(h,target),reach=h.range+target.r;
+      if(brain.action==='swarm'&&brain.goal){
+        if(d<=reach+h.r*.35)this.basicAttack(h,target);
+        this.moveToward(h,brain.goal,dt);return;
+      }
       if(d<=reach+h.r*.35){
         if(brain.action==='farm'&&target.hp>this.lastHitDamage(h,target)&&this.units.some(u=>u.alive&&u.team===h.team&&u.id!==h.id&&u.targetId===target.id&&dist(u,target)<u.range+target.r+30))return;
         this.basicAttack(h,target);
@@ -1172,10 +1281,6 @@ export class Game {
       h.targetId=null;const dangerous=this.towerThreatOnPath(h,brain.goal);
       if(dangerous){this.waitOutsideTower(h,dangerous,dt);return;}
       this.moveToward(h,brain.goal,dt);
-    }
-    if(cfg.dodge&&h.aiState!=='retreating'){
-      const danger=this.zones.find(z=>z.team!==h.team&&['storm','bomb','wild-slam','maw-bite','colossus-rock'].includes(z.type)&&z.tickIn>0.13&&dist(h,z)<z.r+15)||this.scheduledImpacts.find(z=>z.team!==h.team&&z.executeAt-this.time>.13&&dist(h,z)<z.r+15);
-      if(danger){const dx=h.x-danger.x||1,dy=h.y-danger.y;this.moveDirect(h,dx,dy,dt*.7);h.aiState='dodging';}
     }
   }
   botShop(hero){
@@ -1191,6 +1296,10 @@ export class Game {
     const plan=this.teamPlans[h.team],job=this.assignments[h.team][h.id],foes=this.nearby(h.x,h.y,380).filter(u=>u.alive&&u.team===1-h.team&&!structure(u)&&dist(u,h)<380&&this.canSee(h.team,u)),allies=this.nearby(h.x,h.y,430).filter(u=>u.alive&&u.team===h.team&&dist(u,h)<430);
     const enemyPower=foes.reduce((n,u)=>n+strength(this,u),0),allyPower=allies.reduce((n,u)=>n+strength(this,u),0);
     if(cfg.coordination>.6&&enemyPower>allyPower*1.65&&health<.72){h.brain={action:'retreat'};h.aiState='outnumbered';return;}
+    if(plan.type!=='defend'&&job?.type!=='hold'){
+      if(plan.type==='beast'&&cfg.coordination>.5&&riverJob(this,h,plan,cfg))return;
+      if(answerSwarm(this,h,foes,cfg))return;
+    }
     const lastHit=foes.filter(u=>['footman','archer'].includes(u.kind)&&dist(h,u)<=h.range+u.r+115&&u.hp<=this.lastHitDamage(h,u)*1.8&&!this.towerThreatOnPath(h,u,u)).sort((a,b)=>a.hp-b.hp)[0];
     if(lastHit&&health>.45&&h.attackTimer<.35){h.brain={action:'farm',targetId:lastHit.id};h.aiState='securing last hit';return;}
     if(plan.type==='defend'||job?.type==='hold'){
@@ -1200,7 +1309,7 @@ export class Game {
       h.brain={action:'defend',targetId:defense?.id,goal:pos};h.aiState=(job?.type==='hold'?'holding ':'defending ')+WORLD.lanes[h.lane].name.toLowerCase();return;
     }
     const vulnerable=allies.filter(u=>u.kind==='hero'&&u.id!==h.id).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
-    const specialty=this.online?HEROES[h.heroId].specialty?.id:null;
+    const specialty=HEROES[h.heroId].specialty?.id;
     if((h.heroId==='bulwark'||specialty==='tank')&&vulnerable&&vulnerable.hp/vulnerable.maxHp<.7){
       const aggressor=foes.filter(u=>u.kind==='hero'&&dist(u,vulnerable)<220).sort((a,b)=>dist(a,vulnerable)-dist(b,vulnerable))[0];
       if(aggressor){h.brain={action:'peel',targetId:aggressor.id};h.aiState='protecting '+HEROES[vulnerable.heroId].name;return;}
@@ -1217,10 +1326,7 @@ export class Game {
       const angle=Math.atan2(h.y-threat.y,h.x-threat.x)+(h.id%2?1:-1)*.8;
       h.brain={action:canFlank?'flank':'fight',targetId:threat.id,...(canFlank?{goal:this.safePoint({x:threat.x+Math.cos(angle)*140,y:threat.y+Math.sin(angle)*140},h.r)}:{})};h.aiState=canFlank?'flanking':'fighting';return;
     }
-    if(plan.type==='beast'){
-      const beast=this.units.find(u=>u.id===plan.beastId&&u.alive)||this.units.find(u=>u.alive&&u.team===-1&&u.kind==='beast');
-      if(beast){const pit=WORLD.beastPits.find(p=>p.id===beast.pitId)||beast;h.brain={action:'beast',targetId:this.canSee(h.team,beast)?beast.id:null,goal:{x:pit.x,y:pit.y}};h.aiState='contesting beast';h.lane=beast.lane;return;}
-    }
+    if(plan.type==='beast'&&riverJob(this,h,plan,cfg))return;
     const teammates=this.units.filter(u=>u.kind==='hero'&&u.team===h.team&&u.id!==h.id),behind=teammates.length&&h.level+1.5<teammates.reduce((n,u)=>n+u.level,0)/teammates.length;
     const directed=this.teamOrder(h.team)?.until>this.time;
     const shouldJungle=!directed&&((h.role==='jungler'&&(this.time<150||plan.type==='lanes'||(h.level<12&&this.time%100<45)))||(!foes.some(u=>u.kind==='hero')&&health>.6&&plan.type!=='defend'&&(behind||h.level<8&&this.time%90<25)));
@@ -1255,11 +1361,16 @@ export class Game {
     const friends=this.nearby(h.x,h.y,330).filter(u=>u.alive&&u.team===h.team&&!structure(u)&&dist(h,u)<330);
     const hurt=friends.sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0],foes=this.nearby(h.x,h.y,320).filter(u=>u.alive&&u.team!==h.team&&!structure(u)&&dist(h,u)<320&&this.canSee(h.team,u));
     const order=h.heroId==='bulwark'&&h.brain?.action==='peel'?[0,3,1,2]:h.heroId==='angel'&&hurt?.hp/hurt?.maxHp<.6?[2,0,1,3]:h.heroId==='ember'&&target?.hp/target?.maxHp<.4?[2,3,0,1]:[0,1,2,3];
+    const swarmSkill=h.brain?.action==='swarm'?({arc:0,dragon:1,ranger:2,bulwark:3,seraph:3,prism:2,grubnak:2,knell:3,mirelle:1})[h.heroId]:null;
+    if(swarmSkill!=null)order.unshift(order.splice(order.indexOf(swarmSkill),1)[0]);
     for(const slot of order){
       const a=this.getAbility(h,slot);if(h.level<a.unlock||h.cooldowns[slot]>0||h.mana<a.mana)continue;
       let aim=target?{x:target.x+(target.vx||0)*.35*cfg.lead,y:target.y+(target.vy||0)*.35*cfg.lead}:{x:h.x,y:h.y};
       let should=false;
-      if(FRONTIER_HEROES[h.heroId]){
+      if(h.horde){
+        const customAim=hordeBotAim(this,h,a,target,retreat);should=!!customAim;
+        if(customAim)aim={x:customAim.x,y:customAim.y};
+      }else if(FRONTIER_HEROES[h.heroId]){
         const customAim=frontierBotAim(this,h,a,aim,target,retreat);should=!!customAim;
         if(customAim)aim={x:customAim.x,y:customAim.y};
       }else if(isExpansionHero(h)){
@@ -1276,9 +1387,12 @@ export class Game {
         case 'rift-step':case 'sky-cleave':should=!!target&&!retreat&&dist(h,target)>115&&dist(h,target)<a.range+70&&h.hp/h.maxHp>.5;break;
         default:should=!!target&&dist(h,target)<a.range+target.r&&!retreat;
       }
+      if(slot===swarmSkill&&a.type==='ground'&&dist(h,h.brain.center)<a.range){
+        aim={...h.brain.center};should=true;
+      }
       if(!should)continue;
       if(h.heroId==='bulwark'&&target?.status.stun&&[0,2,3].includes(slot)&&target.status.stun.remaining>.3)continue;
-      if(a.type==='line'||a.type==='cone'||a.type==='ground'&&!['healing-tree','rose-light','forcefield','sanctuary','inspire','marsh-remedy'].includes(a.id)){
+      if(a.type==='line'||a.type==='cone'||a.type==='ground'&&!['warlord-command','healing-tree','rose-light','forcefield','sanctuary','inspire','marsh-remedy'].includes(a.id)){
         aim.x+=(this.random()-.5)*cfg.aimError;aim.y+=(this.random()-.5)*cfg.aimError;
       }
       if(a.mobility||a.id==='rift-step'||a.id==='sky-cleave'){

@@ -1,3 +1,4 @@
+import { WAYPOINTS } from './waypoints.mjs';
 import { HEROES, WORLD } from './data.mjs';
 import { Game } from './engine.mjs';
 
@@ -9,23 +10,25 @@ const TEAMS = [0, 1];
 // View snapshots carry the fields used by the existing battle renderer and HUD.
 // Leave pathfinding, bot state, and enemy inventory/advancement out of the packet.
 const UNIT_FIELDS = [
+  'goblinRole', 'temporary', 'armored', 'frenzyUntil', 'knockedUntil',
   'id', 'kind', 'team', 'x', 'y', 'r', 'hp', 'maxHp', 'alive', 'angle', 'moving', 'vx', 'vy',
   'attackAnim', 'attackTimer', 'status', 'shield', 'shieldTime', 'level', 'range', 'lane', 'tier',
   'name', 'displayName', 'heroId', 'slot', 'bot', 'subtype', 'scale', 'targetId', 'ownerId', 'deathTime',
   'siege', 'noVision', 'stationary', 'guardian', 'revealedUntil', 'respawnIn', 'recallIn',
   'visualAction', 'visualHit', 'visualDeath', 'visualSpawn', 'shieldVisual', 'shieldLayers',
   'magazine', 'resonance', 'channel', 'armAt', 'assembleUntil', 'overclockUntil', 'timeWard',
-  'steadyAim', 'steadyAimUntil', 'streak',
+  'regiment', 'blessing', 'attunement', 'steadyAim', 'steadyAimUntil', 'streak',
 ];
 const PLAYER_FIELDS = [
+  'horde', 'nextPingAt','lastLink','linkReady',
   'mana', 'maxMana', 'cooldowns', 'talents', 'kills', 'deaths', 'assists', 'gold', 'goldEarned',
-  'items', 'lastGoldGain', 'metrics', 'evolution', 'xp', 'xpNext', 'lastDamageAt', 'damage',
+  'items', 'receipt', 'lastGoldGain', 'metrics', 'evolution', 'xp', 'xpNext', 'lastDamageAt', 'damage',
   'attackRate', 'speed', 'baseHp', 'baseMana', 'expansion', 'cosmetics', 'cooldownRefunds',
 ];
 const SNAPSHOT_FIELDS = [
   'matchId', 'time', 'winner', 'stats', 'playerId', 'waveIn', 'waveNumber', 'beastIn', 'beastIndex',
   'units', 'projectiles', 'effects', 'texts', 'events', 'zones', 'scheduledImpacts', 'lastSeen',
-  'attackOrder', 'pendingBeastChoice', 'moveTarget',
+  'attackOrder', 'pendingBeastChoice', 'moveTarget', 'siteReadyAt', 'finalRoster',
 ];
 
 function fields(record, names) {
@@ -131,7 +134,7 @@ export class OnlineMatch {
       case 'moveTo':
         return game.movePlayerTo(mapPoint(action), hero);
       case 'attack':
-        return game.attackNearest(hero);
+        return game.attackNearest(hero,action.priority);
       case 'attackTarget':
         return Number.isSafeInteger(action.targetId) && game.attackTarget(action.targetId, hero);
       case 'cast': {
@@ -142,10 +145,14 @@ export class OnlineMatch {
         return game.recall(hero);
       case 'talent':
         return Number.isInteger(action.level) && typeof action.id === 'string' && game.chooseTalent(hero, action.level, action.id);
+      case 'sell':
+        return typeof action.id === 'string' && game.sellItem(hero, action.id);
+      case 'undoBuy':
+        return typeof action.id === 'string' && game.undoPurchase(hero, action.id);
       case 'buy':
         return typeof action.id === 'string' && game.buyItem(hero, action.id);
       case 'ping':
-        return isLane(action.lane) && game.command(action.order, action.lane, hero);
+        return isLane(action.lane) && game.command(action.order, action.lane, hero, action.quick===true);
       case 'beastLane':
         return Number.isSafeInteger(action.beastId) && game.chooseBeastLane(action.lane, action.beastId, hero);
       default:
@@ -186,6 +193,12 @@ export class OnlineMatch {
     return structuredClone({
       ...fields(game, ['time', 'winner', 'stats', 'waveIn', 'waveNumber', 'beastIn', 'beastIndex']),
       matchId: this.matchId, playerId: player.id, units, effects, projectiles, zones, events, lastSeen,
+      // The final scoreboard includes all six heroes, without any positions or
+      // hidden unit state. Opposing builds remain private until a crystal falls.
+      ...(game.winner==null?{}:{finalRoster:game.units.filter(u=>u.kind==='hero').map(u=>fields(u,
+        ['heroId','team','level','kills','deaths','assists','items','talents','metrics']))}),
+      // Do not leak an opposing rotation through a spent site under fog.
+      siteReadyAt: WAYPOINTS.map((site,i)=>pointVisible(site)?(game.siteReadyAt?.[i]??0):null),
       texts: game.texts.filter(pointVisible),
       scheduledImpacts: game.scheduledImpacts.filter(impact => impact.team === team || pointVisible(impact)),
       attackOrder: control.attackOrder, moveTarget: control.moveTarget, combatCue: control.combatCue,
