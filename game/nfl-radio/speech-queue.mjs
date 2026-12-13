@@ -1,6 +1,6 @@
-import {tryNaturalSpeech,unlockNaturalVoice,naturalVoiceReady} from './natural-voice.mjs';
+import {tryNaturalSpeech,unlockNaturalVoice,naturalVoiceReady,tryBackupSpeech,backupVoiceAvailable} from './natural-voice.mjs';
 import {chooseVoice,readVoiceSettings} from './voice-settings.mjs';
-const DEFAULT_RATE=1.06;
+const DEFAULT_RATE=1;
 const DEVICE_FALLBACK_ERRORS=new Set([
   'voice-unavailable','language-unavailable','synthesis-unavailable','synthesis-failed',
   'network','audio-busy','audio-hardware','speech-start-timeout','speech-timeout','speech-stopped','speech-too-short'
@@ -14,6 +14,8 @@ export function createBrowserSpeechQueue({
   getVoicePreferences=readVoiceSettings,
   renderNatural=tryNaturalSpeech,
   naturalReady=naturalVoiceReady,
+  renderBackup=tryBackupSpeech,
+  backupAvailable=backupVoiceAvailable,
   startTimeoutMs=4000,
   naturalStartTimeoutMs=8000,
   minimumSpeechTimeoutMs=5500,
@@ -24,6 +26,7 @@ export function createBrowserSpeechQueue({
   const listeners=new Set();
   const failedVoices=new Set();
   let current=null;
+  let preferBackup=false;
   let suspended=false;
   let blocked=false;
   let activated=false;
@@ -36,10 +39,21 @@ export function createBrowserSpeechQueue({
   const arm=(fn,ms)=>{clearWatchdog();watchdog=setTimeout(fn,ms);watchdog.unref?.();};
 
   const hasDeviceSpeech=()=>available(synth,Utterance);
-  const canSpeak=()=>hasDeviceSpeech()||(getVoicePreferences().engine==='natural'&&naturalReady());
-  const usableVoices=()=>(synth?.getVoices?.()||[]).filter(v=>!failedVoices.has(v.voiceURI));
+  const canSpeak=()=>hasDeviceSpeech()||backupAvailable()||(getVoicePreferences().engine==='natural'&&naturalReady());
+  const usableVoices=()=>{
+    try{return (synth?.getVoices?.()||[]).filter(v=>!failedVoices.has(v.voiceURI));}
+    catch{return [];}
+  };
+  const resetDevice=()=>{
+    preferBackup=false;
+    failedVoices.clear();
+    for(const item of [...queue,current]){
+      if(item){item.useBackup=false;item.useDeviceDefault=false;item.retries=0;}
+    }
+  };
   const state=()=>({
     available:canSpeak(),
+    usingBackup:current?.renderer==='backup'||(!current&&preferBackup),
     blocked,
     activated,
     suspended,
@@ -63,9 +77,14 @@ export function createBrowserSpeechQueue({
   };
 
   const prepareGesture=()=>{
-    if(getVoicePreferences().engine==='natural')unlockNaturalVoice();
+    // Resume Web Audio while still in the original tap. A browser speech
+    // failure may arrive asynchronously, after user activation has expired.
+    if(backupAvailable()||getVoicePreferences().engine==='natural')unlockNaturalVoice();
     if(!resume())return false;
-    if(blocked){blocked=false;for(const item of queue)item.retries=0;}
+    if(blocked){
+      blocked=false;
+      for(const item of queue){item.retries=0;item.useDeviceDefault=false;item.useBackup=false;}
+    }
     return true;
   };
 
@@ -83,7 +102,7 @@ export function createBrowserSpeechQueue({
     clearWatchdog();
     item.utterance=null;
     current=null;
-    item.cancelNatural?.();item.cancelNatural=null;
+    item.cancelRenderer?.();item.cancelRenderer=null;
     if(item.key)keys.delete(item.key);
     try{
       if(ok)item.onEnd?.();
@@ -98,17 +117,25 @@ export function createBrowserSpeechQueue({
     clearWatchdog();
     current=null; // Ignore cancellation callbacks from the failed attempt.
     activated=false;
-    item.cancelNatural?.();item.cancelNatural=null;
+    item.cancelRenderer?.();item.cancelRenderer=null;
     try{synth?.cancel?.();}catch{}
-    if(DEVICE_FALLBACK_ERRORS.has(error)){
-      const failedVoice=item.utterance?.voice?.voiceURI;
-      if(failedVoice)failedVoices.add(failedVoice);
-      item.useDeviceDefault=hasDeviceSpeech();
-    }
+    const failedVoice=item.utterance?.voice?.voiceURI;
+    if(failedVoice&&DEVICE_FALLBACK_ERRORS.has(error))failedVoices.add(failedVoice);
     item.utterance=null;
     item.retries=(item.retries||0)+1;
     queue.unshift(item); // Preserve FIFO order and the de-duplication key.
-    blocked=error==='not-allowed'||item.retries>1;
+    // A pinned Google voice can fail independently of the phone's default.
+    // Retrying a failed default through that same service cannot fix a
+    // missing speech engine. Switch the same call to independent PCM audio.
+    if(item.renderer==='backup'){
+      preferBackup=false;
+      blocked=true;
+    }else if(backupAvailable()&&(!failedVoice||error==='not-allowed'||item.useDeviceDefault)){
+      item.useBackup=true;
+    }else{
+      item.useDeviceDefault=hasDeviceSpeech();
+      blocked=error==='not-allowed'||item.retries>1;
+    }
     try{item.onError?.(blocked?'speech-blocked':error);}catch{}
     notify();
     if(!blocked)setTimeout(drain,0);
@@ -154,38 +181,54 @@ export function createBrowserSpeechQueue({
     item.spokenRate=Math.max(.5,Math.min(2, (preferences.speed??1)*(1+((item.rate??DEFAULT_RATE)-1)*energy)));
     item.spokenPitch=Math.max(.4,Math.min(1.7, (preferences.pitch??1)*(1+((item.pitch??1)-1)*energy)));
     item.spokenVolume=(preferences.volume??1)*(item.volume??1);
-    if(preferences.engine==='natural'&&(!item.forceDevice||!hasDeviceSpeech())&&!item.useDeviceDefault){
-      let usingNatural=true;
-      const fallback=()=>{
-        if(current!==item||!usingNatural)return;
-        usingNatural=false;
-        item.cancelNatural=null;
-        if(item.started){
-          // A buffer was interrupted. Restore the radio before retrying.
-          clearWatchdog();item.started=false;
-          try{item.onError?.('speech-stopped');}catch{}
-          notify();
-        }
-        speakBrowser(item);
-      };
-      const cancel=renderNatural(item.getText?.()||item.text,{
-        voice:preferences.naturalVoice,rate:item.spokenRate,volume:item.spokenVolume,
-        onStart:()=>{if(current===item&&usingNatural)markStarted(item,2500+item.text.length*130/item.spokenRate);},
-        onEnd:()=>{if(usingNatural)finish(item,true);},
+    if(!item.useBackup&&!item.useDeviceDefault&&preferences.engine==='natural'&&
+       (!item.forceDevice||!hasDeviceSpeech())){
+      renderClip(item,'natural',renderNatural,()=>speakDefault(item,preferences));
+    }else speakDefault(item,preferences);
+  }
+
+  function speakDefault(item,preferences){
+    if(backupAvailable()&&(!hasDeviceSpeech()||item.useBackup||(!item.forceDevice&&
+       (preferences.engine==='backup'||preferBackup)))){
+      renderClip(item,'backup',renderBackup,()=>recover(item,'backup-unavailable'));
+    }else speakBrowser(item);
+  }
+
+  function renderClip(item,renderer,render,onFallback){
+    item.renderer=renderer;
+    notify();
+    let active=true;
+    const valid=()=>active&&current===item;
+    const fallback=()=>{
+      if(!valid())return;
+      active=false;
+      clearWatchdog();
+      item.cancelRenderer?.();item.cancelRenderer=null;
+      if(item.started){
+        item.started=false;
+        try{item.onError?.('speech-stopped');}catch{}
+        notify();
+      }
+      onFallback();
+    };
+    let cancel;
+    const text=item.getText?.()||item.text;
+    try{
+      cancel=render(text,{
+        voice:getVoicePreferences().naturalVoice,rate:item.spokenRate,volume:item.spokenVolume,
+        onStart:()=>{
+          if(!valid())return;
+          if(renderer==='backup')preferBackup=true;
+          markStarted(item,2500+text.length*130/item.spokenRate);
+        },
+        onEnd:()=>{if(valid())finish(item,true);},
         onFallback:fallback
       });
-      if(!usingNatural||current!==item)return;
-      if(cancel){
-        item.cancelNatural=cancel;
-        if(!item.started)arm(()=>{
-          if(current!==item||item.started)return;
-          cancel();
-          fallback();
-        },naturalStartTimeoutMs);
-        return;
-      }
-    }
-    speakBrowser(item);
+    }catch{fallback();return;}
+    if(!valid())return;
+    if(!cancel){fallback();return;}
+    item.cancelRenderer=()=>{active=false;cancel();};
+    if(!item.started)arm(fallback,naturalStartTimeoutMs);
   }
 
   function markStarted(item,estimate){
@@ -197,6 +240,7 @@ export function createBrowserSpeechQueue({
   }
 
   function speakBrowser(item){
+    item.renderer='device';
     if(!hasDeviceSpeech()){recover(item,'not-allowed');return;}
     try{
       const utterance=new Utterance(item.getText?.()||item.text);
@@ -211,12 +255,13 @@ export function createBrowserSpeechQueue({
       else if(item.useDeviceDefault){utterance.rate=1;utterance.pitch=1;}
 
       let done=false;
-      const requestedAt=Date.now();
+      let startedAt;
       utterance.onstart=()=>{
         if(done||current!==item||item.utterance!==utterance)return;
         if(item.started)return;
         const estimate=utterance.text.length*130/(utterance.rate||1);
         const start=()=>{
+          startedAt=Date.now();
           markStarted(item,Math.min(2500,minimumSpeechTimeoutMs/2)+estimate);
           if(current!==item||item.utterance!==utterance)return;
           // Some engines stop without issuing an end callback. Require two
@@ -242,7 +287,7 @@ export function createBrowserSpeechQueue({
         if(!item.started)recover(item,'speech-start-timeout');
         // Some engines report start and end back-to-back without rendering
         // speech. Do not count those callbacks as a completed play.
-        else if(utterance.text.length>=8&&Date.now()-requestedAt<150&&event?.elapsedTime<.15)recover(item,'speech-too-short');
+        else if(utterance.text.length>=8&&Date.now()-startedAt<150&&event&&(event.elapsedTime??0)<.15)recover(item,'speech-too-short');
         else finish(item,true);
       };
       utterance.onerror=event=>{
@@ -250,7 +295,7 @@ export function createBrowserSpeechQueue({
         done=true;
         recover(item,event?.error||'speech-error');
       };
-      arm(()=>{if(current===item)recover(item,'speech-start-timeout');},item.immediate?Math.min(startTimeoutMs,3500):startTimeoutMs);
+      arm(()=>{if(current===item)recover(item,'speech-start-timeout');},!voices.length&&backupAvailable()?Math.min(startTimeoutMs,1500):startTimeoutMs);
       synth.speak(utterance);
     }catch(error){
       recover(item,error?.message||'speech-error');
@@ -310,7 +355,7 @@ export function createBrowserSpeechQueue({
       const interrupted=current;
       current=null;
       clearWatchdog();
-      interrupted.cancelNatural?.();interrupted.cancelNatural=null;
+      interrupted.cancelRenderer?.();interrupted.cancelRenderer=null;
       interrupted.utterance=null;
       try{synth?.cancel?.();}catch{}
       if(interrupted.immediate||interrupted.source==='voice-command'||(item.key&&interrupted.key===item.key)){
@@ -343,7 +388,7 @@ export function createBrowserSpeechQueue({
   };
   const setSuspended=value=>{
     suspended=!!value;
-    if(suspended&&current){const item=current;current=null;clearWatchdog();item.cancelNatural?.();item.cancelNatural=null;queue.unshift(item);try{synth?.cancel?.();}catch{}try{item.onError?.('microphone-paused');}catch{}notify();}
+    if(suspended&&current){const item=current;current=null;clearWatchdog();item.cancelRenderer?.();item.cancelRenderer=null;queue.unshift(item);try{synth?.cancel?.();}catch{}try{item.onError?.('microphone-paused');}catch{}notify();}
     if(!suspended)drain();
     notify();
   };
@@ -354,10 +399,11 @@ export function createBrowserSpeechQueue({
     return ()=>listeners.delete(listener);
   };
 
-  return {enqueue,playNow,unlock,resume,removePending,cancel,setSuspended,subscribe,state,available:canSpeak,usableVoices};
+  return {enqueue,playNow,unlock,resume,removePending,cancel,setSuspended,subscribe,state,available:canSpeak,usableVoices,resetDevice};
 }
 
 export const browserSpeechQueue=createBrowserSpeechQueue();
+export const retryDeviceVoice=()=>browserSpeechQueue.resetDevice();
 export const usableDeviceVoices=()=>browserSpeechQueue.usableVoices();
 export const browserSpeechAvailable=()=>browserSpeechQueue.available();
 export const unlockBrowserSpeech=()=>browserSpeechQueue.unlock();

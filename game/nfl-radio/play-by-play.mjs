@@ -1,4 +1,4 @@
-import {loadNaturalVoice,onNaturalVoiceStatus,startAnnouncerAudio,naturalVoiceReady} from './natural-voice.mjs';
+import {loadNaturalVoice,onNaturalVoiceStatus,startAnnouncerAudio,naturalVoiceReady,backupVoiceAvailable} from './natural-voice.mjs';
 import {readSettings as readRecapSettings} from './game-updates.mjs';
 import {gamePlayerStats,playStatFooter} from './player-stats.mjs';
 import {gameAlert,gameSnapshot,playerAlerts,commentary,applyPreset} from './announcer.mjs';
@@ -7,12 +7,12 @@ import {installTranscript} from './transcript.mjs';
 import {installStatsView,playerVoiceIds,fantasyPoints} from './stats-view.mjs';
 import {installFieldView} from './field-view.mjs';
 import {leagueName,storagePrefix,API,SCOREBOARD_URL} from './league.mjs';
-import {browserSpeechAvailable,usableDeviceVoices,cancelBrowserSpeech,enqueueBrowserSpeech,getBrowserSpeechQueueState,playBrowserSpeechNow,removeQueuedSpeech,resumeBrowserSpeech,unlockBrowserSpeech,onBrowserSpeechQueueState} from './speech-queue.mjs';
+import {browserSpeechAvailable,usableDeviceVoices,retryDeviceVoice,cancelBrowserSpeech,enqueueBrowserSpeech,getBrowserSpeechQueueState,playBrowserSpeechNow,removeQueuedSpeech,resumeBrowserSpeech,unlockBrowserSpeech,onBrowserSpeechQueueState} from './speech-queue.mjs';
 import {configureRadioMix,setRadioDucked} from './radio-audio-bridge.mjs';
 import {PLAY_TYPES,formatPlay,mergePlayers,summaryPlayers,rosterPlayers,shouldAnnouncePlay} from './play-formatter.mjs';
 import {createPlayTracker,playIdentity,playsFromSummary} from './play-tracker.mjs';
 import {STORAGE_KEY,readPlayByPlaySettings,settingsForGame,selectedGameIds,normalizeScoreInterval} from './play-settings.mjs';
-import {readVoiceSettings,saveVoiceSettings,englishVoices,playVoiceOptions,SYSTEM_VOICE,chooseVoice,englishMale} from './voice-settings.mjs';
+import {readVoiceSettings,saveVoiceSettings,englishVoices,playVoiceOptions,SYSTEM_VOICE,chooseVoice} from './voice-settings.mjs';
 export {readPlayByPlaySettings,selectedGameIds,normalizeScoreInterval,DEFAULT_SCORE_INTERVAL_MINUTES,MAX_SCORE_INTERVAL_MINUTES} from './play-settings.mjs';
 export const PLAY_POLL_MS=5000;
 
@@ -171,9 +171,10 @@ export function installLivePlayByPlay(){
     const silent=voiceSettings.volume===0;
     const pending=!state.activated&&!state.starting&&!state.speaking&&(settings.enabled||recapsEnabled);
     $('resumeVoice').hidden=silent||!state.available||(!state.blocked&&!pending);
+    const backup=state.usingBackup||voiceSettings.engine==='backup';
     for(const id of ['fixSound','fixSoundSettings']){
-      $(id).textContent=silent?'Unmute voice':'Fix sound';
-      $(id).title=silent?'Restore announcer volume and test the voice':'Switch to system voice at full announcer volume and play a test';
+      $(id).textContent=silent?'Unmute voice':backup||!backupVoiceAvailable()?'Use browser voice':'Use backup voice';
+      $(id).title='Switch voices and play a sound check at full announcer volume';
     }
     const candidate=events.find(e=>String(e.id)===currentRadioId())||currentEvent();
     const follow=$('followForSpeech');
@@ -185,7 +186,7 @@ export function installLivePlayByPlay(){
     const indicator=$('speechIndicator');
     const queue=state.queued?` · ${state.queued} queued`:'';
     let message='Play calls off',tone='off';
-    if(!state.available){message='Device voice unavailable · try English male to load Fenrir';tone='attention';}
+    if(!state.available){message='Voice unavailable in this browser';tone='attention';}
     else if(silent){message='Voice volume is muted';tone='attention';}
     else if(state.blocked||pending){message=(state.blocked?'Voice needs a tap':'Tap to start voice')+queue;tone='attention';}
     else if(state.suspended){message='Voice paused for microphone'+queue;tone='attention';}
@@ -206,7 +207,7 @@ export function installLivePlayByPlay(){
     indicator.dataset.tone=tone;
     if($('voiceHealth').textContent!==message)$('voiceHealth').textContent=message;
     $('lastSpoken').textContent=lastSpoken?`Last play call ${lastSpoken}`:'';
-    if(state.blocked||state.starting)showVoiceName();
+    showVoiceName(state);
     paintReplayButtons(state);
   };
   const modeOptions=[['','Use default'],['every','All players'],['touchdowns','Touchdowns only'],['players','Followed players only'],['scores','Score changes only'],['off','Mute this game']];
@@ -277,19 +278,18 @@ export function installLivePlayByPlay(){
     paintListeningGames();paintVoiceState();
     emit('voice-state',{enabled:settings.enabled,muted:muted()});
   };
-  function showVoiceName(){
+  function showVoiceName(state=getBrowserSpeechQueueState()){
     const voice=chooseVoice(usableDeviceVoices(),voiceSettings.voiceURI);
     const useModel=voiceSettings.engine==='natural'&&naturalVoiceReady();
-    const device=voice?.name||'System default';
-    const name=useModel?(voiceSettings.naturalVoice==='af_heart'?'Heart':'Fenrir · American male'):device;
-    const extra=!useModel&&!voiceSettings.voiceURI&&!englishMale(voice)?' · Male voice unavailable or unlabeled':'';
-    const label='Voice · '+name+extra;
+    const backup=state.usingBackup||voiceSettings.engine==='backup';
+    const name=backup?'Backup · US English':useModel?(voiceSettings.naturalVoice==='af_heart'?'Heart':'Fenrir'):voice?.name||'Browser default · US English';
+    const label='Voice · '+name;
     if($('voiceName').textContent!==label)$('voiceName').textContent=label;
   }
   const paintVoiceList=()=>{
     showVoiceName();
-    const voices=englishVoices(globalThis.speechSynthesis?.getVoices?.()||[]),select=$('voiceSelect');
-    select.replaceChildren(element('option','Automatic · English male preferred',{value:''}),element('option','System default',{value:SYSTEM_VOICE}));
+    const voices=englishVoices(usableDeviceVoices()),select=$('voiceSelect');
+    select.replaceChildren(element('option','Automatic · Google US English if available',{value:''}),element('option','System default',{value:SYSTEM_VOICE}));
     for(const voice of voices)select.append(element('option',`${voice.name} · ${voice.lang}`,{value:voice.voiceURI}));
     if(voiceSettings.voiceURI&&voiceSettings.voiceURI!==SYSTEM_VOICE&&!voices.some(v=>v.voiceURI===voiceSettings.voiceURI))select.append(element('option','Saved voice unavailable · using automatic',{value:voiceSettings.voiceURI}));
     select.value=voiceSettings.voiceURI;
@@ -499,48 +499,33 @@ export function installLivePlayByPlay(){
       onEnd:()=>status(settings.enabled?'Ready for the next matching play.':'Voice is ready.')
     });
   }
-  function fixSound(){
-    const unmute=voiceSettings.volume===0;
-    voiceSettings.volume=1;
-    const device=!!globalThis.speechSynthesis&&typeof globalThis.SpeechSynthesisUtterance==='function';
-    if(!device&&!naturalVoiceReady()){$('testMaleVoice').click();return;}
-    if(!unmute){
-      if(device){voiceSettings.engine='device';voiceSettings.voiceURI=SYSTEM_VOICE;}
-      else voiceSettings.engine='natural';
-      voiceSettings.speed=1;voiceSettings.pitch=1;
+  function testVoice(){
+    // No scoreboard, live game, radio stream or microphone required. Start
+    // playback synchronously within the tap, ahead of any stalled calls.
+    if(voiceSettings.volume===0){
+      voiceSettings.volume=1;saveVoiceSettings(voiceSettings);paintControls();
     }
-    saveVoiceSettings(voiceSettings);
-    if(muted())setMute(0);
-    paintVoiceList();paintControls();
-    const help=document.querySelectorAll('.voiceHelpNote');
-    for(const note of help){
-      note.hidden=false;
-      note.textContent=(unmute?'Voice unmuted. ':device?'Using system voice at 100%. ':'Using downloaded voice at 100%. ')+
-        'Listen for a tone and “Sound check.” Tone only? Try English male or Fenrir. Neither? Check media volume and Bluetooth output.';
-    }
-    startAnnouncerAudio(voiceSettings.volume);
-    // Run in the click gesture, ahead of any stalled play. playNow hands the
-    // interrupted live call back to the queue and ignores its late callbacks.
-    playOnDemand('Sound check. You should hear this on your device.',{
+    playOnDemand('Sound check. First down and ten.',{
       source:'voice-test',key:'voice-test',rate:1,pitch:1
     });
-  }
-  $('fixSound').onclick=$('fixSoundSettings').onclick=fixSound;
-  $('testMaleVoice').onclick=()=>{
-    const voice=globalThis.SpeechSynthesisUtterance&&chooseVoice(usableDeviceVoices());
-    voiceSettings.volume=voiceSettings.volume||1;
-    voiceSettings.naturalVoice='am_fenrir';
-    voiceSettings.voiceURI='';
-    voiceSettings.engine=englishMale(voice)?'device':'natural';
-    saveVoiceSettings(voiceSettings);paintVoiceList();paintControls();
-    if(!englishMale(voice)&&!naturalVoiceReady()){
-      openSettings('voice');
-      $('loadNaturalVoice').scrollIntoView({block:'center'});
-      $('naturalVoiceStatus').textContent='No English male device voice was identified. Download Fenrir to hear an American male announcer. First download may exceed 100 MB.';
-      return;
+    for(const note of document.querySelectorAll('.voiceHelpNote')){
+      note.hidden=false;
+      note.textContent='Listen for “Sound check. First down and ten.” If it’s silent, switch voices above.';
     }
-    playOnDemand('First and ten. Your English announcer is ready.',{source:'voice-preview',key:'voice-preview'});
-  };
+  }
+  function switchVoice(){
+    if(voiceSettings.volume!==0){
+      const backup=getBrowserSpeechQueueState().usingBackup||voiceSettings.engine==='backup';
+      voiceSettings.engine=backup||!backupVoiceAvailable()?'device':'backup';
+      voiceSettings.voiceURI='';voiceSettings.speed=1;voiceSettings.pitch=1;
+      retryDeviceVoice();
+    }
+    voiceSettings.volume=1;
+    saveVoiceSettings(voiceSettings);
+    paintVoiceList();paintControls();testVoice();
+  }
+  $('fixSound').onclick=$('fixSoundSettings').onclick=switchVoice;
+  $('testVoice').onclick=$('previewVoice').onclick=testVoice;
   function enqueueScores({manual=false}={}){
     const games=manual?currentBoard():currentBoard().filter(e=>rule(e.id).mode!=='off'&&(settings.includeRadioGame||onAirGame()!==String(e.id)));
     const speech=buildScoreUpdateSpeech(games,{selectedIds:monitored(),scope:settings.scoreScope});
@@ -696,12 +681,17 @@ export function installLivePlayByPlay(){
   onNaturalVoiceStatus(message=>{
     $('naturalVoiceStatus').textContent=message;showVoiceName();
   });
-  $('voiceEngine').onchange=()=>{voiceSettings.engine=$('voiceEngine').value;saveVoiceSettings(voiceSettings);showVoiceName();};
+  $('voiceEngine').onchange=()=>{
+    retryDeviceVoice();voiceSettings.engine=$('voiceEngine').value;
+    saveVoiceSettings(voiceSettings);paintVoiceList();paintControls();
+  };
   $('naturalVoice').onchange=()=>{voiceSettings.naturalVoice=$('naturalVoice').value;saveVoiceSettings(voiceSettings);showVoiceName();};
-  $('loadNaturalVoice').onclick=async()=>{const button=$('loadNaturalVoice');button.disabled=true;try{await loadNaturalVoice();voiceSettings.engine='natural';voiceSettings.naturalVoice=$('naturalVoice').value;saveVoiceSettings(voiceSettings);paintControls();showVoiceName();}catch(error){$('naturalVoiceStatus').textContent=error.message+' Device voice remains available.';}finally{button.disabled=false;}};
-  $('voiceSelect').onchange=()=>{voiceSettings.voiceURI=$('voiceSelect').value;saveVoiceSettings(voiceSettings);showVoiceName();};
+  $('loadNaturalVoice').onclick=async()=>{const button=$('loadNaturalVoice');button.disabled=true;try{await loadNaturalVoice();retryDeviceVoice();voiceSettings.engine='natural';voiceSettings.naturalVoice=$('naturalVoice').value;saveVoiceSettings(voiceSettings);paintControls();showVoiceName();}catch(error){$('naturalVoiceStatus').textContent=error.message+' Device voice remains available.';}finally{button.disabled=false;}};
+  $('voiceSelect').onchange=()=>{
+    retryDeviceVoice();voiceSettings.engine='device';voiceSettings.voiceURI=$('voiceSelect').value;
+    saveVoiceSettings(voiceSettings);paintControls();
+  };
   $('voiceStyle').onchange=()=>{voiceSettings.style=$('voiceStyle').value;saveVoiceSettings(voiceSettings);};
-  $('previewVoice').onclick=()=>playOnDemand(commentary(tracker.history(viewedGame).at(-1)||{text:'First down! A gain of 23 yards.',important:true,yards:23},{style:voiceSettings.style,stats:statsByGame.get(viewedGame),points:fantasyPoints}),{source:'voice-preview',key:'voice-preview',...playVoiceOptions({},voiceSettings.style)});
   $('speakLatestPlays').onclick=()=>{const latest=tracker.history(viewedGame).at(-1);if(latest)replayPlay(latest);else status('No plays are available to replay.');};
   $('speakScoresNow').onclick=()=>{unlockBrowserSpeech();enqueueScores({manual:true});};
   $('transcriptGame').onchange=()=>{viewedGame=$('transcriptGame').value;paintHero();};

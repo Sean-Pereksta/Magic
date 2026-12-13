@@ -242,7 +242,7 @@ test('volume zero never announces speech or ducks the station and leaves no stal
 
 test('a false start cannot mark a live play as speaking and retries without a pinned voice',async()=>{
  const spoken=[],hooks=[];
- const synth={speaking:false,getVoices:()=>[{voiceURI:'local',name:'Local',localService:true,lang:'en-US'}],cancel(){},speak:u=>spoken.push(u)};
+ const synth={speaking:false,getVoices:()=>[{voiceURI:'local',name:'Google US English',localService:true,lang:'en-US'}],cancel(){},speak:u=>spoken.push(u)};
  const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,healthCheckMs:8});
  q.enqueue('First down',{key:'first',onStart:()=>hooks.push('duck')});
  assert.equal(spoken[0].voice.voiceURI,'local');
@@ -315,4 +315,62 @@ test('downloaded male speech runs independently when the browser lacks native sp
  starts[1].options.onFallback();
  assert.equal(q.state().blocked,true);assert.equal(q.state().speaking,false);
  q.cancel();
+});
+
+test('failed Google and system voices pass the same call to the backup and keep later plays in order',async()=>{
+ const device=[],clips=[],ended=[];
+ const synth={getVoices:()=>[{name:'Google US English',voiceURI:'google',lang:'en-US'}],cancel(){},speak:u=>device.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,backupAvailable:()=>true,
+  renderBackup:(text,callbacks)=>{clips.push({text,...callbacks});return ()=>{};}});
+ q.playNow('Sound check.',{onEnd:()=>ended.push('test')});
+ q.enqueue('First down.',{key:'1',onEnd:()=>ended.push('play')});
+ assert.equal(device[0].voice.voiceURI,'google');
+ device[0].onerror({error:'network'});await sleep(5);
+ assert.equal(device[1].voice,undefined);
+ device[1].onerror({error:'synthesis-failed'});await sleep(5);
+ assert.equal(clips[0].text,'Sound check.');
+ assert.equal(q.state().speaking,false);
+ clips[0].onStart();device[1].onend();
+ assert.equal(q.state().usingBackup,true);
+ assert.equal(q.state().speaking,true);
+ clips[0].onEnd();await sleep(5);
+ assert.equal(clips[1].text,'First down.');
+ clips[1].onStart();clips[1].onEnd();
+ assert.deepEqual(ended,['test','play']);
+ assert.equal(device.length,2);
+ q.resetDevice();q.playNow('Retry browser.');
+ assert.equal(device[2].voice.voiceURI,'google');
+ q.cancel();
+});
+
+test('no speech API still supports test and live speech with cancellation and stale callbacks ignored',async()=>{
+ const clips=[];
+ const q=createBrowserSpeechQueue({synth:null,Utterance:null,backupAvailable:()=>true,
+  renderBackup:(text,callbacks)=>{clips.push({text,...callbacks});return ()=>{};}});
+ assert.equal(q.available(),true);
+ q.enqueue('Live call',{key:'1'});
+ clips[0].onStart();
+ q.playNow('Sound check.');
+ assert.equal(clips[1].text,'Sound check.');
+ clips[1].onStart();clips[1].onEnd();await sleep(5);
+ clips[0].onStart();clips[0].onEnd();
+ assert.equal(q.state().starting,true);
+ assert.equal(clips[2].text,'Live call');
+ clips[2].onStart();clips[2].onEnd();
+ assert.equal(q.state().queued,0);assert.equal(q.state().speaking,false);
+});
+
+test('backup failure stops retries, keeps calls and permits another gesture to resume',async()=>{
+ const clips=[];
+ const q=createBrowserSpeechQueue({synth:null,Utterance:null,backupAvailable:()=>true,
+  renderBackup:(text,callbacks)=>{clips.push({text,...callbacks});return ()=>{};}});
+ q.playNow('First down.');
+ clips[0].onFallback();await sleep(5);
+ assert.equal(q.state().blocked,true);
+ assert.equal(q.state().queued,1);
+ assert.equal(clips.length,1);
+ q.unlock();
+ assert.equal(clips[1].text,'First down.');
+ clips[1].onStart();clips[1].onEnd();
+ assert.equal(q.state().blocked,false);
 });

@@ -112,7 +112,7 @@ The current-game card and transcript follow a monitored game; use the game selec
 
 - **Every Play**, **Touchdowns**, and **Selected Players** control new play calls. Tap a mode to enable speech, or use **Voice on** to pause announcements while the transcript keeps updating. The first snapshot loads history silently.
 - **Selected Players** opens the searchable rosters for both teams. Selections are stored per game. Athlete IDs cover all participant roles; unique full/abbreviated names cover play records with no participant IDs. Ambiguous initials are never guessed.
-- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Automatic prefers an identifiable English male voice, with installed voices first among matches. An explicit device voice selection takes precedence. Browser voice labels vary by phone.
+- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Automatic prefers basic Google US English, then the browser's default for en-US. An explicit device voice selection takes precedence. Browser voice labels vary by phone.
 - Automatic score summaries remain separate from play filters. Set their interval to **0** for play calls only. Detailed game updates use the same formatter and voice queue; when live play calls are enabled, automatic detailed recaps omit duplicate play details. Manual replay remains available.
 - `play-formatter.mjs` rewrites supported passes, runs, sacks, and kicks from explicit ESPN facts. Penalties, reviews, return/fumble sequences, missed/blocked kicks, and unfamiliar forms keep a cleaned version of their original detail. It never infers the previous play's team from the next possession.
 - `play-tracker.mjs` combines ESPN drive history with the scoreboard last play, sorts plays, and deduplicates by ESPN play ID across polls and corrected/replayed snapshots. Corrections update the transcript without another announcement. Each game retains 60 visible plays; seen IDs last for the monitored session so scrolling history out cannot cause replay.
@@ -156,12 +156,17 @@ confirmation use the enabling tap. If no games are followed, the displayed
 current-week game is followed automatically. The initial history stays silent
 and new matching plays are spoken. The radio volume slider affects only stations.
 
-English male chooses and tests a matching device voice. When none is identified,
-it opens the opt-in Fenrir download. Unmute voice restores voice volume. Fix sound
-switches to the system default at full announcer volume, tests it and returns
-interrupted live calls to the queue. Re-select English male to restore the
-preference. A voice engine can report playback without sound reaching an
-earpiece. Check media volume and Bluetooth routing on the actual device.
+**Test voice** plays “Sound check. First down and ten.” without needing game
+data. Testing with voice volume at zero restores announcer volume. A missing,
+failed or stalled browser voice triggers a second speech path for the same
+call. The bundled US English Pico worker loads on demand and sends PCM to
+Web Audio, independent of radio volume. The queue uses it for later calls
+in the same session. The optional neural voice download is separate.
+
+Browsers cannot tell whether the user heard a device utterance. If the browser
+reports a successful call but stays silent, **Use backup voice** switches to
+Pico and tests it. **Use browser voice** retries automatic selection. These
+explicit choices persist. Both preserve interrupted live calls.
 
 ## Voice recovery and rotation fields
 
@@ -175,9 +180,7 @@ Missing positions remain unavailable. Delayed data is labeled. Home attacks righ
 and away attacks left in this fixed schematic (not actual stadium direction).
 
 Except for Brief, calls normally lead with the play's starting down and distance, including goal-to-go.
-Browser speech retains utterances and queues calls FIFO. A failed start or missing
-completion retries the head item once; repeated failure or autoplay blocking keeps
-the backlog and shows Resume voice. Tapping resumes in order. Ordinary queued calls expire after 45 seconds and important plays after 90 seconds. Microphone interruptions
+Browser speech retains utterances and queues calls FIFO. A failed named voice retries with the browser default. If the browser cannot speak, the app tries the backup voice. If all playback paths fail, the app retains the backlog and shows Resume voice. Tapping resumes in order. Ordinary queued calls expire after 45 seconds and important plays after 90 seconds. Microphone interruptions
 retain the current call. Queued ESPN wording corrections are read when their turn
 arrives rather than silently dropping the call. Existing mode/player filters and
 intentional voice disabling still apply; historical backfill is not auto-narrated.

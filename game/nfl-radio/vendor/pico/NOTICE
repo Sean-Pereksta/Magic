@@ -1,0 +1,24 @@
+SVOX Pico speech synthesizer
+Copyright 2008–2009 SVOX AG, Baslerstr. 30, 8048 Zuerich, Switzerland
+Copyright 2009 The Android Open Source Project
+FFT routines adapted from work by Takuya OOURA, copyright 1996–2001.
+
+svoxpico.wasm and svoxpico.mjs (originally svoxpico.js) are distributed
+unchanged from @echogarden/svoxpico-wasm 0.2.0 by the Echogarden project.
+https://github.com/echogarden-project/svoxpico-wasm
+
+en-US_ta.bin and en-US_lh0_sg.bin are the original US English resources
+from the Android SVOX Pico project, distributed unchanged.
+https://github.com/naggety/picotts/tree/21089d223e177ba3cb7e385db8613a093dff74b5/pico/lang
+
+   Copyright (c) 2009, The Android Open Source Project
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+   See LICENSE for the full Apache License, Version 2.0.
