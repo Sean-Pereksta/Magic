@@ -1,14 +1,16 @@
 import { ROOM_LAYOUT_BY_ID, roomForPoint } from "./hearthmouse-circulation-layout.mjs";
-import { outdoorGrassCover } from "./hearthmouse-kingdom-outdoors.mjs";
-import { makeHunter, makeSilkWeb } from "./hearthmouse-hunter-models.mjs";
+import { lineUpDive, circuit, owlCover, owlSees, flyOwl, bankOwl, rememberOwlTarget } from "./hearthmouse-owl-hunt.mjs";
+import { aim, updateAim, skillLevel, contactTime, missed, canChain } from "./hearthmouse-interception.mjs";
+import { spiderHunt, mountWeb, touchWeb, unmountWeb, disposeSilk } from "./hearthmouse-spider-hunt.mjs";
+import { makeHunter } from "./hearthmouse-hunter-models.mjs";
 
 // Dimensions are in world metres, measured at the feet and forward of the rig.
 // Each hunter has a different reliable escape, even at the fastest settings.
 export const HUNTERS = {
   owl: {
-    name: "Barn owl", tip: "Creep through tall grass, shelter under a roof or turn as it dives.",
+    name: "Barn owl", tip: "Hide under berry bushes or roofs. Wait out the circle or sidestep at the flash.",
     detect: 8.3, speed: 2.24, range: 4.5, windup: .76, recovery: 1.86, lead: .71,
-    height: .41, width: .145, reach: .21, bite: .12, rise: 1.76, sound: 462,
+    height: .41, width: .145, reach: .25, bite: .15, rise: 1.91, sound: 462,
   },
   snake: {
     name: "Rat snake", tip: "Creep past it. Jump over the low strike.",
@@ -16,7 +18,7 @@ export const HUNTERS = {
     height: .15, width: .076, reach: .2, bite: .13, rise: .14, sound: 3100,
   },
   spider: {
-    name: "Jumping spider", tip: "Sidestep its leap. Creep up to gather silk without alerting it.",
+    name: "Jumping spider", variant:"jumper", tip: "Sidestep the leap and watch for a second. Creep up to gather silk.",
     detect: 5.3, speed: 1.38, range: 2.8, windup: .61, recovery: 1.47, lead: .75,
     height: .157, width: .089, reach: .23, bite: .15, rise: 1.08, sound: 1180,
   },
@@ -55,11 +57,23 @@ const huntsman = {
   detect:6.1, range:1.39, windup:.46, recovery:.79, lead:.87, rise:1.24,
   tip:"It clings to walls and sprints after you. Break sight, then double back during its leap.",
 };
+const cellar = {
+  ...HUNTERS.spider, name:"Cellar spider", variant:"cellar", speed:1.51,
+  detect:4.9, range:2.09, windup:.51, rise:1.34, recovery:1.24, lead:.8,
+  tip:"Look above the silk. Move sideways as the spider drops and avoid its line of fire.",
+};
+const broodmother = {
+  ...HUNTERS.spider, name:"Broodmother", variant:"broodmother", speed:1.72,
+  detect:4.2, range:1.96, windup:.53, width:.11, height:.18, reach:.28, bite:.17,
+  tip:"Her spiderlings sound the alarm. Creep slowly to gather the three bundles of silk.",
+};
 export function hunterProfile(room, night) {
   const species = hunterForRoom(room,night);
   if (species!=="spider") return HUNTERS[species];
-  if (room==="basement" || room==="children" && night>=11) return huntsman;
-  if (room==="study" || room==="bedroom") return houseSpider;
+  if (room==="basement") return huntsman;
+  if (room==="children") return cellar;
+  if (room==="bedroom") return broodmother;
+  if (room==="study") return houseSpider;
   return HUNTERS.spider;
 }
 
@@ -139,6 +153,7 @@ function territory(engine, room, rig, pressure) {
   const h = {
     room, rig, type, species, floor, solids, pressure, id: "hunter-" + species,
     variant:type.variant, stuck:0, gather:0, cleared:false, climbDir:0, climb:0, tilt:0, nextClimb:0,
+    level:skillLevel(engine), pursuit:0, dodgeBias:0, locked:false, sneaking:false,
     orbit:0, rest:0, perched:0, bank:0, look:0, scentTime:0,
     x: 0, z: 0, y: floor + (species === "owl" ? 1.91 : 0), yaw: 0,
     minX: b.minX + .2, maxX: b.maxX - .2, minZ: b.minZ + .2, maxZ: b.maxZ - .2,
@@ -155,10 +170,18 @@ function territory(engine, room, rig, pressure) {
     if (walkable(h, x, z, x, z)) h.points.push({x,z});
   }
   if(species==="spider") h.site=silkSite(h);
+  if(species==="owl" && h.points.length) {
+    // Pick the bird's starting position independently of the mouse.
+    const index=(engine.snapshot.night*11+(engine.__giantCampaign?.layout??0)*7)%h.points.length;
+    const {x,z}=h.points[index];
+    Object.assign(h,{x,z,yaw:Math.atan2(-5.25-x,10.2-z),initialized:true});
+  }
   return h;
 }
 
 function go(h, phase, duration) {
+  if (phase==="patrol" || phase==="windup") h.sneaking=false;
+  if (phase!=="strike" && phase!=="windup") h.locked=false;
   h.phase = phase; h.duration = duration; h.progress = 0; h.speed = 0;
 }
 
@@ -221,6 +244,12 @@ function silkSite(h) {
         if(wx<minX||wx>maxX||wz<minZ||wz>maxZ) continue;
         if(!walkable(h,x,z,wx,wz)||!walkable(h,wx-.34*nz,wz+.34*nx,wx+.34*nz,wz-.34*nx)) continue;
         let rise=Math.min(1.64,b.maxY-floor-.14),overhang=0;
+        // The children's room ceiling is decorative (underside at 2.96 m).
+        // A tall wall can support a measured crawl beneath it.
+        if(h.variant==="cellar" && b.maxY-floor>=2.9){
+          rise=2.96-h.type.height-.005;
+          overhang=Math.min(1.61,nx===1?maxX-x:nx===-1?x-minX:nz===1?maxZ-z:z-minZ);
+        }
         for (const top of h.solids) {
           if(top===b||top.active===false||top.minY<floor+.4||top.minY>floor+rise+.22||
             x<top.minX||x>top.maxX||z<top.minZ||z>top.maxZ) continue;
@@ -240,58 +269,7 @@ function silkSite(h) {
   return best;
 }
 
-function mountWeb(engine,state,h) {
-  if(!h.site||h.cleared) return;
-  const {wx,wz,nx,nz}=h.site;
-  const web=state.web??=makeSilkWeb(state.I);
-  web.root.position.set(wx,h.floor,wz);
-  web.root.rotation.y=Math.atan2(nx,nz);
-  web.root.scale.setScalar(1);
-  web.material.emissiveIntensity=.64;
-  engine.scene.add(web.root);
-}
-
-function touchWeb(engine,state,h,dt) {
-  const {site}=h;
-  if(!site||h.cleared) return;
-  const {wx,wz,nx,nz}=site, p=engine.playerPosition;
-  const dx=p.x-wx,dz=p.z-wz;
-  const along=dx*nx+dz*nz, across=dx*nz-dz*nx;
-  const close=(engine.playerElevation??0)-h.floor<.2 && Math.abs(across)<.4 && Math.abs(along-.09)<.27;
-  if(!close) {
-    h.stuck=0;
-    h.gather=0;
-    h.full=false;
-    state.web.material.emissiveIntensity=.64;
-    return;
-  }
-  const speed=Math.hypot(engine.playerVelocity.x,engine.playerVelocity.z);
-  if(h.stuck>0 || speed>.62 && engine.__giantCampaign?.mode!=="exploration") {
-    if(!h.stuck) {
-      engine.audio?.noise?.(.09,.21,2800);
-      engine.showMessage?.("Snagged! Keep moving to tear the silk.",1.1);
-    }
-    h.stuck+=dt;
-    // The vibration locates the web, never a hidden mouse beyond it.
-    h.targetX=wx; h.targetZ=wz;
-    h.memory=2.35;
-    if(h.phase==="patrol") {go(h,"alert",.21);h.steerTime=0;}
-    state.web.material.emissiveIntensity=1.35+.55*Math.sin(20*h.stuck);
-    state.web.root.scale.y=1+.07*Math.sin(39*h.stuck);
-    if(speed>.17) h.gather+=dt;
-    if(h.gather<.86 && h.stuck<2.35) return;
-  } else {
-    state.web.material.emissiveIntensity=1.28;
-    if(h.full || (h.gather+=dt)<.29) return;
-  }
-  if(!h.stuck && !engine.collectWebSilk?.(h.variant==="weaver"?2:1)) {
-    h.full=true;
-    return;
-  }
-  h.stuck=0; h.cleared=true;
-  state.web.root.removeFromParent();
-  engine.audio?.tone?.(1160,.12,.042,"triangle",650);
-}
+const hunterActions={walkable,blocked,go,steer,prepare};
 
 // Advance along a measured L-shaped path from floor to wall to underside.
 // A startled climber can launch directly from its current attachment point.
@@ -312,27 +290,10 @@ function climbSeam(h,dt) {
   }
   if(!h.climb) {
     h.climbDir=0;
-    h.nextClimb=h.variant==="weaver"?1.1:3.9;
+    h.nextClimb=h.variant==="cellar"?.42:h.variant==="weaver"?1.1:3.9;
     h.steerTime=0;
     nextPatrol(h);
   }
-}
-
-const perch={x:-1.26,z:11.3};
-function owlCircuit(h,dt) {
-  h.orbit+=dt;
-  if (h.orbit>5 && walkable(h,h.x,h.z,perch.x,perch.z)) {
-    if (Math.hypot(perch.x-h.x,perch.z-h.z)>.045) {
-      steer(h,perch.x,perch.z,h.type.speed*.8,dt);
-    } else {
-      h.speed=0; h.rest+=dt;
-      if(h.rest>=2.2) {h.orbit=0; h.rest=0; h.steerTime=0;}
-    }
-    return;
-  }
-  const x=(h.minX+h.maxX)*.5+Math.sin(h.orbit*1.13)*(h.maxX-h.minX)*.34;
-  const z=(h.minZ+h.maxZ)*.5+Math.cos(h.orbit*1.13)*(h.maxZ-h.minZ)*.32;
-  steer(h,x,z,h.type.speed*.83,dt);
 }
 
 function animateFlight(h,dt,oldYaw,time) {
@@ -342,22 +303,37 @@ function animateFlight(h,dt,oldYaw,time) {
   const bank=h.speed?clamp(Math.atan2(Math.sin(yawDelta),Math.cos(yawDelta))*-3,-.32,.32):0;
   h.bank+=(bank-h.bank)*Math.min(1,dt*6);
   const heading=Math.atan2(h.targetX-h.x,h.targetZ-h.z)-h.yaw;
-  const look=h.phase==="alert"?clamp(Math.atan2(Math.sin(heading),Math.cos(heading)),-1.5,1.5):
+  const look=h.phase==="alert" || h.phase==="circle"?clamp(Math.atan2(Math.sin(heading),Math.cos(heading)),-1.5,1.5):
     h.phase==="patrol"?Math.sin(1.62*time)*(.45+1.08*h.perched):0;
   h.look+=(look-h.look)*Math.min(1,dt*8);
 }
 
+
 function flightSeconds(h, d) {
-  const time = h.species === "owl" ? .5 + d*.047 : h.species === "spider" ? .36 + d*.058 : .14 + d*.078;
-  return time / (1 + .16*h.pressure);
+  return (.14+d*.078)/(1+.16*h.pressure);
 }
 
-function prepare(engine, h) {
+function prepare(engine, h, attack) {
   const p = engine.playerPosition, v = engine.playerVelocity, type = h.type;
-  const overrun = h.species === "snake" ? .59 : h.species === "ferret" ? .32 : 0;
-  go(h, "windup", Math.max(.29,type.windup * (1 - .22*h.pressure) * (h.chain ? .82 : 1)));
-  // Estimate where a runner will be at impact, then commit at the FIRST
-  // warning. A late swerve remains effective, even on Nightmare.
+  const windup=Math.max(.29,type.windup*(1-.22*h.pressure)*(h.chain?.82:1));
+  h.startX=h.x; h.startZ=h.z; h.startY=h.y;
+  h.lastClear=0;
+  if(h.species==="owl" || h.species==="spider") {
+    h.locked=false;
+    // Reuse a flat breadcrumb buffer across leaps. Retreat can retrace the
+    // actual curved path if the landing is on an inaccessible shelf.
+    h.arc??=[];
+    h.arc.length=0;
+    h.arc.push(h.x,h.y,h.z);
+    h.attack=attack??(h.species==="owl"?"dive":"leap");
+    h.grounded=false;
+    go(h,"windup",attack==="fang"?.2:attack==="grab"?.28:windup);
+    aim(engine,h,0);
+    h.totalTime=h.duration+contactTime(h,Math.hypot(h.endX-h.x,h.endZ-h.z));
+    return;
+  }
+  const overrun=h.species==="snake"?.59:.32;
+  go(h,"windup",windup);
   const accuracy = clamp(type.lead + .24*h.pressure, .48, 1);
   let x = p.x, z = p.z;
   for (let i = 0; i < 2; i++) {
@@ -367,45 +343,72 @@ function prepare(engine, h) {
     x = p.x + v.x * lead; z = p.z + v.z * lead;
   }
   h.yaw = Math.atan2(x - h.x,z - h.z);
-  h.startX = h.x; h.startZ = h.z; h.startY = h.y;
   h.endX = clamp(x + Math.sin(h.yaw)*overrun,h.minX,h.maxX);
   h.endZ = clamp(z + Math.cos(h.yaw)*overrun,h.minZ,h.maxZ);
-  h.endY = h.species === "spider" || h.species === "owl" ? Math.max(0, (engine.playerElevation ?? 0) - h.floor) : 0;
-  h.lastClear = 0;
+  h.endY=0;
   engine.audio?.noise?.(.14, .12, type.sound);
   if (h.species !== "snake") engine.audio?.tone?.(type.sound,.18,.06,"triangle",type.sound*.56);
 }
 
 function release(h) {
   const d = Math.hypot(h.endX - h.startX,h.endZ - h.startZ);
-  go(h, "strike", flightSeconds(h,d));
+  const tracked=h.species==="spider" || h.species==="owl";
+  go(h, "strike", tracked?contactTime(h,d):flightSeconds(h,d));
 }
 
 function strikeHeight(h, t) {
-  if (h.species === "owl") return h.floor + 1.91 + (h.endY - 1.91 + .022) * t*t;
+  if (h.species === "owl") {
+    if(h.attack==="sweep") return h.floor+.023;
+    const drop=Math.min(1,t*1.06);
+    return h.startY+(h.floor+h.endY+.023-h.startY)*drop*drop;
+  }
   if (h.species === "spider") {
-    const lift=h.climb ? .03 : h.variant==="huntsman" ? .34 : h.variant==="weaver" ? .23 : .79;
+    const lift=h.attack==="fang"?.018:h.climb ? .03 : h.variant==="huntsman" ? .34 : h.variant==="weaver" ? .23 : .79;
     return h.startY*(1-t)+(h.floor+h.endY)*t + lift*Math.sin(t*Math.PI);
   }
   if (h.species === "ferret") return h.floor + .074 * Math.sin(t*Math.PI);
   return h.floor;
 }
 
-function strike(engine, state, h) {
-  const t = h.progress, x = h.startX + (h.endX - h.startX)*t, z = h.startZ + (h.endZ - h.startZ)*t;
+function strike(engine, state, h, dt) {
+  const owl=h.species==="owl", spider=h.species==="spider";
+  const sweep=h.attack==="sweep";
+  const t=h.progress;
+  let x=h.startX+(h.endX-h.startX)*t, z=h.startZ+(h.endZ-h.startZ)*t;
+  if (sweep) {
+    // Carry momentum past contact. A wide bank can pursue a runner, but
+    // cutting across the flight path forces a miss.
+    if (owlSees(engine,h,blocked)) {
+      rememberOwlTarget(engine,h);
+      const a=Math.atan2(h.targetX-h.x,h.targetZ-h.z)-h.yaw;
+      h.yaw+=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-dt*1.35,dt*1.35);
+    }
+    h.speed=2.72+.38*h.level;
+    x=h.x+Math.sin(h.yaw)*dt*h.speed;
+    z=h.z+Math.cos(h.yaw)*dt*h.speed;
+  } else if (owl || spider) {
+    // Move toward the adjusted aim without shifting already-flown points.
+    const fraction=dt/(h.duration*(1-t)+dt);
+    x=t>=1?h.endX:h.x+(h.endX-h.x)*fraction;
+    z=t>=1?h.endZ:h.z+(h.endZ-h.z)*fraction;
+    h.speed=Math.hypot(x-h.x,z-h.z)/Math.max(dt,.001);
+  }
   const type = h.type, y = strikeHeight(h,t);
   const p = engine.playerPosition, py = engine.playerElevation ?? 0;
-  const stopped = blocked(h,h.x,h.y,h.z,x,y,z,type.width,type.height);
+  const stopped = (owl && y<1.91 && blocked(h,x,y,z,x,1.91,z,type.width,type.height)) ||
+    x<h.minX || x>h.maxX || z<h.minZ || z>h.maxZ ||
+    blocked(h,h.x,h.y,h.z,x,y,z,type.width,type.height);
   if (!stopped) {
     // Closest point of the swept bite or talon path. A last short sight
     // segment prevents a catch through the lip of cover or a closed door.
     const dx = x - h.x, dz = z - h.z, length2 = dx*dx + dz*dz;
     const u = length2 > 0 ? clamp(((p.x-h.x)*dx + (p.z-h.z)*dz)/length2,0,1) : 1;
     const cx = h.x + dx*u, cz = h.z + dz*u;
-    const hit = !(h.species==="owl" && engine.underShelter?.(p.x,py,p.z)) && Math.hypot(p.x-cx,p.z-cz) < type.reach &&
+    const hit = (!owl || !owlCover(engine,h)) && Math.hypot(p.x-cx,p.z-cz) < type.reach &&
       py <= Math.max(y,h.y) + type.bite && py + .10 >= Math.min(y,h.y) &&
       !blocked(h,cx,y+.055,cz,p.x,py+.05,p.z,.008,.01);
     h.x = x; h.y = y; h.z = z; h.lastClear = t;
+    if (spider || owl) h.arc.push(x,y,z);
     if (hit && engine.__giantCampaign?.mode !== "exploration") {
       engine.playerCaught(h);
       if (engine.snapshot.phase === "dying") {
@@ -416,23 +419,49 @@ function strike(engine, state, h) {
     }
     if (t < 1 && !hit) return;
   }
-  // Late ferrets chain one short, separately telegraphed snap after a miss.
+  if (owl && !stopped && h.attack==="dive" && h.endY<.05 && !owlCover(engine,h)) {
+    h.attack="sweep";
+    h.locked=true;
+    go(h,"strike",.53+.22*h.level);
+    return;
+  }
+  if (owl || spider) {
+    const visible=owl?owlSees(engine,h,blocked):
+      !blocked(h,h.x,h.y+.08,h.z,p.x,py+.06,p.z,.005,.01);
+    missed(engine,h,visible && !stopped);
+    h.chain=visible && canChain(h);
+    h.grounded=owl && h.chain && !stopped && h.y<.1 && h.distance<1.06;
+    h.steerTime=0; h.via=null;
+    // A valid floor landing becomes the next attack origin. An obstructed
+    // leap retreats only if the hunter cannot settle vertically.
+    h.retreat=spider && blocked(h,h.x,h.y,h.z,h.x,h.floor,h.z,type.width,type.height);
+    if(spider && !h.retreat) {
+      h.climbDir=0; h.climb=0; h.tilt=0; h.nextClimb=2.4;
+    }
+    go(h,"recover",h.chain?(owl?.61:.22):type.recovery/(1+.34*h.pressure));
+    return;
+  }
   h.chain = !stopped && !h.chain && h.species === "ferret" && engine.snapshot.night >= 8;
   go(h, "recover", h.chain ? .25 : type.recovery / (1 + .34*h.pressure));
 }
 
-function recover(h) {
-  // Rebound along the clear portion of a vault. Never return through a
-  // shelf or descend through a roof after a blocked strike.
-  if (h.species === "owl" || h.species === "spider") {
-    const t = h.lastClear * (1 - Math.min(1,h.progress*1.83));
-    h.x = h.startX + (h.endX-h.startX)*t;
-    h.y = strikeHeight(h,t);
-    h.z = h.startZ + (h.endZ-h.startZ)*t;
-  } else h.y = h.floor;
-  if (h.progress >= 1) {
-    h.steerTime = 0;
-    go(h, "alert", .3);
+function recover(engine,h,dt) {
+  if(h.species==="owl" && !h.retreat) {
+    if(bankOwl(engine,h,dt,hunterActions)!==false) return;
+    h.retreat=true;
+  }
+  if(h.retreat) {
+    const arc=h.arc;
+    const pos=(arc.length/3-1)*Math.max(0,1-h.progress*1.83);
+    const i=Math.floor(pos)*3, k=pos-Math.floor(pos);
+    h.x=arc[i]+((arc[i+3]??arc[i])-arc[i])*k;
+    h.y=arc[i+1]+((arc[i+4]??arc[i+1])-arc[i+1])*k;
+    h.z=arc[i+2]+((arc[i+5]??arc[i+2])-arc[i+2])*k;
+  } else h.y=Math.max(h.floor,h.y-dt*5);
+  if(h.progress>=1 && (h.retreat || h.y===h.floor)) {
+    h.steerTime=0;
+    h.retreat=false;
+    go(h,"alert",.3);
   }
 }
 
@@ -440,9 +469,7 @@ function hunt(engine, h, dt) {
   const p = engine.playerPosition, py = engine.playerElevation ?? 0, v = engine.playerVelocity;
   const type = h.type, motion = Math.hypot(v.x,v.z), height = py - h.floor;
   const snake = h.species === "snake", spider = h.species === "spider";
-  const owl = h.species === "owl";
-  const covered = owl && (engine.underShelter?.(p.x,py,p.z) ||
-    (motion<.62 && h.distance>1.38 && outdoorGrassCover(p.x,py,p.z)));
+  if (h.species==="owl") return flyOwl(engine,h,dt,hunterActions);
   // Sample a stale food trail in spaced sniffs. Dropping a meal leaves only
   // the last known position, and no scent sample can initiate an attack.
   h.scentTime-=dt;
@@ -452,19 +479,20 @@ function hunt(engine, h, dt) {
   const range = type.range * (1 + .13*h.pressure);
   const inReach = height >= -.075 && height <= type.rise;
   const eye = h.y + type.height*.71;
-  const canSee = !covered && h.distance <= detectable * (1 + .24*h.pressure) &&
+  const canSee = h.distance <= detectable * (1 + .24*h.pressure) &&
     !blocked(h,h.x,eye,h.z,p.x,py+.063,p.z,.004,.007);
   // A spider can vault onto low ledges when it feels the landing vibration.
   // Its actual arc, including the tall part of a wall, is checked every step.
   const vibration = spider && inReach && engine.onGround && motion > .65 && h.distance <= range &&
     !blocked(h,h.x,h.y+.83,h.z,p.x,py+.12,p.z,.03,.02);
-  if (canSee || vibration || scent) {
+  h.lostSight=!(canSee || vibration || scent);
+  if (!h.lostSight) {
     h.rest=0; h.orbit=0;
-    h.memory = 1.05 + .64*h.pressure;
+    h.memory = spider?[3,6,12,18][h.level]:1.05 + .64*h.pressure;
     h.targetX = p.x; h.targetZ = p.z;
     if (h.phase === "patrol") {
       go(h,"alert",.26); h.steerTime = 0;
-      if (h.cue <= 0) {
+      if (!spider && h.cue <= 0) {
         engine.audio?.tone?.(type.sound*.6,.16,.046,"triangle",type.sound*.8);
         h.cue = 3;
       }
@@ -475,13 +503,12 @@ function hunt(engine, h, dt) {
     go(h,"patrol",1); h.steerTime = 0; nextPatrol(h);
   }
   if (h.phase === "patrol") {
-    if (owl) return owlCircuit(h,dt);
     if (spider && h.site && (h.climbDir || (h.nextClimb-=dt)<=0)) {
       if(!h.climbDir && Math.hypot(h.x-h.site.x,h.z-h.site.z)>.04) {
         steer(h,h.site.x,h.site.z,type.speed*.57,dt);
         return;
       }
-      if(!h.climbDir) { h.climbDir=1; h.hold=h.variant==="weaver"?2.4:1.14; }
+      if(!h.climbDir) { h.climbDir=1; h.hold=h.variant==="cellar"?5:h.variant==="weaver"?2.4:1.14; }
       return climbSeam(h,dt);
     }
     if(h.variant==="weaver" && h.site && !h.cleared) { h.speed=0; return; }
@@ -490,7 +517,8 @@ function hunt(engine, h, dt) {
     steer(h,p.x,p.z,snake ? .16 : type.speed*.43,dt);
     return;
   }
-  if (h.grace <= 0 && (canSee || vibration) && inReach && h.distance <= range) {
+  if (spider && spiderHunt(engine,h,dt,{canSee,vibration,range,inReach,motion},hunterActions)) return;
+  if (!h.attackBlocked && h.grace <= 0 && (canSee || vibration) && inReach && h.distance <= range) {
     prepare(engine,h); return;
   }
   if (h.climbDir) {
@@ -525,18 +553,23 @@ function activate(engine,state,h) {
   const old = state.active;
   if (old) {
     old.rig.root.visible = false;
-    state.web?.root.removeFromParent();
+    unmountWeb(state);
     old.gather=old.stuck=0;
-    // Finish retreat when leaving the room, not on re-entry.
-    if (old.phase === "strike" || old.phase === "recover") {
-      old.progress = 1; recover(old);
+    // Hidden actors must not resume an airborne strike on re-entry.
+    if (old.phase==="strike" || old.phase==="recover" || old.phase==="windup" && old.attack==="grab") {
+      old.x=old.startX; old.y=old.startY; old.z=old.startZ;
+      if((old.species==="owl" && old.y<1.9) || (old.species==="spider" && !old.climb && old.y>old.floor)) {
+        old.initialized=false;
+        old.y=old.species==="owl"?1.91:old.floor;
+      }
     }
+    old.retreat=false; old.memory=old.pursuit=old.rest=0;
     old.chain = false;
     go(old,"patrol",1);
   }
   state.active = h;
   if (!h) return;
-  mountWeb(engine,state,h);
+  mountWeb(engine,state,h,blocked);
   h.grace = .58;
   h.steerTime = 0;
   if (!h.initialized) {
@@ -603,19 +636,42 @@ export function updateRegionalHunters(engine, delta) {
   const h = engine.__livingHouse?.playerTunnelTransit || engine.insideNest?.() ? null : state.rooms.get(room) ?? null;
   if (state.active !== h) activate(engine,state,h);
   const dt = clamp(delta,0,.075);
+  // Let players watch the bird from the doorway. Its patrol is purely
+  // visual outside its territory and cannot acquire a target in the house.
+  const bird=state.rooms.get("backyard");
+  if(bird && h!==bird) {
+    if(p.x<1.4 && p.z>4.2 && !engine.__livingHouse?.playerTunnelTransit && !engine.insideNest?.()) {
+      const yaw=bird.yaw;
+      circuit(bird,dt,steer,walkable);
+      animateFlight(bird,dt,yaw,engine.time);
+      render(bird,engine.time);
+    } else bird.rig.root.visible=false;
+  }
   updateSightings(engine,state,h,dt);
-  if (!h) return;
+  if (!h || dt===0) return;
   const oldYaw=h.yaw;
-  touchWeb(engine,state,h,dt);
+  h.attackBlocked=engine.cats?.some(c=>c.targetId==="player" &&
+    (c.pouncePhase==="windup" || c.pouncePhase==="flight" ||
+     c.__pawSweep?.phase==="windup" || c.__pawSweep?.phase==="flight"))??false;
+  const searching=h.phase==="patrol" || h.phase==="circle" || h.sneaking || h.lostSight;
+  h.pursuit=Math.max(0,h.pursuit+(searching?-dt*2:dt));
+  touchWeb(engine,state,h,dt,hunterActions);
   h.grace -= dt; h.cue -= dt;
   h.distance = Math.hypot(p.x-h.x,p.z-h.z);
   h.progress = Math.min(1,h.progress + dt/h.duration);
-  if (h.phase === "strike") strike(engine,state,h);
-  else if (h.phase === "recover") recover(h);
+  if ((h.phase==="windup" || h.phase==="strike") && !h.locked && (h.species==="spider" || h.species==="owl")) {
+    const owl=h.species==="owl";
+    const visible=owl?owlSees(engine,h,blocked):!blocked(h,h.x,h.y+.1,h.z,p.x,y+.06,p.z,.005,.01);
+    if(visible && owl) rememberOwlTarget(engine,h);
+    if(visible && owl && h.phase==="windup") lineUpDive(h,dt,walkable);
+    updateAim(engine,h,dt,visible);
+  }
+  if (h.phase === "strike") strike(engine,state,h,dt);
+  else if (h.phase === "recover") recover(engine,h,dt);
   else if (h.phase === "windup") {
     if (h.progress >= 1) release(h);
   } else hunt(engine,h,dt);
-  h.danger = h.phase === "windup" || h.phase === "strike" ? .94 : h.phase === "alert" ? .55 : 0;
+  h.danger = h.phase === "windup" || h.phase === "strike" ? .94 : h.sneaking ? .16 : h.phase === "alert" ? .55 : h.phase==="circle"?.32:0;
   if (h.danger) engine.snapshot.danger = Math.max(engine.snapshot.danger ?? 0,h.danger);
   if(h.species==="owl") animateFlight(h,dt,oldYaw,engine.time);
   render(h,engine.time);
@@ -623,7 +679,7 @@ export function updateRegionalHunters(engine, delta) {
 
 function reset(engine,I) {
   const state = engine.__regionalHunters ??= {rigs:new Map(),rooms:new Map(),I};
-  state.web?.root.removeFromParent();
+  unmountWeb(state);
   state.active = null;
   state.caught = null;
   state.rooms.clear();
@@ -651,8 +707,8 @@ export function installRegionalHunters(I) {
   Object.defineProperty(p,"__regionalHuntersInstalled",{value:true});
   const {beginNight,restartNight,updateGame,updateDying,dispose,moveSurvivalPlayer} = p;
   if(moveSurvivalPlayer) p.moveSurvivalPlayer=function webResistance(motion) {
-    const stuck=this.__regionalHunters?.active?.stuck;
-    if(stuck>0) motion.multiplyScalar(Math.max(.13,.49-stuck*.94));
+    const spider=this.__regionalHunters?.active;
+    if(spider?.stuck>0) motion.multiplyScalar(spider.silkScale);
     return moveSurvivalPlayer.call(this,motion);
   };
   p.beginNight = function (night) {
@@ -685,7 +741,7 @@ export function installRegionalHunters(I) {
       rig.root.removeFromParent();
       rig.dispose();
     }
-    this.__regionalHunters?.web?.dispose();
+    disposeSilk(this.__regionalHunters);
     this.__regionalHunters = null;
     return dispose.apply(this,args);
   };

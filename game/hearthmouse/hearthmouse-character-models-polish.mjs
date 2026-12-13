@@ -478,6 +478,18 @@ function polishController(controller, delta, time) {
     applyCatTail(controller, time, Math.max(1.2, cat?.speed ?? 0), 1.5);
     return;
   }
+  const sweep = cat?.__pawSweep;
+  if (sweep?.phase === "windup" || sweep?.phase === "flight") {
+    const load = sweep.phase === "windup" ? sweep.progress : 1;
+    const swing = sweep.phase === "flight" ? sweep.progress : 0;
+    const limb = sweep.side < 0 ? CAT_FRONT_LEFT : CAT_FRONT_RIGHT;
+    rotateLocal(controller, limb[0], state.axisX, -0.81 * load);
+    rotateLocal(controller, limb[1], state.axisX, -0.65 * load);
+    rotateLocal(controller, limb[0], state.axisZ, sweep.side * (0.87 * load - 1.48 * swing));
+    rotateLocal(controller, CAT_CHEST_NODE_INDEX, state.axisZ, -sweep.side * 0.11 * load);
+    applyCatTail(controller, time, Math.max(1.2, cat.speed ?? 0), 1.5);
+    return;
+  }
   const grooming = applyCatGrooming(controller, delta);
   if (!grooming && (cat?.speed ?? 0) > 0.04) applyCatTail(controller, time, cat.speed, cat.state === "chase" ? 1.75 : 1);
 }

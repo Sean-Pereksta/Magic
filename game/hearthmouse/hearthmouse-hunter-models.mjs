@@ -95,15 +95,19 @@ function workshop(I,species) {
   }
   function contact(w,d,z){
     const s=new Skin();
-    // Fan from a shared centre to a transparent rim.
-    for(let j=0;j<3;j++)for(let i=0;i<16;i++){
-      const t=i*PI/8,r=[0,.53,1][j];
-      s.point(w*r*sin(t),0,d*r*cos(t),0x190f17);
-      s.c.push([.49,.31,0][j]);
+    // Wing tips, a rounded head and a tail fan are visible on the floor
+    // before a dive even if the bird is out of frame. One fading mesh.
+    const bird=species==="owl", n=bird?32:16;
+    for(let j=0;j<3;j++)for(let i=0;i<n;i++){
+      const t=i*2*PI/n,r=j===0?0:j===1?(bird?.76:.53):1;
+      const x=sin(t),z=cos(t);
+      const depth=bird ? .47+.53*max(0,1-1.5*Math.abs(x)) : 1;
+      s.point(w*r*x,0,d*r*(z*depth-(bird?.31*x*x:0)),0x190f17);
+      s.c.push(j===0?.49:j===1?(bird?.4:.31):0);
       if(!j)continue;
-      const p=(j-1)*16+i,q=(j-1)*16+(i+1)%16;
-      if(j>1)s.ix.push(p,p+16,q);
-      s.ix.push(q,p+16,q+16);
+      const p=(j-1)*n+i,q=(j-1)*n+(i+1)%n;
+      if(j>1)s.ix.push(p,p+n,q);
+      s.ix.push(q,p+n,q+n);
     }
     return part("contact",s,root,0,2,z,shade);
   }
@@ -204,23 +208,30 @@ function owl(kit){
   const feet=part("talons",hooks,root);
   return (time,warn,charge,attack,move,blink,pose)=>{
     const folded=pose?.perched??0, bank=pose?.bank??0;
+    const sweep=pose?.attack==="sweep", grab=pose?.attack==="grab";
+    const bankOut=pose?.phase==="strike" ? ease(min(1,(pose.progress??0)*6)) : 1;
+    const spread=attack*(sweep?.17+.76*bankOut:grab?.72:.17);
+    const extend=min(1,attack*(pose?.locked||pose?.phase==="recover"?1.55:1));
     const beat=sin(time*6.4)*(.68+.32*move)*(1-folded)*min(1,max(0,1.35+sin(time*2)*1.35));
     torso.rotation.z=bank;
     tail.rotation.y=-.48*bank+.07*sin(time*2.6);
     tail.rotation.x=-.23*charge+.24*attack;
     torso.position.y=.186-.034*charge+.013*attack;
-    torso.rotation.x=.08+.63*attack;
+    torso.rotation.x=.08+.63*attack-.46*spread;
     head.rotation.y=pose?.look??.29*sin(time*1.7)*(1-warn);
     head.rotation.z=-bank*.79+.04*sin(time*4);
-    head.rotation.x=.18*warn-.13*charge-.43*attack;
+    head.rotation.x=.18*warn-.13*charge-.43*attack+.37*spread+(pose?.phase==="circle"?.37:0);
     eyes.scale.y=blink;
     for(let j=0;j<2;j++){
       const a=sides[j],wing=wings[j];
-      wing.rotation.z=a*((.13+.52*beat)*(1-charge)*(1-attack)+charge*1.04-.41*attack-.68*folded);
-      wing.rotation.y=a*(.25+.61*attack-.2*charge+1.1*folded);
+      wing.rotation.z=a*((.13+.52*beat)*(1-charge)*(1-attack)+charge*1.04-.41*attack-.68*folded+.61*spread);
+      wing.rotation.y=a*(.25+.61*attack-.2*charge+1.1*folded-.58*spread);
     }
-    feet.position.set(0,.009*charge+.028*attack,.12*attack);
-    feet.rotation.x=-.39*attack;
+    // Bring the feet in front of the breast. During a low pass the tips
+    // travel along the ground rather than folding up into the feathers.
+    feet.position.set(0,.009*charge+.008*extend,(grab?.158:.122)*extend);
+    feet.rotation.x=.061*extend;
+    feet.scale.x=1+.54*extend;
   };
 }
 
@@ -239,8 +250,12 @@ export function makeHunter(I,species){
   const shadow=kit.contact(x,z,shift);
   const animate=(time,phase,progress=0,speed=0,stance=null)=>{
     const u=min(1,max(0,progress));
-    const charge=phase==="windup"?ease(u):phase==="strike"?1-ease(min(1,u*5)):0;
-    const attack=phase==="strike"?ease(min(1,u*5))*(1-.35*u):phase==="recover"?.65*(1-ease(min(1,2*u))):0;
+    // A sweep follows a dive directly. Keep the talons extended, without
+    // replaying the launch pose at ground level.
+    const sweep=species==="owl" && phase==="strike" && stance?.attack==="sweep";
+    const charge=phase==="windup"?ease(u):phase==="strike"&&!sweep?1-ease(min(1,u*5)):0;
+    const attack=sweep?.65+.22*sin(u*PI):phase==="strike"?ease(min(1,u*5))*(1-.35*u):
+      phase==="recover"?.65*(1-ease(min(1,2*u))):0;
     const warn=phase==="alert"?ease(u):phase==="windup"||phase==="strike"?1:0;
     const blink=warn||attack?1:min(1,.064+Math.abs((time+.6)%3.9-1.95)*14);
     kit.eyes.emissiveIntensity=.042+.083*warn+charge*(.17+.067*sin(31*time))+.15*attack;
@@ -478,33 +493,42 @@ function spider(kit){
   let lastVariant=null;
   return (time,warn,charge,attack,move,blink,stance)=>{
     const variant=stance?.variant??"jumper", hunter=variant==="huntsman", house=variant==="weaver";
+    const cellar=variant==="cellar", brood=variant==="broodmother";
     if (lastVariant!==variant) {
       lastVariant=variant;
-      body.material.color.setHex(hunter?0xffc678:house?0x7bf2ff:0xffffff);
-      kit.eyes.emissive.setHex(hunter?0xffb329:house?0x32d9ef:0xff792d);
-      body.scale.set(house?1.18:1,hunter?.80:1,house?1.2:1);
+      body.material.color.setHex(hunter?0xffc678:house?0x7bf2ff:cellar?0xb8b4ff:brood?0xff718f:0xffffff);
+      kit.eyes.emissive.setHex(hunter?0xffb329:house?0x32d9ef:cellar?0xc997ff:brood?0xff1439:0xff792d);
+      body.scale.x=house?1.18:cellar?.77:brood?1.38:1;
+      body.scale.z=house?1.2:cellar?.84:brood?1.31:1;
       for (let i=0;i<legs.length;i++) {
-        legs[i].scale.x=sides[i%2]*(hunter?1.33:house?.88:1);
-        legs[i].scale.z=hunter?1.27:1;
+        legs[i].scale.x=sides[i%2]*(hunter?1.33:house?.88:cellar?1.49:brood?1.24:1);
+        legs[i].scale.z=hunter?1.27:cellar?1.42:brood?1.16:1;
       }
     }
-    const chatter=sin(time*21)*.0025+.006*charge-.005*attack;
+    const spool=stance?.spool>0?ease(1-min(1,stance.spool/.35)):0;
+    const sneak=stance?.sneaking && !spool && !charge && !attack;
+    const fang=stance?.attack==="fang" ? attack : 0;
+    const chatter=sin(time*21)*.0025+.006*(charge+spool)-.005*attack;
     for(let i=jawsStart;i<core.p.length;i+=3) {
       mouth.array[i]=core.p[i]+Math.sign(core.p[i])*chatter;
-      mouth.array[i+2]=core.p[i+2]+.013*attack;
+      mouth.array[i+2]=core.p[i+2]+.013*attack+.007*fang;
     }
     mouth.needsUpdate=true;
-    const step=time*(hunter?22:14);
-    body.rotation.x=-.18*warn+.3*attack;
-    body.position.y=.082+.004*sin(2*time)+.004*charge+.021*attack;
+    const step=time*(sneak?7:hunter?22:14);
+    body.rotation.x=-.18*warn+.3*attack-.13*spool+.09*charge;
+    body.scale.y=(hunter?.80:cellar?.82:brood?1.15:1)*(1-.10*charge);
+    body.position.y=.082+.004*sin(2*time)-.011*charge+.021*attack+.01*spool-
+      (sneak?.011:0)+(brood?.012:0);
     eyes.scale.y=blink;
     // The two tetrapods alternate. Only the leading pair lifts clear of
     // the ground for the threat display, then sweeps in on the pounce.
     for(let i=0;i<legs.length;i++){
       const leg=legs[i], a=sides[i%2],sign=a*(i%4<2?1:-1);
-      const reach=i<2?charge*.76+attack*.14:0;
-      leg.rotation.y=a*sign*move*.137*sin(step)+a*attack*(i<4?-.34:.24);
+      const reach=i<2 ? charge*.76+attack*.14+spool*(.53+.09*sin(time*40)) : i<4?.31*spool:0;
+      leg.rotation.y=a*sign*move*.137*sin(step)+a*attack*(i<4?-.34:.24)-a*spool*(i<2?.54:.03);
       leg.rotation.z=a*(max(0,sign*cos(step))*.17*move+reach);
+      leg.scale.y=1-.14*charge;
+      leg.position.y=.08*leg.scale.y;
     }
   };
 }

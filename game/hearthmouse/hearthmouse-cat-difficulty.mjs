@@ -6,6 +6,7 @@ export const CAT_DIFFICULTIES = Object.freeze({
     detection: 0.78, ambushChance: 0, stalkChance: 0.12, interceptChance: 0.12,
     tacticCooldown: 14, stalkTime: 4, leadTime: 0, searches: 0, searchDistance: 0,
     habitRate: 0.65, watchTime: 0, distractionChance: 1.35,
+    burst: 1.05, track: 0.35, followUp: 0.05, searchTime: 3,
     pounceRange: 1.35, pounceLead: 0.03, windupScale: 1.22, recovery: 0.83,
   }),
   standard: Object.freeze({
@@ -13,6 +14,7 @@ export const CAT_DIFFICULTIES = Object.freeze({
     detection: 1.08, ambushChance: 0.22, stalkChance: 0.51, interceptChance: 0.88,
     tacticCooldown: 10, stalkTime: 4.8, leadTime: 0.4, searches: 1, searchDistance: 0.85,
     habitRate: 1, watchTime: 4, distractionChance: 1,
+    burst: 1.2, track: 0.55, followUp: 0.25, searchTime: 6,
     pounceRange: 1.48, pounceLead: 0.075, windupScale: 1, recovery: 0.65,
   }),
   hard: Object.freeze({
@@ -20,6 +22,7 @@ export const CAT_DIFFICULTIES = Object.freeze({
     detection: 1.2, ambushChance: 0.29, stalkChance: 0.54, interceptChance: 0.94,
     tacticCooldown: 8, stalkTime: 4.1, leadTime: 0.49, searches: 2, searchDistance: 1.15,
     habitRate: 1.3, watchTime: 5, distractionChance: 0.73,
+    burst: 1.4, track: 0.7, followUp: 0.55, searchTime: 12,
     pounceRange: 1.62, pounceLead: 0.11, windupScale: 0.86, recovery: 0.57,
   }),
   nightmare: Object.freeze({
@@ -27,6 +30,7 @@ export const CAT_DIFFICULTIES = Object.freeze({
     detection: 1.36, ambushChance: 0.34, stalkChance: 0.58, interceptChance: 0.99,
     tacticCooldown: 6.5, stalkTime: 3.4, leadTime: 0.56, searches: 3, searchDistance: 1.45,
     habitRate: 1.65, watchTime: 6, distractionChance: 0.48,
+    burst: 1.55, track: 0.78, followUp: 0.75, searchTime: 18,
     pounceRange: 1.78, pounceLead: 0.15, windupScale: 0.74, recovery: 0.49,
   }),
 });

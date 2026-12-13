@@ -154,6 +154,10 @@ export function installBurrow(e,I){
       const n=amount(s.item);
       if(!pack(k,s.item,n)){e.notifyBurrow("Bag full · Stash supplies at home");return;}
       s.mesh.visible=false;s.taken=true;
+      // Nearby cats can investigate the sound even behind a cabinet.
+      const clink=["metal","wire","key","clip","hook"].includes(s.item);
+      e.emitNoise?.(e.playerPosition,clink?2.7:1.16);
+      if(clink)e.audio?.tone?.(1390,.08,.035,"triangle",810);
       e.notifyBurrow("+"+n+" "+ITEMS[s.item]+" · "+slots(k)+"/"+k.capacity+" slots");
     }else e.openBurrow("workshop",s);
     action.hidden=true;timer=0;

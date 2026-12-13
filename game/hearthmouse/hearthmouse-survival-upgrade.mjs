@@ -1,9 +1,11 @@
 import "./hearthmouse-static-batching.mjs";
 import "./hearthmouse-predator-upgrade.mjs";
+import { updateGroundChase } from "./hearthmouse-cat-attacks.mjs";
+export { updatePhysicalPounce } from "./hearthmouse-cat-attacks.mjs";
 import { applyCatDifficulty, catDifficultyProfile } from "./hearthmouse-cat-difficulty.mjs";
-import { foodLoad, HabitMemory, clamp, distance, darknessVisibility, sweptPawHit } from "./hearthmouse-survival-core.mjs";
+import { foodLoad, HabitMemory, clamp, distance, darknessVisibility } from "./hearthmouse-survival-core.mjs";
 import { roomForPoint, stableHash, registerFrameVisualStage, registerCharacterVisualStage } from "./hearthmouse-performance-manager.mjs";
-import { computePounceWindup, rebuildFoodIndexes } from "./hearthmouse-expansion-core.mjs";
+import { rebuildFoodIndexes } from "./hearthmouse-expansion-core.mjs";
 import { buildTraversal, moveTraversingPlayer, startContextClimb, advanceTraversal, queueJump } from "./hearthmouse-survival-traversal.mjs";
 import { updateHouseholdEvents, resetHouseholdEvents, roomIllumination } from "./hearthmouse-survival-events.mjs";
 
@@ -67,66 +69,6 @@ export function dropPlayerFood(engine, I) {
   }
   engine.publish?.(true);
   return true;
-}
-
-function pounceFor(cat, I) {
-  return cat.__physicalPounce ??= { direction: new I.Vector3(), goal: new I.Vector3(), previous: new I.Vector3(),
-    from: new I.Vector3(), to: new I.Vector3(), target: new I.Vector3(), motion: new I.Vector3(), cooldown: 0, elapsed: 0, locked: false };
-}
-
-export function updatePhysicalPounce(engine, cat, delta, I, followChase) {
-  const p = pounceFor(cat, I), now = engine.time, profile = catDifficultyProfile(engine);
-  if (cat.pouncePhase === "recover") {
-    cat.pounceTimer -= delta;
-    if (cat.pounceTimer <= 0) { cat.pouncePhase = "none"; p.cooldown = now + profile.recovery * 0.8; cat.pathTimer = 0; }
-    return { speed: 0, pounce: 0 };
-  }
-  const target = engine.targetPosition(cat.targetId);
-  if (cat.pouncePhase === "none") return followChase();
-  if (cat.pouncePhase === "windup") {
-    if (!p.locked && target && engine.targetVisibility(cat, cat.targetId, target) > 0) {
-      p.goal.copy(target);
-      // Prediction comes only from observed velocity; freeze aim before launch.
-      const h = cat.hunt, lead = profile.pounceLead * (cat.personality === "kitten" ? 0.7 : 1);
-      if (h && now - h.seenAt < 0.25) { p.goal.x += h.vx * lead; p.goal.z += h.vz * lead; }
-    }
-    cat.pounceTimer -= delta;
-    if (cat.pounceTimer < 0.14) p.locked = true;
-    cat.yaw = engine.yawToward(cat.rig.root.position, p.goal); cat.rig.root.rotation.y = cat.yaw;
-    if (cat.pounceTimer <= 0) {
-      p.direction.copy(p.goal).sub(cat.rig.root.position).setY(0).normalize();
-      p.travel = clamp(distance(cat.rig.root.position, p.goal) + 0.22, 0.38, profile.pounceRange + 0.27);
-      p.elapsed = 0; cat.pouncePhase = "flight"; cat.pounceTimer = 0.34;
-    }
-    return { speed: 0, pounce: 0.02 };
-  }
-  if (cat.pouncePhase !== "flight") return followChase();
-  p.previous.copy(cat.rig.root.position);
-  const dt = Math.min(delta, cat.pounceTimer);
-  p.motion.copy(p.direction).multiplyScalar(p.travel / 0.34 * dt);
-  I.moveActor(cat.rig.root.position, p.motion, 0.205, engine.world.colliders, "cat");
-  p.elapsed += dt; cat.pounceTimer -= delta; cat.pounceVisual = clamp(p.elapsed / 0.34, 0, 1);
-  // Swept front-paw volumes catch fast crossings without a proximity kill.
-  if (target) {
-    p.target.copy(target); p.target.y = cat.targetId === "player" ? 0.065 + (engine.playerElevation ?? 0) + Math.max(0, engine.playerEyeY - 0.066 - (engine.playerElevation ?? 0)) : target.y + 0.05;
-    for (const side of [-1, 1]) {
-      const sx = p.direction.z * side * 0.09, sz = -p.direction.x * side * 0.09;
-      p.from.set(p.previous.x + p.direction.x * 0.23 + sx, 0.09, p.previous.z + p.direction.z * 0.23 + sz);
-      p.to.set(cat.rig.root.position.x + p.direction.x * 0.23 + sx, 0.09, cat.rig.root.position.z + p.direction.z * 0.23 + sz);
-      if (sweptPawHit(p.from, p.to, p.target) && I.lineClear(cat.rig.root.position, target, 0.205, engine.world.colliders, "cat")) {
-        if (cat.targetId === "player") engine.playerCaught(cat);
-        else { const mouse = engine.mice.find(m => m.member.id === cat.targetId); if (mouse?.member.alive) engine.mouseCaught(mouse, cat); }
-        break;
-      }
-    }
-  }
-  const blocked = distance(p.previous, cat.rig.root.position) < p.motion.length() * 0.45;
-  if (cat.pounceTimer <= 0 || blocked) {
-    cat.pouncePhase = "recover"; cat.pounceTimer = profile.recovery + (blocked ? 0.24 : 0);
-    cat.pounceVisual = 0; cat.path = []; cat.pathIndex = 0; p.locked = false;
-    engine.emitNoise(cat.rig.root.position, blocked ? 0.65 : 0.32);
-  }
-  return { speed: p.travel / 0.34, pounce: cat.pounceVisual };
 }
 
 export function installSurvivalUpgrade(I = globalThis.window?.HearthmouseInternals) {
@@ -291,44 +233,10 @@ export function installSurvivalUpgrade(I = globalThis.window?.HearthmouseInterna
     }
     return base.updateCatPatrol.call(this, cat, delta, speed);
   };
-  p.checkCatCatch = function pawCatchOnly(cat) {
-    // All cat catches are resolved by the physical pounce's swept paw volumes.
-    // Keep dog and trap catches on their independent existing paths.
-    return false;
-  };
+  // Ground and elevated cats resolve contact along their moving paws.
+  p.checkCatCatch = function pawCatchOnly() { return false; };
   p.updateCatChase = function committedPounce(cat, delta) {
-    const physical = pounceFor(cat, I);
-    if (cat.pouncePhase !== "none") return updatePhysicalPounce(this, cat, delta, I, () => ({ speed: 0, pounce: 0 }));
-    if (this.time < physical.cooldown) {
-      cat.pathTimer = Math.max(cat.pathTimer, 0.1);
-      return { speed: this.followCatPath(cat, delta, 0.7), pounce: 0 };
-    }
-    const result = base.updateCatChase.call(this, cat, delta);
-    if (cat.state !== "chase") return result;
-    const target = this.targetPosition(cat.targetId);
-    const profile = catDifficultyProfile(this);
-    if (!target || cat.lostSightTimer > 0) {
-      if (cat.pouncePhase === "windup") { cat.pouncePhase = "none"; cat.pathTimer = 0; }
-      return result;
-    }
-    const range = distance(cat.rig.root.position, target);
-    // The base chase covers the regular lunge range. Handle point-blank swats
-    // and the longer reaches available on the tougher profiles here.
-    if (cat.pouncePhase !== "windup" && (range >= profile.pounceRange ||
-        !I.lineClear(cat.rig.root.position, target, 0.205, this.world.colliders, "cat"))) return result;
-
-    const windup = range < 0.49 ? 0.25 : computePounceWindup(this.snapshot.night, cat.personality);
-    cat.pouncePhase = "windup";
-    cat.pounceTimer = cat.pounceWindupDuration = Math.max(0.2, windup * profile.windupScale);
-    cat.path = []; cat.pathIndex = 0;
-    physical.goal.copy(cat.lastSeen); physical.locked = false;
-    this.__expansion?.performanceManager?.promoteActor(cat, 1);
-    if (cat.targetId === "player") {
-      this.audio?.noise?.(0.19, 0.115, 1700);
-      this.audio?.tone?.(96, 0.23, 0.075, "triangle", 51);
-      this.showMessage?.("The cat crouches. Dodge!", 0.9);
-    }
-    return { speed: 0, pounce: 0.02 };
+    return updateGroundChase(this, cat, delta, I, base.updateCatChase);
   };
   p.updateGame = function livingSurvival(delta) {
     const state = stateFor(this, I);

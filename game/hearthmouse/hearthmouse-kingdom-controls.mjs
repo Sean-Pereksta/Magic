@@ -47,7 +47,7 @@ export function predatorBearing(dx,dy,dz,yaw) {
   return Math.round((Math.atan2(dx, -dz) + yaw) * 4/Math.PI) & 7;
 }
 
-function recordThreat(e,out,position,alert,attack,span) {
+function recordThreat(e,out,position,alert,attack,span,commits,locked) {
   if (!position) return;
   const dx = position.x - e.playerPosition.x, dz = position.z - e.playerPosition.z;
   const dy = (position.y ?? 0) - (e.playerElevation ?? 0);
@@ -57,23 +57,38 @@ function recordThreat(e,out,position,alert,attack,span) {
   const strength = attack ? 1 : alert ? .68 + .17*(1-distance/span) :
     .12 + .47*(1-distance/span);
   out[edge] = Math.max(out[edge],strength);
+  if (commits && attack && locked) commits[edge] = 1;
 }
 
 // Read active simulation actors only, no extra LOS or navigation queries.
-export function threatEdges(engine, out = new Float32Array(9)) {
+export function threatEdges(engine, out = new Float32Array(9), commits) {
   out.fill(0);
+  commits?.fill(0);
   if (engine.snapshot.phase !== "foraging" || engine.__livingHouse?.playerTunnelTransit ||
       engine.insideNest?.() || engine.__giantCampaign?.mode === "exploration") return out;
   for (const cat of engine.cats) {
-    const locked = cat.targetId === "player";
-    const active = locked && (cat.pouncePhase === "windup" || cat.pouncePhase === "flight");
-    const tracking = locked && cat.state === "chase";
+    const targeting = cat.targetId === "player";
+    const paw = cat.__pawSweep?.phase;
+    const active = targeting && (cat.pouncePhase === "windup" || cat.pouncePhase === "flight" ||
+      paw === "windup" || paw === "flight");
+    const locked = paw === "flight" || cat.pouncePhase === "flight" ||
+      (cat.pouncePhase === "windup" && cat.__physicalPounce?.locked);
+    const tracking = targeting && cat.state === "chase";
     const position = cat.rig?.root?.position;
     if (!tracking && Math.abs((position?.y ?? 0)-(engine.playerElevation ?? 0)) > 2.6) continue;
-    recordThreat(engine,out,position,tracking,active,tracking ? 7 : 4.2);
+    recordThreat(engine,out,position,tracking,active,tracking ? 7 : 4.2,commits,locked);
   }
   const h = engine.__regionalHunters?.active;
-  if (h) recordThreat(engine,out,h,h.phase === "alert",h.phase === "windup" || h.phase === "strike",h.species === "owl" ? 9 : 5.2);
+  if (h) {
+    // A stalking hunter still gives a faint proximity hint. A circling owl
+    // is searching the shelter, so reserve the pulse for an actual attack.
+    const tracking = !h.sneaking && (h.phase === "alert" || h.phase === "circle");
+    const active = h.phase === "windup" || h.phase === "strike" || h.spool > 0;
+    const tracked = h.species === "owl" || h.species === "spider";
+    const locked = h.spool > 0 ? false : tracked ? h.locked : h.phase === "strike";
+    recordThreat(engine,out,h,tracking,active,h.species === "owl" ? 9 : 5.2,commits,locked);
+    if (h.shot) recordThreat(engine,out,h.shot,true,true,5.2,commits,true);
+  }
   return out;
 }
 
@@ -211,7 +226,7 @@ export function openKingdomControls(engine) {
       });
       content.append(row);
     }
-    content.append(node("p","","Red edges point toward nearby hunters. Walk or rest to refill your sprint meter."),reset,error);
+    content.append(node("p","","Red edges point toward nearby hunters. A stronger glow means pursuit or search. A pulse warns of an attack. Dodge when the edge flashes bright. Walk or rest to refill your sprint meter."),reset,error);
   };
   reset.onclick = () => { s.settings = controlOptions(); update(); render(); };
   render();
@@ -332,7 +347,7 @@ function mount(engine) {
   host.append(hud);
   const s = engine.__kingdomControls = {
     settings:readOptions(),life,host,hud,pace,energy:1,
-    edges:new Float32Array(9),lights,
+    edges:new Float32Array(9),commits:new Uint8Array(9),lights,
     slots:badge.querySelector("span"),meter:badge.querySelector(".trail-meter"),
     adjustMovement(delta) { adjustTrailMovement(engine,s,delta); },
   };
@@ -388,17 +403,19 @@ registerFrameVisualStage("trail-hud",engine => {
     s.meter.setAttribute("aria-valuenow",energy);
     s.lastEnergy = energy;
   }
-  threatEdges(engine,s.edges);
+  threatEdges(engine,s.edges,s.commits);
   let attack = false;
   for (let i = 0; i < s.lights.length; i++) {
     const light = s.lights[i], value = s.edges[i];
     if (value === 1) attack = true;
     const opacity = Math.round(value*s.settings.glow)/100;
-    if (light.__level !== opacity) {
+    const phase = s.commits[i] ? 2 : value === 1 ? 1 : 0;
+    if (light.__level !== opacity || light.__phase !== phase) {
       light.style.opacity = opacity;
       light.style.setProperty("--trail-bright",opacity);
-      light.classList.toggle("trail-alert",value > .6);
-      light.classList.toggle("trail-strike",value === 1);
+      light.classList.toggle("trail-windup",phase === 1);
+      light.classList.toggle("trail-strike",phase === 2);
+      light.__phase = phase;
       light.__level = opacity;
     }
   }

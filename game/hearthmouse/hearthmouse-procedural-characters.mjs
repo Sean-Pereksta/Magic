@@ -34,7 +34,7 @@ export function prepareProceduralRig(actor) {
     baseScaleY: rig.body?.scale.y ?? 1,
     rump: rig.root.getObjectByName("cat-rump"),
     offset: String(actor.member?.id || actor.id || "a").charCodeAt(0) * 0.79,
-    focus: 0.82, trianglesBefore, trianglesAfter,
+    focus: 0.82, brace: 0, trianglesBefore, trianglesAfter,
   };
   rig.root.userData.characterSource = "procedural";
   rig.__livingProcedural = state;
@@ -67,10 +67,14 @@ export function updateProceduralActor(actor, context) {
     const mode = actor.hunt?.mode;
     const crouch = mode === "stalk" || mode === "ambush" || actor.leisureMode === "tunnel-stalk";
     const windup = actor.pouncePhase === "windup";
+    const loading = windup || actor.__pawSweep?.phase === "windup";
+    // Fold the ears and drop the shoulders even on a running swipe. Leave
+    // leg motion to the swipe animation and keep the sight pivot unchanged.
+    s.brace += ((loading ? 1 : 0) - s.brace) * (1 - Math.exp(-22 * dt));
     const lower = windup ? 0.075 : crouch ? 0.065 : actor.state === "chase" ? 0.03 : 0;
     const bob = Math.abs(Math.sin(s.stride)) * 0.01 * moving;
     rig.body.position.y = 0.28 - lower + bob;
-    rig.chest.position.y = 0.29 - lower + bob;
+    rig.chest.position.y = 0.29 - lower + bob - s.brace * 0.024;
     if (s.rump) s.rump.position.y = 0.29 - lower * 0.65 + bob;
     rig.headPivot.parent.position.y = 0.39 - lower * 0.72;
     // The old rig update assigned y = crouch * .35, erasing the .25 hip height.
@@ -82,19 +86,20 @@ export function updateProceduralActor(actor, context) {
       if (windup) leg.rotation.x = i < 2 ? -0.22 : 0.62;
       if (actor.pouncePhase === "flight") leg.rotation.x = i < 2 ? -0.9 : 0.62;
       s.knees[i].rotation.x = windup ? -0.4 : crouch ? -0.25 : Math.max(0, Math.cos(phase)) * -0.45 * moving;
-      if (actor.state === "chase" && actor.hunt && actor.pouncePhase === "none" && i === 0 &&
-        Math.hypot(actor.hunt.seen.x - rig.root.position.x, actor.hunt.seen.z - rig.root.position.z) < 0.6) {
-        leg.rotation.x -= Math.max(0, Math.sin(time * 10)) * 0.8;
-      }
       if (actor.leisureMode === "grooming" && i === 0) leg.rotation.x = -0.9 + Math.sin(time * 5) * 0.2;
     }
     rig.headPivot.rotation.x += crouch ? 0.16 : Math.sin(time * 1.2) * 0.018;
     rig.ears.forEach((ear, i) => {
-      ear.rotation.z = (i ? 1 : -1) * (crouch || windup ? 0.22 : 0.04);
-      ear.rotation.y += Math.sin(time * 1.8 + i * 2) * 0.09;
+      ear.rotation.x = 0.77 * s.brace + (crouch ? 0.23 : 0);
+      ear.rotation.z = (i ? -1 : 1) * (0.04 + 0.42 * s.brace + (crouch ? 0.13 : 0));
+      ear.rotation.y += Math.sin(time * 1.8 + i * 2) * 0.09 * (1 - s.brace);
     });
     rig.tail[0].position.y = 0.34 - lower * 0.65 + bob;
-    rig.tail.forEach((part, i) => { part.rotation.y += -s.turn * 0.014 + (crouch ? Math.sin(time * 4 - i * 0.5) * 0.025 : 0); });
+    rig.tail.forEach((part, i) => {
+      const tip = i / Math.max(1,rig.tail.length - 1);
+      const twitch = Math.sin(time * 24 - i * 0.73) * tip * tip * 0.21 * s.brace;
+      part.rotation.y += -s.turn * 0.014 + twitch + (crouch ? Math.sin(time * 4 - i * 0.5) * 0.025 : 0);
+    });
   } else {
     const carrying = !!actor.carriedFood;
     if (carrying) poseCarriedFood(actor.carriedFood, time, speed, false);

@@ -15,6 +15,12 @@ export function outdoorGrassCover(x, y, z) {
   return false;
 }
 
+// Matching leaf canopies and hiding volumes with a mouse-height gap.
+const berries=[[-8.61,9.96,.48,.36],[-5.45,10.64,.54,.36],[-2.61,9.99,.42,.38]];
+export function underBerryBush(x,y,z) {
+  return y<.25 && berries.some(([bx,bz,w,d])=>((x-bx)/w)**2+((z-bz)/d)**2<=1);
+}
+
 const shedX = layout => [-8.49, -8.49, -4.35, -8.49, -4.35][layout] ?? -8.49;
 export function outdoorGatheringSites(layout = 0) {
   const shed = shedX(layout);
@@ -335,6 +341,19 @@ export function addKingdomOutdoors({I,plan,layout,add,bounds,climb,box,finish,pl
     lathe(x,.16,z,[[0,.021],[h,.015]],straw,6);
     bulb(x,.16+h,z,.061,.048,.061,i%2?0xc8412d:0xe6923f);
     for(let k=0;k<3;k++)bulb(x+.038*Math.cos(k*2.11),.193+h,z+.038*Math.sin(k*2.11),.01,.007,.01,straw,5);
+  }
+  // Keep the low branches above the camera. Flowers and berries distinguish
+  // these roofs from grass, where only slow movement conceals the mouse.
+  for (const [x,z,w,d] of berries) {
+    bulb(x,.415,z,w,.154,d,0x315c35,10);
+    for(let i=0;i<10;i++) {
+      const a=tau*i/10, px=x+w*.68*Math.cos(a), pz=z+d*.68*Math.sin(a);
+      for(let j=0;j<5;j++) leaf(px,.437,pz,a+1.25*j,.245,.135*Math.sin(a*4+j),.099,j%2?0x82a249:0x528546);
+      if(i%2) for(let j=0;j<2;j++) {
+        lathe(px+.16*Math.cos(a)+j*.052,.396+j*.041,pz+.16*Math.sin(a),
+          [[-.043,0],[0,.038],[.043,0]],j?0xc43a4d:0xe55766,4);
+      }
+    }
   }
   garden.bake();
 

@@ -28,6 +28,12 @@ export const ROOMS = {
   depot:["Supply depot",{wood:2,key:1,cardboard:2},"Bring home one extra item per expedition."],
   oak:["Oak outpost",{resin:2,twig:5,acorn:3,feather:1},"Deposit supplies at the old oak and protect garden trips."],
 };
+export const SNIP_COST = {clip:1,metal:1,wire:1};
+export function craftSnips(k,c) {
+  if(k.snips || !pay(k,c,SNIP_COST)) return false;
+  k.snips=true;
+  return true;
+}
 export const RECIPES = [
   ["Twist cord",{fiber:2},{thread:3}],["Weave cloth",{thread:2,needle:1},{fabric:1}],
   ["Cut boards",{twig:3},{wood:2},"sawmill"],["Strip wire",{metal:1},{wire:3},"sawmill"],
@@ -44,7 +50,7 @@ export function restoreKingdom(v, population=3) {
     if(!m || id==="__proto__") continue;
     mice[id]={xp:valid(m.xp)?m.xp:0,born:valid(m.born)?m.born:0,injured:valid(m.injured)?m.injured:0};
   }
-  return {version:1,level,stock,mice,bag:{},capacity:[2,4,6,8,10].includes(v?.capacity)?v.capacity:2,
+  return {version:1,level,stock,mice,snips:v?.snips===true,bag:{},capacity:[2,4,6,8,10].includes(v?.capacity)?v.capacity:2,
     built:list(v?.built),seen:list(v?.seen),visited:list(v?.visited),rooms:list(v?.rooms).filter(id=>Object.hasOwn(ROOMS,id)),
     pinned:Object.hasOwn(ITEMS,v?.pinned)?v.pinned:null};
 }

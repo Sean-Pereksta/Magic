@@ -150,6 +150,80 @@ test("a moving obstacle interrupts a committed jump without teleporting the cat"
   assert.ok(c.rig.root.position.distanceTo(start) < 0.001);
 });
 
+test("Hard cats vault low cover and plunge toward a visible runner, with a committed escape window", () => {
+  for (const dodge of [false, true]) {
+    const seat = box(0, .39, 0, 1.8, .75);
+    const { e, c, tick, until } = encounter("mabel", [seat]);
+    e.catDifficulty = "hard";
+    e.playerPosition.set(-.45, .025, -1.1);
+    e.playerElevation = 0; e.playerEyeY = .066;
+    until(s => s.perch === seat);
+    until(s => {
+      e.playerPosition.x += .02;
+      return s.kind === "plunge" && s.phase === "windup";
+    });
+    assert.equal(c.pouncePhase, "windup");
+    until(s => {
+      e.playerPosition.x += .02;
+      return s.phase === "flight";
+    });
+    assert.equal(c.pouncePhase, "flight");
+    assert.ok(c.__giantPursuit.edge.stop.x > e.playerPosition.x);
+    until(s => {
+      e.playerPosition.x += dodge ? -.02 : .02;
+      return s.phase === "recover";
+    });
+    assert.equal(!!e.caught, !dodge);
+    assert.equal(c.rig.root.position.y, 0);
+    assert.equal(c.__giantPursuit.trail.length, 0);
+    until(s => s.phase === "none");
+    tick();
+    assert.ok(e.groundTicks > 0);
+  }
+});
+
+test("ledge strikes wait for the other hunter and lead a crossing mouse after a sighting", () => {
+  const { e, c, tick, until } = encounter("mabel", [box(0, .75, 0, 4, 1.8)]);
+  e.catDifficulty = "hard";
+  e.__regionalHunters = {active:{phase:"strike"}};
+  until(s => s.perch && s.phase === "none");
+  for (let i = 0; i < 10; i++) {
+    e.playerPosition.x += .028;
+    tick();
+    assert.equal(c.pouncePhase, "none");
+  }
+  e.__regionalHunters.active.phase = "recover";
+  until(s => {
+    e.playerPosition.x += .028;
+    return s.kind === "strike" && s.phase === "flight";
+  });
+  assert.ok(c.__giantPursuit.edge.stop.x > e.playerPosition.x);
+  until(() => {
+    e.playerPosition.x += .028;
+    return e.caught;
+  }, 20);
+});
+
+test("vault and plunge protect the nest, tunnels, room geometry and unseen positions", () => {
+  for (const action of ["nest", "tunnel", "wall", "hidden"]) {
+    const { e, c, until } = encounter("mabel", [box(0, .39, 0, 1.8, .75)]);
+    e.catDifficulty = "hard";
+    e.playerPosition.set(0, .025, -1.1);
+    e.playerElevation = 0; e.playerEyeY = .066;
+    until(s => s.perch);
+    if (action === "hidden") e.hidden = true;
+    else {
+      until(s => s.phase === "flight" && s.kind === "plunge");
+      if (action === "nest") e.world.nestBounds = { minX:-.2, maxX:.2, minZ:-1.2, maxZ:-1 };
+      if (action === "tunnel") e.__livingHouse = { playerTunnelTransit:{} };
+      if (action === "wall") e.world.giantSolids.push({ ...box(0, 2, -.65, 2, .04), catLanding:false });
+    }
+    until(s => s.phase === "recover" && (action === "hidden" ? s.kind === "drop" : s.kind === "plunge"));
+    assert.equal(e.caught, undefined, action);
+    if (action === "wall") assert.equal(c.rig.root.position.y, .39);
+  }
+});
+
 test("both interior stairs have full ascent routes in all five authored layouts", async () => {
   const { buildGiantHouse, PLANS } = await import("./hearthmouse-giant-house.mjs");
   const cat = { id: "mabel", rig: runtime.cat() };

@@ -123,7 +123,7 @@ function fieldGuide(engine, c) {
   guide.append(el("summary", "", "Predator guide · Night " + night));
   const rooms = [...ROOM_LAYOUTS, { id: "attic", name: "Attic" }, { id: "greenhouse", name: "Greenhouse" }];
   guide.append(el("p", "gj-detail", c.mode === "exploration" ? "Practice escaping here without being caught." :
-    "Cats can follow through doors. Only mice fit the tunnels. More rooms become hunting grounds as the nights pass."));
+    "Cats cut around furniture and swipe while running. Dodge across their path at the bright flash, then aim for a mouse tunnel. Watch for a second leap."));
   for (const hunter of new Set(rooms.map(r => hunterProfile(r.id,night)))) {
     if (!hunter) continue;
     const range = rooms.filter(r => hunterProfile(r.id,night) === hunter);
@@ -147,7 +147,12 @@ function updateBadge(engine, badge, c) {
     const p = engine.playerPosition;
     const angle = Math.atan2(h.x - p.x, p.z - h.z) + engine.yaw;
     title = bearings[Math.round(angle * 4 / Math.PI) & 7] + " " + h.type.name;
-    text = h.stuck ? "Move to break free!" : striking ? dodge[h.species] + "!" : h.species === "ferret" && !engine.carriedFood ? "Break sight" : evade[h.species];
+    if(h.stuck) text="Wiggle free!";
+    else if(h.spool>0 || h.shot) text="Dodge silk!";
+    else if(h.phase==="circle") text="Stay hidden";
+    else if(striking && h.locked) text="Sidestep now!";
+    else if(striking) text=dodge[h.species]+"!";
+    else text=h.species==="ferret" && !engine.carriedFood ? "Break sight" : evade[h.species];
   }
   badge.classList.toggle("gj-alert", warning);
   badge.classList.toggle("gj-strike", striking);

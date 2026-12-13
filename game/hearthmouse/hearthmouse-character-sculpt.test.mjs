@@ -89,3 +89,23 @@ test("painted eyes dilate and the articulated jaw still follows the bite without
   assert.ok(sculpt.contact.visible);
   assert.equal(actor.rig.__hearthmouseMouth.root.visible, false);
 });
+
+test("a running paw swipe folds both ears and dips shoulders without dropping the head pivot",()=>{
+  const actor={id:"pepper",rig:cat(),pouncePhase:"none",state:"chase"};
+  const {rig}=actor, engine={time:1};
+  const step=()=>{
+    rig.update(engine.time,0,actor.state,0,0);
+    updateProceduralActor(actor,{engine,kind:"cat",delta:1/30});
+  };
+  step();
+  const rest=rig.chest.position.y, sight=rig.headPivot.parent.position.y;
+  actor.__pawSweep={phase:"windup"};
+  for(let i=0;i<4;i++)step();
+  assert.ok(rig.chest.position.y<rest-.02);
+  assert.equal(rig.headPivot.parent.position.y,sight);
+  assert.ok(rig.ears.every(ear=>ear.rotation.x>.68));
+  assert.ok(rig.ears[0].rotation.z>0 && rig.ears[1].rotation.z<0);
+  actor.__pawSweep.phase="none";
+  for(let i=0;i<12;i++)step();
+  assert.ok(rig.ears.every(ear=>ear.rotation.x<.001));
+});

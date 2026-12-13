@@ -2,6 +2,7 @@
 // shared sight budget remain in the existing engine. Airborne movement uses
 // foot height in metres, independent of the procedural rig's local bounce.
 import { catDifficultyProfile } from "./hearthmouse-cat-difficulty.mjs";
+import { catAttackBusy } from "./hearthmouse-cat-attacks.mjs";
 import { registerCharacterVisualStage } from "./hearthmouse-performance-manager.mjs";
 import { clamp, distance, sweptPawHit } from "./hearthmouse-survival-core.mjs";
 
@@ -17,6 +18,11 @@ const solids = engine => engine.world.giantSolids ?? engine.world.colliders;
 const PAD = 0.218;
 const IDLE = Object.freeze({ speed: 0, pounce: 0 });
 const floorOf = box => box?.maxY ?? 0;
+const attacking = kind => kind === "strike" || kind === "plunge";
+const attackWindup = profile => Math.max(.22, .33 * profile.windupScale);
+const usesCover = engine => engine.catDifficulty === "hard" || engine.catDifficulty === "nightmare";
+const protectedMouse = engine => engine.__livingHouse?.playerTunnelTransit ||
+  (engine.world.nestBounds && engine.insideNest?.());
 
 export function catLanding(box) {
   if (box.active === false || box.maxY < 0.15 || box.maxX - box.minX < 0.46 || box.maxZ - box.minZ < 0.46) return false;
@@ -146,15 +152,22 @@ function pursuitFor(cat) {
   return cat.__giantPursuit ??= {
     phase: "none", kind: null, height: 0, goal: null, perch: null, path: null, trail: [],
     seenAt: -Infinity, nextPlan: 0, seen: make(), aim: make(), previous: make(), next: make(), approach: make(),
-    pawStart: make(), pawEnd: make(), target: make(), result: { speed: 0, pounce: 0 },
+    pawStart: make(), pawEnd: make(), target: make(), velocity: make(), nextVault: 0,
+    result: { speed: 0, pounce: 0 },
   };
 }
 
 function witness(engine, cat, target) {
-  if (target?.id !== "player" || !(target.visible > 0) || !target.position || engine.__livingHouse?.playerTunnelTransit) return;
+  if (target?.id !== "player" || !(target.visible > 0) || !target.position || protectedMouse(engine)) return;
   const y = Math.max(0, (engine.playerEyeY ?? 0.066) - 0.066, engine.playerElevation ?? 0);
-  if (y < 0.12 && !cat.__giantPursuit) return;
+  if (y < 0.12 && !cat.__giantPursuit && (!usesCover(engine) || cat.state !== "chase")) return;
   const s = pursuitFor(cat);
+  // Measure across consecutive sightings. A tunnel exit or a missed sample
+  // cannot drag a committed attack across a room.
+  const dt = engine.time - s.seenAt;
+  if (dt > 0 && dt < .25 && distance(target.position, s.seen) < dt * 2.4) {
+    s.velocity.copy(target.position).sub(s.seen).setY(0).multiplyScalar(1 / dt);
+  } else s.velocity.set(0, 0, 0);
   s.seen.copy(target.position).setY(y);
   s.seenAt = engine.time;
   // Only extrapolate a recently witnessed velocity, never the live input.
@@ -206,22 +219,23 @@ function walkTop(engine, cat, s, point, dt) {
 }
 
 function spring(engine, cat, s, edge, kind) {
-  const style = tactics(cat), attack = kind === "strike";
+  const style = tactics(cat), attack = attacking(kind), profile = catDifficultyProfile(engine);
   s.phase = "windup"; s.kind = kind; s.edge = edge; s.progress = 0;
-  s.remaining = Math.max(0.22, (attack ? 0.33 : style.spring) * catDifficultyProfile(engine).windupScale);
-  s.duration = attack ? 0.27 : kind === "climb" ? 0.64 : 0.31 + distance(edge.start, edge.stop) / 8;
-  s.reverse = false;
-  face(engine, cat, attack ? s.seen : edge.stop);
+  s.remaining = attack ? attackWindup(profile) : Math.max(.22, style.spring * profile.windupScale);
+  s.duration = kind === "strike" ? .27 : kind === "plunge" ? .39 :
+    kind === "climb" ? 0.64 : 0.31 + distance(edge.start, edge.stop) / 8;
+  s.reverse = s.hit = false;
+  face(engine, cat, attack ? s.target : edge.stop);
   if (attack) {
     cat.pouncePhase = "windup";
     cat.pounceWindupDuration = cat.pounceTimer = s.remaining;
-    engine.showMessage?.("Paws up! Dodge sideways.", 0.7);
+    engine.showMessage?.(kind === "plunge" ? "Cat above! Dodge sideways." : "Paws up! Dodge sideways.", 0.7);
   }
   engine.__expansion?.performanceManager?.promoteActor(cat, 1.2);
 }
 
 function strikeContact(engine, cat, s, prevT, t) {
-  if (cat.state !== "chase" || cat.targetId !== "player" || engine.__livingHouse?.playerTunnelTransit) return;
+  if (s.hit || cat.state !== "chase" || cat.targetId !== "player" || protectedMouse(engine)) return;
   const target = engine.targetPosition("player");
   if (!target) return;
   s.target.copy(target).setY(Math.max(engine.playerEyeY ?? 0.066, (engine.playerElevation ?? 0) + 0.066));
@@ -231,6 +245,7 @@ function strikeContact(engine, cat, s, prevT, t) {
     s.pawStart.set(s.previous.x + x * a + z * side, s.previous.y + 0.075, s.previous.z + z * a - x * side);
     s.pawEnd.set(s.next.x + x * b + z * side, s.next.y + 0.075, s.next.z + z * b - x * side);
     if (sweptPawHit(s.pawStart, s.pawEnd, s.target) && !blocked(solids(engine), s.next, s.target, 0.03, 0.09)) {
+      s.hit = true;
       engine.playerCaught(cat);
       return;
     }
@@ -238,16 +253,16 @@ function strikeContact(engine, cat, s, prevT, t) {
 }
 
 function recover(engine, cat, s, failed) {
-  if (s.kind === "strike") cat.pouncePhase = "recover";
+  if (attacking(s.kind)) cat.pouncePhase = "recover";
   s.phase = "recover";
-  s.remaining = s.kind === "strike" ? catDifficultyProfile(engine).recovery : tactics(cat).balance;
+  s.remaining = attacking(s.kind) ? catDifficultyProfile(engine).recovery : tactics(cat).balance;
   if (failed) { s.remaining += 0.32; s.path = null; }
   cat.path = []; cat.pathIndex = 0; cat.pathTimer = 0;
   s.nextPlan = engine.time + s.remaining;
 }
 
 function advanceSpring(engine, cat, s, dt) {
-  const { edge, kind } = s, attack = kind === "strike";
+  const { edge, kind } = s, attack = attacking(kind);
   if (s.phase === "recover") {
     s.remaining -= dt;
     if (attack) cat.pounceTimer = s.remaining;
@@ -256,7 +271,18 @@ function advanceSpring(engine, cat, s, dt) {
   }
   if (s.phase === "windup") {
     s.remaining -= dt;
-    if (attack) cat.pounceTimer = s.remaining;
+    if (attack) {
+      cat.pounceTimer = s.remaining;
+      // Reconsider once per new sighting, only in the early crouch. A sharp
+      // reversal or changing floors leaves the first trajectory intact.
+      if (s.remaining > .11 && s.aimAt !== s.seenAt && s.velocity.lengthSq() > .01 &&
+          (kind === "plunge" ? s.seen.y < .12 : s.goal === s.perch)) {
+        if (aimStrike(engine, cat, s, kind, s.remaining)) {
+          edge.stop.copy(s.approach);
+          face(engine, cat, s.target);
+        }
+      }
+    }
     if (s.remaining > 0) return IDLE;
     if (edge.dest?.active === false || !clearArc(solids(engine), edge.start, edge.stop)) {
       recover(engine, cat, s, true);
@@ -269,23 +295,27 @@ function advanceSpring(engine, cat, s, dt) {
   const previous = s.progress;
   const t = clamp(previous + (s.reverse ? -dt : dt) / s.duration, 0, 1);
   s.previous.copy(p);
-  if (attack) {
+  if (kind === "strike") {
     s.next.lerpVectors(edge.start, edge.stop, t);
     s.next.y += Math.sin(Math.PI * t) * 0.055;
   } else arc(edge.start, edge.stop, t, s.next);
   // Re-check live geometry during flight. A closing door or a shifted prop
   // sends the cat back along its clear arc, never through the obstruction.
   if (blocked(solids(engine), p, s.next) || (!s.reverse && edge.dest?.active === false)) {
-    if (attack) recover(engine, cat, s, true);
+    if (kind === "strike") {
+      s.height = p.y = floorOf(s.perch);
+      recover(engine, cat, s, true);
+    }
     else s.reverse = true;
     return IDLE;
   }
   s.progress = t;
   p.copy(s.next); s.height = p.y;
-  if (attack) strikeContact(engine, cat, s, previous, t);
+  if (attack && !s.reverse) strikeContact(engine, cat, s, previous, t);
   if (t === 1 || (s.reverse && t === 0)) {
-    if (!s.reverse && !attack) {
-      if (kind === "drop") s.trail.pop();
+    if (!s.reverse && kind !== "strike") {
+      if (kind === "plunge") { s.trail.length = 0; s.path = null; }
+      else if (kind === "drop") s.trail.pop();
       else { s.trail.push(edge); s.path?.shift(); }
       s.perch = edge.dest;
     }
@@ -304,10 +334,63 @@ function retreat(engine, cat, s, dt) {
   return IDLE;
 }
 
+// Vault a chest or bench as the runner rounds its corner. Forecast from the
+// last witnessed heading and demand a clear jump from here to the far lip.
+function tryVault(engine, cat, s) {
+  const p = cat.rig.root.position, style = tactics(cat);
+  if (!usesCover(engine) || s.seen.y >= .12 || engine.time < s.nextVault ||
+      distance(p, s.seen) > 3.5 || catAttackBusy(engine, cat)) return false;
+  s.nextVault = engine.time + .6;
+  const crossing = s.target.copy(s.seen).addScaledVector(s.velocity, .55);
+  const near = engine.world.giantGrid?.queryAabb(p.x - 2, p.z - 2, p.x + 2, p.z + 2,
+    s.candidates ??= []) ?? solids(engine);
+  for (const b of near) {
+    if (!catLanding(b) || b.maxY > style.rise || !blocked([b], p, crossing)) continue;
+    const lip = onTop(b, crossing, s.approach);
+    if (distance(p, lip) > style.span || distance(lip, crossing) > style.span ||
+        !clearArc(solids(engine), p, lip)) continue;
+    s.nextVault = engine.time + 5;
+    spring(engine, cat, s, { start: p.clone(), stop: lip.clone(), source: null, dest: b }, "leap");
+    return true;
+  }
+  return false;
+}
+
+// The paws land ahead of the chest. Stop short so that the contact arc,
+// not the centre of the body, crosses the runner's predicted path.
+function aimStrike(engine, cat, s, kind, windup) {
+  const p = cat.rig.root.position, drop = kind === "plunge", profile = catDifficultyProfile(engine);
+  s.aimAt = s.seenAt;
+  const horizon = windup + (drop ? .39 : .24) + engine.time - s.seenAt;
+  const lead = horizon * Math.min(1, profile.leadTime * 2);
+  s.target.copy(s.seen).addScaledVector(s.velocity, lead);
+  const d = distance(p, s.target);
+  if (d > tactics(cat).span + .22) return false;
+  if (s.phase === "windup" && d > .1 &&
+      (p.x - s.target.x) * Math.sin(cat.yaw) + (p.z - s.target.z) * Math.cos(cat.yaw) < .6 * d) return false;
+  const stop = s.approach.copy(s.target).lerp(p, Math.min(1, (drop ? .28 : .2) / Math.max(.01, d)));
+  if (drop) {
+    stop.y = 0;
+    return clearArc(solids(engine), p, stop);
+  }
+  onTop(s.perch, stop, stop);
+  return !blocked(solids(engine), p, stop);
+}
+
 function pursue(engine, cat, s, dt) {
   if (s.phase !== "none") return advanceSpring(engine, cat, s, dt);
   const p = cat.rig.root.position;
   const age = engine.time - s.seenAt;
+  const canStrike = cat.targetId === "player" && cat.state === "chase" && age <= .17 &&
+    !protectedMouse(engine) && !catAttackBusy(engine, cat);
+  if (canStrike && s.perch && !s.goal && s.seen.y < .12 &&
+      s.perch.maxY <= tactics(cat).rise && engine.time >= (s.nextDrop ?? 0)) {
+    s.nextDrop = engine.time + .13;
+    if (aimStrike(engine, cat, s, "plunge", attackWindup(catDifficultyProfile(engine)))) {
+      spring(engine, cat, s, { start: p.clone(), stop: s.approach.clone(), source: s.perch, dest: null }, "plunge");
+      return IDLE;
+    }
+  }
   if (cat.targetId !== "player" || cat.state !== "chase" || age > tactics(cat).memory || !s.goal || s.goal.active === false) {
     s.path = null;
     if (s.perch) return retreat(engine, cat, s, dt);
@@ -318,12 +401,10 @@ function pursue(engine, cat, s, dt) {
     s.path = null;
     const d = distance(p, s.seen);
     const profile = catDifficultyProfile(engine);
-    if (age <= 0.17 && d <= Math.min(1.2, profile.pounceRange) && Math.abs(s.seen.y - p.y) < 0.16) {
-      const stop = onTop(s.perch, s.seen).lerp(p, Math.min(1, 0.16 / Math.max(0.01, d)));
-      if (!blocked(solids(engine), p, stop)) {
-        spring(engine, cat, s, { start: p.clone(), stop, source: s.perch, dest: s.perch }, "strike");
-        return IDLE;
-      }
+    if (canStrike && d <= profile.pounceRange && Math.abs(s.seen.y - p.y) < 0.16 &&
+        aimStrike(engine, cat, s, "strike", attackWindup(profile))) {
+      spring(engine, cat, s, { start: p.clone(), stop: s.approach.clone(), source: s.perch, dest: s.perch }, "strike");
+      return IDLE;
     }
     const approach = onTop(s.perch, s.aim, s.approach);
     if (distance(p, approach) <= 0.02) {
@@ -380,9 +461,13 @@ export function installGiantPredators(I = globalThis.window?.HearthmouseInternal
   };
   p.updateCatChase = function verticalChase(cat, dt) {
     const s = cat.__giantPursuit;
-    if (s && (s.phase !== "none" || s.perch || (s.goal && cat.pouncePhase === "none"))) {
+    const free = cat.pouncePhase === "none" && cat.__pawSweep?.phase !== "windup" && cat.__pawSweep?.phase !== "flight";
+    if (s && (s.phase !== "none" || s.perch || (s.goal && free))) {
       const result = pursue(this, cat, s, dt);
       if (result) return result;
+    } else if (s && free && cat.targetId === "player" && this.time - s.seenAt < .35 &&
+               !protectedMouse(this) && tryVault(this, cat, s)) {
+      return IDLE;
     }
     return chase.call(this, cat, dt);
   };
@@ -422,13 +507,13 @@ registerCharacterVisualStage("vertical-cat-reach", (cat, context) => {
   const s = cat.__giantPursuit;
   if (!s || (!s.perch && s.phase === "none")) return;
   const { rig } = cat;
-  if (s.phase === "windup" && s.kind !== "strike") {
+  if (s.phase === "windup" && !attacking(s.kind)) {
     rig.chest.position.y -= 0.065;
     rig.headPivot.rotation.x -= 0.28;
     for (let i = 2; i < rig.legs.length; i++) rig.legs[i].rotation.x = 0.65;
   } else if (s.phase === "flight") {
     const wave = Math.sin(Math.PI * s.progress), reach = s.kind === "climb" ? 1.4 : 0.94;
-    rig.body.rotation.x = (s.kind === "drop" ? -0.45 : 0.46) * wave;
+    rig.body.rotation.x = (s.kind === "drop" || s.kind === "plunge" ? -0.45 : 0.46) * wave;
     rig.headPivot.rotation.x -= 0.28 * wave;
     for (let i = 0; i < rig.legs.length; i++) {
       rig.legs[i].rotation.x = i < 2 ? -reach * wave : 0.68 * wave;

@@ -16,8 +16,8 @@ body:has(dialog[open]) :is(.trail-hud,.touch-controls,.giant-leap,.survival-drop
 .trail-edge i { display:none; line-height:1; text-shadow:0 1px 2px #330305,0 0 3px #420404;
   font:800 clamp(15px,3.6vmin,24px)/1 system-ui; color:#fff9ce; }
 .trail-arrows .trail-edge i { display:block }
-.trail-edge.trail-alert { animation:trail-pulse .85s ease-in-out infinite }
-.trail-edge.trail-strike { animation-duration:.51s; --mist:#fff3ce; --wine:#ff0b0b }
+.trail-edge.trail-windup { animation:trail-pulse .37s ease-in-out infinite; --wine:#f00808dd }
+.trail-edge.trail-strike { --mist:#ffe5ac; --wine:#ff0b0b; transition:none }
 .trail-e0,.trail-e4,.trail-e8 { width:90%; height:max(20px,5.8%); left:5%; --ellipse:50% 100% }
 .trail-e0,.trail-e8 { top:0; --at:50% 0% }
 .trail-e8 { width:100%; left:0; height:max(27px,7%); --ellipse:72% 100% }
@@ -35,7 +35,7 @@ body:has(dialog[open]) :is(.trail-hud,.touch-controls,.giant-leap,.survival-drop
 .trail-e3,.trail-e3 i { right:0; bottom:0; --at:100% 100% }
 .trail-e5,.trail-e5 i { left:0; bottom:0; --at:0% 100% }
 .trail-e7,.trail-e7 i { left:0; top:0; --at:0% 0% }
-@keyframes trail-pulse { 0%,35%,100% { opacity:calc(var(--trail-bright)*.67) } 14%,55% { opacity:var(--trail-bright) } }
+@keyframes trail-pulse { 0%,100% { opacity:var(--trail-bright) } 50% { opacity:calc(var(--trail-bright)*.5) } }
 .trail-calm :is(.trail-edge,.pounce-flash) { animation:none; transition:none }
 @media (prefers-reduced-motion:reduce) { .trail-hud .trail-edge, .game-shell .pounce-flash { animation:none; transition:none } }
 

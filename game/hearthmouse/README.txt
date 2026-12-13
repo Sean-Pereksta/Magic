@@ -53,12 +53,21 @@ yard and dining room (night five) and the bathroom door to the bedroom
 
 The journal lists tonight's hunters. The arrow on the warning points toward
 the attacker. A red edge indicates a nearby threat, including one behind
-you. Adjust the glow, symbols, vibration and touch controls in Settings. Listen for its cue and change direction as it commits.
+you. Adjust the glow, symbols, vibration and touch controls in Settings.
+A pulse warns of preparation. Sidestep at the bright flash when aim locks.
+Changing direction too early gives the hunter time to adjust.
 
-* Barn owl (yard, night one) dives from above. Break its line under cover
-  or turn sharply on the dive.
-* Jumping spider (attic, night two) can spring onto low shelves. Sidestep
-  the jump and use its recovery time.
+* Cats hide behind furniture, intercept repeated routes and swipe on the run.
+  Break sight, then take another exit. Expect a second leap on Hard.
+* The barn owl patrols the backyard from night one. Dodge across the dive
+  and the low sweep. Hide under the red-berry bushes, porch, trellis or
+  shed roof. Wait for the owl to finish circling before running again.
+* Watch the attic for jumping spiders from night two. House spiders guard
+  the study, cellar spiders drop from the children's room ceiling, huntsmen
+  sprint in the basement and the broodmother guards silk in the bedroom.
+  Creep across webs. If snagged, change direction repeatedly. Sprinting
+  tightens silk. Craft reusable silk snips in the workshop with a paper
+  clip, scrap metal and wire.
 * Rat snake (greenhouse, night three) reacts to footsteps. Creep by or
   jump over the strike.
 * Ferret (laundry, night five) smells a carried meal even around a corner.

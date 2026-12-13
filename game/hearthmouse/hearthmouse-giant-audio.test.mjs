@@ -119,3 +119,58 @@ test("mono fallback still uses master and effects never trigger AI noise", () =>
   assert.equal(starts.length, 1);
   assert.equal(outputs[0].sink, engine.audio.master);
 });
+
+test("owl wings continue around shelter, with separate spatial windup and dive sounds",()=>{
+  const {engine,tick,starts,outputs,buffers}=fixture();
+  const h={species:"owl",x:-5,y:1.91,z:4,phase:"circle",speed:2,perched:0,locked:false};
+  engine.__regionalHunters={active:h};
+  tick(); tick(.45);
+  assert.equal(starts.length,1);
+  h.x=-1; tick(.5);
+  assert.equal(starts.length,2);
+  assert.equal(starts[0].buffer,starts[1].buffer);
+  assert.ok(starts[0].pan<0 && starts[1].pan>0);
+  h.phase="windup"; tick();
+  h.phase="strike"; tick();
+  h.locked=true; tick();
+  tick(.4);
+  assert.equal(starts.length,4);
+  assert.equal(outputs.length,3);
+  assert.equal(buffers.length,3);
+  assert.notEqual(starts[2].buffer,starts[3].buffer);
+  for (const samples of buffers) {
+    assert.ok(samples.every(s=>Number.isFinite(s)&&Math.abs(s)<=1));
+    assert.ok(samples.some(s=>Math.abs(s)>.04));
+  }
+});
+
+test("a stalking spider is quiet until it spools silk or prepares to strike",()=>{
+  const {engine,tick,starts,buffers}=fixture();
+  const h={species:"spider",x:-3,y:0,z:5,phase:"alert",sneaking:true,locked:false};
+  engine.__regionalHunters={active:h};
+  tick(.4);
+  assert.equal(starts.length,0);
+  h.spool=.35; tick(); tick(.2);
+  h.spool=0; h.phase="windup"; tick(.2);
+  h.locked=true; tick(); tick(.3);
+  assert.equal(starts.length,3);
+  assert.equal(buffers.length,3);
+  h.phase="alert"; h.sneaking=false;
+  engine.__giantCampaign={mode:"exploration"}; tick(2);
+  engine.__giantCampaign=null; engine.__livingHouse={playerTunnelTransit:{}}; tick(.4);
+  assert.equal(starts.length,3);
+});
+
+test("running paw swipes have distinct lift and rake cues, even between footsteps",()=>{
+  const {engine,tick,starts,buffers}=fixture();
+  const cat={id:"pepper",targetId:"player",state:"chase",pouncePhase:"none",
+    rig:{root:{position:{x:-2,y:0,z:4}},__livingProcedural:{speed:2}}};
+  engine.cats.push(cat);
+  tick();tick();
+  cat.__pawSweep={phase:"windup"}; tick();
+  cat.__pawSweep.phase="flight"; tick(.18); tick(.04);
+  assert.equal(starts.length,3);
+  assert.equal(buffers.length,2);
+  assert.equal(starts[0].buffer,starts[1].buffer);
+  assert.notEqual(starts[1].buffer,starts[2].buffer);
+});

@@ -1,5 +1,5 @@
 import {stamp} from "./hearthmouse-kingdom-icons.mjs";
-import {ITEMS,STAGES,LIMITS,EXPANSION,PACKS,ROOMS,RECIPES,available,affordable,pay,slots,raisePup,profile,gain} from "./hearthmouse-kingdom-core.mjs";
+import {SNIP_COST,craftSnips,ITEMS,STAGES,LIMITS,EXPANSION,PACKS,ROOMS,RECIPES,available,affordable,pay,slots,raisePup,profile,gain} from "./hearthmouse-kingdom-core.mjs";
 import {ROLES,STRUCTURES,purchase} from "./hearthmouse-giant-campaign-core.mjs";
 import {ROOM_LAYOUT_BY_ID,roomForPoint} from "./hearthmouse-circulation-layout.mjs";
 import {SITES} from "./hearthmouse-kingdom-routes.mjs";
@@ -227,6 +227,10 @@ export function openBook(e,{tab,site,built,save,refreshNest,k,c,members,sources,
     }
     heading("At the bench","Work with supplies stored at the nest.");
     const g=grid();
+    if(k.snips)card(g,"Silk snips · Equipped","Cuts through sticky silk automatically. Creep to collect silk instead.");
+    else recipe(g,"Silk snips","A reusable tool that cuts you free of webs and silk shots instantly.",SNIP_COST,()=>{
+      if(craftSnips(k,c))change("Silk snips equipped");
+    },"Craft");
     for(const [label,cost,result,station] of RECIPES){
       const locked=station&&!k.rooms.includes(station);
       const output=Object.entries(result).map(([id,n])=>"+"+n+" "+(ITEMS[id]??"meals")).join(" ");
@@ -278,7 +282,7 @@ export function openBook(e,{tab,site,built,save,refreshNest,k,c,members,sources,
     const g=grid();
     for(const [id,label] of Object.entries(ITEMS)){
       const locations=sources.filter(s=>s.item===id).map(s=>roomName(s.room)+" · "+s.area);
-      const n=card(g,(k.seen.includes(id)?"✓ ":"")+label,id==="silk"?"Creep near a web and hold still. Sprinting alerts the spider.":locations.join(" / "));
+      const n=card(g,(k.seen.includes(id)?"✓ ":"")+label,id==="silk"?"Creep near a web and hold still to gather silk. If snagged, change directions to break free or craft silk snips at the bench.":locations.join(" / "));
       n.prepend(stamp(id));
       n.append(btn(k.pinned===id?"Stop tracking":"Track",()=>pin(id),reading));
     }

@@ -90,3 +90,41 @@ test("the camera respects a low shelf and regains full eye height after leaving 
   for(let i=0;i<8;i++) adjustEyeHeight(e,1/60);
   near(t.groundEye,.066);
 });
+
+test("sweeps and pounces warn before commitment without leaking through tunnels",()=>{
+  const e=makeEngine(), out=new Float32Array(9), commits=new Uint8Array(9);
+  const cat={targetId:"player",state:"chase",rig:{root:{position:{x:1,z:0}}},__pawSweep:{phase:"windup"}};
+  e.cats.push(cat);
+  threatEdges(e,out,commits);
+  assert.equal(out[2],1); assert.equal(commits[2],0);
+  cat.__pawSweep.phase="flight";
+  threatEdges(e,out,commits);
+  assert.equal(commits[2],1);
+  cat.__pawSweep.phase="none"; cat.pouncePhase="windup"; cat.__physicalPounce={locked:true};
+  threatEdges(e,out,commits);
+  assert.equal(commits[2],1);
+  e.__livingHouse={playerTunnelTransit:{}};
+  threatEdges(e,out,commits);
+  assert.ok(out.every(v=>!v) && commits.every(v=>!v));
+});
+
+test("the owl warns at lock, while stealth, search and flying silk have distinct signals",()=>{
+  const e=makeEngine(), out=new Float32Array(9), commits=new Uint8Array(9);
+  const h={species:"owl",x:0,y:1.9,z:0,phase:"circle",locked:false};
+  e.__regionalHunters={active:h};
+  threatEdges(e,out,commits);
+  assert.ok(out[8]>.6 && out[8]<1); assert.equal(commits[8],0);
+  h.phase="strike"; threatEdges(e,out,commits);
+  assert.equal(out[8],1); assert.equal(commits[8],0);
+  h.locked=true; threatEdges(e,out,commits);
+  assert.equal(commits[8],1);
+  Object.assign(h,{species:"spider",x:-2,y:.08,phase:"alert",sneaking:true,locked:false});
+  threatEdges(e,out,commits);
+  assert.ok(out[6]>0 && out[6]<.6 && !commits[8]);
+  h.spool=.35;
+  threatEdges(e,out,commits);
+  assert.equal(out[6],1); assert.equal(commits[6],0);
+  h.spool=0; h.shot={x:0,z:-1,y:.1};
+  threatEdges(e,out,commits);
+  assert.equal(out[0],1); assert.equal(commits[0],1);
+});

@@ -14,6 +14,17 @@ const SOUNDS = {
   crouch: [[0, .165, 102, 72, .53, 2, .24], [.018, .14, 525, 1860, .79, 1, 1]],
   rush: [[0, .2, 1460, 98, .89, 2, 1], [.016, .18, 148, 43, .46, 4, .3]],
   paws: [[0, .26, 103, 32, .85, 6, .1], [.047, .2, 124, 47, .68, 5, .12], [.05, .19, 984, 168, .65, 5, 1]],
+  // Dry nail taps and a quick rake for a running swipe.
+  claws: [[0,.046,2380,990,.5,5,.68],[.042,.06,1950,450,.53,5,.68],[.046,.11,320,116,.48,4,.66]],
+  rake: [[0,.128,2700,370,.88,2,1],[.022,.105,1960,213,.7,2,1],[.034,.1,520,78,.25,4,.4]],
+  // Soft downstroke, rising feather hiss and the final rush overhead.
+  wings: [[0,.29,610,84,.89,1,1],[.052,.26,1170,193,.53,1,1],[.17,.18,690,160,.46,1,1]],
+  flare: [[0,.27,240,2040,.76,.75,1],[.085,.18,470,1203,.45,1,1]],
+  dive: [[0,.26,2880,185,.82,1,1],[.032,.23,830,94,.58,1,1],[.05,.2,225,53,.26,3,.52]],
+  // Clustered chitin clicks and a tighter, higher silk-tension cue.
+  click: [[0,.04,1100,415,.62,6,.4],[.047,.042,1340,540,.58,6,.42],[.092,.046,1540,535,.59,6,.47]],
+  spinner: [[0,.05,1650,910,.66,5,.22],[.055,.04,1970,1590,.53,5,.4],[.112,.14,1070,2390,.57,1,.82]],
+  snap: [[0,.064,2820,210,.81,4,.6],[.019,.062,1440,410,.65,5,.28]],
   creak: [[0, .56, 219, 153, .38, 3, .32], [.09, .37, 415, 285, .25, 3, .52], [.44, .16, 128, 78, .5, 5, .4]],
   dew: [[0, .21, 650, 1850, .41, 8, .08], [.19, .36, 870, 1690, .32, 9, .14]],
   cricket: [[0, .045, 3210, 3510, .36, 2, 0], [.07, .046, 3210, 3460, .38, 2, 0], [.142, .06, 3230, 3440, .31, 3, 0]],
@@ -50,6 +61,7 @@ function mixerFor(audio) {
     mix = {
       context: audio.context, master: audio.master, samples: new Map(), voices: [],
       motion: "", nextGrip: 0, side: 1, area: "", nextDetail: 0, cats: new WeakMap(),
+      hunter: null, nextBeat: 0, lastCue: "", nextClaws: 0,
     };
     mixers.set(audio, mix);
   }
@@ -95,10 +107,25 @@ function predatorSounds(engine, mix) {
   for (let i = 0; i < Math.min(3, engine.cats.length); i++) {
     const cat = engine.cats[i], pursuit = cat.__giantPursuit;
     const elevated = pursuit?.phase && pursuit.phase !== "none";
-    const phase = elevated ? pursuit.phase : cat.pouncePhase;
+    const paw = cat.__pawSweep?.phase;
+    const phase = elevated ? pursuit.phase : paw === "windup" ? "lift" : paw === "flight" ? "rake" : cat.pouncePhase;
+    // Only one audible stride at a time. Keep one shared lane for
+    // claws, leaving a separate lane per cat for surprise attacks.
+    if ((!phase || phase === "none") && !engine.__livingHouse?.playerTunnelTransit &&
+        cat.state === "chase" && cat.targetId === "player" && engine.time >= mix.nextClaws &&
+        cat.rig?.__livingProcedural?.speed > .9) {
+      const p = cat.rig.root.position;
+      const dx = p.x - engine.playerPosition.x, dz = p.z - engine.playerPosition.z;
+      const d = Math.hypot(dx,dz,p.y - (engine.playerElevation ?? 0));
+      if (d < 4) {
+        play(mix,5,"claws",.18*(1-d/4),cameraPan(dx,dz,engine.yaw));
+        mix.nextClaws = engine.time + .32;
+      }
+    }
     if (mix.cats.get(cat) === phase) continue;
     mix.cats.set(cat, phase);
-    if (engine.__livingHouse?.playerTunnelTransit || !cat.rig || (phase !== "windup" && phase !== "flight" && phase !== "recover")) continue;
+    if (engine.__livingHouse?.playerTunnelTransit || !cat.rig ||
+        (phase !== "windup" && phase !== "flight" && phase !== "recover" && phase !== "lift" && phase !== "rake")) continue;
     if (!elevated && phase === "windup") continue; // already signalled by the base chase
     const p = cat.rig.root.position;
     const dx = p.x - engine.playerPosition.x, dz = p.z - engine.playerPosition.z;
@@ -106,9 +133,46 @@ function predatorSounds(engine, mix) {
     const distance = Math.hypot(dx, dy, dz);
     if (distance > 6.5) continue;
     const level = .32 * (1 - distance / 6.5) / (1 + .75 * Math.abs(dy));
-    const sound = phase === "windup" ? "crouch" : phase === "flight" ? "rush" : "paws";
+    const sound = phase === "lift" ? "claws" : phase === "rake" ? "rake" :
+      phase === "windup" ? "crouch" : phase === "flight" ? "rush" : "paws";
     const rate = cat.id === "biscuit" ? 1.18 : cat.id === "pepper" ? 1.04 : .9;
     play(mix, i + 2, sound, level, cameraPan(dx, dz, engine.yaw), rate);
+  }
+}
+
+// Movement, preparation and commitment have separate voices so a wingbeat
+// never swallows a short warning. The same rig can serve several rooms.
+function regionalSounds(engine, mix) {
+  const h = engine.__regionalHunters?.active;
+  if (mix.hunter !== h) {
+    mix.hunter = h;
+    mix.lastCue = "";
+    mix.nextBeat = 0;
+  }
+  if (!h || (h.species !== "owl" && h.species !== "spider")) return;
+  const owl = h.species === "owl";
+  const dx = h.x - engine.playerPosition.x, dz = h.z - engine.playerPosition.z;
+  const d = Math.hypot(dx,dz,h.y - (engine.playerElevation ?? 0));
+  const intensity = Math.max(0, 1 - d/(owl ? 10 : 6));
+  const pan = cameraPan(dx,dz,engine.yaw);
+  const attacking = h.phase === "windup" || h.phase === "strike";
+  const commit = attacking && (h.locked ?? h.phase === "strike");
+  let cue = "";
+  if (h.spool > 0) cue = "spinner";
+  else if (commit) cue = owl ? "dive" : "snap";
+  else if (attacking) cue = owl ? "flare" : "click";
+  if (intensity && cue && cue !== mix.lastCue) {
+    play(mix,commit ? 8 : 7,cue,.13+.3*intensity,pan,h.variant === "broodmother" ? .78 : 1);
+  }
+  mix.lastCue = cue;
+  if (!intensity || cue || h.sneaking || mix.nextBeat > engine.time) return;
+  if (owl && h.speed > .1 && h.perched < .5) {
+    const patrol = h.phase === "patrol";
+    play(mix,6,"wings",(patrol ? .25 : .4)*intensity,pan,patrol ? .91 : 1.1);
+    mix.nextBeat = engine.time + (patrol ? 1.94 : .93);
+  } else if (!owl && h.phase === "alert") {
+    play(mix,6,"click",.13*intensity,pan,.84);
+    mix.nextBeat = engine.time + .89;
   }
 }
 
@@ -147,6 +211,7 @@ export function updateGiantAudio(engine) {
   const mix = mixerFor(audio);
   predatorSounds(engine, mix);
   if (engine.__livingHouse?.playerTunnelTransit) return;
+  if (engine.__giantCampaign?.mode !== "exploration" && !engine.insideNest?.()) regionalSounds(engine, mix);
   mouseSounds(engine, mix);
   const p = engine.playerPosition;
   const area = roomDetail(p.x, p.z, engine.playerElevation, engine.__giantCampaign?.season,

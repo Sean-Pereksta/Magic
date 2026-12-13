@@ -104,3 +104,48 @@ test("windups signal raised wings, a rearing head, a crouch and raised forelegs 
     rig.dispose();
   }
 });
+
+test("owl talons stay extended as a dive becomes a low sweep",()=>{
+  const {root,animate,dispose}=makeHunter(I,"owl");
+  const foot=root.getObjectByName("owl-talons"), wing=root.getObjectByName("owl-wing-right");
+  const state={attack:"dive",locked:true,phase:"strike",progress:1};
+  animate(0,"strike",1,1,state);
+  const reach=foot.position.z, tuck=wing.rotation.y;
+  assert.ok(reach>.11 && foot.scale.x>1.45);
+  state.attack="sweep"; state.progress=0;
+  animate(.02,"strike",0,1,state);
+  assert.equal(foot.position.z,reach);
+  assert.equal(wing.rotation.y,tuck);
+  state.progress=.6;
+  animate(.4,"strike",.6,1,state);
+  assert.ok(wing.rotation.y<tuck && foot.position.z>=reach);
+  state.phase="recover"; animate(.9,"recover",1,0,state);
+  assert.equal(foot.position.z,0);
+  dispose();
+});
+
+test("five spider silhouettes share one rig and telegraph silk, leap and fang attacks",()=>{
+  const {root,animate,dispose}=makeHunter(I,"spider");
+  const body=root.getObjectByName("spider-carapace"), front=root.getObjectByName("spider-leg-0-right");
+  const rear=root.getObjectByName("spider-leg-3-left"), shapes=new Set();
+  for(const variant of ["cellar","broodmother","jumper","weaver","huntsman"]) {
+    const pose={variant,spool:0};
+    animate(0,"patrol",0,0,pose);
+    shapes.add([body.scale.x,front.scale.x].join());
+    const rest=body.position.y;
+    pose.sneaking=true; animate(0,"alert",0,0,pose);
+    assert.ok(body.position.y<rest);
+    pose.spool=.03;
+    animate(0,"alert",1,0,pose);
+    assert.ok(front.rotation.z>.4);
+    pose.sneaking=false; pose.spool=0;
+    animate(0,"windup",1,0,pose);
+    assert.ok(front.rotation.z>.7 && rear.scale.y<1 && body.position.y<rest);
+    pose.attack="leap"; animate(0,"strike",.3,1,pose);
+    const jaw=body.geometry.attributes.position.array, length=jaw.at(-1);
+    pose.attack="fang"; animate(0,"strike",.3,1,pose);
+    assert.ok(jaw.at(-1)>length);
+  }
+  assert.equal(shapes.size,5);
+  dispose();
+});
