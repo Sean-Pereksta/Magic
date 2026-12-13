@@ -67,7 +67,7 @@ test('canceling an active command settles the queue even without browser cancel 
  queue.cancel(item=>item.source==='voice-command');
  await sleep(5);
  assert.deepEqual(ended,['canceled']);assert.equal(spoken.at(-1).text,'live play');assert.equal(queue.state().current.source,'play-by-play');
- spoken.at(-1).onend();assert.equal(queue.state().speaking,false);
+ spoken.at(-1).onstart();spoken.at(-1).onend();assert.equal(queue.state().speaking,false);
 });
 test('queued plays reevaluate filters and cannot duck audio after cancellation',async()=>{
  const spoken=[],hooks=[];let allowed=true;
@@ -82,15 +82,15 @@ test('microphone suspension pauses queue draining and restores announcements aft
  const spoken=[];const synth={getVoices:()=>[],resume(){},cancel(){},speak:u=>spoken.push(u)};
  const queue=createBrowserSpeechQueue({synth,Utterance:FakeUtterance});
  queue.setSuspended(true);queue.enqueue('after microphone',{key:'mic'});assert.equal(spoken.length,0);
- queue.setSuspended(false);assert.equal(spoken[0].text,'after microphone');spoken[0].onend();
+ queue.setSuspended(false);assert.equal(spoken[0].text,'after microphone');spoken[0].onstart();spoken[0].onend();
 });
 test('voice choice is resolved when a queued item starts, including late-loaded voices',async()=>{
  const spoken=[];let voices=[],choice='preferred';
  const synth={getVoices:()=>voices,resume(){},speak:u=>spoken.push(u)};
  const queue=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,getVoicePreferences:()=>({voiceURI:choice})});
  queue.enqueue('first',{key:'one'});queue.enqueue('second',{key:'two',rate:1.1,pitch:1.08});
- voices=[{voiceURI:'preferred',name:'Natural',lang:'en-US'}];spoken[0].onend();await sleep(5);
- assert.equal(spoken[1].voice.voiceURI,'preferred');assert.equal(spoken[1].rate,1.1);assert.equal(spoken[1].pitch,1.08);spoken[1].onend();
+ voices=[{voiceURI:'preferred',name:'Natural',lang:'en-US'}];spoken[0].onstart();spoken[0].onend();await sleep(5);
+ assert.equal(spoken[1].voice.voiceURI,'preferred');assert.equal(spoken[1].rate,1.1);assert.equal(spoken[1].pitch,1.08);spoken[1].onstart();spoken[1].onend();
 });
 
 test('a stalled browser retries the head item without losing the FIFO backlog',async()=>{
@@ -101,7 +101,7 @@ test('a stalled browser retries the head item without losing the FIFO backlog',a
  assert.equal(spoken.length,2);assert.equal(spoken[1].text,'first');
  spoken[0].onend();assert.equal(queue.state().current.key,'1','late old callback cannot finish retry');
  spoken[1].onstart();spoken[1].onend();await sleep(3);
- assert.equal(spoken[2].text,'second');spoken[2].onend();assert.equal(queue.state().queued,0);
+ assert.equal(spoken[2].text,'second');spoken[2].onstart();spoken[2].onend();assert.equal(queue.state().queued,0);
 });
 test('blocked voice retains all calls until a user unlocks speech',async()=>{
  const spoken=[];const synth={getVoices:()=>[],resume(){},cancel(){},speak:u=>spoken.push(u)};
@@ -109,8 +109,8 @@ test('blocked voice retains all calls until a user unlocks speech',async()=>{
  queue.enqueue('first',{key:'1'});queue.enqueue('second',{key:'2'});
  spoken[0].onerror({error:'not-allowed'});
  assert.equal(queue.state().blocked,true);assert.equal(queue.state().queued,2);
- queue.unlock();assert.equal(spoken[1].text,'first');spoken[1].onend();await sleep(3);
- assert.equal(spoken[2].text,'second');spoken[2].onend();assert.equal(queue.state().blocked,false);
+ queue.unlock();assert.equal(spoken[1].text,'first');spoken[1].onstart();spoken[1].onend();await sleep(3);
+ assert.equal(spoken[2].text,'second');spoken[2].onstart();spoken[2].onend();assert.equal(queue.state().blocked,false);
 });
 test('reports audio as speaking only on start and retries a broken saved voice with the device default',async()=>{
  const spoken=[];
@@ -130,22 +130,23 @@ test('reports audio as speaking only on start and retries a broken saved voice w
  assert.equal(queue.state().speaking,false);
  queue.enqueue('Another play');
  assert.equal(spoken[2].voice,undefined,'later calls skip the voice that failed');
- spoken[2].onend();
+ spoken[2].onstart();spoken[2].onend();
 });
-test('a silent unlock never reports voice as active and a real gesture starts audio immediately',()=>{
+test('unlock sends no silent utterance and a real gesture starts audio immediately',()=>{
  const spoken=[];
  const synth={speaking:false,pending:false,getVoices:()=>[],resume(){},cancel(){this.pending=false;},speak(utterance){this.pending=true;spoken.push(utterance);}};
  const queue=createBrowserSpeechQueue({synth,Utterance:FakeUtterance});
  queue.unlock();
- assert.equal(spoken[0].text.trim(),'');
+ assert.equal(spoken.length,0);
  assert.equal(queue.state().activated,false);
  queue.playNow('Play calls are on.',{forceDevice:true});
- assert.equal(spoken[1].text,'Play calls are on.');
+ assert.equal(spoken[0].text,'Play calls are on.');
  assert.equal(queue.state().starting,true);
  assert.equal(queue.state().activated,false);
- spoken[1].onstart();
+ synth.speaking=true;synth.pending=false;
+ spoken[0].onstart();
  assert.equal(queue.state().activated,true);
- spoken[1].onend();
+ spoken[0].onend();
 });
 test('an immediate request that ends without starting retries on the device voice',async()=>{
  const spoken=[];
@@ -180,18 +181,18 @@ test('a requested replay starts ahead of blocked or speaking live calls and pres
  queue.cancel(item=>item.key==='next-replay');
  await sleep(5);
  assert.equal(spoken[4].text,'First live play');
- spoken[4].onend();
+ spoken[4].onstart();spoken[4].onend();
  await sleep(5);
  assert.equal(spoken[5].text,'Second live play');
- spoken[5].onend();
+ spoken[5].onstart();spoken[5].onend();
 });
 test('missing end callback recovers and a queued correction is read rather than dropped',async()=>{
  const spoken=[];let text='old description';
  const synth={getVoices:()=>[],resume(){},cancel(){},speak:u=>spoken.push(u)};
  const queue=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,minimumSpeechTimeoutMs:5});
  queue.enqueue('A',{key:'1'});spoken[0].onstart();queue.enqueue('old description',{key:'2',getText:()=>text});text='corrected description';
- await sleep(125);assert.equal(spoken[1].text,'A');spoken[1].onend();await sleep(3);
- assert.equal(spoken[2].text,'corrected description');spoken[2].onend();
+ await sleep(165);assert.equal(spoken[1].text,'A');spoken[1].onstart();spoken[1].onend();await sleep(3);
+ assert.equal(spoken[2].text,'corrected description');spoken[2].onstart();spoken[2].onend();
 });
 test('microphone interruption preserves active play ahead of later calls',async()=>{
  const spoken=[];const synth={getVoices:()=>[],resume(){},cancel(){},speak:u=>spoken.push(u)};
@@ -199,7 +200,7 @@ test('microphone interruption preserves active play ahead of later calls',async(
  queue.enqueue('first',{key:'1'});queue.enqueue('second',{key:'2'});queue.setSuspended(true);
  assert.equal(queue.state().queued,2);queue.setSuspended(false);
  assert.equal(spoken[1].text,'first');spoken[0].onend();assert.equal(queue.state().current.key,'1');
- spoken[1].onend();await sleep(3);assert.equal(spoken[2].text,'second');spoken[2].onend();
+ spoken[1].onstart();spoken[1].onend();await sleep(3);assert.equal(spoken[2].text,'second');spoken[2].onstart();spoken[2].onend();
 });
 
 test('optional natural renderer preserves FIFO and cancellation',async()=>{
@@ -217,7 +218,7 @@ test('natural synthesis failure falls back to browser for the same item',async()
 test('a natural voice that never starts falls back without losing the play',async()=>{
  const {synth,events}=fakeSynth();let canceled=0;
  const queue=createBrowserSpeechQueue({
-  synth,Utterance:FakeUtterance,getVoicePreferences:()=>({engine:'natural'}),startTimeoutMs:15,
+  synth,Utterance:FakeUtterance,getVoicePreferences:()=>({engine:'natural'}),naturalStartTimeoutMs:15,
   renderNatural:()=>()=>canceled++
  });
  queue.enqueue('Play from the device');
@@ -225,4 +226,93 @@ test('a natural voice that never starts falls back without losing the play',asyn
  assert.equal(canceled,1);
  assert.ok(events.includes('end:Play from the device'));
  assert.equal(queue.state().speaking,false);
+});
+
+test('volume zero never announces speech or ducks the station and leaves no stale calls',()=>{
+ const spoken=[],hooks=[];
+ let volume=0;
+ const synth={getVoices:()=>[],speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,getVoicePreferences:()=>({volume})});
+ q.enqueue('Muted play',{key:'run',onStart:()=>hooks.push('duck'),onSkip:()=>hooks.push('skip')});
+ assert.deepEqual(hooks,['skip']);assert.equal(spoken.length,0);
+ assert.equal(q.state().speaking,false);assert.equal(q.state().queued,0);
+ volume=1;q.enqueue('Next play',{key:'run'});
+ assert.equal(spoken[0].volume,1);spoken[0].onstart();spoken[0].onend();
+});
+
+test('a false start cannot mark a live play as speaking and retries without a pinned voice',async()=>{
+ const spoken=[],hooks=[];
+ const synth={speaking:false,getVoices:()=>[{voiceURI:'local',name:'Local',localService:true,lang:'en-US'}],cancel(){},speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,healthCheckMs:8});
+ q.enqueue('First down',{key:'first',onStart:()=>hooks.push('duck')});
+ assert.equal(spoken[0].voice.voiceURI,'local');
+ spoken[0].onstart();assert.equal(q.state().speaking,false);
+ await sleep(30);
+ assert.equal(spoken.length,2);assert.deepEqual(hooks,[]);
+ assert.equal(spoken[1].voice,undefined);
+ synth.speaking=true;spoken[1].onstart();assert.equal(q.state().speaking,true);
+ assert.deepEqual(hooks,['duck']);spoken[1].onend();
+});
+
+test('lost playback restores radio volume and retries the same play once before offering resume',async()=>{
+ const spoken=[],hooks=[];
+ const synth={speaking:true,getVoices:()=>[],cancel(){},speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,healthCheckMs:5});
+ q.enqueue('Live play',{key:'play',onStart:()=>hooks.push('duck'),onError:reason=>hooks.push(reason)});
+ spoken[0].onstart();q.enqueue('Next play',{key:'next'});
+ synth.speaking=false;
+ await sleep(35);
+ assert.equal(q.state().speaking,false);
+ assert.deepEqual(hooks,['duck','speech-stopped']);
+ assert.equal(spoken[1].text,'Live play');
+ spoken[0].onend();
+ spoken[1].onstart();
+ await sleep(25);
+ assert.equal(q.state().blocked,true);
+ assert.equal(q.state().queued,2);
+ assert.deepEqual(hooks,['duck','speech-stopped','speech-blocked']);
+ q.cancel();
+});
+
+test('live calls with no start or instant silent completion do not count as heard',async()=>{
+ const spoken=[],ended=[];
+ const synth={getVoices:()=>[],cancel(){},speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance});
+ q.enqueue('Second and ten.',{key:'play',source:'play-by-play',onEnd:()=>ended.push('played')});
+ spoken[0].onend({elapsedTime:0});await sleep(10);
+ assert.equal(spoken[1].text,'Second and ten.');
+ spoken[1].onstart();spoken[1].onend({elapsedTime:0});
+ assert.equal(q.state().blocked,true);assert.equal(q.state().activated,false);
+ assert.deepEqual(ended,[]);
+ q.unlock();spoken[2].onstart();spoken[2].onend({elapsedTime:1.5});
+ assert.deepEqual(ended,['played']);assert.equal(q.state().queued,0);
+});
+
+test('natural audio interrupted after starting releases the radio while switching to device speech',()=>{
+ const spoken=[],hooks=[];let callback;
+ const synth={getVoices:()=>[],cancel(){},speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,getVoicePreferences:()=>({engine:'natural'}),
+  renderNatural:(_,c)=>{callback=c;return ()=>{};}});
+ q.enqueue('A new play',{onStart:()=>hooks.push('duck'),onError:()=>hooks.push('restore'),onEnd:()=>hooks.push('restore')});
+ callback.onStart();callback.onFallback();callback.onEnd();
+ assert.equal(q.state().speaking,false);assert.equal(q.state().starting,true);
+ spoken[0].onstart();spoken[0].onend();assert.deepEqual(hooks,['duck','restore','duck','restore']);
+});
+
+test('downloaded male speech runs independently when the browser lacks native speech synthesis',()=>{
+ const starts=[];
+ const q=createBrowserSpeechQueue({
+  synth:null,Utterance:null,naturalReady:()=>true,
+  getVoicePreferences:()=>({engine:'natural',naturalVoice:'am_fenrir'}),
+  renderNatural:(text,options)=>{starts.push({text,options});return ()=>{};}
+ });
+ assert.equal(q.available(),true);
+ assert.equal(q.playNow('Play calls are on.'),true);
+ assert.equal(starts[0].options.voice,'am_fenrir');
+ starts[0].options.onStart();assert.equal(q.state().speaking,true);
+ starts[0].options.onEnd();
+ assert.equal(q.enqueue('First down'),true);
+ starts[1].options.onFallback();
+ assert.equal(q.state().blocked,true);assert.equal(q.state().speaking,false);
+ q.cancel();
 });

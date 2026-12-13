@@ -1,10 +1,28 @@
 let worker=null,context=null,ready=false,loading=null,serial=0,pending=null,loadReject=null;
 const listeners=new Set();
+export const naturalVoiceReady=()=>ready;
 let message='Optional free natural voice · download required.';
 function status(text){if(text===message)return;message=text;for(const fn of listeners)fn(text);}
 export function onNaturalVoiceStatus(fn){listeners.add(fn);fn(message);return ()=>listeners.delete(fn);}
 export function unlockNaturalVoice(){
- try{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return;context??=new Context();void context.resume().catch(()=>{});}catch{}
+ try{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return;if(!context||context.state==='closed')context=new Context();void context.resume().catch(()=>{});}catch{}
+}
+// Start an independent audio path in the enabling tap. The short cue also
+// lets listeners distinguish a media-output problem from a TTS problem.
+export function startAnnouncerAudio(volume=1){
+ if(!volume)return;
+ unlockNaturalVoice();
+ if(!context)return;
+ try{
+  const tone=context.createOscillator(),gain=context.createGain(),at=context.currentTime;
+  tone.frequency.value=660;
+  gain.gain.setValueAtTime(0,at);
+  gain.gain.linearRampToValueAtTime(.055*volume,at+.012);
+  gain.gain.exponentialRampToValueAtTime(.0001,at+.14);
+  tone.connect(gain);gain.connect(context.destination);
+  tone.onended=()=>{tone.disconnect();gain.disconnect();};
+  tone.start(at);tone.stop(at+.15);
+ }catch{} // Device speech is still available without Web Audio.
 }
 function reset(reason){
  ready=false;worker?.terminate();worker=null;loading=null;
@@ -19,32 +37,83 @@ export function loadNaturalVoice(){
   const timer=setTimeout(()=>reset('Voice download timed out.'),180000);
   loadReject=error=>{clearTimeout(timer);reject(error);};
   try{worker=new Worker(new URL('./natural-voice-worker.mjs',import.meta.url),{type:'module'});}catch{reset('Voice worker could not start.');return;}
-  worker.onerror=()=>reset('Natural voice could not load.');
-  worker.onmessage=({data})=>{
+  const active=worker;
+  active.onerror=()=>{if(worker===active)reset('Natural voice could not load.');};
+  active.onmessage=({data})=>{
+   if(worker!==active)return;
    if(data.type==='progress')status(`Downloading voice file: ${data.progress}% · device voice remains available`);
    if(data.type==='ready'){clearTimeout(timer);loadReject=null;ready=true;status('Natural voice ready · runs on this device.');resolve();}
-   if(data.type==='error'){reset('Natural voice encountered an error.');}
+   if(data.type==='error'&&(!ready||pending?.id===data.id)){reset('Natural voice encountered an error.');}
    if(data.type==='audio'&&pending?.id===data.id)pending.play(data);
   };
-  worker.postMessage({type:'load'});
+  try{active.postMessage({type:'load'});}catch{reset('Voice worker could not load.');}
  });
  // Allow retry after synchronous worker-construction failures as well.
  loading.catch(()=>{loading=null;});return loading;
 }
-export function tryNaturalSpeech(text,{voice='af_heart',rate=1,volume=1,onStart,onEnd,onFallback}={}){
- if(!ready||!worker||context?.state!=='running')return null;
- const id=++serial;let source=null,gain=null,done=false;
- const cleanup=()=>{clearTimeout(timer);if(pending?.id===id)pending=null;if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();gain?.disconnect();source=null;}};
- const fallback=()=>{if(done)return;done=true;cleanup();onFallback?.();};
- const timer=setTimeout(()=>reset('Natural voice was too slow.'),20000);
- pending={id,fallback,play(data){
-  if(done)return;clearTimeout(timer);
+// A valid model response should contain a finite speech waveform, not just
+// digital silence or numerical noise below -80 dBFS.
+function hasSignal(samples){
+ if(!(samples instanceof Float32Array)||!samples.length)return false;
+ let peak=0;
+ for(const sample of samples){
+  if(!Number.isFinite(sample))return false;
+  peak=Math.max(peak,Math.abs(sample));
+ }
+ return peak>1e-4;
+}
+
+export function tryNaturalSpeech(text,{voice='am_fenrir',rate=1,volume=1,onStart,onEnd,onFallback}={}){
+ const audio=context;
+ if(!ready||!worker||pending||audio?.state!=='running'||!Number.isFinite(volume)||volume<=0)return null;
+ const id=++serial;
+ let source=null,gain=null,done=false,started=false,clockCheck;
+ const timer=setTimeout(()=>{if(pending?.id===id)reset('Natural voice was too slow.');},20000);
+ function settle(callback){
+  if(done)return;
+  done=true;
+  clearTimeout(timer);clearTimeout(clockCheck);
+  audio.removeEventListener?.('statechange',checkState);
+  if(pending?.id===id)pending=null;
+  if(source){
+   source.onended=null;
+   try{source.stop();}catch{}
+   source.disconnect();gain?.disconnect();
+  }
+  callback?.();
+ }
+ function fallback(){settle(onFallback);}
+ function checkState(){if(audio.state!=='running')fallback();}
+ audio.addEventListener?.('statechange',checkState);
+ pending={id,fallback,play({samples,rate:sampleRate}){
+  if(done||source)return;
+  clearTimeout(timer);
+  if(audio.state!=='running'||!hasSignal(samples)||!Number.isFinite(sampleRate)||sampleRate<=0)return fallback();
   try{
-   const buffer=context.createBuffer(1,data.samples.length,data.rate);buffer.copyToChannel(data.samples,0);
-   source=context.createBufferSource();source.buffer=buffer;gain=context.createGain();gain.gain.value=volume;source.connect(gain);gain.connect(context.destination);
-   source.onended=()=>{if(done)return;done=true;cleanup();onEnd?.();};source.start();onStart?.();
+   const buffer=audio.createBuffer(1,samples.length,sampleRate);
+   buffer.copyToChannel(samples,0);
+   source=audio.createBufferSource();source.buffer=buffer;
+   gain=audio.createGain();gain.gain.value=volume;
+   source.connect(gain);gain.connect(audio.destination);
+   // start() only schedules the clip. Mobile browsers can suspend the graph
+   // while the worker is generating speech, or leave its clock stalled.
+   const scheduled=audio.currentTime;
+   function verifyStart(attempt=0){
+    if(done||started)return;
+    if(audio.state!=='running')return fallback();
+    if(audio.currentTime>scheduled){started=true;onStart?.();return;}
+    if(attempt>=20)return fallback();
+    clockCheck=setTimeout(()=>verifyStart(attempt+1),40);
+   }
+   source.onended=()=>{
+    if(done)return;
+    if(audio.state!=='running'||audio.currentTime<=scheduled)return fallback();
+    verifyStart();
+    settle(onEnd);
+   };
+   source.start();verifyStart();
   }catch{fallback();}
  }};
  try{worker.postMessage({type:'speak',id,text,voice,rate});}catch{fallback();}
- return ()=>{done=true;cleanup();};
+ return ()=>settle();
 }

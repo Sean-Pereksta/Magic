@@ -112,7 +112,7 @@ The current-game card and transcript follow a monitored game; use the game selec
 
 - **Every Play**, **Touchdowns**, and **Selected Players** control new play calls. Tap a mode to enable speech, or use **Voice on** to pause announcements while the transcript keeps updating. The first snapshot loads history silently.
 - **Selected Players** opens the searchable rosters for both teams. Selections are stored per game. Athlete IDs cover all participant roles; unique full/abbreviated names cover play records with no participant IDs. Ambiguous initials are never guessed.
-- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Choosing automatic ranks available English voices, preferring voices marked Natural/Neural/Premium/Enhanced. Missing or late-loading voices fall back safely.
+- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Automatic prefers an identifiable English male voice, with installed voices first among matches. An explicit device voice selection takes precedence. Browser voice labels vary by phone.
 - Automatic score summaries remain separate from play filters. Set their interval to **0** for play calls only. Detailed game updates use the same formatter and voice queue; when live play calls are enabled, automatic detailed recaps omit duplicate play details. Manual replay remains available.
 - `play-formatter.mjs` rewrites supported passes, runs, sacks, and kicks from explicit ESPN facts. Penalties, reviews, return/fumble sequences, missed/blocked kicks, and unfamiliar forms keep a cleaned version of their original detail. It never infers the previous play's team from the next possession.
 - `play-tracker.mjs` combines ESPN drive history with the scoreboard last play, sorts plays, and deduplicates by ESPN play ID across polls and corrected/replayed snapshots. Corrections update the transcript without another announcement. Each game retains 60 visible plays; seen IDs last for the monitored session so scrolling history out cannot cause replay.
@@ -148,6 +148,20 @@ coverage or verified game carriage. No college selection uses NFL provider links
 Add further official call-sign mappings there as coverage expands.
 
 Validation: `node --test game/nfl-radio/*.test.mjs`.
+
+## Standalone play calls
+
+In Listen, tap Every Play with the radio off. A brief audio cue and a spoken
+confirmation use the enabling tap. If no games are followed, the displayed
+current-week game is followed automatically. The initial history stays silent
+and new matching plays are spoken. The radio volume slider affects only stations.
+
+English male chooses and tests a matching device voice. When none is identified,
+it opens the opt-in Fenrir download. Unmute voice restores voice volume. Fix sound
+switches to the system default at full announcer volume, tests it and returns
+interrupted live calls to the queue. Re-select English male to restore the
+preference. A voice engine can report playback without sound reaching an
+earpiece. Check media volume and Bluetooth routing on the actual device.
 
 ## Voice recovery and rotation fields
 
@@ -204,7 +218,7 @@ Device voice stays the default. Loading is explicit on each page session (browse
 HTTP/model caching can reuse downloads). Inference runs off the UI thread and
 uses the existing FIFO speech queue, radio ducking, cancellation and recovery.
 If the model is unavailable, the audio context is blocked, or generation exceeds
-20 seconds, the same announcement falls back to device voice. The download times
+8 seconds, the same announcement falls back to device voice when available. The download times
 out after three minutes. Natural voice runs locally; no play text is submitted
 to a hosted TTS service. Performance and sound quality depend on the device.
 

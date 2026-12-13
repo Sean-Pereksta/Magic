@@ -274,6 +274,65 @@ try{
  assert.equal(await page.locator('.playerChip').count(),3);
  await page.locator('#closePlayByPlay').click();
  await verifyPlayers(page);
+ // Fresh session, no followed games, no radio, and a muted radio slider.
+ // The scoreboard shows a game even before the user chooses a station.
+ await page.evaluate(()=>{
+  localStorage.clear();
+  localStorage.setItem('nfl-dial:rotation','[]');
+  localStorage.setItem('nfl-dial:volume','0');
+ });
+ await page.setViewportSize({width:360,height:780});
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelector('#transcriptCount').textContent==='14');
+ await listen();
+ await page.evaluate(()=>{
+  speechSynthesis.getVoices=()=>[
+   {name:'Google UK English Female',voiceURI:'uk-female',lang:'en-GB',default:true,localService:true},
+   {name:'Google UK English Male',voiceURI:'uk-male',lang:'en-GB',localService:true}
+  ];
+  speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+ });
+ assert.match(await page.locator('#voiceName').textContent(),/English Male/);
+ await page.locator('[data-play-mode=every]').click();
+ await page.waitForFunction(()=>window.__spoken.length===1);
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nfl-dial:rotation'))),['g1']);
+ assert.equal(await page.evaluate(()=>window.__activationFromGesture),true);
+ assert.equal(await page.evaluate(()=>window.__spoken[0].voice.voiceURI),'uk-male');
+ assert.equal(await page.evaluate(()=>window.__spoken[0].volume),1);
+ plays.push(makePlay(15,'J.Gibbs right tackle for 6 yards.'));
+ await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 6 yards'));
+ assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice.voiceURI),'uk-male');
+ assert.equal(await page.evaluate(()=>window.__spoken.at(-1).volume),1);
+ assert.equal(await page.evaluate(()=>window.__audios.length),0,'every play does not depend on a radio stream');
+ assert.equal(await page.locator('#radioState').textContent(),'BROADCAST OFF');
+ // Lost completion callback while the platform reports idle.
+ await page.evaluate(()=>{speechSynthesis.speaking=false;});
+ await page.waitForFunction(()=>window.__spoken.length===3);
+ assert.equal(await page.evaluate(()=>window.__spoken[1].text===window.__spoken[2].text),true);
+ assert.equal(await page.evaluate(()=>window.__spoken[2].voice),undefined);
+ await page.evaluate(()=>window.__finishSpeech());
+ // A zero-volume preference must have an obvious and usable recovery path.
+ await page.locator('#playByPlayButton').click();
+ await page.locator('#voiceOutputSettings summary').click();
+ await page.locator('#voice-volume').evaluate(input=>{input.value='0';input.dispatchEvent(new Event('input'));});
+ assert.match(await page.locator('#voiceHealth').textContent(),/muted/);
+ await page.locator('#closePlayByPlay').click();
+ await page.locator('#fixSound').click();
+ assert.equal(await page.evaluate(()=>window.__spoken.at(-1).volume),1);
+ assert.match(await page.evaluate(()=>window.__spoken.at(-1).text),/Sound check/);
+ await page.evaluate(()=>window.__finishSpeech());
+ await page.locator('#fixSound').click();
+ assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice),undefined);
+ await page.evaluate(()=>window.__finishSpeech());
+ await page.evaluate(()=>{
+  speechSynthesis.getVoices=()=>[];
+  speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+ });
+ await page.locator('#testMaleVoice').click();
+ await page.locator('#loadNaturalVoice').waitFor();
+ assert.equal(await page.locator('#naturalVoice').inputValue(),'am_fenrir');
+ assert.equal(await page.evaluate(()=>window.__audios.length),0);
+
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: mobile/desktop layout, radio playback/rotation/stations, transcript, filters, player search, voice persistence, duck/restore, corrections and data recovery.');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

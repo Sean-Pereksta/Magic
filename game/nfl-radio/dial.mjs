@@ -132,7 +132,20 @@ export function installDial(api){
   render();
  });
  on('player-dashboard',render);
- on('voice-state',({enabled,muted})=>{$('playByPlayButton').dataset.on=String(enabled&&!muted);});
+ let awaitingGame=false;
+ function followDisplayed(){
+  if(rotation().length){awaitingGame=false;return;}
+  const game=(page==='center'?viewed():preferred())||viewed();
+  awaitingGame=!game;
+  if(game&&game!==archived)follow(game);
+ }
+ on('ensure-speech-game',followDisplayed);
+ on('scoreboard',()=>{if(awaitingGame)queueMicrotask(followDisplayed);});
+ on('follow-for-speech',({gameId})=>{
+  const game=games().find(g=>g.id===gameId);
+  if(game&&!rotation().includes(gameId))follow(game);
+ });
+ on('voice-state',({enabled,muted})=>{if(!enabled)awaitingGame=false;$('playByPlayButton').dataset.on=String(enabled&&!muted);});
  document.addEventListener('visibilitychange',paintRadio);
  on('field-changed',({view})=>{
   if(page==='center'&&view==='stats')emit('players-view',{view:'game'});

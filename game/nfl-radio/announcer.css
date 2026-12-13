@@ -26,3 +26,7 @@
 #playByPlayDialog .settingHint,#playByPlayDialog small{color:var(--muted)}
 #playByPlayDialog .playerOption[aria-pressed=true],#playByPlayDialog .playerChip{color:var(--accent);border-color:var(--accent)}
 #playByPlayDialog [hidden]{display:none!important}
+.voiceHelp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.voiceHelp button{font-size:.8rem;min-height:44px;padding:7px 12px;color:var(--accent)}
+#voiceHealth{flex:1;font-size:.8rem;color:var(--muted);min-width:110px}
+.voiceHelpNote{padding:10px 12px;background:var(--soft);color:var(--ink);border-radius:12px}
