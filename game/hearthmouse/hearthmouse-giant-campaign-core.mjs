@@ -20,6 +20,11 @@ export const STRUCTURES = {
 };
 
 export const ROLES = {
+  builder: ["Builder", "Brings back extra twigs, wood or metal."],
+  herbalist: ["Herbalist", "Doubles herbs and mushrooms on expeditions."],
+  gardener: ["Gardener", "Adds one garden meal at dawn, up to three."],
+  caretaker: ["Caretaker", "Nurses injuries and helps pups mature early."],
+  leader: ["Expedition leader", "Reduces danger and increases travel speed for the whole party."],
   forager: ["Forager", "Moves 12% faster throughout the house."],
   courier: ["Courier", "Moves 30% faster with a load."],
   weaver: ["Weaver", "Brings one thread home on the first delivery each night."],

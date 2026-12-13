@@ -183,3 +183,109 @@ test("late predators intercept straight runs but cannot home in after the warnin
     e.dispose();
   }
 });
+
+test("slow grass crossings hide from a distant owl, running alerts it and built cover blocks a committed dive",()=>{
+  const {e,h,step,until}=encounter("owl");
+  e.playerPosition.set(-6.55,.025,7.97);
+  Object.assign(h,{x:-3.7,z:7.97});
+  step(5);
+  assert.equal(h.phase,"patrol");
+  assert.equal(h.rig.shadow.visible,true);
+  assert.ok(h.rig.shadow.scale.x>1);
+  e.playerVelocity.z=1;
+  step();
+  assert.equal(h.phase,"alert");
+  e.playerVelocity.z=0;
+  e.playerPosition.set(-5,.025,7.97);
+  until("strike");
+  e.underShelter=()=>true;
+  until("recover");
+  assert.equal(e.snapshot.phase,"foraging");
+  e.dispose();
+});
+
+test("every house has reachable silk sites with a shared spider rig and distinct indoor tactics",()=>{
+  const e=Object.assign(new Engine(),{scene:new I.Group(),__giantCampaign:{}});
+  for(const layout of PLANS.keys()){
+    e.world=world(new I.Group());
+    buildGiantHouse(e,I,layout);
+    e.beginNight(12);
+    const {rooms}=e.__regionalHunters;
+    const attic=rooms.get("attic"),study=rooms.get("study"),basement=rooms.get("basement");
+    assert.equal(attic.type.name,"Jumping spider");
+    assert.equal(study.type.name,"House spider");
+    assert.equal(basement.type.name,"Huntsman spider");
+    assert.ok(basement.type.speed>attic.type.speed);
+    assert.ok(study.type.detect<attic.type.detect);
+    for(const h of rooms.values()) if(h.species==="spider") {
+      assert.equal(h.rig,attic.rig);
+      assert.ok(h.site?.rise>=.25,h.room);
+      assert.ok(!h.solids.some(b=>b.active!==false && b.maxY>h.floor && (b.minY??0)<h.floor+.11 &&
+        b.minX<h.site.wx+.055 && b.maxX>h.site.wx-.055 && b.minZ<h.site.wz+.055 && b.maxZ>h.site.wz-.055));
+    }
+  }
+  e.dispose();
+});
+
+function silkEncounter(speed) {
+  const {e,step}=encounter("spider");
+  e.world.colliders=[
+    {minX:-5.13,maxX:-4.91,minY:0,maxY:2.95,minZ:-10.73,maxZ:-6.38},
+    {minX:-6.22,maxX:-5.13,minY:.98,maxY:1.09,minZ:-10.73,maxZ:-6.38},
+  ];
+  e.beginNight(12);
+  const h=e.__regionalHunters.rooms.get("study"),{wx,wz}=h.site;
+  e.playerPosition.set(wx,.025,wz);
+  e.playerElevation=0;
+  e.playerVelocity.z=speed;
+  e.silk=0;
+  e.collectWebSilk=count=>{e.silk+=count;return true;};
+  step();
+  assert.equal(h,e.__regionalHunters.active);
+  return {e,h,step};
+}
+
+test("webs trap and alert on a run, allow a struggle and award silk once to careful mice",()=>{
+  const {e,h,step}=silkEncounter(1.2);
+  assert.ok(h.stuck>0);
+  assert.equal(h.phase,"alert");
+  const progress=h.progress;
+  e.burrowDialog={open:true};
+  step(150);
+  assert.equal(h.progress,progress);
+  e.burrowDialog.open=false;
+  h.grace=3;
+  step(46);
+  assert.ok(h.cleared);
+  assert.equal(e.silk,0);
+  assert.equal(e.__regionalHunters.web.root.parent,null);
+  e.dispose();
+  const quiet=silkEncounter(.32);
+  const web=quiet.e.__regionalHunters.web;
+  assert.ok(web.root.parent);
+  const mesh=web.root.children[0];
+  assert.ok(mesh.geometry.attributes.normal.array.every(Number.isFinite));
+  quiet.step(24);
+  assert.equal(quiet.e.silk,2);
+  assert.equal(web.root.parent,null);
+  quiet.e.dispose();
+  assert.equal(quiet.e.scene.children.length,0);
+});
+
+test("wall patrol reaches a shelf underside and releases a drop attack from the actual climbing height",()=>{
+  const {e,h,step}=silkEncounter(0);
+  e.playerPosition.set(-9.82,.025,-9.4);
+  Object.assign(h,{phase:"patrol",x:h.site.x,z:h.site.z,steerTime:0});
+  step(88);
+  assert.ok(h.site.overhang>0);
+  assert.equal(h.tilt,-Math.PI);
+  assert.ok(h.y>h.floor+.6);
+  e.playerPosition.set(h.site.wx,.025,h.site.wz);
+  step();
+  assert.equal(h.phase,"windup");
+  assert.equal(h.startY,h.y);
+  step(60);
+  assert.equal(e.snapshot.phase,"dying");
+  assert.match(hunterCatchMessage(e),/House spider/);
+  e.dispose();
+});

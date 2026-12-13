@@ -483,7 +483,7 @@ export function installEnginePatches(I) {
       const alreadyGrew = (this.snapshot.summary?.newMice.length ?? 0) > 0;
       const interval = Math.max(1, (this.colonyPolicy === "cautious" ? 3 : 2) - Math.min(1, expansion.upgrades.insulation));
       const currentPopulation = 1 + this.colony.filter((member) => member.alive).length;
-      if (!alreadyGrew && expansion.wellFedNights >= interval && currentPopulation < 24) {
+      if (!alreadyGrew && expansion.wellFedNights >= interval && (this.canGrowColony?.() ?? currentPopulation < 24)) {
         const newcomer = this.createNewMouse();
         this.colony.push(newcomer);
         this.newMiceTonight.push(newcomer.name);
@@ -1957,6 +1957,7 @@ function updateColonyMice(engine, expansion, I, delta) {
 
   for (const mouse of engine.mice) {
     if (!mouse.member.alive || mouse.task === "dead") continue;
+    if (engine.tickKingdomMouse?.(mouse,delta)) continue;
     mouse.delay -= delta;
     mouse.escapeCooldown = Math.max(0, mouse.escapeCooldown - delta);
     mouse.aiDecisionTimer -= delta;

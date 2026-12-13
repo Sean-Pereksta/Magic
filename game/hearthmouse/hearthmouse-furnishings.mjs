@@ -109,7 +109,7 @@ function paintAtlas(sample) {
 
 // Build directly into the final buffers. A bevel uses a 4x4 vertex grid on
 // each face, projected onto the rounded edges with matching smooth normals.
-function furnitureBuilder(I, material) {
+export function furnitureBuilder(I, material) {
   const positions=[], normals=[], colors=[], uv=[], indices=[];
   const tint = material.color.clone();
   let ox=0, oz=0, sin=0, cos=1;
@@ -176,7 +176,22 @@ function furnitureBuilder(I, material) {
     item.receiveShadow=true;
     return item;
   }
-  return { at, block, turn, mesh };
+  // Round rods for hardware, wheel spokes, handles and other curved details.
+  // Emit directly into the same indexed draw as the timber and textiles.
+  function rod([x,y,z],[u,v,w],radius,color,sides=6) {
+    const dx=u-x,dy=v-y,dz=w-z,len=Math.hypot(dx,dy,dz),flat=Math.hypot(dx,dz);
+    if (!len) return;
+    const ax=flat?dz/flat:1, az=flat?-dx/flat:0;
+    const bx=dy*az/len, by=(dz*ax-dx*az)/len, bz=-dy*ax/len;
+    tint.setHex(color);
+    for (const end of [0,1]) for(let i=0;i<=sides;i++){
+      const angle=i*2*Math.PI/sides, c=Math.cos(angle),s=Math.sin(angle);
+      const nx=ax*c+bx*s,ny=by*s,nz=az*c+bz*s;
+      vertex(x+end*dx+radius*nx,y+end*dy+radius*ny,z+end*dz+radius*nz,nx,ny,nz,0,.5,.5,1);
+      if(end && i) quad(positions.length/3-sides-3,sides+1);
+    }
+  }
+  return { at, block, turn, rod, mesh };
 }
 
 function makeMesh(I,material,name,indices,attributes) {

@@ -147,8 +147,8 @@ export const BACKROOM_DECORATIONS = Object.freeze([
   D("box", "children-mouse-hide-box", "children", -5.56, -11.28, 0.58, 0.42, 0.3, 0x7f5d3f, { collide: false, shelter: true }),
 
   // Laundry / utility / mudroom.
-  D("appliance", "laundry-washer", "laundry", 10.92, 2.24, 0.9, 0.7, 1.05, 0xd5d6d2, { collide: true }),
-  D("appliance", "laundry-dryer", "laundry", 12.02, 2.24, 0.9, 0.7, 1.05, 0xc9cbc8, { collide: true }),
+  D("wall-art", "laundry-wash-chart", "laundry", 11.11, 2.01, 0.58, 0.04, 0.61, 0xffe0b6, { collide: false }),
+  D("wall-art", "laundry-drying-chart", "laundry", 13.76, 2.01, 0.65, 0.04, 0.58, 0x779c9e, { collide: false }),
   D("fabric-rack", "laundry-hanging-clothes", "laundry", 12.42, 5.98, 1.35, 0.32, 1.62, 0x647978, { collide: false, landmark: true }),
   D("prop", "laundry-detergent-line", "laundry", 13.88, 5.52, 0.82, 0.22, 0.32, 0x7898a0, { collide: false }),
   D("prop", "laundry-mop-broom", "laundry", 14.72, 5.72, 0.24, 0.24, 1.42, 0x745d45, { collide: false }),
@@ -340,6 +340,17 @@ function installBackroomDecor(engine, I) {
     return segments.filter(([start, end]) => end - start >= 0.08);
   };
 
+  // The room catalogue contains wall centre lines. The study and laundry
+  // have older walls, so use their measured inside faces. Drawing wallpaper
+  // at the centre line buried the panels and trim inside the opaque shell.
+  const originalFaces = {
+    study: { north: -10.58, south: -6.49, west: -10.27, east: -5.12 },
+    laundry: { north: 1.95, south: 6.15, west: 10.59, east: 14.90 },
+  };
+  const wallFace = (room, side) => originalFaces[room.id]?.[side] ?? (
+    side === "north" ? room.minZ + .10 : side === "south" ? room.maxZ - .10 :
+    side === "west" ? room.minX + .10 : room.maxX - .10
+  );
   const wallSegments = (room, side, skipEntrances = false) => {
     const horizontal = side === "north" || side === "south";
     const minimum = horizontal ? room.minX + 0.035 : room.minZ + 0.035;
@@ -348,6 +359,7 @@ function installBackroomDecor(engine, I) {
     for (const doorway of DOORWAY_CORRIDORS) {
       if (!doorway.rooms.includes(room.id)) continue;
       if (horizontal !== (doorway.travelAxis === "z")) continue;
+      if (Math.abs((horizontal ? doorway.z : doorway.x) - wallFace(room,side)) > .35) continue;
       const center = horizontal ? doorway.x : doorway.z;
       cuts.push([center - doorway.width / 2 - 0.09, center + doorway.width / 2 + 0.09]);
     }
@@ -367,9 +379,8 @@ function installBackroomDecor(engine, I) {
 
   const addWallBand = (room, side, y, height, color, { depth = 0.026, skipEntrances = false, suffix = "wall", emissive = 0, emissiveIntensity = 0 } = {}) => {
     const horizontal = side === "north" || side === "south";
-    const boundary = horizontal
-      ? (side === "north" ? room.minZ + depth / 2 + 0.006 : room.maxZ - depth / 2 - 0.006)
-      : (side === "west" ? room.minX + depth / 2 + 0.006 : room.maxX - depth / 2 - 0.006);
+    const sign = side === "north" || side === "west" ? 1 : -1;
+    const boundary = wallFace(room, side) + sign * (depth / 2 - .008);
     const parent = roomGroup(room.id);
     for (const [start, end] of wallSegments(room, side, skipEntrances)) {
       const center = (start + end) / 2;
@@ -397,7 +408,7 @@ function installBackroomDecor(engine, I) {
       for (const fraction of [0.28, 0.55, 0.82]) {
         const y = visual.lowerHeight * fraction;
         for (const side of ["north", "south", "west", "east"]) {
-          addWallBand(room, side, y, 0.014, visual.trim, { depth: 0.034, skipEntrances: true, suffix: `mortar-${fraction}` });
+          addWallBand(room, side, y, 0.014, visual.trim, { depth: 0.038, skipEntrances: true, suffix: `mortar-${fraction}` });
         }
       }
     } else if (/wallpaper|storybook/.test(visual.treatment)) {
@@ -405,7 +416,7 @@ function installBackroomDecor(engine, I) {
       for (let index = 1; index < count; index++) {
         const x = room.minX + width * index / count;
         if (DOORWAY_CORRIDORS.some((doorway) => doorway.rooms.includes(room.id) && placementIntersectsDoorway({ x, z: room.minZ + 0.025, w: 0.025, d: 0.04 }, doorway, 0.02))) continue;
-        addPart(`${room.id}-wallpaper-seam-${index}`, x, 1.54, room.minZ + 0.018, 0.018, 2.05, 0.018, visual.accent, { parent, roughness: 1 });
+        addPart(`${room.id}-wallpaper-seam-${index}`, x, 1.54, wallFace(room, "north") + .023, 0.018, 2.05, 0.018, visual.accent, { parent, roughness: 1 });
       }
     } else if (/panel|library|wainscot/.test(visual.treatment)) {
       for (const side of ["north", "south", "west", "east"]) {
@@ -433,7 +444,7 @@ function installBackroomDecor(engine, I) {
     const centerZ = (room.minZ + room.maxZ) / 2;
     addPart(`${room.id}-identity-floor`, centerX, 0.004, centerZ, room.maxX - room.minX - 0.05, 0.008, room.maxZ - room.minZ - 0.05, visual.floor, { parent, roughness: 0.98 });
     for (const side of ["north", "south", "west", "east"]) {
-      addWallBand(room, side, 1.42, 2.72, visual.wall, { suffix: "upper-wall" });
+      addWallBand(room, side, 1.51, 2.60, visual.wall, { suffix: "upper-wall" });
       addWallBand(room, side, visual.lowerHeight / 2, visual.lowerHeight, visual.lowerWall, { depth: 0.034, skipEntrances: true, suffix: "lower-wall" });
       addWallBand(room, side, 0.085, 0.15, visual.trim, { depth: 0.045, skipEntrances: true, suffix: "baseboard" });
       if (visual.crown) addWallBand(room, side, 2.7, 0.095, visual.trim, { depth: 0.045, suffix: "crown" });

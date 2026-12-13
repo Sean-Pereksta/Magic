@@ -4,7 +4,7 @@ import { triggerHouseholdEvent, resetHouseholdEvents } from "./hearthmouse-survi
 import { mergeBoxes } from "./hearthmouse-habitat.mjs";
 import { newCampaign, planSeason, makeMission, recordDelivery, trackExploration, settleDawn,
   STRUCTURES, ROLES, startingNight } from "./hearthmouse-giant-campaign-core.mjs";
-import { installRegionalHunters, HUNTERS, hunterForRoom } from "./hearthmouse-regional-hunters.mjs";
+import { installRegionalHunters, hunterProfile } from "./hearthmouse-regional-hunters.mjs";
 import { refreshJournal, closeJournal } from "./hearthmouse-giant-campaign-ui.mjs";
 
 const SAVE = "hearthmouse.house-of-giants.dawn.v1";
@@ -16,7 +16,7 @@ export function saveDawn(engine) {
   const c = campaignFor(engine), x = engine.__expansion, s = engine.snapshot;
   if (s.phase !== "summary" || !x || c.mode === "hardcore") return false;
   const checkpoint = {
-    version: 1, next: s.night + 1, stockpile: s.stockpile, members: engine.colony,
+    version: 1, kingdom: engine.kingdom, next: s.night + 1, stockpile: s.stockpile, members: engine.colony,
     hunger: engine.hungerStrikes, nursery: engine.nurseryLevel, claimed: [...engine.claimedPrizeIds],
     known: [...(engine.__livingHouse?.knownTrapAnchors ?? [])], routes: [...(engine.__livingHouse?.discoveredRoutes ?? [])],
     seed: x.campaignSeed, prior: x.previousEventId, upgrades: x.upgrades, fed: x.wellFedNights,
@@ -51,6 +51,7 @@ function resume(engine, v) {
   if (!v || !x || engine.snapshot.phase !== "intro") return;
   engine.__giantCampaign = { ...newCampaign(v), thread: v.thread, built: v.built, roles: v.roles };
   engine.colony = v.members;
+  engine.restoreBurrow?.(v.kingdom,true);
   engine.hungerStrikes = v.hunger;
   engine.nurseryLevel = v.nursery;
   engine.claimedPrizeIds = new Set(v.claimed);
@@ -228,7 +229,7 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
   const base = Object.fromEntries(bindings.map(key => [key, p[key]]));
 
   p.regionalHint = function (room) {
-    const hunter = HUNTERS[hunterForRoom(room, this.snapshot.night)];
+    const hunter = hunterProfile(room, this.snapshot.night);
     return hunter ? hunter.name + " · " + hunter.tip : "";
   };
   p.applyGiantNightPlan = function (plan, night) {
@@ -242,7 +243,7 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
   };
   p.resumeGiantCampaign = function () { resume(this, readDawn()); };
   p.start = function () {
-    if (this.__giantJournal?.open) return;
+    if (this.__giantJournal?.open || this.burrowDialog?.open) return;
     return base.start.call(this);
   };
   p.beginNight = function (night) {
@@ -255,23 +256,28 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
     }
     const result = base.beginNight.call(this, night);
     setUpNight(this, I);
+    this.startBurrow?.(false);
     return result;
   };
   p.restartNight = function () {
     if (this.snapshot.phase !== "caught") return;
     if (campaignFor(this).mode === "hardcore") return this.restartCampaign();
     if (this.__survival) resetHouseholdEvents(this, this.__survival);
+    this.retryBurrow?.();
     const result = base.restartNight.call(this);
     setUpNight(this, I);
+    this.startBurrow?.(true);
     return result;
   };
   p.restartCampaign = function () {
     this.__giantCampaign = newCampaign(this.__giantNext ?? campaignFor(this));
     this.__giantNext = null;
+    this.restoreBurrow?.();
     return base.restartCampaign.call(this);
   };
   p.updateGame = function (delta) {
-    if (this.__giantJournal?.open) return;
+    if (this.__giantJournal?.open || this.burrowDialog?.open) return;
+    if (this.snapshot.phase === "foraging") this.tickBurrow?.(delta);
     const c = campaignFor(this);
     if (c.mode === "exploration") this.snapshot.timeRemaining = 210 + delta;
     if (this.snapshot.phase === "foraging") storyTick(this, c, I, delta);
@@ -297,6 +303,8 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
     const result = base.mouseDeposit.call(this, mouse);
     if (food?.deposited && c?.mission) {
       recordDelivery(c.mission, food, mouse.member.id);
+      const worker=this.kingdom?.mice[mouse.member.id];
+      if(worker)worker.xp++;
       if (c.roles[mouse.member.id] === "weaver") c.mission.weavers.add(mouse.member.id);
     }
     return result;
@@ -315,8 +323,10 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
     const c = campaignFor(this);
     if (this.carriedFood && this.insideNest()) this.depositPlayerFood();
     if (c.mode === "exploration") this.snapshot.deliveredTonight = Math.max(this.snapshot.deliveredTonight, this.startOfNightPopulation);
+    this.settleBurrow?.();
     const result = base.endNight.call(this);
     if (!c.mission || !this.snapshot.summary) return result;
+    this.finishBurrow?.();
     settleDawn(c, this.snapshot);
     this.world.setStockpile(this.snapshot.stockpile);
     c.saved = saveDawn(this);
@@ -327,6 +337,7 @@ export function installGiantCampaign(I = globalThis.window?.HearthmouseInternals
     return result;
   };
   p.dispose = function (...args) {
+    this.disposeBurrow?.();
     closeJournal(this);
     return base.dispose.apply(this, args);
   };

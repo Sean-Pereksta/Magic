@@ -177,7 +177,9 @@ export function installSurvivalUpgrade(I = globalThis.window?.HearthmouseInterna
   p.updatePlayer = function burdenedMouse(delta) {
     const state = stateFor(this, I); state.traversal ??= buildTraversal(this, I);
     if (this.keys.delete("KeyF") || this.dropQueued) { this.dropQueued = false; this.dropCarriedFood(); }
-    this.survivalMovement = foodLoad(this.carriedFood);
+    this.survivalMovement = {...foodLoad(this.carriedFood)};
+    this.survivalMovement.speed *= this.kingdomLoad ?? 1;
+    this.__kingdomControls?.adjustMovement(delta);
     const t = state.traversal;
     // Let the existing controller/trap/tunnel code own input and jumping.
     const oldElevation = t.elevation;

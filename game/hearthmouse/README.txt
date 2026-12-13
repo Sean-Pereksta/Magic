@@ -1,11 +1,11 @@
-HEARTHMOUSE — A HOUSE OF GIANTS
+HEARTHMOUSE — THE HIDDEN KINGDOM
 =============================
 
 Extract the entire folder. From that folder, run python -m http.server 8000
 and open http://localhost:8000 in a modern browser. A local web server is
 needed for JavaScript module imports. No model downloads are needed.
 
-Choose a mode and house above Leave the Nest. Classic lasts twelve nights.
+Choose New Adventure, then pick a house and mode. Classic lasts twelve nights.
 Exploration opens the rooms and removes the timer and catches. Endless
 charges winter stores every twelve nights. Hardcore gives you one life.
 Colony Builder rewards construction and Custom lets you choose the opening
@@ -23,6 +23,26 @@ beds. The bookcases now link the clock gallery and orchid walk to the
 rafters. On a phone, tap your location and choose Map to see both floors,
 stair connections, your heading and when locked rooms will open.
 
+Your first project
+------------------
+Find thread at the sofa skirt and a needle under the kitchen island. Walk back
+into the nest to bank them. Find the counter cord marker in the kitchen and
+build there using three thread and the needle. Follow the gold bands upward.
+Tools and plans stay in storage after you build. Stored supplies and built
+paths persist at dawn. A retry restores the start of that night.
+
+Use the Burrow journal to track materials. Get twigs and acorns outside.
+Climb the oak for feathers and resin. Collect dew at the rain gutter or
+greenhouse. Creep near spider webs and stop to gather silk.
+
+At dawn, expand your burrow using fabric and thread. Build a nursery, then
+spend three stored meals, an acorn and fabric to raise a pup. Pups rest for
+one night unless you have a caretaker or wool nursery. Use Trips while
+foraging to send a helper out for materials. An expedition hall lets you
+send up to four. Each site can supply one successful party per night. Escort
+a party to protect it at the destination. Locate a stranded mouse in Colony
+and approach it for a rescue. Helpers must make it home to deliver supplies.
+
 Routes and hunters
 ------------------
 Select a room on the map to see its tunnel destinations and hunting risks.
@@ -32,7 +52,8 @@ yard and dining room (night five) and the bathroom door to the bedroom
 (night seven). They cannot follow down a mouse tunnel.
 
 The journal lists tonight's hunters. The arrow on the warning points toward
-the attacker. Listen for its cue and change direction as it commits.
+the attacker. A red edge indicates a nearby threat, including one behind
+you. Adjust the glow, symbols, vibration and touch controls in Settings. Listen for its cue and change direction as it commits.
 
 * Barn owl (yard, night one) dives from above. Break its line under cover
   or turn sharply on the dive.
@@ -52,7 +73,10 @@ Controls
 --------
 WASD / Arrow Keys  Move (W always follows facing direction)
 Mouse              Face and look
-M                  Open the house map
+M                  Open the six-layer map and compare safe or fast routes
+B                  Open the Burrow
+I                  Open your pack
+G                  Take supplies, build a project or rescue a helper
 Hold left mouse    Drag-to-look fallback
 Q / R              Turn left / right fallback
 Shift              Sprint
@@ -70,11 +94,14 @@ Mobile
 ------
 Left stick         Move gently to creep, farther to walk, fully to run
 Right stick        Control facing direction and look
+Swipe              Turn quickly on the look side. Double-tap to reverse
+Mouse portrait     Supplies and pack upgrades
+Burrow             Construction, job assignments and expeditions
 Up arrow           Jump or pull up
 Drop               Drop a carried meal
 Journal            Tap the task to see the map and predator guide
 Rest Until Dawn    Appears at the bottom center while safely inside the nest
-Colony Risk        Tap the small top-left policy button while inside the nest
+Colony Risk        Tap the small top-right policy button while inside the nest
 
 Colony orders
 -------------

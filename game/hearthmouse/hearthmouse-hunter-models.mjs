@@ -125,31 +125,37 @@ function owl(kit){
   const {root,part,pair}=kit;
   const umber=0x633d31,brown=0xab5d32,oak=0xcd8044,gold=0xffb037,flax=0xffd799,cream=0xfff1cb;
   const breast=new Skin();
-  breast.oval(umber,0,0,-26,121,139,104,16,10);
-  breast.oval(cream,0,-10,12,104,134,96,16,10);
+  breast.oval(umber,0,0,-26,121,139,104,12,7);
+  breast.oval(cream,0,-10,12,104,134,96,13,8);
   for(const side of sides){
     for(let j=0;j<3;j++)for(let i=0;i<2;i++){
       const x=side*(19+42*i),y=-26-32*j;
       const z=12+96*Math.sqrt(1-(x/104)**2-((y+10)/134)**2);
-      breast.oval(j%2?oak:brown,x,y,z,6.3,11.6,4.5,6,4,side*.47);
+      breast.oval(j%2?oak:brown,x,y,z,5.7,9.6,4.5,5,3,side*.47);
     }
   }
+  const fan=new Skin();
   for(let i=-2;i<=2;i++){
     const x=i*21;
-    breast.sweep([[x,-26,-74,0,umber],[x,-48,-132,17,brown,23],
+    fan.sweep([[x,-26,-74,0,umber],[x,-48,-132,17,brown,23],
       [x,-83,-180,13,umber,25],[x,-88,-194,12,flax,22],[x,-99,-218+5*Math.abs(i),0,umber]],7,true);
   }
   const torso=part("breast",breast,root,0,186,0);
 
+  const tail=part("fan",fan,torso);
   const mask=new Skin();
-  mask.oval(brown,0,0,0,136,114,114,18,12);
+  mask.oval(brown,0,0,0,136,114,114,14,9);
   for(const a of sides){
-    // Heart-shaped facial discs, ear tufts and a raised eyebrow.
-    mask.oval(umber,a*48,0,60,82,103,58,13,8,-a*.36);
-    mask.oval(cream,a*47,-2,67,76,97,59,14,8,-a*.36);
-    mask.sweep([[a*45,48,9,0,brown],[a*79,67,10,40,brown,49],
-      [a*103,98,0,23,umber,25],[a*123,139,-9,0,umber]],8);
-    mask.oval(umber,a*54,0,108,48,51,20,12,7);
+    // Pale heart-shaped mask within a scalloped tawny ruff.
+    mask.oval(umber,a*48,0,60,84,106,58,11,7,-a*.36);
+    mask.oval(cream,a*47,-2,67,78,96,59,13,7,-a*.36);
+    for (let j=0; j<10; j++) {
+      const angle=.42+.282*j;
+      const x=a*(37+84*sin(angle)),y=98*cos(angle);
+      mask.sweep([[x*.75,y*.68,91,0,ivory],[x*.92,y*.93,83,10,j%3===1?flax:ivory,8],
+        [x*1.06,y,65,0,oak]],4);
+    }
+    mask.oval(umber,a*54,0,108,48,51,20,10,6);
     mask.sweep([[a*10,30,130,0,brown],[a*49,42,125,13,brown],
       [a*89,50,111,11,oak],[a*119,70,77,0,flax]],7);
     mask.oval(flax,a*32,88,57,8,22,14,6,4,-a*.33);
@@ -159,8 +165,8 @@ function owl(kit){
   const head=part("mask",mask,torso,0,145,2);
   const gaze=new Skin();
   for(const a of sides){
-    gaze.oval(gold,a*54,0,0,41,42,19,12,7);
-    gaze.oval(ink,a*52,1,10,28,33,17,12,7);
+    gaze.oval(oak,a*54,0,0,41,42,19,10,5);
+    gaze.oval(0x110f1d,a*53,1,10,37,39,17,12,7);
     gaze.oval(glint,a*52-10,15,24,8,8,4,7,4);
     gaze.oval(flax,a*52+10,-8,25,3,3,3,6,3);
   }
@@ -175,33 +181,45 @@ function owl(kit){
     feather.sweep([[63,13,0,0,umber],[length*.54,32-3*j,z*.44,17,brown,35],
       [length*.71,24-6*j,z*.69,13,flax,31],[length*.76,21-6*j,z*.75,13,umber,29],
       [length*.90,4-7*j,z*.94,9,umber,25],[length,-25-7*j,z,0,ink]],6);
-    if(j<5)feather.oval(flax,125+j*30,43-j*3,60-j*6,10,8,10,6,4);
+    // Short golden coverts over the dark flight feathers and their pale shafts.
+    feather.sweep([[58,31,10,0,umber],[127,64-j*3,z*.31,14,j%3?oak:flax,24],
+      [223-8*j,48-j*6,z*.62,8,j%2?brown:oak,17],[259-j*10,29-j*5,z*.68,0,flax]],5);
+    feather.sweep([[111,21,0,0,umber],[length*.80,9-6*j,z*.81,2,flax,3],
+      [length,-25-7*j,z,0,ivory]],3);
+    if(j<5)feather.oval(flax,125+j*30,63-j*3,60-j*6,8,7,9,5,3);
   }
   const wings=pair("wing",feather,torso,86,48,0);
   const hooks=new Skin();
   for(const a of sides){
-    hooks.oval(umber,a*49,53,-8,39,50,36);
+    hooks.oval(flax,a*49,53,-8,33,55,36);
+    hooks.sweep([[a*45,118,-35,0,umber],[a*46,82,-18,39,ivory,41],
+      [a*50,45,-11,26,flax,24],[a*50,34,-3,0,oak]],7);
     hooks.oval(gold,a*49,20,11,33,17,41);
     for(let j=-1;j<=1;j++){
       const x=a*49+j*19;
       hooks.sweep([[x,15,10,0,oak],[x,14,36,9,gold],
-        [x+3*j,15,56,7,umber],[x+7*j,0,64,0,ink]],5,true);
+        [x+3*j,16,55,7,umber],[x+7*j,7,65,5,ink],[x+6*j,-2,61,0,ink]],5,true);
     }
   }
   const feet=part("talons",hooks,root);
-  return (time,warn,charge,attack,move,blink)=>{
-    const beat=sin(time*6.4)*(.68+.32*move);
+  return (time,warn,charge,attack,move,blink,pose)=>{
+    const folded=pose?.perched??0, bank=pose?.bank??0;
+    const beat=sin(time*6.4)*(.68+.32*move)*(1-folded)*min(1,max(0,1.35+sin(time*2)*1.35));
+    torso.rotation.z=bank;
+    tail.rotation.y=-.48*bank+.07*sin(time*2.6);
+    tail.rotation.x=-.23*charge+.24*attack;
     torso.position.y=.186-.034*charge+.013*attack;
     torso.rotation.x=.08+.63*attack;
-    head.rotation.y=.29*sin(time*1.7)*(1-warn);
+    head.rotation.y=pose?.look??.29*sin(time*1.7)*(1-warn);
+    head.rotation.z=-bank*.79+.04*sin(time*4);
     head.rotation.x=.18*warn-.13*charge-.43*attack;
     eyes.scale.y=blink;
     for(let j=0;j<2;j++){
       const a=sides[j],wing=wings[j];
-      wing.rotation.z=a*((.13+.45*beat)*(1-charge)*(1-attack)+charge*1.04-.35*attack);
-      wing.rotation.y=a*(.25+.38*attack-.2*charge);
+      wing.rotation.z=a*((.13+.52*beat)*(1-charge)*(1-attack)+charge*1.04-.41*attack-.68*folded);
+      wing.rotation.y=a*(.25+.61*attack-.2*charge+1.1*folded);
     }
-    feet.position.set(0,.009*charge+.062*attack,.1*attack);
+    feet.position.set(0,.009*charge+.028*attack,.12*attack);
     feet.rotation.x=-.39*attack;
   };
 }
@@ -219,14 +237,14 @@ export function makeHunter(I,species){
   const [build,x,z,shift]=speciesTypes[species];
   const pose=build(kit);
   const shadow=kit.contact(x,z,shift);
-  const animate=(time,phase,progress=0,speed=0)=>{
+  const animate=(time,phase,progress=0,speed=0,stance=null)=>{
     const u=min(1,max(0,progress));
     const charge=phase==="windup"?ease(u):phase==="strike"?1-ease(min(1,u*5)):0;
     const attack=phase==="strike"?ease(min(1,u*5))*(1-.35*u):phase==="recover"?.65*(1-ease(min(1,2*u))):0;
     const warn=phase==="alert"?ease(u):phase==="windup"||phase==="strike"?1:0;
     const blink=warn||attack?1:min(1,.064+Math.abs((time+.6)%3.9-1.95)*14);
     kit.eyes.emissiveIntensity=.042+.083*warn+charge*(.17+.067*sin(31*time))+.15*attack;
-    pose(time,warn,charge,attack,min(1,max(0,speed)),blink);
+    pose(time,warn,charge,attack,min(1,max(0,speed)),blink,stance);
   };
   animate(0,"patrol");
   return {root:kit.root,shadow,animate,dispose:kit.dispose};
@@ -405,11 +423,30 @@ function spider(kit){
   for(const a of sides){
     core.oval(red,a*21,70,-65,14,6,32,9,5,-a*.21);
     core.oval(orange,a*18,61,-24,9,6,18,8,4,-a*.27);
+    for (let i=0; i<6; i++) {
+      const z=-114+16*i;
+      const r=Math.sqrt(1-((z+63)/91)**2);
+      core.oval(i%2?orange:ivory,a*54*r,5+51*r,z,5,4,6,5,3);
+      for (let j=0; j<4; j++) {
+        const t=.2+j*.36;
+        const x=a*r*75*sin(t),y=r*69*cos(t);
+        core.sweep([[x*.91,5+y*.9,z,0,dusk],[x,5+y,z-2,2.3,plum],
+          [x*1.15,5+y*1.14,z-10,0,j%2?0xad6d76:0xd29783]],3);
+      }
+    }
+  }
+  const jawsStart=core.p.length;
+  for(const a of sides){
     core.oval(dusk,a*26,-24,91,21,17,24,8,5);
+    core.sweep([[a*38,-13,64,0,plum],[a*51,-21,92,10,coal],
+      [a*56,-32,111,9,orange],[a*43,-46,121,11,plum],[a*36,-45,121,0,coal]],7);
     core.sweep([[a*27,-21,98,0,coal],[a*26,-36,111,8,0xe0ba9d],
       [a*21,-48,118,5,ivory],[a*14,-57,115,0,ivory]],6);
   }
   const body=part("carapace",core,root,0,82,0);
+  const mouth=body.geometry.attributes.position;
+  mouth.setUsage(35048);
+  body.geometry.boundingSphere.radius+=.02;
   const gaze=new Skin();
   for(const a of sides){
     for(const [x,y,z,r] of [[20,0,0,18],[48,-4,-16,12],[34,18,-15,8],[60,11,-34,7]]){
@@ -429,10 +466,35 @@ function spider(kit){
       [w*.59,56,kneeZ,15,red],[w*.67,41,kneeZ*1.14,14,coal],
       [w*.8,-6,toeZ*.84,11,plum],[w*.86,-22,toeZ*.90,9,orange],
       [w*.91,-40,toeZ*.93,8,dusk],[w*.95,-65,toeZ,6,coal],[w,-80,toeZ,0,ink]],7);
+    // Back-swept bristles are solid, so they also outline the legs in dim rooms.
+    for (let t=0;t<8;t++) {
+      const x=w*(.66+.033*t),y=45-11*t,z=toeZ*(.68+.043*t);
+      leg.sweep([[x,y,z,0,plum],[x+9,y+2,z,2.1,dusk],[x+23-(t%3)*3,y+10,z+3,0,0xbf857c]],3);
+    }
     legs.push(...pair("leg-"+i,leg,root,41,80,z));
   }
-  return (time,warn,charge,attack,move,blink)=>{
-    const step=time*14;
+  // Eight legs still share four skins. Switch the palette and stance on
+  // room transitions, never allocate a rig per room or a material per limb.
+  let lastVariant=null;
+  return (time,warn,charge,attack,move,blink,stance)=>{
+    const variant=stance?.variant??"jumper", hunter=variant==="huntsman", house=variant==="weaver";
+    if (lastVariant!==variant) {
+      lastVariant=variant;
+      body.material.color.setHex(hunter?0xffc678:house?0x7bf2ff:0xffffff);
+      kit.eyes.emissive.setHex(hunter?0xffb329:house?0x32d9ef:0xff792d);
+      body.scale.set(house?1.18:1,hunter?.80:1,house?1.2:1);
+      for (let i=0;i<legs.length;i++) {
+        legs[i].scale.x=sides[i%2]*(hunter?1.33:house?.88:1);
+        legs[i].scale.z=hunter?1.27:1;
+      }
+    }
+    const chatter=sin(time*21)*.0025+.006*charge-.005*attack;
+    for(let i=jawsStart;i<core.p.length;i+=3) {
+      mouth.array[i]=core.p[i]+Math.sign(core.p[i])*chatter;
+      mouth.array[i+2]=core.p[i+2]+.013*attack;
+    }
+    mouth.needsUpdate=true;
+    const step=time*(hunter?22:14);
     body.rotation.x=-.18*warn+.3*attack;
     body.position.y=.082+.004*sin(2*time)+.004*charge+.021*attack;
     eyes.scale.y=blink;
@@ -445,4 +507,38 @@ function spider(kit){
       leg.rotation.z=a*(max(0,sign*cos(step))*.17*move+reach);
     }
   };
+}
+
+// A single transparent draw for the entire net. Strands have real thickness,
+// alternating tension and a few bright knots to catch the light near the floor.
+export function makeSilkWeb(I) {
+  const kit=workshop(I,"silk");
+  const net=new Skin();
+  const spokes=11;
+  const vertex=(i,r)=>{
+    const angle=i*2*PI/spokes;
+    return [398*r*sin(angle),158+154*r*cos(angle),-150*r*cos(angle)+15*sin(i*4)*r];
+  };
+  function strand(a,b,radius) {
+    const x=(a[0]+b[0])*.5,y=(a[1]+b[1])*.5,z=(a[2]+b[2])*.5;
+    net.sweep([[...a,0,0xa2c6eb],[x,y-3,z,radius,0xe3f0fc],[...b,0,glint]],4);
+  }
+  for (let i=0; i<spokes; i++) {
+    const edge=vertex(i,1);
+    strand(vertex(i,0),edge,2.2);
+    for(let j=1;j<=4;j++) {
+      const p=vertex(i,j/4);
+      strand(p,vertex(i+1,j/4),1.4);
+      if ((j+2*i)%4===0) net.oval(glint,...p,3,4,3,5,3);
+    }
+    if(edge[1]<120) strand(edge,[edge[0]*1.13,0,edge[2]+90],2.6);
+  }
+  const surface=kit.part("orb",net);
+  const material=surface.material;
+  material.transparent=true;
+  material.opacity=.77;
+  material.depthWrite=false;
+  material.emissive.setHex(0x466785);
+  material.emissiveIntensity=.64;
+  return {root:kit.root,material,dispose:kit.dispose};
 }

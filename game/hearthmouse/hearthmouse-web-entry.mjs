@@ -1,6 +1,9 @@
 // Evaluate the expansion only after the base engine owns a world. Some of
 // its installers attach to that instance, others extend the prototype.
 import "./hearthmouse-expansion.mjs";
+import "./hearthmouse-kingdom-controls.mjs";
+import { installBurrow } from "./hearthmouse-kingdom.mjs";
+import { installKingdomMenu } from "./hearthmouse-kingdom-menu.mjs";
 import { registerFrameVisualStage } from "./hearthmouse-performance-manager.mjs";
 import { prepareProceduralRig } from "./hearthmouse-procedural-characters.mjs";
 
@@ -31,6 +34,8 @@ export function prepareTitle(engine) {
       !engine.world.root.getObjectByName("heirloom-furniture-living")) {
     throw new Error("Hearthmouse could not prepare the updated interiors.");
   }
+  installBurrow(engine, window.HearthmouseInternals);
+  installKingdomMenu(engine);
 }
 
 const opening = new WeakSet();

@@ -30,8 +30,18 @@ export function observedIntercept(hunt, now, output, leadTime = 0.48) {
   return output;
 }
 
-export function chooseHuntMode({ distance: range, roll, anotherAmbusher = false, moving = 0, profile = CAT_DIFFICULTIES.standard }) {
+export function chooseHuntMode({ distance: range, roll, anotherAmbusher = false, moving = 0, catId, profile = CAT_DIFFICULTIES.standard }) {
   if (range < 1.8 || range > 6.5) return "chase";
+  // Keep Gentle's direct pursuit. Elsewhere, recognise individuals by
+  // what they do with the very same sighting.
+  if (profile.leadTime > 0) {
+    if (catId === "mabel" && roll < profile.stalkChance + .25) return "stalk";
+    if (catId === "biscuit") return "chase";
+    if (catId === "pepper") {
+      if (moving > .25) return "intercept";
+      return !anotherAmbusher && roll < profile.ambushChance + .38 ? "ambush" : "chase";
+    }
+  }
   if (!anotherAmbusher && roll < profile.ambushChance) return "ambush";
   if (roll < profile.stalkChance) return "stalk";
   return moving > 0.25 && roll < profile.interceptChance ? "intercept" : "chase";
@@ -66,7 +76,7 @@ function stopStalking(engine, cat, chase) {
   if (chase) {
     cat.targetId = h.targetId;
     cat.lostSightTimer = 0;
-    h.mode = catDifficultyProfile(engine).leadTime > 0 ? "intercept" : "chase";
+    h.mode = cat.id !== "biscuit" && catDifficultyProfile(engine).leadTime > 0 ? "intercept" : "chase";
   } else {
     cat.targetId = null;
     cat.lastSeen.copy(h.seen);
@@ -141,12 +151,12 @@ export function installPredatorUpgrade(I = globalThis.window?.HearthmouseInterna
     if (rememberObservation(h, target, now)) h.searchCount = 0;
     if (target?.visible > 0 && cat.state !== "chase" && !cat.__tunnelStalk && cat.awareness >= 0.22 && now >= h.cooldown) {
       const roll = (stableHash(`${cat.id}:${this.snapshot.night}:${h.encounter++}`) % 1000) / 1000;
-      const mode = chooseHuntMode({ distance: target.distance, roll, moving: target.moving,
+      const mode = chooseHuntMode({ catId: cat.id, distance: target.distance, roll, moving: target.moving,
         anotherAmbusher: this.cats.some(other => other !== cat && other.state === "suspicious" && other.hunt?.mode === "ambush"), profile });
       h.mode = mode;
       h.cooldown = now + profile.tacticCooldown;
       if (mode === "stalk" || mode === "ambush") {
-        h.until = now + profile.stalkTime;
+        h.until = now + profile.stalkTime * (cat.id === "mabel" ? 1.24 : 1);
         h.nextPlan = 0;
         h.searchCount = 0;
         cat.targetId = target.id;
@@ -160,7 +170,7 @@ export function installPredatorUpgrade(I = globalThis.window?.HearthmouseInterna
     // Seeing the same target must not discard a valid path every vision sample.
     const wasChasing = cat.state === "chase" && cat.targetId === target?.id;
     const pathTimer = cat.pathTimer;
-    const result = base.processCatVision.call(this, cat, target, interval * profile.detection);
+    const result = base.processCatVision.call(this, cat, target, interval * profile.detection * (cat.id === "biscuit" ? 1.18 : 1));
     if (cat.state === "chase") h.searchCount = 0;
     if (wasChasing && cat.state === "chase" && cat.path?.length && cat.pathIndex < cat.path.length) cat.pathTimer = pathTimer;
     return result;
@@ -196,7 +206,7 @@ export function installPredatorUpgrade(I = globalThis.window?.HearthmouseInterna
   p.planCatPath = function perceptualInterception(cat, target) {
     const h = huntFor(cat);
     if (cat.state === "chase" && h.mode === "intercept" && this.time - h.seenAt < 0.28 && distance(target, h.seen) < 0.18) {
-      observedIntercept(h, this.time, h.scratch, catDifficultyProfile(this).leadTime);
+      observedIntercept(h, this.time, h.scratch, catDifficultyProfile(this).leadTime * (cat.id === "pepper" ? 1.42 : 1));
       if (distance(h.seen, h.scratch) > 0.12 && I.lineClear(h.seen, h.scratch, 0.23, this.world.colliders, "cat")) target = h.scratch;
     }
     return base.planCatPath.call(this, cat, target);
@@ -233,7 +243,7 @@ export function installPredatorUpgrade(I = globalThis.window?.HearthmouseInterna
     }
     if (h.mode === "food-watch") { h.mode = "patrol"; cat.path = []; cat.pathIndex = 0; }
     if (now >= h.nextGuard) {
-      h.nextGuard = now + 28 + stableHash(`${cat.id}:${Math.floor(now)}`) % 18;
+      h.nextGuard = now + (cat.id === "mabel" ? 19 : 28) + stableHash(`${cat.id}:${Math.floor(now)}`) % 18;
       // One food watcher at a time, and never the food immediately outside home.
       if (!this.cats.some(other => other !== cat && other.hunt?.foodUntil > now)) {
         const food = this.foods.find(f => !f.deposited && !f.carriedBy && f.mesh.visible && f.exposure === "open" &&
@@ -241,7 +251,7 @@ export function installPredatorUpgrade(I = globalThis.window?.HearthmouseInterna
         if (food) {
           h.goal.copy(food.mesh.position);
           this.planCatPath(cat, h.goal);
-          if (cat.pathReachable) { h.mode = "food-watch"; h.foodUntil = now + 4.5; cat.leisureMode = null; cat.leisureTimer = 0; }
+          if (cat.pathReachable) { h.mode = "food-watch"; h.foodUntil = now + (cat.id === "mabel" ? 6.1 : 4.5); cat.leisureMode = null; cat.leisureTimer = 0; }
         }
       }
     }

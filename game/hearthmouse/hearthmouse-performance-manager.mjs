@@ -310,6 +310,7 @@ export class HearthmousePerformanceManager {
   }
 
   roomUnlocked(roomId) {
+    if (roomId === "dining" && this.engine?.world?.kingdomDining) return true;
     const room = this.roomById.get(roomId) ?? ROOM_LAYOUT_BY_ID.get(roomId);
     if (!room) return true;
     const expansion = this.engine?.__expansion;

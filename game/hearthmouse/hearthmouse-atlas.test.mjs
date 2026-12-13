@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bundledRuntime } from "./hearthmouse-runtime-fixture.mjs";
 import { buildGiantHouse, PLANS } from "./hearthmouse-giant-house.mjs";
 import { ROOM_LAYOUTS, DOORWAY_CORRIDORS, SECRET_ROUTES } from "./hearthmouse-circulation-layout.mjs";
-import { atlasSnapshot } from "./hearthmouse-atlas.mjs";
+import { atlasSnapshot, atlasRoute, houseAtlas } from "./hearthmouse-atlas.mjs";
 
 const { I, world } = bundledRuntime();
 function engine(layout = 0) {
@@ -90,4 +90,65 @@ test("the atlas reveals hunters and tunnel endpoints only in accessible rooms", 
   assert.ok(!late.doors.some(d => d.id === "suite-door"));
   e.__expansion.roomDoors[0].collider.active = false;
   assert.ok(atlasSnapshot(e).doors.some(d => d.id === "suite-door"));
+});
+
+test("the route planner respects construction, openings, safe passages and undiscovered supplies",()=>{
+  const e=engine();
+  e.kingdom={visited:["living"],built:["tunnel"],rooms:[]};
+  e.gathering=[{x:-3,z:11,room:"backyard",item:"leaf"},{x:-3,z:3,room:"living",item:"thread",taken:true}];
+  const link={route:{id:"made-tunnel",label:"Garden tunnel",duration:.95},
+    a:{x:-5.65,z:6.21,roomId:"living"},b:{x:-5.65,z:6.56,roomId:"backyard"}};
+  e.world.kingdomLinks=[link];
+  const first=atlasSnapshot(e);
+  assert.equal(first.supplies.length,0);
+  assert.equal(atlasRoute(first,"dining"),null);
+  assert.equal(atlasRoute(first,"attic").steps[1],"Climb");
+  assert.ok(atlasRoute(first,"backyard",true).steps.includes(link.route.label));
+  e.world.kingdomDining=true;
+  e.kingdom.rooms.push("maps");
+  e.time=20;
+  e.__regionalHunters={sightings:new Map([["old",{time:1,x:-5,z:11,y:1.9}],["new",{time:12,x:3,z:1,y:0}]])};
+  const second=atlasSnapshot(e);
+  assert.ok(atlasRoute(second,"dining"));
+  assert.ok(second.doors.some(d=>d.id==="patio-door"));
+  assert.deepEqual(second.supplies.map(s=>s.item),["leaf"]);
+  assert.deepEqual(second.threats.map(t=>t.room),["kitchen"]);
+  e.snapshot.night=12;
+  const late=atlasSnapshot(e);
+  for (const room of [...late.ground,...late.upper])assert.ok(atlasRoute(late,room.id,true));
+});
+
+test("all six map layers switch, route and track supplies using the current game",()=>{
+  const e=engine();
+  e.kingdom={visited:["living"],built:[],rooms:[]};
+  e.__giantCampaign={layout:0};
+  e.gathering=[{x:-4,z:2,y:.6,room:"living",area:"Sofa",item:"thread"}];
+  class Element {
+    children=[];attributes={};
+    constructor(tag){this.tag=tag;}
+    append(child){this.children.push(child);}
+    replaceChildren(){this.children=[];}
+    setAttribute(k,v){this.attributes[k]=v;}
+    removeAttribute(k){delete this.attributes[k];}
+    addEventListener(k,f){this["on"+k]=f;}
+    find(label){return this.textContent===label?this:this.children.map(c=>c.find(label)).find(Boolean);}
+  }
+  const doc=globalThis.document;
+  try{
+    globalThis.document={createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+    const atlas=houseAtlas(e);
+    for(const name of ["Garden","Upstairs","Walls","Underground","Cellar","Ground"]) {
+      const button=atlas.find(name);button.onclick();
+      assert.equal(button.attributes["aria-pressed"],"true");
+      atlas.find("Safest").onclick();
+    }
+    const thread=atlas.find("Thread · Sofa");
+    thread.onclick();
+    assert.equal(e.kingdom.pinned,"thread");
+    thread.onclick();
+    assert.equal(e.kingdom.pinned,null);
+  }finally{
+    if(doc) globalThis.document=doc;
+    else delete globalThis.document;
+  }
 });

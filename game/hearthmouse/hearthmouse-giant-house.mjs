@@ -3,6 +3,8 @@
 import { houseLamps } from "./hearthmouse-house-lamps.mjs";
 import { dressFurnishings } from "./hearthmouse-furnishings.mjs";
 import { houseFinishes, finishInteriors } from "./hearthmouse-house-finishes.mjs";
+import { addKingdomInteriors } from "./hearthmouse-kingdom-interiors.mjs";
+import { addKingdomOutdoors } from "./hearthmouse-kingdom-outdoors.mjs";
 import { addGalleryRoutes } from "./hearthmouse-galleries.mjs";
 import { installBackroomDecor } from "./hearthmouse-backroom-decor.mjs";
 import { giantModel } from "./hearthmouse-giant-models.mjs";
@@ -316,11 +318,13 @@ export function buildGiantHouse(engine, I, layout = 0) {
     add(bounds("terracotta",10.09,z,.39,.49,DECK,3.53,"tile",false));
   }
   addGalleryRoutes({I,plan,layout,prop,add,bounds,climb,prize,box,finish,place});
+  addKingdomOutdoors({I,plan,layout,prop,add,bounds,climb,prize,box,finish,place,home,world});
   // A single shadow-free practical follows the occupied area. Its source
   // stays fixed to a pendant, skylight or garden lantern rather than the camera.
   home.light=houseLamps(engine)?.practical;
   if(home.light) home.light.intensity=0;
   furnishPerimeter(world,home,layout,prop,climb,prize);
+  addKingdomInteriors({I,plan,layout,prop,add,bounds,climb,prize,box,finish,place,home,world});
   home.root.traverse(node=>{node.updateMatrix();node.matrixAutoUpdate=false;});
   home.root.updateWorldMatrix(true,true);
   world.giantRoutes=home.routes;

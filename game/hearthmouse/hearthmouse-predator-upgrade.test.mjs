@@ -195,3 +195,12 @@ test("structural batching preserves invisible-source raycasts and rebuilds after
   assert.equal(batchPersistentStructures(manager, I), 0);
   assert.equal(walls[0].visible, false); assert.equal(walls[1].visible, true);
 });
+
+test("named cats choose characteristic responses to the same sighting",()=>{
+  const sighting={distance:4,roll:.19,moving:1};
+  assert.equal(chooseHuntMode({...sighting,catId:"mabel"}),"stalk");
+  assert.equal(chooseHuntMode({...sighting,catId:"biscuit"}),"chase");
+  assert.equal(chooseHuntMode({...sighting,catId:"pepper"}),"intercept");
+  assert.equal(chooseHuntMode({...sighting,catId:"pepper",moving:0}),"ambush");
+  assert.equal(chooseHuntMode({...sighting,catId:"pepper",moving:0,anotherAmbusher:true}),"chase");
+});

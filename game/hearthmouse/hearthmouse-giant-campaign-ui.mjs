@@ -1,5 +1,5 @@
 import { HOUSES, MODES, ROLES, STRUCTURES, STORY_EVENTS, startingNight, newCampaign, purchase } from "./hearthmouse-giant-campaign-core.mjs";
-import { HUNTERS, hunterCatchMessage, hunterForRoom } from "./hearthmouse-regional-hunters.mjs";
+import { hunterProfile, hunterCatchMessage } from "./hearthmouse-regional-hunters.mjs";
 import { ROOM_LAYOUTS } from "./hearthmouse-circulation-layout.mjs";
 import { houseAtlas } from "./hearthmouse-atlas.mjs";
 
@@ -124,9 +124,9 @@ function fieldGuide(engine, c) {
   const rooms = [...ROOM_LAYOUTS, { id: "attic", name: "Attic" }, { id: "greenhouse", name: "Greenhouse" }];
   guide.append(el("p", "gj-detail", c.mode === "exploration" ? "Practice escaping here without being caught." :
     "Cats can follow through doors. Only mice fit the tunnels. More rooms become hunting grounds as the nights pass."));
-  for (const [species, hunter] of Object.entries(HUNTERS)) {
-    const range = rooms.filter(r => hunterForRoom(r.id, night) === species);
-    if (!range.length) continue;
+  for (const hunter of new Set(rooms.map(r => hunterProfile(r.id,night)))) {
+    if (!hunter) continue;
+    const range = rooms.filter(r => hunterProfile(r.id,night) === hunter);
     guide.append(el("strong", "", hunter.name + " · " + range.map(r => r.name).join(", ")),
       el("p", "gj-detail", hunter.tip));
   }
@@ -146,8 +146,8 @@ function updateBadge(engine, badge, c) {
   if (warning) {
     const p = engine.playerPosition;
     const angle = Math.atan2(h.x - p.x, p.z - h.z) + engine.yaw;
-    title = bearings[Math.round(angle * 4 / Math.PI) & 7] + " " + HUNTERS[h.species].name;
-    text = striking ? dodge[h.species] + "!" : h.species === "ferret" && !engine.carriedFood ? "Break sight" : evade[h.species];
+    title = bearings[Math.round(angle * 4 / Math.PI) & 7] + " " + h.type.name;
+    text = h.stuck ? "Move to break free!" : striking ? dodge[h.species] + "!" : h.species === "ferret" && !engine.carriedFood ? "Break sight" : evade[h.species];
   }
   badge.classList.toggle("gj-alert", warning);
   badge.classList.toggle("gj-strike", striking);
@@ -224,7 +224,7 @@ function toggleDifficulty(mode) {
   if (control) control.hidden = mode === "builder" || mode === "hardcore";
 }
 
-function updateSummary(engine, c) {
+export function updateSummary(engine, c) {
   if (["builder", "exploration"].includes(c.mode)) {
     const line = document.querySelector(".summary-card .season-line span");
     if (line) line.textContent = c.mode === "builder" ? c.built.length + "/6 nest improvements" : "Exploration";
@@ -247,6 +247,7 @@ function mountMenus(engine, c, storage) {
   const controls = el("div", "gj-controls");
   if (phase === "summary" && c.mission) {
     controls.append(el("div", "gj-details"), button("", () => viewNight(engine, c, storage), "gj-build"));
+    if(engine.openBurrow) controls.append(button("The Burrow  ·  Supplies & nursery",()=>engine.openBurrow(),"gj-setup"));
     action.before(controls);
     updateSummary(engine, c);
     return;
@@ -304,6 +305,7 @@ export function refreshJournal(engine, c, storage) {
     badge.append(el("strong", "", "Nest"), el("span", "", ""));
     engine.__journalButton = badge;
     engine.__journalKey = e => {
+      if(engine.burrowDialog?.open || engine.__kingdomControls?.dialog?.open) return;
       if ((e.code !== "KeyJ" && e.code !== "KeyM") || e.repeat || e.altKey || e.metaKey || e.ctrlKey || engine.snapshot.phase !== "foraging") return;
       e.preventDefault();
       e.stopPropagation();

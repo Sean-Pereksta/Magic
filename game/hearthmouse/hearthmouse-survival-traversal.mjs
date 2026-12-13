@@ -98,7 +98,7 @@ export function startContextClimb(engine, state) {
     if (route.collider.active === false || Math.abs((route.base ?? 0) - t.elevation) > .055 ||
         distance(engine.playerPosition, route.start) > (route.radius ?? 0.23) || toward(engine.playerVelocity, route) < 0.085) continue;
     const load = foodLoad(engine.carriedFood);
-    if (load.bulk > (route.kind === "cord" ? 0.09 : 0.15)) {
+    if (route.kind !== "lift" && load.bulk > (route.kind === "cord" ? 0.09 : 0.15)) {
       if (engine.time >= (state.nextLoadHint ?? 0)) { engine.showMessage?.("Too bulky to climb. Drop the food first.", 1.8); state.nextLoadHint = engine.time + 4; }
       return;
     }
@@ -116,6 +116,7 @@ export function startContextClimb(engine, state) {
 }
 
 function release(engine, t) {
+  if (t.climb?.route.platform) t.climb.route.platform.position.y = 0;
   t.climb = t.hang = null;
   t.nextEntry = engine.time + .36;
   t.motion = "drop";
@@ -174,10 +175,14 @@ export function advanceTraversal(engine, state, delta) {
     else {
       const rise = Math.min(1,f / .71), over = clamp((f-.71)/.29,0,1);
       const y = base + (route.top.y-base)*rise;
+      // A rider enters on the edge of the basket. Slide toward its centre
+      // before passing through the hatch, then step across onto the deck.
+      if (route.platform && rise < 1) from.lerp(route.start, Math.min(1, delta * 14));
       const x = from.x+(route.top.x-from.x)*over, z = from.z+(route.top.z-from.z)*over;
       if (!clearAt(boxes,x,y,z)) release(engine,t);
       else {
         p.set(x,.025,z); t.elevation = y; v.set(0,0,0);
+        if (route.platform) route.platform.position.y = f >= 1 ? 0 : y;
         if (f >= 1) {
           land(engine,t,route.top.y,route.collider.surface ?? "wood");
           t.nextEntry = now + .09;

@@ -630,7 +630,7 @@ function createTunnelEntranceVisual(engine, state, route, entrance, discovered) 
   }
 }
 
-function createTunnelInterior(engine, state, route, source, target) {
+export function createTunnelInterior(engine, state, route, source, target) {
   if (!source || !target || state.tunnelInteriors.has(route.id)) return null;
   const family = TUNNEL_FAMILY_PROFILES[route.family] ? route.family : "gnawed-wall";
   const profile = TUNNEL_INTERIOR_PROFILES[family] ?? TUNNEL_INTERIOR_PROFILES["gnawed-wall"];
