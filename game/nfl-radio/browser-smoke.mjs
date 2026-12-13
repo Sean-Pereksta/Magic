@@ -50,6 +50,11 @@ try{
   if(!localStorage.getItem('nfl-dial:rotation'))localStorage.setItem('nfl-dial:rotation','["g1","g2"]');
   const interval=window.setInterval.bind(window);window.setInterval=(fn,ms,...args)=>interval(fn,ms===5000?90:ms,...args);
   window.__spoken=[];window.__audios=[];
+  // A mobile recognition failure can omit onend entirely.
+  Object.defineProperty(window,'SpeechRecognition',{value:class{
+    start(){this.onerror({error:'not-allowed'});}
+    stop(){} abort(){}
+  }});
   window.Audio=function(){const audio=document.createElement('audio');window.__audios.push(audio);return audio;};
   HTMLMediaElement.prototype.play=function(){if(!window.__holdRadio)queueMicrotask(()=>this.dispatchEvent(new Event('playing')));return Promise.resolve();};
   HTMLMediaElement.prototype.pause=function(){this.dispatchEvent(new Event('pause'));};HTMLMediaElement.prototype.load=function(){};
@@ -102,6 +107,20 @@ try{
  await listen();
  assert.equal(await page.locator('#radioState').textContent(),'BROADCAST OFF');
  assert.equal(await page.evaluate(()=>window.__audios.length),0,'following games does not start a station');
+ await page.locator('#mic').click();
+ assert.equal(await page.locator('#mic').getAttribute('aria-pressed'),'false');
+ assert.doesNotMatch(await page.locator('#speechIndicator').textContent(),/microphone/i);
+ await page.locator('#jumpToLog').click();
+ const feed=page.locator('#listenLog');
+ await feed.locator('.listenEntry').first().waitFor();
+ assert.equal(await feed.locator('.listenEntry').count(),1);
+ assert.equal(await feed.locator('.listenEntry').getAttribute('data-status'),'history');
+ assert.equal(await feed.locator('.listenCall').textContent(),await page.locator('#latestPlay').textContent());
+ await feed.locator('.listenReplay').click();
+ assert.equal(await feed.locator('.listenCall').textContent(),await page.evaluate(()=>window.__spoken.at(-1).text));
+ assert.equal(await feed.locator('.listenEntry').getAttribute('data-status'),'speaking');
+ await feed.locator('.listenReplay').click();
+ assert.equal(await feed.locator('[aria-current=true]').count(),0);
  await page.locator('#radioPower').click();await page.waitForFunction(()=>document.querySelector('#liveDot').classList.contains('playing'));
  await page.evaluate(()=>{window.__holdActivation=true;});
  await page.locator('[data-play-mode=every]').click();
@@ -186,9 +205,15 @@ try{
  assert.equal(await page.evaluate(()=>window.__spoken.length),speakingCount,'new plays wait behind current speech');
  assert.match(await page.locator('#speechIndicator').textContent(),/2 queued/);
  assert.match(await page.locator('.fieldCard[data-game-id="g1"] .lastPlayRoute').getAttribute('d'),/Q/);
+ const activeLog=page.locator('#listenLog .listenEntry[aria-current=true] .listenCall');
+ assert.equal(await activeLog.textContent(),await page.evaluate(()=>window.__spoken.at(-1).text));
+ assert.equal(await feed.locator('[data-status=queued]').count(),2);
+ assert.equal(await feed.locator('.listenCall').filter({hasText:'for 10 yards'}).count(),0);
+ assert.equal(await feed.locator('.listenCall').filter({hasText:'for 11 yards'}).count(),1);
  await page.locator('#playTab').click();await page.locator('#visualTab').click();
  assert.equal(await page.evaluate(()=>window.__spoken.length),speakingCount,'view changes never interrupt speech');
  await page.evaluate(()=>window.__finishSpeech());await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 11 yards'));
+ assert.equal(await activeLog.textContent(),await page.evaluate(()=>window.__spoken.at(-1).text));
  await page.evaluate(()=>window.__finishSpeech());await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 14 yards'));
  await page.evaluate(()=>window.__finishSpeech());
  await page.reload();await page.waitForFunction(()=>document.querySelector('#gameCenter').dataset.view==='visual');await center('visual');await page.waitForSelector('.fieldCard');assert.equal(await page.locator('#visualPanel').isVisible(),true);
@@ -266,6 +291,10 @@ try{
  assert.match(await page.locator('#lastSpoken').textContent(),/Last play call/);
  holdFirstSummary=null;releaseSummary();
  await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 25 yards'));
+ await page.waitForFunction(()=>document.querySelector('#listenLog .listenEntry[aria-current=true]')?.dataset.gameId==='g1');
+ assert.equal(await activeLog.textContent(),await page.evaluate(()=>window.__spoken.at(-1).text));
+ assert.match(await feed.locator('[data-game-id=g2]').first().textContent(),/KC vs BUF.*31 yards/);
+ assert.equal(await feed.locator('[data-game-id=g2]').first().getAttribute('data-status'),'played');
  await page.locator('#fieldVoiceToggle').click();
  assert.match(await page.locator('#speechIndicator').textContent(),/Play calls off/);
  await page.reload();
@@ -295,24 +324,30 @@ try{
   ];
   speechSynthesis.dispatchEvent(new Event('voiceschanged'));
  });
- assert.match(await page.locator('#voiceName').textContent(),/Google US English/);
+ assert.match(await page.locator('#voiceName').textContent(),/Browser default/);
  await page.locator('[data-play-mode=every]').click();
  await page.waitForFunction(()=>window.__spoken.length===1);
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nfl-dial:rotation'))),['g1']);
  assert.equal(await page.evaluate(()=>window.__activationFromGesture),true);
- assert.equal(await page.evaluate(()=>window.__spoken[0].voice.voiceURI),'us');
+ assert.equal(await page.evaluate(()=>window.__spoken[0].voice),undefined);
  assert.equal(await page.evaluate(()=>window.__spoken[0].volume),1);
  plays.push(makePlay(15,'J.Gibbs right tackle for 6 yards.'));
  await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 6 yards'));
- assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice.voiceURI),'us');
+ assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice),undefined);
  assert.equal(await page.evaluate(()=>window.__spoken.at(-1).volume),1);
  assert.equal(await page.evaluate(()=>window.__audios.length),0,'every play does not depend on a radio stream');
  assert.equal(await page.locator('#radioState').textContent(),'BROADCAST OFF');
- // Lost completion callback while the platform reports idle.
+ // A stale browser flag must not interrupt the active utterance.
  await page.evaluate(()=>{speechSynthesis.speaking=false;});
- await page.waitForFunction(()=>window.__spoken.length===3);
+ await page.waitForTimeout(1050);
+ assert.equal(await page.evaluate(()=>window.__spoken.length),2);
+ assert.equal(await activeLog.textContent(),await page.evaluate(()=>window.__spoken[1].text));
+ await page.evaluate(()=>window.__finishSpeech());
+ await page.locator('#jumpToLog').click();
+ const latest=feed.locator('.listenEntry').first();
+ assert.equal(await latest.getAttribute('data-status'),'played');
+ await latest.locator('.listenReplay').click();
  assert.equal(await page.evaluate(()=>window.__spoken[1].text===window.__spoken[2].text),true);
- assert.equal(await page.evaluate(()=>window.__spoken[2].voice),undefined);
  await page.evaluate(()=>window.__finishSpeech());
  // A zero-volume preference must have an obvious and usable recovery path.
  await page.locator('#playByPlayButton').click();

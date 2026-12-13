@@ -1,5 +1,5 @@
 import {storagePrefix} from './league.mjs';
-import {getBrowserSpeechQueueState} from './speech-queue.mjs';
+import {getBrowserSpeechQueueState} from './speech-queue.mjs?v=voice3';
 import {playStatFooter, fantasyBreakdown} from './player-stats.mjs';
 import {readScoring,readPlayerDashboard} from './stats-view.mjs';
 import {commentary} from './announcer.mjs';

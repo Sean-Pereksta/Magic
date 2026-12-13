@@ -2,7 +2,7 @@ import {STYLES} from './announcer.mjs';
 // Leave the utterance voice unset for an explicit system-default request.
 export const SYSTEM_VOICE=':device-default:';
 const KEY='nfl-dial:voice';
-const VERSION=2;
+const VERSION=3;
 // A denied storage write must not prevent a voice switch in this tab.
 let unsaved;
 const ranges=[['speed',.65,1.5],['pitch',.6,1.4],['volume',0,1],['energy',0,1]];
@@ -11,10 +11,11 @@ export function readVoiceSettings(storage){
   if(!saved)try{saved=JSON.parse((storage??globalThis.localStorage)?.getItem(KEY));}catch{}
   if(!saved||typeof saved!=='object'||Array.isArray(saved))return {voiceURI:'',style:'normal'};
 
-  // Earlier sound-repair buttons could leave a forced voice or a download
-  // selected. Recover once, then respect new choices, including a manual mute.
-  if(!saved.version&&(saved.volume===0||saved.engine==='natural'||saved.voiceURI===SYSTEM_VOICE||
-      (saved.engine==='device'&&!saved.voiceURI))){
+  // Retire the sound-repair buttons' engine overrides once. Leave manual
+  // voice selections, commentary style and player filters alone.
+  if((!saved.version&&saved.volume===0)||((saved.version||0)<VERSION&&(
+    saved.engine==='natural'||saved.engine==='backup'||saved.voiceURI===SYSTEM_VOICE||
+    (saved.engine==='device'&&!saved.voiceURI)))){
     Object.assign(saved,{engine:'device',voiceURI:'',speed:1,pitch:1,volume:1});
     saveVoiceSettings(saved,storage);
   }
@@ -58,9 +59,11 @@ export function chooseVoice(voices=[],preferredURI=''){
   if(preferredURI===SYSTEM_VOICE)return null;
   const selected=preferredURI&&voices.find(v=>v.voiceURI===preferredURI);
   if(selected)return selected;
-  // Leave voice unset for the browser's en-US default when Google is absent.
+  // A voice labelled Google US English may be a remote network service.
+  // Use a local Google voice or let the platform resolve en-US itself.
   let alias=null;
   for(const voice of voices){
+    if(voice.localService!==true)continue;
     const priority=googlePriority(voice);
     if(priority===2)return voice;
     if(priority===1&&!alias)alias=voice;

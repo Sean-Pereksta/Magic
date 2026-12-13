@@ -1,0 +1,35 @@
+#listenLog{padding:9px 12px 12px;scroll-margin-top:12px}
+@media(max-width:390px){#listenPage .pageTitle .toolbar{gap:4px}#listenPage .pageTitle button{padding-inline:8px;font-size:.76rem}}
+.listenHead,.listenMeta{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
+.listenHead{min-height:44px;margin:0 4px 5px}
+.listenCount,.listenMeta{font-size:.75rem;color:var(--muted)}
+.listenLatest{margin-left:auto;border:0;padding:0;background:transparent;color:var(--accent);font-size:.8rem}
+.listenLatest>svg{margin-right:2px!important}
+#listenLog .emptyState{margin:0 4px 4px}
+.listenList{
+  list-style:none;margin:0;padding:0;
+  max-height:clamp(270px,50dvh,530px);overflow:auto;overflow-anchor:none;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+}
+.listenEntry{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px;
+  gap:5px 10px;align-items:center;padding:11px 9px;
+  border-radius:12px;overflow-wrap:anywhere;
+}
+.listenEntry+.listenEntry{margin-top:5px}
+.listenEntry:nth-child(odd){background:color-mix(in srgb,var(--ink) 4%,var(--panel))}
+.listenMeta{grid-column:1/-1;font-variant-numeric:tabular-nums}
+.listenMeta b{font-size:.81rem;color:var(--blue)}
+.listenEntry.important .listenMeta b,.listenEntry[data-status=queued] .listenState{color:var(--accent)}
+.listenState{margin-left:auto;font-weight:650}
+.listenCall{font-size:.91rem;line-height:1.46;margin:0;color:var(--ink)}
+.listenReplay{
+  width:44px;height:44px;padding:0;display:grid;place-items:center;
+  color:var(--accent);background:var(--soft);border:0;border-radius:50%;
+}
+.listenEntry[aria-current=true]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}
+.listenEntry[aria-current=true] :is(.listenState,.listenMeta b){color:var(--accent)}
+.listenReplay[aria-pressed=true]{background:var(--accent)}
+.listenReplay[aria-pressed=true] svg{display:none}
+.listenReplay[aria-pressed=true]::after{content:'';width:14px;height:14px;background:var(--bg);border-radius:3px}
+#listenLog :focus-visible{outline:2px solid var(--blue);outline-offset:-2px}

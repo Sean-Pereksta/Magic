@@ -8,7 +8,7 @@ import {
   enqueueBrowserSpeech,
   getBrowserSpeechQueueState,
   unlockBrowserSpeech
-} from './speech-queue.mjs';
+} from './speech-queue.mjs?v=voice3';
 
 const STORAGE_KEY=`${storagePrefix}:spokenUpdates`;
 const ROTATION_KEY=`${storagePrefix}:rotation`;

@@ -1,5 +1,5 @@
-import {tryNaturalSpeech,unlockNaturalVoice,naturalVoiceReady,tryBackupSpeech,backupVoiceAvailable} from './natural-voice.mjs';
-import {chooseVoice,readVoiceSettings} from './voice-settings.mjs';
+import {tryNaturalSpeech,unlockNaturalVoice,naturalVoiceReady,tryBackupSpeech,backupVoiceAvailable} from './natural-voice.mjs?v=voice3';
+import {chooseVoice,readVoiceSettings} from './voice-settings.mjs?v=voice3';
 const DEFAULT_RATE=1;
 const DEVICE_FALLBACK_ERRORS=new Set([
   'voice-unavailable','language-unavailable','synthesis-unavailable','synthesis-failed',
@@ -16,10 +16,9 @@ export function createBrowserSpeechQueue({
   naturalReady=naturalVoiceReady,
   renderBackup=tryBackupSpeech,
   backupAvailable=backupVoiceAvailable,
-  startTimeoutMs=4000,
+  startTimeoutMs=8000,
   naturalStartTimeoutMs=8000,
-  minimumSpeechTimeoutMs=5500,
-  healthCheckMs=450
+  minimumSpeechTimeoutMs=15000
 }={}){
   const queue=[];
   const keys=new Set();
@@ -30,11 +29,9 @@ export function createBrowserSpeechQueue({
   let suspended=false;
   let blocked=false;
   let activated=false;
-  let healthCheck=null;
   let watchdog=null;
   const clearWatchdog=()=>{
     clearTimeout(watchdog);watchdog=null;
-    clearInterval(healthCheck);healthCheck=null;
   };
   const arm=(fn,ms)=>{clearWatchdog();watchdog=setTimeout(fn,ms);watchdog.unref?.();};
 
@@ -72,14 +69,13 @@ export function createBrowserSpeechQueue({
 
   const resume=()=>{
     if(!canSpeak())return false;
-    try{synth?.resume?.();}catch{}
+    try{if(synth?.paused)synth.resume();}catch{}
     return true;
   };
 
   const prepareGesture=()=>{
-    // Resume Web Audio while still in the original tap. A browser speech
-    // failure may arrive asynchronously, after user activation has expired.
-    if(backupAvailable()||getVoicePreferences().engine==='natural')unlockNaturalVoice();
+    // Keep native speech independent of Web Audio, including on the first tap.
+    if(getVoicePreferences().engine==='natural'&&naturalReady())unlockNaturalVoice();
     if(!resume())return false;
     if(blocked){
       blocked=false;
@@ -118,7 +114,10 @@ export function createBrowserSpeechQueue({
     current=null; // Ignore cancellation callbacks from the failed attempt.
     activated=false;
     item.cancelRenderer?.();item.cancelRenderer=null;
-    try{synth?.cancel?.();}catch{}
+    // An error/end event already released the browser's utterance.
+    if(item.renderer==='device'&&['speech-start-timeout','speech-timeout'].includes(error)){
+      try{synth?.cancel?.();}catch{}
+    }
     const failedVoice=item.utterance?.voice?.voiceURI;
     if(failedVoice&&DEVICE_FALLBACK_ERRORS.has(error))failedVoices.add(failedVoice);
     item.utterance=null;
@@ -143,7 +142,7 @@ export function createBrowserSpeechQueue({
 
   function drain(){
     if(suspended||blocked||current||!queue.length)return;
-    if(!resume()){
+    if(!canSpeak()){
       while(queue.length){
         const item=queue.shift();
         if(item.key)keys.delete(item.key);
@@ -165,6 +164,10 @@ export function createBrowserSpeechQueue({
     }
     if(!item){notify();return;}
 
+    startItem(item);
+  }
+
+  function startItem(item){
     const preferences=getVoicePreferences();
     if(preferences.volume===0||item.volume===0){
       // Never mute the radio, mark a call as spoken or build a backlog for a muted listener.
@@ -173,6 +176,8 @@ export function createBrowserSpeechQueue({
       notify();setTimeout(drain,0);
       return;
     }
+    // Resolve corrected text once per attempt, before notifying the log.
+    item.text=item.getText?.()||item.text;
     current=item;
     item.started=false;
     notify();
@@ -212,7 +217,7 @@ export function createBrowserSpeechQueue({
       onFallback();
     };
     let cancel;
-    const text=item.getText?.()||item.text;
+    const text=item.text;
     try{
       cancel=render(text,{
         voice:getVoicePreferences().naturalVoice,rate:item.spokenRate,volume:item.spokenVolume,
@@ -243,59 +248,35 @@ export function createBrowserSpeechQueue({
     item.renderer='device';
     if(!hasDeviceSpeech()){recover(item,'not-allowed');return;}
     try{
-      const utterance=new Utterance(item.getText?.()||item.text);
+      const utterance=new Utterance(item.text);
       item.utterance=utterance; // Keep the utterance alive until completion (mobile engines).
       utterance.lang=item.lang||'en-US';
       utterance.rate=item.spokenRate;
       utterance.pitch=item.spokenPitch;
       utterance.volume=item.spokenVolume;
-      const voices=item.useDeviceDefault?[]:usableVoices();
-      const voice=item.useDeviceDefault?null:chooseVoice(voices,getVoicePreferences().voiceURI);
+      const voice=item.useDeviceDefault?null:chooseVoice(usableVoices(),getVoicePreferences().voiceURI);
       if(voice){utterance.voice=voice;utterance.lang=item.lang||voice.lang;}
       else if(item.useDeviceDefault){utterance.rate=1;utterance.pitch=1;}
 
-      let done=false;
+      // The callbacks belong to this utterance. The global speaking flag
+      // can lag them on mobile and must never cancel a call in progress.
+      const active=()=>current===item&&item.utterance===utterance;
       let startedAt;
       utterance.onstart=()=>{
-        if(done||current!==item||item.utterance!==utterance)return;
-        if(item.started)return;
-        const estimate=utterance.text.length*130/(utterance.rate||1);
-        const start=()=>{
-          startedAt=Date.now();
-          markStarted(item,Math.min(2500,minimumSpeechTimeoutMs/2)+estimate);
-          if(current!==item||item.utterance!==utterance)return;
-          // Some engines stop without issuing an end callback. Require two
-          // idle readings to allow for transient changes in speech state.
-          let idle=0;
-          healthCheck=setInterval(()=>{
-            if(done||current!==item||item.utterance!==utterance)return;
-            idle=synth.speaking===false&&!synth.pending?idle+1:0;
-            if(idle>=2){done=true;recover(item,'speech-stopped');}
-          },healthCheckMs);
-          healthCheck.unref?.();
-        };
-        if(synth.speaking!==false)start();
-        else arm(()=>{
-          if(done||current!==item||item.utterance!==utterance)return;
-          if(synth.speaking)start();
-          else {done=true;recover(item,'speech-stopped');}
-        },healthCheckMs);
+        if(!active()||item.started)return;
+        startedAt=Date.now();
+        markStarted(item,Math.min(2500,minimumSpeechTimeoutMs/2)+utterance.text.length*130/utterance.rate);
       };
       utterance.onend=event=>{
-        if(done||current!==item||item.utterance!==utterance)return;
-        done=true;
+        if(!active())return;
         if(!item.started)recover(item,'speech-start-timeout');
-        // Some engines report start and end back-to-back without rendering
-        // speech. Do not count those callbacks as a completed play.
-        else if(utterance.text.length>=8&&Date.now()-startedAt<150&&event&&(event.elapsedTime??0)<.15)recover(item,'speech-too-short');
+        else if(utterance.text.length>=8&&Date.now()-startedAt<150&&event?.elapsedTime<.15)recover(item,'speech-too-short');
         else finish(item,true);
       };
       utterance.onerror=event=>{
-        if(done||current!==item||item.utterance!==utterance)return;
-        done=true;
-        recover(item,event?.error||'speech-error');
+        if(active())recover(item,event?.error||'speech-error');
       };
-      arm(()=>{if(current===item)recover(item,'speech-start-timeout');},!voices.length&&backupAvailable()?Math.min(startTimeoutMs,1500):startTimeoutMs);
+      arm(()=>{if(active())recover(item,'speech-start-timeout');},startTimeoutMs);
       synth.speak(utterance);
     }catch(error){
       recover(item,error?.message||'speech-error');
@@ -339,6 +320,7 @@ export function createBrowserSpeechQueue({
       if(!predicate||predicate(item)){
         queue.splice(i,1);
         if(item.key)keys.delete(item.key);
+        try{item.onSkip?.();}catch{}
         removed++;
       }
     }
@@ -362,15 +344,13 @@ export function createBrowserSpeechQueue({
         if(interrupted.key)keys.delete(interrupted.key);
       }else queue.unshift(interrupted);
       try{interrupted.onError?.('canceled');}catch{}
-    }else if(synth?.pending||synth?.speaking){
-      // Clear speech left over from a previous session.
-      try{synth?.cancel?.();}catch{}
     }
     item.immediate=true;
     if(item.key)keys.add(item.key);
-    queue.unshift(item);
-    drain();
-    notify();
+    // Invoke speak in the actual button tap, without waiting on a queue,
+    // a network request or an audio context.
+    if(suspended){queue.unshift(item);notify();}
+    else startItem(item);
     return true;
   }
 

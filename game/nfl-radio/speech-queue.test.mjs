@@ -240,38 +240,95 @@ test('volume zero never announces speech or ducks the station and leaves no stal
  assert.equal(spoken[0].volume,1);spoken[0].onstart();spoken[0].onend();
 });
 
-test('a false start cannot mark a live play as speaking and retries without a pinned voice',async()=>{
+test('a lagging speaking flag never cancels a call that received its own start event',t=>{
+ t.mock.timers.enable({apis:['setTimeout','setInterval']});
  const spoken=[],hooks=[];
- const synth={speaking:false,getVoices:()=>[{voiceURI:'local',name:'Google US English',localService:true,lang:'en-US'}],cancel(){},speak:u=>spoken.push(u)};
- const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,healthCheckMs:8});
- q.enqueue('First down',{key:'first',onStart:()=>hooks.push('duck')});
- assert.equal(spoken[0].voice.voiceURI,'local');
- spoken[0].onstart();assert.equal(q.state().speaking,false);
- await sleep(30);
- assert.equal(spoken.length,2);assert.deepEqual(hooks,[]);
- assert.equal(spoken[1].voice,undefined);
- synth.speaking=true;spoken[1].onstart();assert.equal(q.state().speaking,true);
- assert.deepEqual(hooks,['duck']);spoken[1].onend();
+ const google={voiceURI:'local',name:'Google US English',localService:true,lang:'en-US'};
+ const synth={speaking:false,pending:false,getVoices:()=>[google],cancel:()=>hooks.push('cancel'),speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance});
+ q.enqueue('First down',{key:'first',onStart:()=>hooks.push('duck'),onEnd:()=>hooks.push('restore')});
+ assert.equal(spoken[0].voice,google);
+ spoken[0].onstart();
+ assert.equal(q.state().speaking,true);
+ t.mock.timers.tick(2000);
+ assert.deepEqual(hooks,['duck']);
+ assert.equal(spoken.length,1);
+ assert.equal(q.state().speaking,true);
+ spoken[0].onend({elapsedTime:2});
+ assert.deepEqual(hooks,['duck','restore']);
+ assert.equal(q.state().speaking,false);
 });
 
-test('lost playback restores radio volume and retries the same play once before offering resume',async()=>{
+test('a missing completion times out, retries the same play and preserves the backlog',t=>{
+ t.mock.timers.enable({apis:['setTimeout','setInterval']});
  const spoken=[],hooks=[];
- const synth={speaking:true,getVoices:()=>[],cancel(){},speak:u=>spoken.push(u)};
- const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,healthCheckMs:5});
+ let cancellations=0;
+ const synth={speaking:true,getVoices:()=>[],cancel(){cancellations++;},speak:u=>spoken.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,minimumSpeechTimeoutMs:5000});
  q.enqueue('Live play',{key:'play',onStart:()=>hooks.push('duck'),onError:reason=>hooks.push(reason)});
  spoken[0].onstart();q.enqueue('Next play',{key:'next'});
  synth.speaking=false;
- await sleep(35);
- assert.equal(q.state().speaking,false);
- assert.deepEqual(hooks,['duck','speech-stopped']);
+ t.mock.timers.tick(4500);
+ assert.deepEqual(hooks,['duck']);
+ assert.equal(cancellations,0);
+ t.mock.timers.tick(500);
+ t.mock.timers.tick(1);
+ assert.equal(cancellations,1);
+ assert.deepEqual(hooks,['duck','speech-timeout']);
  assert.equal(spoken[1].text,'Live play');
  spoken[0].onend();
  spoken[1].onstart();
- await sleep(25);
+ t.mock.timers.tick(5000);
  assert.equal(q.state().blocked,true);
  assert.equal(q.state().queued,2);
- assert.deepEqual(hooks,['duck','speech-stopped','speech-blocked']);
+ assert.deepEqual(hooks,['duck','speech-timeout','duck','speech-blocked']);
  q.cancel();
+});
+
+test('Test voice and live plays use native en-US synchronously without a network voice or Web Audio',t=>{
+ const prior=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+ t.after(()=>{
+  if(prior)Object.defineProperty(globalThis,'AudioContext',prior);
+  else delete globalThis.AudioContext;
+ });
+ const calls=[],spoken=[];
+ Object.defineProperty(globalThis,'AudioContext',{configurable:true,value:class {
+  constructor(){calls.push('context');}
+  async resume(){calls.push('audio resume');}
+ }});
+ const remote={name:'Google US English',voiceURI:'google',lang:'en-US',localService:false};
+ const synth={paused:false,getVoices:()=>[remote],speak:u=>spoken.push(u),
+  cancel:()=>calls.push('cancel'),resume:()=>calls.push('resume')};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,backupAvailable:()=>true,
+  renderBackup:()=>calls.push('backup'),renderNatural:()=>calls.push('natural')});
+ q.playNow('Sound check.',{source:'voice-test'});
+ assert.equal(spoken.length,1);
+ spoken[0].onstart();spoken[0].onend({elapsedTime:1});
+ q.enqueue('First down.',{source:'play-by-play'});
+ assert.equal(spoken.length,2);
+ spoken[1].onstart();spoken[1].onend({elapsedTime:1});
+ for(const u of spoken){
+  assert.equal(u.lang,'en-US');
+  assert.equal(u.voice,undefined);
+  assert.equal(u.volume,1);
+  assert.equal(u.rate,1);
+  assert.equal(u.pitch,1);
+ }
+ assert.deepEqual(calls,[]);
+});
+
+test('explicit backup selection bypasses native speech even when a local voice is present',()=>{
+ const device=[],clips=[];
+ const synth={getVoices:()=>[{name:'Google US English',voiceURI:'google',lang:'en-US',localService:true}],speak:u=>device.push(u)};
+ const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,backupAvailable:()=>true,
+  getVoicePreferences:()=>({engine:'backup'}),renderBackup:(text,callbacks)=>{clips.push({text,...callbacks});return ()=>{};}});
+ q.playNow('Sound check.');
+ assert.equal(clips[0].text,'Sound check.');
+ clips[0].onStart();clips[0].onEnd();
+ q.enqueue('First down.');
+ assert.equal(clips[1].text,'First down.');
+ clips[1].onStart();clips[1].onEnd();
+ assert.deepEqual(device,[]);
 });
 
 test('live calls with no start or instant silent completion do not count as heard',async()=>{
@@ -319,7 +376,7 @@ test('downloaded male speech runs independently when the browser lacks native sp
 
 test('failed Google and system voices pass the same call to the backup and keep later plays in order',async()=>{
  const device=[],clips=[],ended=[];
- const synth={getVoices:()=>[{name:'Google US English',voiceURI:'google',lang:'en-US'}],cancel(){},speak:u=>device.push(u)};
+ const synth={getVoices:()=>[{name:'Google US English',voiceURI:'google',lang:'en-US',localService:true}],cancel(){},speak:u=>device.push(u)};
  const q=createBrowserSpeechQueue({synth,Utterance:FakeUtterance,backupAvailable:()=>true,
   renderBackup:(text,callbacks)=>{clips.push({text,...callbacks});return ()=>{};}});
  q.playNow('Sound check.',{onEnd:()=>ended.push('test')});

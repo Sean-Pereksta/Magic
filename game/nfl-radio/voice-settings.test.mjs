@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chooseVoice,englishVoices,playVoiceOptions,readVoiceSettings,saveVoiceSettings,SYSTEM_VOICE} from './voice-settings.mjs';
 
-const google={name:'Google US English',lang:'en-US',voiceURI:'Google US English',localService:false};
+const google={name:'Google US English',lang:'en-US',voiceURI:'Google US English',localService:true};
 const local={name:'Microsoft David - English (United States)',voiceURI:'david',lang:'en-US',localService:true,default:true};
 const uk={name:'Google UK English Male',voiceURI:'uk',lang:'en-GB'};
 const foreign={name:'Daniel',voiceURI:'foreign',lang:'es-ES'};
@@ -26,15 +26,28 @@ test('automatic uses basic Google US English and respects explicit selections',(
   assert.equal(englishVoices(voices).includes(foreign),false);
 });
 
+test('automatic leaves en-US unpinned for remote and unlabeled voices while manual selections still work',()=>{
+  for(const localService of [false,undefined]){
+    const remote={...google,localService,voiceURI:'remote'};
+    const voices=[remote,local,uk];
+    assert.equal(chooseVoice(voices),null);
+    assert.equal(chooseVoice(voices,'unavailable'),null);
+    assert.equal(chooseVoice(voices,'remote'),remote);
+    assert.equal(chooseVoice([...voices,google]),google);
+    assert.equal(chooseVoice([...voices,google],'remote'),remote);
+  }
+});
+
 test('basic aliases are recognized without selecting an unrelated named or enhanced voice',()=>{
   for(const name of ['Google en-US','Google en_US','Google English (United States)','Google TTS en-US','Google English','Google US English (en-US)']){
-    const alias={name,lang:'en_US',voiceURI:'alias'};
+    const alias={name,lang:'en_US',voiceURI:'alias',localService:true};
+    assert.equal(chooseVoice([{...alias,localService:false}]),null);
     assert.equal(chooseVoice([local,alias]),alias);
     assert.equal(chooseVoice([alias,google]),google);
   }
-  const byURI={name:'English (United States)',lang:'en-US',voiceURI:'Google en-US'};
+  const byURI={name:'English (United States)',lang:'en-US',voiceURI:'Google en-US',localService:true};
   assert.equal(chooseVoice([local,byURI]),byURI);
-  const enhanced={name:'Google US English Premium',voiceURI:'premium',lang:'en-US'};
+  const enhanced={name:'Google US English Premium',voiceURI:'premium',lang:'en-US',localService:true};
   assert.equal(chooseVoice([local,foreign,uk,enhanced]),null);
   assert.equal(chooseVoice([{...google,lang:'en-GB'}]),null);
   assert.equal(chooseVoice([]),null);
@@ -49,7 +62,7 @@ test('manual preferences survive delayed discovery, migration and reload',()=>{
 });
 
 test('legacy forced voices and mutes recover once without losing commentary preferences',()=>{
-  for(const legacy of [{engine:'natural',naturalVoice:'am_fenrir'},{engine:'device',voiceURI:''},{voiceURI:SYSTEM_VOICE},{volume:0}]){
+  for(const legacy of [{version:2,engine:'backup'},{version:2,engine:'natural'},{engine:'natural',naturalVoice:'am_fenrir'},{engine:'device',voiceURI:''},{voiceURI:SYSTEM_VOICE},{volume:0}]){
     const storage=memoryStorage({...legacy,style:'analytical',energy:.3,speed:1.3,pitch:.7});
     const voice=readVoiceSettings(storage);
     assert.equal(voice.engine,'device');
@@ -101,4 +114,14 @@ test('a denied storage write still switches engines immediately in the current t
  assert.equal(readVoiceSettings().engine,'backup');
  saveVoiceSettings({engine:'device'});
  assert.equal(readVoiceSettings().engine,'device');
+});
+
+test('a saved v2 sound-repair override returns to native speech only once',()=>{
+  const storage=memoryStorage({version:2,engine:'backup',volume:.1,voiceURI:'',style:'brief'});
+  const settings=readVoiceSettings(storage);
+  assert.equal(settings.engine,'device');
+  assert.equal(settings.style,'brief');
+  assert.equal(settings.volume,1);
+  saveVoiceSettings({...settings,engine:'backup'},storage);
+  assert.equal(readVoiceSettings(storage).engine,'backup');
 });

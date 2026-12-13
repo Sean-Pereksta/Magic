@@ -112,7 +112,7 @@ The current-game card and transcript follow a monitored game; use the game selec
 
 - **Every Play**, **Touchdowns**, and **Selected Players** control new play calls. Tap a mode to enable speech, or use **Voice on** to pause announcements while the transcript keeps updating. The first snapshot loads history silently.
 - **Selected Players** opens the searchable rosters for both teams. Selections are stored per game. Athlete IDs cover all participant roles; unique full/abbreviated names cover play records with no participant IDs. Ambiguous initials are never guessed.
-- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Automatic prefers basic Google US English, then the browser's default for en-US. An explicit device voice selection takes precedence. Browser voice labels vary by phone.
+- **Voice & alerts** contains the device voice selector, Normal/Excited style, player picker, radio ducking, current-radio-game inclusion, and periodic score settings. Automatic uses a local Google US English voice when offered and otherwise lets the phone choose its default for en-US. An explicit device voice selection takes precedence. Browser voice labels vary by phone.
 - Automatic score summaries remain separate from play filters. Set their interval to **0** for play calls only. Detailed game updates use the same formatter and voice queue; when live play calls are enabled, automatic detailed recaps omit duplicate play details. Manual replay remains available.
 - `play-formatter.mjs` rewrites supported passes, runs, sacks, and kicks from explicit ESPN facts. Penalties, reviews, return/fumble sequences, missed/blocked kicks, and unfamiliar forms keep a cleaned version of their original detail. It never infers the previous play's team from the next possession.
 - `play-tracker.mjs` combines ESPN drive history with the scoreboard last play, sorts plays, and deduplicates by ESPN play ID across polls and corrected/replayed snapshots. Corrections update the transcript without another announcement. Each game retains 60 visible plays; seen IDs last for the monitored session so scrolling history out cannot cause replay.
@@ -151,10 +151,19 @@ Validation: `node --test game/nfl-radio/*.test.mjs`.
 
 ## Standalone play calls
 
-In Listen, tap Every Play with the radio off. A brief audio cue and a spoken
-confirmation use the enabling tap. If no games are followed, the displayed
+In Android Chrome, the Catnmice lobby opens NFL Radio in the main tab. Tap
+the Radio Dial wordmark to return to the lobby. On Listen, tap Every Play
+with the radio off. The enabling tap speaks a short confirmation using
+native text-to-speech without starting a second audio stream. If no games are followed, the displayed
 current-week game is followed automatically. The initial history stays silent
 and new matching plays are spoken. The radio volume slider affects only stations.
+
+**Listen → Play log** merges the latest 60 plays per followed game and applies
+the same game, player and play-type filters as the announcer. The first
+snapshot stays available for replay. Each new call uses the words in its
+row, including any ESPN correction received before playback. Tap a row's
+play button to replay it, or the stop button to interrupt it. The list
+highlights the current call and keeps your place when reading older plays.
 
 **Test voice** plays “Sound check. First down and ten.” without needing game
 data. Testing with voice volume at zero restores announcer volume. A missing,

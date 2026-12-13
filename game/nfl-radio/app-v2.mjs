@@ -1,6 +1,6 @@
 import {collegeStationSearches,collegeExternalOptions} from './college-stations.mjs';
 import {college,leagueName,storagePrefix,SCOREBOARD_URL,isTop25} from './league.mjs';
-import {enqueueBrowserSpeech,cancelBrowserSpeech,suspendBrowserSpeech,unlockBrowserSpeech} from './speech-queue.mjs';
+import {enqueueBrowserSpeech,cancelBrowserSpeech,suspendBrowserSpeech,unlockBrowserSpeech} from './speech-queue.mjs?v=voice3';
 import {team,parseSchedule,registerCollegeTeam,resolveVoice,playable,feedQueue,cycle,RadioPlayer} from './core.mjs';
 import {catalog} from './catalog.mjs';
 import {PROVIDERS,providerCandidates,safeListeningUrl} from './providers.mjs';
@@ -409,26 +409,76 @@ $('prev').onclick=()=>nextGame(-1);$('next').onclick=()=>nextGame(1);$('pause').
 $('radioPower').onclick=()=>{cancelSpeech();if(radioEnabled)stopBroadcast({turnOff:true});else startBroadcast();};
 $('commandForm').onsubmit=e=>{e.preventDefault();const text=$('command').value.trim();if(text)handleCommand(text);$('command').value='';};
 
+// Android launches the radio directly from the hub, so return to its shell.
+if(window.top===window)for(const link of document.querySelectorAll('a[href="/lobby/lobby.html"]'))link.href='/';
+
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recognition=null,held=false,voiceText='',voiceTimer=null,voiceStarted=false,voiceError=false,heldAudio=null,heldVolume=1;
-function restoreMicrophoneAudio(){if(heldAudio)heldAudio.volume=heldVolume;heldAudio=null;suspendBrowserSpeech(false);}
 const mic=$('mic');
-function release(cancel=false){held=false;mic.setAttribute('aria-pressed','false');mic.textContent='🎙 HOLD TO TALK';if(cancel){voiceText='';try{recognition?.abort();}catch{}clearTimeout(voiceTimer);restoreMicrophoneAudio();}else if(voiceStarted)recognition?.stop();}
-function hold(){
- if(held||recognition)return;cancelSpeech();suspendBrowserSpeech(true);held=true;voiceText='';voiceStarted=false;voiceError=false;mic.setAttribute('aria-pressed','true');mic.textContent='LISTENING… RELEASE TO SWITCH';
- const voiceToken=commandSerial;const wasPlaying=phase==='playing';heldAudio=player.audio;heldVolume=heldAudio?.volume??1;if(heldAudio)heldAudio.volume=Math.min(heldVolume,.12);
- recognition=new Recognition();const session=recognition;session.lang='en-US';session.continuous=true;session.interimResults=true;
- session.onstart=()=>{voiceStarted=true;if(!held)session.stop();};session.onresult=e=>{voiceText=Array.from(e.results).map(r=>r[0].transcript).join(' ').trim();notice(`Hearing: ${voiceText}`);};
- session.onerror=e=>{voiceError=true;voiceText='';notice(e.error==='not-allowed'?'Microphone permission denied. Allow the microphone or type a team below.':`Voice unavailable (${e.error}). Type a team below.`);};
- session.onend=()=>{clearTimeout(voiceTimer);recognition=null;voiceStarted=false;held=false;mic.setAttribute('aria-pressed','false');mic.textContent='🎙 HOLD TO TALK';restoreMicrophoneAudio();if(voiceToken!==commandSerial)return;if(voiceText)handleCommand(voiceText);else if(wasPlaying&&!voiceError)notice('No team heard. Hold to talk again, or type below.');};
- try{session.start();voiceTimer=setTimeout(()=>release(),15000);}catch{recognition=null;release(true);restoreMicrophoneAudio();notice('Voice could not start. Type a team below.');}
+let recognition=null,held=false,voiceTimer=null,heldAudio=null,heldVolume=1;
+function resetMic(){
+ clearTimeout(voiceTimer);
+ recognition=null;held=false;
+ mic.setAttribute('aria-pressed','false');mic.textContent='🎙 HOLD TO TALK';
+ if(heldAudio)heldAudio.volume=heldVolume;
+ heldAudio=null;
+ suspendBrowserSpeech(false);
 }
+function release(cancel=false){
+ const session=recognition;
+ if(!session)return;
+ held=false;mic.setAttribute('aria-pressed','false');mic.textContent='🎙 HOLD TO TALK';
+ if(cancel){
+  resetMic();
+  try{session.abort();}catch{}
+  return;
+ }
+ // A denied or interrupted recognizer may never emit end. Don't leave
+ // the announcer paused indefinitely when the user releases the button.
+ clearTimeout(voiceTimer);
+ voiceTimer=setTimeout(()=>release(true),2000);
+ try{session.stop();}catch{release(true);}
+}
+function hold(){
+ if(held||recognition)return;
+ let session;
+ try{session=new Recognition();}catch{notice('Voice could not start. Type a team below.');return;}
+ cancelSpeech();
+ const token=commandSerial,wasPlaying=phase==='playing';
+ let text='';
+ recognition=session;held=true;
+ suspendBrowserSpeech(true);
+ mic.setAttribute('aria-pressed','true');mic.textContent='LISTENING… RELEASE TO SWITCH';
+ heldAudio=player.audio;heldVolume=heldAudio?.volume??1;
+ if(heldAudio)heldAudio.volume=Math.min(heldVolume,.12);
+ session.lang='en-US';session.continuous=true;session.interimResults=true;
+ session.onstart=()=>{if(session===recognition&&!held)release();};
+ session.onresult=e=>{
+  if(session!==recognition)return;
+  text=Array.from(e.results).map(r=>r[0].transcript).join(' ').trim();
+  notice('Hearing: '+text);
+ };
+ session.onerror=e=>{
+  if(session!==recognition)return;
+  resetMic();
+  notice(e.error==='not-allowed'?'Microphone permission denied. Allow the microphone or type a team below.':`Voice unavailable (${e.error}). Type a team below.`);
+ };
+ session.onend=()=>{
+  if(session!==recognition)return;
+  resetMic();
+  if(token!==commandSerial)return;
+  if(text)handleCommand(text);
+  else if(wasPlaying)notice('No team heard. Hold to talk again, or type below.');
+ };
+ voiceTimer=setTimeout(()=>release(),15000);
+ try{session.start();}catch{release(true);notice('Voice could not start. Type a team below.');}
+}
+window.addEventListener('nfl-radio:stop-listening',()=>release(true));
 if(!Recognition||!window.isSecureContext){mic.disabled=true;mic.textContent='VOICE UNAVAILABLE · TYPE BELOW';}
 else{
- mic.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();mic.setPointerCapture(e.pointerId);hold();};mic.onpointerup=e=>{e.preventDefault();release();};mic.onpointercancel=()=>{voiceText='';release(true);};mic.oncontextmenu=e=>e.preventDefault();mic.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();hold();}};mic.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();release();}};window.addEventListener('blur',()=>{if(held){voiceText='';release(true);}});
+ mic.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();mic.setPointerCapture(e.pointerId);hold();};mic.onpointerup=e=>{e.preventDefault();release();};mic.onpointercancel=()=>{release(true);};mic.oncontextmenu=e=>e.preventDefault();mic.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();hold();}};mic.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();release();}};window.addEventListener('blur',()=>{if(held){release(true);}});
 }
 if('mediaSession' in navigator)for(const [action,handler]of Object.entries({play:()=>{if(radioEnabled&&phase!=='playing')startBroadcast();},pause:pauseBroadcast,previoustrack:()=>nextGame(-1),nexttrack:()=>nextGame(1)})){try{navigator.mediaSession.setActionHandler(action,handler);}catch{}}
-window.addEventListener('pagehide',event=>{voiceText='';release(true);if(event.persisted)return;cancelSpeech();cancelBrowserSpeech();stopBroadcast();});
+window.addEventListener('pagehide',event=>{release(true);if(event.persisted)return;cancelSpeech();cancelBrowserSpeech();stopBroadcast();});
 window.addEventListener('online',()=>{
  for(const [id,items] of stationCache)if(!items.length)stationCache.delete(id);
  refresh();

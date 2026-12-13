@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="nfl-radio/players.css">
 <link rel="stylesheet" href="nfl-radio/announcer.css">
 <link rel="stylesheet" href="nfl-radio/rotation.css">
+<link rel="stylesheet" href="nfl-radio/listen-log.css?v=voice3">
 </head>
 <body>
 <header class="dialHeader">
@@ -63,7 +64,7 @@
   </div>
  </section>
  <section id="listenPage" data-page="listen" hidden>
-  <div class="pageTitle"><h1>Listen</h1><button id="drive"><span data-icon="car"></span>Driving mode</button></div>
+  <div class="pageTitle"><h1>Listen</h1><div class="toolbar"><button id="jumpToLog">Play log</button><button id="drive"><span data-icon="car"></span>Driving mode</button></div></div>
   <div id="listenGrid">
    <section id="player" aria-label="Radio player">
     <div class="now"><span class="liveDot" id="liveDot"></span><span id="radioState" class="eyebrow" role="status">BROADCAST OFF</span></div>
@@ -87,6 +88,7 @@
  <p id="selectedPlayerSummary" class="settingHint" hidden></p>
 
     </section>
+    <section class="block" id="listenLog" aria-label="Play log" tabindex="-1"></section>
     <div id="rotationControls"></div>
     <section id="dial" class="block" aria-label="Games in rotation"><div class="sectionTitle"><h2>Radio rotation</h2><button id="edit">Manage</button></div><div id="rotation"></div></section>
     <section class="block radioTools"><h2>Voice commands</h2><button id="mic" class="mic" aria-label="Hold to talk. Hold Space when focused." aria-pressed="false">🎙 HOLD TO TALK</button><form id="commandForm"><label class="sr" for="command">Type a team or broadcast</label><input id="command" placeholder="Lions / away broadcast" autocomplete="off"><button>Go →</button></form><button id="listening" class="textButton">How playback works</button></section>
@@ -131,7 +133,7 @@
  <button id="listenToFollowed">Hear followed players only</button>
  <div class="playerFilters"><label>Game<select id="playerGame"></select></label><label>Position<select id="playerPosition"><option value="">All positions</option></select></label><label class="playerSearchLabel">Search<input id="playerSearch" type="search" placeholder="Player name, team, or position" autocomplete="off"></label></div>
  <p id="rosterStatus" role="status" class="settingHint"></p><div id="selectedPlayers" aria-label="Followed players across games"></div><div id="playerList"></div></section>
- <details id="voiceOutputSettings" class="advancedSettings"><summary>Voice output</summary><div class="playByPlayControls"><label for="voiceSelect">Speaking voice</label><select id="voiceSelect"></select><p class="settingHint">Automatic uses Google US English when available, then your browser’s US English voice. If it stays silent, try the backup voice.</p>
+ <details id="voiceOutputSettings" class="advancedSettings"><summary>Voice output</summary><div class="playByPlayControls"><label for="voiceSelect">Speaking voice</label><select id="voiceSelect"></select><p class="settingHint">Automatic uses your device’s US English speech, including Google when installed.</p>
  <label for="voiceEngine">Voice engine</label><select id="voiceEngine"><option value="device">Browser voice · default</option><option value="backup">Backup voice · US English</option><option value="natural">Kokoro natural voice · free download</option></select><label for="naturalVoice">Natural voice</label><select id="naturalVoice"><option value="am_fenrir">Fenrir · American male</option><option value="af_heart">Heart · American female</option></select><button id="loadNaturalVoice">Download / enable natural voice</button><p id="naturalVoiceStatus" class="settingHint" role="status"></p><p class="settingHint">No login or API key. First use downloads a model (may exceed 100 MB); slower devices may use the device voice instead. Model files are fetched from Hugging Face and jsDelivr; play text is processed on your device. Reloading may require enabling again.</p>
  <div class="voiceRow"><label for="voiceStyle">Play-calling style</label><select id="voiceStyle"><option value="normal">Normal</option><option value="excited">Excited</option></select><button id="previewVoice">Test voice</button></div>
  </div></details>
@@ -140,4 +142,4 @@
 </dialog>
 <dialog id="stationDialog"><div class="sectionTitle"><h2>Broadcasts</h2><button id="closeStations" aria-label="Close stations">✕</button></div><p id="stationHint"></p><div id="stationList"></div><p class="availability">IN APP means the station exposes a public direct audio stream the browser can try without a login or navigation. It does not mean every football game is permitted on that internet stream.</p></dialog>
 <dialog id="listeningDialog"><div class="sectionTitle"><h2>How playback works</h2><button id="closeListening" aria-label="Close listening options">✕</button></div><p>Catnmice now treats “Play” literally: audio must play inside this app. It searches mapped flagship and alternate station names in a public radio directory, keeps healthy HTTPS streams, and tries them one by one after any verified game-specific feed.</p><p>If every in-app candidate fails, a separate glowing <strong>External options</strong> button appears. Provider pages such as iHeartRadio, Audacy, SiriusXM or NFL+ are never opened by the Play button and remain hidden until that point.</p><p class="availability">No provider credentials, subscriber sessions, protected stream URLs, geographic restrictions or blackouts are bypassed.</p></dialog>
-<script type="module" src="nfl-radio/app-v2.mjs"></script><script type="module" src="nfl-radio/game-updates.mjs"></script><script type="module" src="nfl-radio/play-by-play.mjs"></script></body></html>
+<script type="module" src="nfl-radio/app-v2.mjs?v=voice3"></script><script type="module" src="nfl-radio/game-updates.mjs?v=voice3"></script><script type="module" src="nfl-radio/play-by-play.mjs?v=voice3"></script></body></html>

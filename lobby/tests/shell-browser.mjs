@@ -25,8 +25,9 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const checks=[],contexts=[],errors=[],layouts=[];
 const check=(name,condition=true)=>{assert.ok(condition,name);checks.push(name);};
-async function open(width,{blockRootSdk=false,user=''}={}){
-  const context=await browser.newContext({viewport:{width,height:width<600?900:1000}});contexts.push(context);
+async function open(width,{blockRootSdk=false,user='',android=false}={}){
+  const context=await browser.newContext({viewport:{width,height:width<600?900:1000},
+    ...(android?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36'}:{})});contexts.push(context);
   context.setDefaultTimeout(12000);
   await context.addInitScript(({user})=>{
     globalThis.__fixture={data:{'users/Tester':{username:'Tester',password:'fixture-password',displayName:'Tester',chatAuthUid:'fixture-auth-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
@@ -101,6 +102,22 @@ try{
     }
     await page.locator('#returnToLobby').click();await hub.locator('#shellChatRelay').waitFor();await page.waitForFunction(()=>document.body.dataset.shellMode==='hub');
     check(`${width}px returning reinstalls one Chat relay`,await hub.locator('#shellChatRelay').count()===1);
+    await page.context().close();
+  }
+  // Exercise the transformed lobby's real Play handler inside the root frame.
+  for(const android of [true,false]){
+    const page=await open(390,{android}),hub=page.frameLocator('#contentFrame');
+    await hub.locator('.mobile-nav [data-view="singleplayer"]').click();
+    await hub.locator('#gameSearch').fill('NFL Radio');
+    await hub.locator('#singleGameGrid [data-game-key="nflradio"] [data-game-action="single"]').click();
+    const target=origin+'/game/nfl-radio.html?v=voice3';
+    if(android){
+      await page.locator('#launched').waitFor();
+      check('Android opens NFL Radio in the active tab',page.url()===target&&page.context().pages().length===1);
+    }else{
+      await hub.locator('#launched').waitFor();
+      check('Other browsers retain NFL Radio in the shell',page.url()===origin+'/index.html'&&await page.locator('#contentFrame').evaluate(node=>node.contentWindow.location.href)===target);
+    }
     await page.context().close();
   }
   const offline=await open(360,{blockRootSdk:true,user:'Tester'}),hub=offline.frameLocator('#contentFrame');

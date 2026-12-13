@@ -616,7 +616,7 @@
       "id": "nflradio",
       "title": "NFL Radio Dial",
       "emoji": "🏈📻",
-      "route": "/game/nfl-radio.html",
+      "route": "/game/nfl-radio.html?v=voice3",
       "category": "Apps",
       "modes": [
         "single"

@@ -10,23 +10,6 @@ export function onNaturalVoiceStatus(fn){listeners.add(fn);fn(message);return ()
 export function unlockNaturalVoice(){
  try{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)return;if(!context||context.state==='closed')context=new Context();void context.resume().catch(()=>{});}catch{}
 }
-// Start an independent audio path in the enabling tap. The short cue also
-// lets listeners distinguish a media-output problem from a TTS problem.
-export function startAnnouncerAudio(volume=1){
- if(!volume)return;
- unlockNaturalVoice();
- if(!context)return;
- try{
-  const tone=context.createOscillator(),gain=context.createGain(),at=context.currentTime;
-  tone.frequency.value=660;
-  gain.gain.setValueAtTime(0,at);
-  gain.gain.linearRampToValueAtTime(.055*volume,at+.012);
-  gain.gain.exponentialRampToValueAtTime(.0001,at+.14);
-  tone.connect(gain);gain.connect(context.destination);
-  tone.onended=()=>{tone.disconnect();gain.disconnect();};
-  tone.start(at);tone.stop(at+.15);
- }catch{} // Device speech is still available without Web Audio.
-}
 function reset(reason){
  const active=worker;ready=false;worker?.terminate();worker=null;loading=null;
  const reject=loadReject;loadReject=null;reject?.(new Error(reason));
