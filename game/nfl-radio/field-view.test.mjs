@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fieldPosition,fieldModel} from './field-view.mjs';
+import {fieldPosition,fieldModel,driveRows,driveProgress} from './field-view.mjs';
 const competitors=[{homeAway:'home',team:{id:'h',abbreviation:'HOME'}},{homeAway:'away',team:{id:'a',abbreviation:'AWAY'}}];
 const point=(team,yards)=>({team:{id:team},yardsToEndzone:yards});
 const event=situation=>({status:{type:{state:'in'}},competitions:[{competitors,situation}]});
@@ -27,4 +27,46 @@ test('pregame and missing positions show no invented ball; final retains last sp
  assert.equal(fieldModel({competitions:[{competitors}],status:{type:{state:'pre'}}},{raw:{end:point('h',50)}}).ball,null);
  assert.equal(fieldModel(event(null)).ball,null);
  assert.equal(fieldModel({...event(null),status:{type:{state:'post'}}},{raw:{end:point('h',0)}}).ball,100);
+});
+
+test('red zone and line to gain use current possession from either direction',()=>{
+ const first=fieldModel(event({possession:'h',possessionText:'AWAY 20',distance:10}));
+ assert.equal(first.redZone,true);
+ assert.equal(first.target,90);
+ const other=fieldModel(event({possession:'a',possessionText:'HOME 8',distance:10}));
+ assert.equal(other.redZone,true);
+ assert.equal(other.target,0);
+ assert.equal(fieldModel(event({possession:'a',possessionText:'AWAY 8'})).redZone,false);
+ assert.equal(fieldModel(event({possessionText:'HOME 8'})).redZone,false);
+ assert.equal(fieldModel(event({possession:'h',possessionText:'AWAY 15'}),{raw:{end:{...point('h',25),distance:9}}}).target,null);
+});
+
+test('sacks, punts, returns, scoring kicks and penalties have independent movement layers',()=>{
+ const play=(text,extra={})=>fieldModel(event(null),{raw:{type:{text},text,start:point('h',35),end:point('h',42),...extra}});
+ assert.deepEqual(play('Sack').effect,{kind:'sack',start:65,end:58});
+ assert.deepEqual(play('Punt').effect,{kind:'punt',start:65,end:58});
+ assert.deepEqual(play('Field Goal Good').effect,{kind:'kick',start:65,end:109});
+ assert.equal(play('Field goal is NO GOOD').effect,null);
+ assert.equal(play('Penalty declined').effect,null);
+ assert.equal(play('Penalty, No Play').effect,null);
+ assert.equal(play('Penalty').effect.kind,'penalty');
+ assert.equal(play('Pass interception').effect,null,'no recovery position');
+ assert.deepEqual(play('Pass interception',{returnStart:point('a',70)}).effect,{kind:'return',start:70,end:58});
+ assert.equal(play('Pass intercepted at AWAY 12').effect.start,88);
+ assert.equal(play('Rushing touchdown').touchdown,true);
+ assert.equal(play('Touchdown overturned').touchdown,false);
+});
+
+test('drive history replaces repeats, retains clocks, and never splices unrelated possessions',()=>{
+ const drive={id:'1',team:competitors[0].team,start:{period:{number:2},clock:{displayValue:'8:49'},text:'HOME 25'},
+  offensivePlays:3,yards:17,timeElapsed:{displayValue:'2:00'},plays:[{text:'Drive begins'}]};
+ const rows=driveRows({drives:{previous:[{...drive,id:'0',result:'Punt'},drive],current:{...drive,yards:22}}});
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].current,true);
+ assert.equal(rows[0].stamp,'Q2 8:49');
+ assert.equal(rows[0].info,'3 plays · 22 yd · 2:00');
+ assert.deepEqual(driveProgress(drive,fieldModel(event({possession:'h',possessionText:'HOME 42'}))),{start:25,end:42,description:'3 plays · 17 yd · 2:00'});
+ assert.equal(driveProgress(drive,fieldModel(event({possession:'a',possessionText:'HOME 42'}))),null);
+ assert.equal(driveProgress({...drive,result:'Punt'},fieldModel(event({possession:'h',possessionText:'HOME 42'}))),null);
+ assert.deepEqual(driveRows({drives:{previous:{}}}),[]);
 });

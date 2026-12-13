@@ -1,47 +1,128 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b121d"><title>NFL Radio · Catnmice</title><link rel="stylesheet" href="nfl-radio/style.css"><link rel="stylesheet" href="nfl-radio/in-app-only.css"><link rel="stylesheet" href="nfl-radio/game-updates.css"><link rel="stylesheet" href="nfl-radio/play-by-play.css"><link rel="stylesheet" href="nfl-radio/game-center.css"></head>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08111e"><title>NFL Radio · Catnmice</title>
+<link rel="stylesheet" href="nfl-radio/style.css">
+<link rel="stylesheet" href="nfl-radio/in-app-only.css">
+<link rel="stylesheet" href="nfl-radio/game-updates.css">
+<link rel="stylesheet" href="nfl-radio/play-by-play.css">
+<link rel="stylesheet" href="nfl-radio/game-center.css">
+<link rel="stylesheet" href="nfl-radio/dial.css">
+<link rel="stylesheet" href="nfl-radio/games.css">
+<link rel="stylesheet" href="nfl-radio/field.css">
+<link rel="stylesheet" href="nfl-radio/players.css">
+<link rel="stylesheet" href="nfl-radio/announcer.css">
+<link rel="stylesheet" href="nfl-radio/rotation.css">
+</head>
 <body>
-<header><a href="/lobby/lobby.html" class="back">← Lobby</a><span class="brand"><span class="brandMark" aria-hidden="true">◉</span> CATNMICE <b>RADIO</b></span><button id="playByPlayButton" aria-haspopup="dialog">Voice &amp; alerts</button></header>
+<header class="dialHeader">
+ <a class="wordmark" href="/lobby/lobby.html" aria-label="Back to Catnmice lobby"><span data-icon="wave"></span><b>RADIO<span>DIAL</span></b></a>
+ <button id="leagueHeading" aria-label="Change football league"></button>
+ <button id="playByPlayButton" aria-label="Voice and alerts" title="Voice and alerts" data-icon="mic"></button>
+ <button id="focusButton" aria-haspopup="dialog"><span data-icon="focus"></span>Focus</button>
+</header>
 <main>
-<div class="stickyTabs"><nav class="leagueTabs" aria-label="Football league"><a data-league="nfl" href="?league=nfl">NFL</a><a data-league="college" href="?league=college">College Football</a></nav>
-<div class="viewBar"><div role="tablist" aria-label="Radio display"><button id="centerTab" role="tab" data-view="center" aria-selected="true" aria-controls="gameCenter">Game center</button><button id="playTab" role="tab" data-view="play" aria-selected="false" aria-controls="playPanel">Play-by-play</button><button id="visualTab" role="tab" data-view="visual" aria-selected="false" aria-controls="visualPanel">Visual</button></div><button id="fieldVoiceToggle" aria-pressed="false">Enable voice</button></div>
-<div class="voiceQueueBar"><span id="speechIndicator" role="status" aria-live="polite">Play calls off</span><button id="resumeVoice" hidden>Resume voice</button><span id="lastSpoken"></span><button id="gameRecapShortcut">Game recaps</button></div></div>
+ <div id="offline" role="status" hidden></div>
+ <section id="homePage" data-page="home">
+  <div class="pageTitle"><div><small id="weekName" class="eyebrow"></small><h1 id="homeTitle">Game day</h1></div><button id="customize"><span data-icon="sliders"></span>Customize</button></div>
+  <div id="welcome" hidden><button id="setupStart">Personalize your dial <span>Choose teams, audio and alerts</span></button><button id="skipSetup">Skip</button></div>
+  <div id="dashboard"></div>
+ </section>
+ <section id="gamesPage" data-page="games" hidden>
+  <div class="pageTitle"><h1>Games</h1><div class="toolbar"><button id="refresh"><span data-icon="refresh"></span>Refresh</button></div></div>
+  <p id="scheduleStatus" role="status">Loading games…</p>
+  <div id="collegeFilters" hidden><label for="collegeFilter">Show games</label> <select id="collegeFilter"><option value="all">All games</option><option value="ranked">Top 25 teams</option></select><p class="settingHint">Top 25 includes either team ranked 1–25 in ESPN’s game ranking. Your rotation stays saved when filtering.</p></div>
 
-<div id="collegeFilters" hidden><label for="collegeFilter">Show games</label> <select id="collegeFilter"><option value="all">All games</option><option value="ranked">Top 25 teams</option></select><p class="settingHint">Top 25 includes either team ranked 1–25 in ESPN’s game ranking. Your rotation stays saved when filtering.</p></div>
-<div class="masthead"><div><div id="leagueHeading" class="eyebrow">NFL RADIO COMPANION</div><h1>Your game. <span>Your call.</span></h1><p class="intro">Live radio. Play calls. The players you follow.</p></div><div class="toolbar"><button id="edit" hidden>Edit rotation</button><button id="refresh" aria-label="Refresh games">↻ Refresh</button><span id="scheduleStatus" role="status">Loading games…</span></div></div>
-<section id="activeGame" class="gameHero" aria-label="Current game">
+  <section id="setup" aria-label="Choose games"><div id="gameTools"></div><div id="games" class="grid"></div></section>
+ </section>
+ <section id="centerPage" data-page="center" hidden>
+  <div class="pageTitle"><button id="backToGames">‹ Games</button><button id="centerFollow">Follow</button><button id="centerListen" class="cta">Listen</button></div>
+  <section id="activeGame" class="gameHero" aria-label="Current game">
  <div class="gameTop"><span id="gameLiveState" class="livePill">YOUR DIAL</span><label class="sr" for="transcriptGame">Game to view</label><select id="transcriptGame"></select><span id="liveDataStatus">ESPN game center</span></div>
  <div id="gameScore" class="scoreboard"></div><p id="gameSituation" class="gameSituation"></p>
 </section>
-<div id="gameCenter" class="gameCenter"><section id="visualPanel" role="tabpanel" aria-labelledby="visualTab" hidden><h2>Rotation field view</h2><p class="settingHint">● Ball · yellow line: first down · blue curve: completed pass · gold line: run. Schematic last-play movement, not player tracking. Voice continues in either view.</p><div id="fieldGrid"></div></section>
-<footer id="player" aria-label="Radio player">
- <div class="now"><span class="liveDot" id="liveDot" aria-hidden="true"></span><div><span class="eyebrow" id="radioState" role="status">BROADCAST OFF</span><strong id="nowGame">Choose a game</strong><p id="nowStation">Live stations</p></div><button id="stations">Stations ☷</button></div>
- <div id="notice" role="status" aria-live="polite">Ready when you are.</div><button id="externalFallback" class="externalFallback" hidden>External options</button>
- <div class="transport"><button id="prev" aria-label="Previous game">‹ Previous</button><button id="pause" aria-label="Play or pause">▶</button><button id="next" aria-label="Next game">Next ›</button></div>
- <button id="radioPower">Turn radio on</button>
- <details class="radioTools"><summary>Broadcast &amp; voice commands</summary><div id="broadcastRoles" class="roles" aria-label="Broadcast choice"></div><button id="mic" class="mic" aria-label="Hold to talk. Hold Space when focused." aria-pressed="false">🎙 HOLD TO TALK</button><form id="commandForm"><label class="sr" for="command">Type a team or broadcast</label><input id="command" placeholder="Lions / away broadcast" autocomplete="off"><button>Go →</button></form><button id="listening" class="textButton">How playback works</button></details>
-</footer>
-<section id="playPanel" role="tabpanel" aria-labelledby="playTab" class="companion" aria-label="Play announcements">
- <div class="sectionTitle"><h2>Your play calls</h2></div>
- <div class="announcementControls"><div class="modeChips" role="group" aria-label="Announcement mode"><button data-play-mode="every" aria-pressed="true">Every Play</button><button data-play-mode="touchdowns" aria-pressed="false">Touchdowns</button><button data-play-mode="players" aria-pressed="false">Selected Players</button></div><button id="announcementsToggle" aria-pressed="false">Enable voice</button></div>
- <p id="announcementHint" class="settingHint"></p><div class="listenActions"><button id="choosePlayers">Follow players <span id="selectedPlayerCount"></span></button><button id="editPlayFilters">Game &amp; play filters</button></div>
- <p id="selectedPlayerSummary" class="settingHint" hidden></p>
- <div id="latestCall" class="latestCall"><span id="latestPlayLabel" class="eyebrow">LIVE PLAY CALL</span><div class="playWithAudio"><p id="latestPlay">Waiting for the next play.</p><button type="button" id="replayLatestCall" class="replayPlay" hidden>🔊</button></div><small id="latestPlayStats" class="playStatFooter"></small></div>
- <details id="liveTranscript" open><summary>Live transcript <span id="transcriptCount">0</span></summary><p id="transcriptMeta" class="settingHint"></p><ol id="transcriptList" aria-label="Recent game plays"></ol></details>
- <details open id="gamePlayerStats" class="gamePlayerStats"><!-- Filled with ESPN box-score stats. --></details>
 
-</section>
-</div>
-<section id="setup" aria-label="Choose games"><div class="sectionTitle"><h2>Build your rotation</h2><span id="count">0 selected</span></div><div id="games" class="grid"></div><button id="start" class="primary start" disabled>Done choosing games</button></section>
-<section id="dial" hidden aria-label="Your rotation"><div class="sectionTitle"><h2>Your rotation</h2></div><div id="rotation" class="grid"></div></section>
-<p class="availability">Live data from ESPN. Station streams play inside this app; game availability depends on the broadcaster.</p>
+  <div class="centerTabs" role="tablist" aria-label="Game center">
+   <button id="centerTab" role="tab" data-view="center" aria-controls="gameCenter">Overview</button>
+   <button id="playTab" role="tab" data-view="play" aria-controls="playPanel">Plays</button>
+   <button id="statsTab" role="tab" data-view="stats" aria-controls="statsPanel">Stats</button>
+   <button id="drivesTab" role="tab" data-view="drives" aria-controls="drivePanel">Drives</button>
+   <button id="visualTab" role="tab" data-view="visual" aria-controls="visualPanel">Fields</button>
+  </div>
+  <div id="gameCenter" class="gameCenter">
+   <section id="visualPanel" role="tabpanel" aria-labelledby="visualTab" hidden><div id="fieldGrid"></div></section>
+   <section id="drivePanel" role="tabpanel" aria-labelledby="drivesTab" hidden></section>
+   <section id="statsPanel" role="tabpanel" aria-labelledby="statsTab" hidden>
+    <details open id="gamePlayerStats" class="gamePlayerStats"></details>
+   </section>
+   <section id="playPanel" role="tabpanel" aria-labelledby="playTab" class="companion">
+    <div id="latestCall" class="latestCall"><span id="latestPlayLabel" class="eyebrow">LIVE PLAY CALL</span><div class="playWithAudio"><p id="latestPlay">Waiting for the next play.</p><button type="button" id="replayLatestCall" class="replayPlay" hidden>🔊</button></div><small id="latestPlayStats" class="playStatFooter"></small></div>
+ <details id="liveTranscript" open><summary>Recent plays <span id="transcriptCount">0</span></summary><p id="transcriptMeta" class="settingHint"></p><ol id="transcriptList" aria-label="Recent game plays"></ol></details>
+
+   </section>
+  </div>
+ </section>
+ <section id="listenPage" data-page="listen" hidden>
+  <div class="pageTitle"><h1>Listen</h1><button id="drive"><span data-icon="car"></span>Driving mode</button></div>
+  <div id="listenGrid">
+   <section id="player" aria-label="Radio player">
+    <div class="now"><span class="liveDot" id="liveDot"></span><span id="radioState" class="eyebrow" role="status">BROADCAST OFF</span></div>
+    <div id="radioArt"></div>
+    <strong id="nowGame">Choose a game</strong><p id="nowStation">Live stations</p>
+    <div class="transport"><button id="prev" data-icon="prev" aria-label="Previous game"></button><button id="pause" aria-label="Play broadcast">▶</button><button id="next" data-icon="next" aria-label="Next game"></button></div>
+    <div id="notice" role="status" aria-live="polite">Ready when you are.</div><button id="externalFallback" class="externalFallback" hidden>External options</button>
+    <label class="volume"><span data-icon="sound"></span><input id="volume" aria-label="Radio volume" type="range" min="0" max="100"></label>
+    <div id="broadcastRoles" class="roles" aria-label="Broadcast choice"></div>
+    <div class="listenActions"><button id="pickGame">Choose game</button><button id="stations">Stations</button><button id="radioPower">Turn radio on</button></div>
+   </section>
+   <div class="listenRight">
+    <section class="block" id="announcements">
+     <div class="sectionTitle"><h2>Announcer</h2><button id="fieldVoiceToggle" aria-pressed="false">Enable voice</button></div>
+     <div class="voiceQueueBar"><span id="speechIndicator" role="status" aria-live="polite">Play calls off</span><button id="resumeVoice" hidden>Resume voice</button><span id="lastSpoken"></span></div>
+     <div class="listenActions"><button id="voiceOnly">Announcer only</button><button id="voiceBoth">Radio + updates</button></div>
+     <div class="announcementControls"><div class="modeChips" role="group" aria-label="Announcement mode"><button data-play-mode="every" aria-pressed="true">Every Play</button><button data-play-mode="touchdowns" aria-pressed="false">Touchdowns</button><button data-play-mode="players" aria-pressed="false">Selected Players</button></div><button id="announcementsToggle" hidden aria-pressed="false">Enable voice</button></div>
+ <p id="announcementHint" class="settingHint"></p><div class="listenActions"><button id="choosePlayers">Follow players <span id="selectedPlayerCount"></span></button><button id="editPlayFilters">What to hear</button><button id="gameRecapShortcut">Game recaps</button></div>
+ <p id="selectedPlayerSummary" class="settingHint" hidden></p>
+
+    </section>
+    <div id="rotationControls"></div>
+    <section id="dial" class="block" aria-label="Games in rotation"><div class="sectionTitle"><h2>Radio rotation</h2><button id="edit">Manage</button></div><div id="rotation"></div></section>
+    <section class="block radioTools"><h2>Voice commands</h2><button id="mic" class="mic" aria-label="Hold to talk. Hold Space when focused." aria-pressed="false">🎙 HOLD TO TALK</button><form id="commandForm"><label class="sr" for="command">Type a team or broadcast</label><input id="command" placeholder="Lions / away broadcast" autocomplete="off"><button>Go →</button></form><button id="listening" class="textButton">How playback works</button></section>
+   </div>
+  </div>
+ </section>
+ <section id="playersPage" data-page="players" hidden>
+  <div class="pageTitle"><h1 id="playersTitle">Players</h1><button id="myGames">Manage games</button></div>
+  <div class="centerTabs" id="playerTabs"><button data-players="players">All players</button><button data-players="selected">My players</button><button data-players="fantasy">Fantasy</button></div>
+  <div id="playerMount"></div>
+ </section>
+ <section id="settingsPage" data-page="settings" hidden>
+  <div class="pageTitle"><h1>Settings</h1><button id="setupAgain">Quick setup</button></div>
+  <div id="settingsList"></div>
+  <p class="availability">Live data from ESPN. Public stations may air different programming online. Game availability varies by broadcaster.</p>
+  <a class="back" href="/lobby/lobby.html">← Back to Catnmice</a>
+ </section>
 </main>
+<div id="dock">
+ <div id="mini" hidden>
+  <button id="expandRadio"><span id="miniTeam"></span><span><strong id="miniScore"></strong><small id="miniStation"></small></span></button>
+  <button id="miniPause" aria-label="Play or pause"></button><button id="miniNext" data-icon="next" aria-label="Next broadcast"></button>
+ </div>
+ <nav id="mainNav" aria-label="Main">
+  <button data-go="home"><span data-icon="home"></span>Home</button>
+  <button data-go="games"><span data-icon="ball"></span>Games</button>
+  <button data-go="listen"><span data-icon="radio"></span>Listen</button>
+  <button data-go="players"><span data-icon="star"></span>Players</button>
+  <button data-go="settings"><span data-icon="settings"></span>Settings</button>
+ </nav>
+</div>
+<dialog id="sheet" aria-labelledby="sheetHeading"><div class="sectionTitle dialogTitle"><h2 id="sheetHeading"></h2><button id="closeSheet" aria-label="Close">✕</button></div><div id="sheetBody"></div></dialog>
 <dialog id="playByPlayDialog" aria-labelledby="voiceDialogTitle"><div class="sectionTitle dialogTitle"><h2 id="voiceDialogTitle">Voice &amp; alerts</h2><button id="closePlayByPlay" aria-label="Close voice settings">✕</button></div>
  <div class="playByPlayControls"><label class="playByPlayToggle"><input id="playByPlayEnabled" type="checkbox"> Enable spoken play calls</label></div>
  <section id="playFilters" aria-labelledby="listenFilterHeading"><h3 id="listenFilterHeading" tabindex="-1">What to hear</h3>
- <label for="defaultPlayMode">Default for games in your rotation</label><select id="defaultPlayMode"><option value="every">All players</option><option value="touchdowns">Touchdowns only</option><option value="players">Followed players only</option></select>
+ <label for="defaultPlayMode">Default for games you follow</label><select id="defaultPlayMode"><option value="every">All players</option><option value="touchdowns">Touchdowns only</option><option value="players">Followed players only</option></select>
  <fieldset id="playTypeChoices"><legend>Play types</legend><p class="settingHint">Leave all unchecked to hear every play type. Games set to Touchdowns only always use that preset.</p><div id="playTypes"></div></fieldset>
- <h3>Games in your rotation</h3><div id="listeningGames"></div></section>
+ <h3>Games you follow</h3><div id="listeningGames"></div></section>
  <section id="playerSelection" aria-labelledby="followPlayersHeading"><div class="sectionTitle"><h3 id="followPlayersHeading">Follow players</h3><button id="retryRoster">Retry rosters</button></div>
  <button id="listenToFollowed">Hear followed players only</button>
  <div class="playerFilters"><label>Game<select id="playerGame"></select></label><label>Position<select id="playerPosition"><option value="">All positions</option></select></label><label class="playerSearchLabel">Search<input id="playerSearch" type="search" placeholder="Player name, team, or position" autocomplete="off"></label></div>
@@ -50,7 +131,7 @@
  <label for="voiceEngine">Voice engine</label><select id="voiceEngine"><option value="device">Device voices · instant</option><option value="natural">Kokoro natural voice · free download</option></select><label for="naturalVoice">Natural voice</label><select id="naturalVoice"><option value="af_heart">Heart · American female</option><option value="am_fenrir">Fenrir · American male</option></select><button id="loadNaturalVoice">Download / enable natural voice</button><p id="naturalVoiceStatus" class="settingHint" role="status"></p><p class="settingHint">No login or API key. First use downloads a model (may exceed 100 MB); slower devices may use the device voice instead. Model files are fetched from Hugging Face and jsDelivr; play text is processed on your device. Reloading may require enabling again.</p>
  <div class="voiceRow"><label for="voiceStyle">Play-calling style</label><select id="voiceStyle"><option value="normal">Normal</option><option value="excited">Excited</option></select><button id="previewVoice">Test voice</button></div>
  </div></details>
- <details class="advancedSettings"><summary>Broadcast &amp; score reminders</summary><div class="playByPlayControls"><label class="playByPlayToggle"><input id="playByPlayDuckRadio" type="checkbox"> Quiet live stations during speech</label><label class="playByPlayToggle"><input id="includeRadioGame" type="checkbox"> Include play calls for the game currently on-air</label><label class="playByPlaySetting">Score update every <input id="playByPlayScoreInterval" type="number" min="0" max="120" step="1" inputmode="numeric" aria-label="Score update interval in minutes"> minutes</label><p class="settingHint">Use 0 to turn off score reminders. Play-call filters apply only to play calls.</p><label for="playByPlayScoreScope">Score update games</label><select id="playByPlayScoreScope"><option value="rotation">Games in my rotation</option><option value="all">All started NFL games</option></select></div><div class="playByPlayActions"><button id="speakLatestPlays">Replay latest play</button><button id="speakScoresNow">Speak scores now</button></div><div id="extraVoiceActions"></div></details>
+ <details class="advancedSettings"><summary>Broadcast &amp; score reminders</summary><div class="playByPlayControls"><label class="playByPlayToggle"><input id="playByPlayDuckRadio" type="checkbox"> Lower radio during announcements</label><label class="playByPlayToggle"><input id="includeRadioGame" type="checkbox"> Announce the game I’m listening to</label><label class="playByPlaySetting">Read scores every <input id="playByPlayScoreInterval" type="number" min="0" max="120" step="1" inputmode="numeric" aria-label="Score update interval in minutes"> minutes</label><p class="settingHint">Use 0 to turn off score reminders. Play-call filters apply only to play calls.</p><label for="playByPlayScoreScope">Score update games</label><select id="playByPlayScoreScope"><option value="rotation">Games I follow</option><option value="all">All started NFL games</option></select></div><div class="playByPlayActions"><button id="speakLatestPlays">Replay latest play</button><button id="speakScoresNow">Speak scores now</button></div><div id="extraVoiceActions"></div></details>
  <p id="playByPlayStatus" class="settingHint" role="status">Ready for your next play call.</p>
 </dialog>
 <dialog id="stationDialog"><div class="sectionTitle"><h2>Broadcasts</h2><button id="closeStations" aria-label="Close stations">✕</button></div><p id="stationHint"></p><div id="stationList"></div><p class="availability">IN APP means the station exposes a public direct audio stream the browser can try without a login or navigation. It does not mean every football game is permitted on that internet stream.</p></dialog>

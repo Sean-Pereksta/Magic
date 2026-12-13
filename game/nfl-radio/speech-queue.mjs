@@ -143,6 +143,10 @@ export function createBrowserSpeechQueue({
     notify();
 
     const preferences=getVoicePreferences();
+    const energy=(preferences.energy??.5)*2;
+    item.spokenRate=Math.max(.5,Math.min(2, (preferences.speed??1)*(1+((item.rate??DEFAULT_RATE)-1)*energy)));
+    item.spokenPitch=Math.max(.4,Math.min(1.7, (preferences.pitch??1)*(1+((item.pitch??1)-1)*energy)));
+    item.spokenVolume=(preferences.volume??1)*(item.volume??1);
     if(preferences.engine==='natural'&&!item.forceDevice&&!item.useDeviceDefault){
       let usingNatural=true;
       const fallback=()=>{
@@ -152,7 +156,7 @@ export function createBrowserSpeechQueue({
         speakBrowser(item);
       };
       const cancel=renderNatural(item.getText?.()||item.text,{
-        voice:preferences.naturalVoice,rate:item.rate||1,
+        voice:preferences.naturalVoice,rate:item.spokenRate,volume:item.spokenVolume,
         onStart:()=>{if(current===item&&usingNatural)markStarted(item,item.text.length*110);},
         onEnd:()=>{if(usingNatural)finish(item,true);},
         onFallback:fallback
@@ -183,9 +187,9 @@ export function createBrowserSpeechQueue({
       const utterance=new Utterance(item.getText?.()||item.text);
       item.utterance=utterance; // Keep the utterance alive until completion (mobile engines).
       utterance.lang=item.lang||'en-US';
-      utterance.rate=Number.isFinite(item.rate)?item.rate:DEFAULT_RATE;
-      utterance.pitch=Number.isFinite(item.pitch)?item.pitch:1;
-      utterance.volume=Number.isFinite(item.volume)?item.volume:1;
+      utterance.rate=item.spokenRate;
+      utterance.pitch=item.spokenPitch;
+      utterance.volume=item.spokenVolume;
       const voices=(synth.getVoices?.()||[]).filter(voice=>!failedVoices.has(voice.voiceURI));
       const voice=item.useDeviceDefault||item.preferLocal
         ?englishVoices(voices).find(voice=>voice.localService===true)

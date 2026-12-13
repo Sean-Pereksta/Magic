@@ -1,6 +1,7 @@
 // Run with Playwright installed: node game/nfl-radio/browser-smoke.mjs
 // Optional: CHROMIUM_PATH=/path/to/chromium. Network/audio are fixture-controlled.
 import assert from 'node:assert/strict';
+import {verifyPlayers} from './player-smoke.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
@@ -16,7 +17,7 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 let browser;
 try{
  browser=await playwright.chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
- const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>{errors.push(String(e));console.error(e.stack);});
  const athlete=(id,displayName,shortName,position)=>({id,displayName,shortName,position:{abbreviation:position}});
  const det=[athlete('goff','Jared Goff','J. Goff','QB'),athlete('gibbs','Jahmyr Gibbs','J. Gibbs','RB'),athlete('brown','Amon-Ra St. Brown','A. St. Brown','WR'),athlete('bates','Jake Bates','J. Bates','K')];
  const gb=[athlete('mckinney','Xavier McKinney','X. McKinney','S')];
@@ -73,9 +74,18 @@ try{
   });
   Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});Object.defineProperty(window,'SpeechSynthesisUtterance',{value:Utterance,configurable:true});
  });
+ const navigate=id=>page.locator('[data-go='+id+']').click();
+ const center=async(tab='center')=>{
+  await navigate('games');
+  await page.locator('#games [data-game-id=g1] [data-action=view]').click();
+  await page.locator('#'+tab+'Tab').click();
+ };
+ const listen=()=>navigate('listen');
+ page.setDefaultTimeout(5500);
  await page.goto(`${origin}/game/nfl-radio.html`);
  await page.waitForFunction(()=>document.querySelector('#transcriptCount').textContent==='1');
  assert.match(await page.locator('#latestPlay').textContent(),/Jahmyr Gibbs runs left for 8 yards/);
+ await center();
  const firstReplay=page.locator('#transcriptList .replayPlay').first();
  await firstReplay.press('Enter');
  assert.equal(await page.evaluate(()=>window.__spoken.at(-1).text),await page.locator('#latestPlay').textContent());
@@ -89,7 +99,7 @@ try{
  await page.evaluate(()=>window.__finishSpeech());
  for(const width of [360,390,768,1280]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`no overflow at ${width}px`);}
  await page.setViewportSize({width:390,height:844});
- await page.locator('#start').click();
+ await listen();
  assert.equal(await page.locator('#radioState').textContent(),'BROADCAST OFF');
  assert.equal(await page.evaluate(()=>window.__audios.length),0,'following games does not start a station');
  await page.locator('#radioPower').click();await page.waitForFunction(()=>document.querySelector('#liveDot').classList.contains('playing'));
@@ -105,12 +115,14 @@ try{
  await page.waitForFunction(()=>window.__spoken.some(u=>u.text.includes('runs right for 5 yards')));
  assert.equal(await page.evaluate(()=>window.__audios.at(-1).volume),.18,'radio is ducked while speech is active');
  assert.ok((await page.evaluate(()=>window.__spoken.at(-1).text)).endsWith(await page.locator('#latestPlay').textContent()));
+ await center();
  await page.locator('#transcriptList .transcriptPlay').filter({hasText:'for 8 yards'}).locator('.replayPlay').click();
  assert.match(await page.evaluate(()=>window.__spoken.at(-1).text),/runs left for 8 yards/);
  assert.match(await page.locator('#speechIndicator').textContent(),/Playing replay.*1 queued/);
  await page.evaluate(()=>window.__finishSpeech());
  await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('runs right for 5 yards'));
  await page.evaluate(()=>window.__finishSpeech());assert.equal(await page.evaluate(()=>window.__audios.at(-1).volume),1,'radio volume restored');
+ await listen();
  await page.locator('[data-play-mode=touchdowns]').click();
  const before=await page.evaluate(()=>window.__spoken.length);
  plays.push(makePlay(3,'J.Gibbs right tackle for 3 yards.'));
@@ -136,10 +148,12 @@ try{
  plays.push(makePlay(7,'J.Goff pass short middle to A.St. Brown for 14 yards.'));
  await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 14 yards'));
  assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice.voiceURI),'basic');await page.evaluate(()=>window.__finishSpeech());
+ await center();
  const fieldGoalReplay=page.locator('#transcriptList .transcriptPlay').filter({hasText:'43-yard field goal'}).locator('.replayPlay');
  await fieldGoalReplay.click();
  assert.match(await page.evaluate(()=>window.__spoken.at(-1).text),/43-yard field goal/);
  await page.evaluate(()=>window.__finishSpeech());
+ await listen();
  await page.locator('#next').click();assert.equal(await page.locator('#transcriptGame').inputValue(),'g2');
  await page.locator('#prev').click();assert.equal(await page.locator('#transcriptGame').inputValue(),'g1');
  await page.locator('#pause').click();await page.waitForFunction(()=>!document.querySelector('#liveDot').classList.contains('playing'));
@@ -153,8 +167,8 @@ try{
  failBoard=true;await page.waitForFunction(()=>document.querySelector('#gameLiveState').textContent==='RECONNECTING');
  failBoard=false;failSummary=false;await page.waitForFunction(()=>document.querySelector('#gameLiveState').textContent==='LIVE');
  await page.evaluate(()=>window.__finishSpeech?.());
- await page.locator('[data-play-mode=every]').click();
- await page.locator('#visualTab').click();
+ await listen();await page.locator('[data-play-mode=every]').click();
+ await center('visual');
  assert.equal(await page.locator('#visualPanel').isVisible(),true);
  assert.equal(await page.locator('#playPanel').isVisible(),false);
  assert.equal(await page.locator('.fieldCard').count(),2);
@@ -177,16 +191,16 @@ try{
  await page.evaluate(()=>window.__finishSpeech());await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 11 yards'));
  await page.evaluate(()=>window.__finishSpeech());await page.waitForFunction(()=>window.__spoken.at(-1)?.text.includes('for 14 yards'));
  await page.evaluate(()=>window.__finishSpeech());
- await page.reload();await page.waitForSelector('.fieldCard');assert.equal(await page.locator('#visualPanel').isVisible(),true);
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#gameCenter').dataset.view==='visual');await center('visual');await page.waitForSelector('.fieldCard');assert.equal(await page.locator('#visualPanel').isVisible(),true);
  await page.locator('.fieldCard[data-game-id="g1"]').press('Enter');
- assert.equal(await page.locator('#playPanel').isVisible(),true);
+ assert.equal(await page.locator('#statsPanel').isVisible(),true);
  assert.equal(await page.locator('#gamePlayerStats').getAttribute('open'),'');
  assert.match(await page.locator('.statsLeaders').textContent(),/Jahmyr Gibbs.*85 yd/);
  const brown=page.locator('.statPlayer[data-player-id="brown"]');
  assert.match(await brown.textContent(),/18.00 PPR/);
  await page.locator('[aria-label="Fantasy scoring"]').selectOption('standard');
  assert.match(await brown.textContent(),/13.00 STANDARD/);
- await brown.locator('summary').click();assert.match(await brown.textContent(),/Fantasy points breakdown/);
+ await brown.locator('summary').click();await brown.getByText(/Fantasy points breakdown/).first().waitFor();assert.match(await brown.textContent(),/Fantasy points breakdown/);
  await page.locator('[aria-label="Player position"]').selectOption('WR');
  assert.equal(await page.locator('.statPlayer').count(),1);
  assert.match(await page.locator('#latestPlayStats').textContent(),/5 rec · 70 receiving yd/);
@@ -194,11 +208,12 @@ try{
  for(const width of [360,390,768,1280]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`stats layout at ${width}px`);}
  await page.locator('#playByPlayButton').click();
  await page.locator('#voiceOutputSettings summary').click();
+ await page.locator('#voiceEngine').selectOption('natural');
  await page.locator('#loadNaturalVoice').click();
  await page.waitForFunction(()=>!document.querySelector('#loadNaturalVoice').disabled);
  assert.match(await page.locator('#naturalVoiceStatus').textContent(),/Device voice|device voice/);
  await page.locator('#closePlayByPlay').click();
- await page.locator('#start').click();
+ await listen();
  await page.locator('#radioPower').click();
  assert.equal(await page.locator('#radioState').textContent(),'BROADCAST OFF');
  await page.locator('#playByPlayButton').click();
@@ -258,6 +273,7 @@ try{
  assert.equal(await page.locator('#playTypes input[value="run"]').isChecked(),true);
  assert.equal(await page.locator('.playerChip').count(),3);
  await page.locator('#closePlayByPlay').click();
+ await verifyPlayers(page);
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: mobile/desktop layout, radio playback/rotation/stations, transcript, filters, player search, voice persistence, duck/restore, corrections and data recovery.');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

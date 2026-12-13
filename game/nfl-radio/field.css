@@ -1,0 +1,75 @@
+/* The field doubles as the full-screen trigger. Its labels are outside the
+   artwork so phone users can read them without zooming. */
+#gameCenter #fieldGrid{display:grid;grid-template-columns:minmax(0,1fr);margin:0;gap:12px}
+#gameCenter[data-view=visual] #fieldGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+#fieldGrid .fieldCard,.fieldDialog .fieldCard,#drivePanel{
+ color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;
+ padding:clamp(10px,2vw,16px);min-width:0;overflow-wrap:anywhere
+}
+.fieldTop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.fieldTop h3{margin:0;font-size:.95rem;letter-spacing:.01em}
+.fieldTop button{font-size:.8rem;min-height:44px;min-width:44px;padding:8px 12px}
+.fieldTop .fieldInspect{color:var(--accent);background:none;border:0;padding:4px 0}
+.fieldStatus,.fieldCard .fieldStatus{margin:2px 0 0;font-size:.76rem;line-height:1.4;color:var(--muted)}
+.fieldCard .fieldSituation{font-size:.9rem;color:var(--ink);font-weight:760;line-height:1.4;margin:10px 0 0}
+.fieldCaption{margin:5px 0 0;font-weight:680;font-size:.79rem;color:var(--accent)}
+.fieldLegend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;margin:8px 0 0;color:var(--muted);font-size:.74rem}
+.fieldLegend span{display:inline-flex;align-items:center;gap:5px}
+.fieldLegend span:before{content:"";background:var(--mark);display:inline-block;height:12px;width:4px;border-radius:3px;box-shadow:0 0 0 1px #0002}
+.blueMark{--mark:#2da9fd}.goldMark{--mark:#ffcd15}.greenMark{--mark:#87db55}.passMark{--mark:#8ad4f6}.runMark{--mark:#efb983}
+.fieldGuide{font-size:.74rem;line-height:1.45;color:var(--muted);margin:8px 0 0}
+.fieldCompact .fieldGuide,#gameCenter[data-view=center] .fieldCompact .fieldLast,#gameCenter[data-view=center] .fieldCompact .playStatFooter{display:none}
+#gameCenter .fieldExpanded .fieldLast,#gameCenter .fieldExpanded .playStatFooter{display:block}
+.fieldCard .fieldStage{
+ display:block;width:100%;padding:0;border:0;border-radius:8px;background:none;position:relative;overflow:hidden
+}
+button.fieldStage{cursor:zoom-in}
+.dialTurf,.fieldCard .fieldStage>.dialTurf{display:block;width:100%;height:auto;border-radius:8px;max-height:none}
+#gameCenter .fieldCompact .fieldStage{max-width:440px;margin:auto}
+#gameCenter .fieldCompact .fieldStage>.dialTurf{max-height:198px}
+#gameCenter .fieldExpanded .fieldStage{max-width:770px;margin:auto}
+.fieldCard .fieldLast{font-size:.9rem;line-height:1.55;margin:12px 0 0}
+dialog.fieldDialog[open]{
+ display:grid;align-items:safe center;justify-items:center;position:fixed;inset:0;margin:0;
+ width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;background:var(--bg);
+ padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))
+}
+.fieldDialog .fieldCard{width:min(100%,1200px);background:none;border:none;padding:0}
+.fieldDialog .fieldTop{position:sticky;z-index:1;top:0;background:var(--bg);padding:4px 0}
+.fieldDialog .fieldTop h3,.fieldDialog .fieldSituation{font-size:clamp(1.05rem,2vw,1.5rem)}
+.fieldDialog .fieldCard .fieldStage{margin:auto;max-width:150dvh}
+.fieldDialog .fieldCard .fieldLast{font-size:1rem}
+#drivePanel h3{margin:0 0 10px}
+#drivePanel details{border-top:1px solid var(--line);padding:0;margin:0}
+#drivePanel summary{
+ display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;line-height:1.5;cursor:pointer;
+ list-style:none;padding:14px 0;min-height:48px;font-size:.94rem
+}
+#drivePanel summary::after{content:'+';font-size:1rem;order:1;color:var(--accent);margin-left:auto}
+#drivePanel details[open] summary::after{content:'−'}
+#drivePanel summary strong{border-left:5px solid;border-radius:3px;padding-left:8px}
+#drivePanel summary small,#drivePanel summary span{color:var(--muted);font-size:.82rem;font-weight:500}
+#drivePanel summary span{order:2;width:100%}
+#drivePanel .drivePlay{
+ display:grid;grid-template-columns:minmax(60px,80px) minmax(0,1fr);gap:8px;
+ font-size:.86rem;line-height:1.5;padding:10px 4px;margin:0;border-top:1px dotted var(--line)
+}
+#drivePanel .drivePlay b{font-size:.76rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+/* Animate a single pass of the ball only when a new play arrives. */
+.dialTurf .travelDot{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) .dialTurf.newPlay .lastPlayRoute{stroke-dasharray:1;animation:dialTrace .85s ease-out}
+ html:not([data-motion=reduced]) .dialTurf.newPlay .travelDot{stroke-dasharray:.001 1.1;animation:dialMove .85s ease-out}
+ html:not([data-motion=reduced]) .dialTurf.newPlay .eventFlash{animation:dialFlash .48s ease-in-out 3 alternate}
+}
+@keyframes dialTrace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes dialMove{from{stroke-dashoffset:0;opacity:1}98%{opacity:1}to{stroke-dashoffset:-1;opacity:0}}
+@keyframes dialFlash{from{opacity:.1;stroke-width:1}to{opacity:1;stroke-width:3}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) .dialTurf.newPlay .scoreFlash{animation:dialEndZone .7s ease-out 2 alternate}
+ html:not([data-motion=reduced]) .dialTurf.newPlay .fieldSpark{animation:dialConfetti 1.1s ease-out}
+ html:not([data-motion=reduced]) .dialTurf.newPlay .sackRipple{animation:dialImpact .6s .6s ease-out}
+}
+@keyframes dialEndZone{from{opacity:.1}to{opacity:.84}}
+@keyframes dialConfetti{0%{opacity:1}to{transform:translateY(var(--fall));opacity:0}}
+@keyframes dialImpact{0%{opacity:1;r:4px}to{opacity:0;r:10px}}

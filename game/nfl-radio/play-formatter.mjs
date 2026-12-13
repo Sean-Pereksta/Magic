@@ -3,12 +3,14 @@ const clean=value=>String(value??'').replace(/\s+/g,' ').trim();
 const key=value=>clean(value).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const escape=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const list=value=>Array.isArray(value)?value:[];
-export const ANNOUNCEMENT_MODES=['every','touchdowns','players'];
+export const ANNOUNCEMENT_MODES=['every','touchdowns','players','scores'];
 export const normalizeAnnouncementMode=value=>ANNOUNCEMENT_MODES.includes(value)?value:'every';
 export const PLAY_TYPES={
   touchdown:'Touchdowns', 'field-goal':'Field goal attempts', turnover:'Turnovers',
   explosive:'Gains of 20+ yards', sack:'Sacks', pass:'Passes', run:'Runs',
-  penalty:'Penalties', 'special-teams':'Special teams'
+  penalty:'Penalties', 'special-teams':'Special teams',scoring:'All scoring plays',
+  third:'Third-down conversions',fourth:'Fourth-down attempts',completions:'Completed passes',
+  receptions:'Receptions',carries:'Rushing attempts'
 };
 
 export function normalizePlayer(value,team={}){
@@ -142,19 +144,23 @@ export function formatPlay(play,{event=null,players=[]}={}){
   const teamAbbr=playTeam?.abbreviation||'';
   const complex=penalty||negated||fumble||/\byards?\.\s*\S/i.test(raw)||/\b(lateral|backward|aborted|challenge|review|replay|safety|two.point|2.point|kick|conversion)\b/i.test(raw);
   let text=tidy(body,event),kind=penalty?'penalty':'play';
-  let match;
+  let match,result;
   if(!negated&&!penalty&&touchdown&&(match=body.match(/^(.+?) (\d+) (?:Yd|yard) pass from (.+?)(?: \(([^()]*)\))?$/i))){
+    result={passer:match[3],receiver:match[1],yards:Number(match[2])};
     text=`${match[3]} finds ${match[1]} for ${match[2]} yards — touchdown${teamName?` ${teamName}`:''}!${match[4]?` ${conversionNote(match[4])}`:''}`;kind='touchdown';
   }else if(!negated&&!penalty&&touchdown&&(match=body.match(/^(.+?) (\d+) (?:Yd|yard) (?:rush|run)(?: \(([^()]*)\))?$/i))){
+    result={runner:match[1],yards:Number(match[2])};
     text=`${match[1]} runs for ${match[2]} yards — touchdown${teamName?` ${teamName}`:''}!${match[3]?` ${conversionNote(match[3])}`:''}`;kind='touchdown';
   }else if(!complex&&!interception&&(match=body.match(/^(.+?) pass incomplete(?: (short|deep))?(?: (left|right|middle))?(?: to (.+?))?(?: \(([^()]*)\)| \[([^\]]*)\])?\.?$/i))){
     const direction=match[3]?({middle:' over the middle',left:' to the left',right:' to the right'}[match[3].toLowerCase()]):'';
     text=`${match[1]}’s${match[2]?` ${match[2].toLowerCase()}`:''} pass${match[4]?` intended for ${match[4]}`:''}${direction} is incomplete${match[5]||match[6]?`. Defended by ${match[5]||match[6]}`:''}`;kind='pass';
   }else if(!complex&&!interception&&!fieldGoal&&!sack&&(match=body.match(/^(.+?) pass (?:complete )?(?:(?:short|deep) )?(?:(left|right|middle) )?to (.+?)(?= to [A-Z]{2,3} \d| for | pushed | ran | out of bounds)/i))&&yards!==null){
     const direction=match[2]?({middle:' over the middle',left:' to the left',right:' to the right'}[match[2].toLowerCase()]):'';
+    result={passer:match[1],receiver:match[3],yards};
     text=`${match[1]} finds ${match[3]}${direction} ${yardPhrase(yards)}`;kind='pass';
   }else if(!complex&&!interception&&!fieldGoal&&!sack&&(match=body.match(/^(.+?) (left (?:end|tackle|guard)|right (?:end|tackle|guard)|up the middle|scrambles|rushes|runs)\b/i))&&yards!==null){
     const direction=/^left/i.test(match[2])?' left':/^right/i.test(match[2])?' right':/middle/i.test(match[2])?' up the middle':'';
+    result={runner:match[1],yards};
     text=`${match[1]} ${/scrambles/i.test(match[2])?'scrambles':'runs'}${direction} ${yardPhrase(yards)}`;kind='run';
   }else if(!complex&&sack&&(match=body.match(/^(.+?) sacked\b/i))&&yards!==null){
     const defender=body.match(/\(([^()]*)\)\.?$/)?.[1];
@@ -190,14 +196,21 @@ export function formatPlay(play,{event=null,players=[]}={}){
   const heading=touchdown?'TOUCHDOWN':turnover?'TURNOVER':sack?'SACK':penalty?'PENALTY':fieldGoal?'FIELD GOAL':down||kind.toUpperCase();
   const {all,ids,usable}=playerContext(play,players);
   const playerIds=all.filter(p=>ids.has(p.id)||p.aliases.some(a=>usable(p,a)&&nameMatches(raw,a))).map(p=>p.id).filter(Boolean);
-  return {text,kind,touchdown,turnover:!!turnover,important:!!(touchdown||turnover||sack||(yards!==null&&yards>=20)),yards,firstDown:!!firstDown,team:teamName,teamAbbr,label:[heading,teamAbbr].filter(Boolean).join(' — '),playerIds};
+  return {text,kind,...(result?{result}:{}),touchdown,turnover:!!turnover,important:!!(touchdown||turnover||sack||(yards!==null&&yards>=20)),yards,firstDown:!!firstDown,team:teamName,teamAbbr,label:[heading,teamAbbr].filter(Boolean).join(' — '),playerIds};
 }
-function matchesPlayType(play,formatted,types){
+export function matchesPlayType(play,formatted,types){
   const text=clean(play?.text||play?.shortText);
   const primary=formatted.touchdown?text.replace(/\s*\([^()]*\b(?:kick|conversion)\b[^()]*\)\s*\.?$/i,''):text;
   const description=`${clean(play?.type?.text)} ${primary}`;
   const gain=formatted.yards??play?.statYardage??play?.yardsGained??description.match(/\b(\d+) (?:yd|yard) (?:pass|rush|run)\b/i)?.[1];
+  const valid=!/\b(no play|nullified|overturned|reversed|no touchdown)\b/i.test(description);
+  const completed=valid&&!formatted.turnover&&!/incomplete|intercept/i.test(description)&&!!(formatted.result?.receiver||/pass (completion|reception|complete)|passing touchdown/i.test(description));
   const matches={
+    scoring:valid&&(formatted.touchdown||Number(play?.scoreValue)>0||play?.scoringPlay===true||/\b(field goal|extra point) (?:is )?good\b/i.test(primary)||/makes a \d+-yard field goal/i.test(formatted.text)),
+    third:valid&&Number(play?.start?.down)===3&&(formatted.firstDown||formatted.touchdown&&!formatted.turnover),
+    fourth:valid&&Number(play?.start?.down)===4&&!/punt|field goal|timeout/i.test(description),
+    completions:completed,receptions:completed,
+    carries:valid&&(formatted.kind==='run'||!!formatted.result?.runner),
     touchdown:formatted.touchdown,
     'field-goal':formatted.kind==='field-goal',
     turnover:formatted.turnover,
@@ -212,8 +225,21 @@ function matchesPlayType(play,formatted,types){
 }
 export function shouldAnnouncePlay(play,{mode='every',selectedPlayerIds=[],playTypes=[]}={},context={}){
   const formatted=context.formatted||formatPlay(play,context);
-  if(!formatted.text||mode==='off')return false;
+  if(!formatted.text||mode==='off'||mode==='scores')return false;
   if(mode==='touchdowns')return formatted.touchdown;
   if(playTypes.length&&!matchesPlayType(play,formatted,playTypes))return false;
-  return mode!=='players'||playInvolvesSelectedPlayer(play,selectedPlayerIds,context.players);
+  if(mode!=='players')return true;
+  if(!playInvolvesSelectedPlayer(play,selectedPlayerIds,context.players))return false;
+  // A followed quarterback is involved in a catch but isn't the receiver.
+  // Restrict role-specific filters when they are the only matching types.
+  const roles={receptions:'receiver',completions:'passer',carries:'runner'};
+  if(!playTypes.length||matchesPlayType(play,formatted,playTypes.filter(t=>!roles[t])))return true;
+  return playTypes.some(type=>{
+    const role=roles[type];
+    if(!role||!matchesPlayType(play,formatted,[type]))return false;
+    const actor=formatted.result?.[role];
+    if(actor)return playInvolvesSelectedPlayer({text:actor},selectedPlayerIds,context.players);
+    const tagged=list(play?.participants).filter(p=>new RegExp(role==='runner'?'rusher|runner':role,'i').test(p.type));
+    return tagged.some(p=>selectedPlayerIds.includes(String(p.athlete?.id)));
+  });
 }

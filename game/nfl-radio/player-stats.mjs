@@ -10,6 +10,8 @@ export function gamePlayerStats(summary,roster=[]){
   for(const entry of list(group.athletes)){
    const a=entry.athlete||{},id=String(a.id||'');if(!id)continue;
    const p=rows.get(id)||{id,name:a.displayName||a.fullName||'Player',position:a.position?.abbreviation||'',team:team.team?.abbreviation||'',teamId:String(team.team?.id||''),categories:{},hasStats:false};
+   p.photo=a.headshot?.href||p.photo;
+   if (!p.position) p.position=a.position?.abbreviation||'';
    // Labels align with values even when ESPN's keys contain an omitted QBR column.
    const labels=list(group.labels).length===list(entry.stats).length?group.labels:group.keys;
    p.categories[group.name]=Object.fromEntries(list(labels).map((label,i)=>[label,String(entry.stats?.[i]??'—')]));
@@ -20,9 +22,32 @@ export function gamePlayerStats(summary,roster=[]){
 }
 const aliases={YDS:['passingYards','rushingYards','receivingYards'],TD:['passingTouchdowns','rushingTouchdowns','receivingTouchdowns','kickReturnTouchdowns','puntReturnTouchdowns'],REC:['receptions'],CAR:['rushingAttempts'],TGTS:['receivingTargets'],INT:['interceptions'],LOST:['fumblesLost']};
 export function stat(p,category,label){const c=p.categories[category]||{};return number(c[label]??(aliases[label]||[]).map(k=>c[k]).find(v=>v!==undefined));}
-export function fantasyBreakdown(p,mode='ppr'){
- const n=(c,k)=>stat(p,c,k)??0;
- const parts=[['Passing yards',n('passing','YDS')*.04],['Passing TDs',n('passing','TD')*4],['Interceptions',n('passing','INT')*-2],['Rushing yards',n('rushing','YDS')*.1],['Rushing TDs',n('rushing','TD')*6],['Receiving yards',n('receiving','YDS')*.1],['Receiving TDs',n('receiving','TD')*6],['Receptions',mode==='ppr'?n('receiving','REC'):0],['Fumbles lost',n('fumbles','LOST')*-2],['Return TDs',(n('kickReturns','TD')+n('puntReturns','TD'))*6]];
+// Keep labels, formulas and the custom-scoring controls on the same schema.
+export const scoringRules=[
+ ['passYd','Passing yards',.04,'passing','YDS'],
+ ['passTD','Passing TDs',4,'passing','TD'],
+ ['int','Interceptions',-2,'passing','INT'],
+ ['rushYd','Rushing yards',.1,'rushing','YDS'],
+ ['rushTD','Rushing TDs',6,'rushing','TD'],
+ ['recYd','Receiving yards',.1,'receiving','YDS'],
+ ['recTD','Receiving TDs',6,'receiving','TD'],
+ ['rec','Receptions',1,'receiving','REC'],
+ ['lost','Fumbles lost',-2,'fumbles','LOST'],
+ ['returnTD','Return TDs',6,'kickReturns','TD']
+];
+export function scoringWeights(mode='ppr',custom={}){
+ return Object.fromEntries(scoringRules.map(([key,,base])=>{
+  const override=number(custom?.[key]);
+  if(mode==='custom'&&override!==null&&Math.abs(override)<=1000)return [key,override];
+  return [key,key==='rec'?(mode==='standard'?0:mode==='half'?0.5:1):base];
+ }));
+}
+export function fantasyBreakdown(p,mode='ppr',custom={}){
+ const weights=typeof mode==='object'?mode.weights:scoringWeights(mode,custom);
+ const parts=scoringRules.map(([key,label,,category,field])=>{
+  const count=(stat(p,category,field)??0)+(key==='returnTD'?stat(p,'puntReturns','TD')??0:0);
+  return [label,count*weights[key]];
+ });
  return {parts,total:Math.round(parts.reduce((sum,[,v])=>sum+v,0)*100)/100};
 }
 export function statLeaders(players,category){

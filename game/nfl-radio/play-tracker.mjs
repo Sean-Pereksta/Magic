@@ -9,12 +9,20 @@ export function playIdentity(play){
 }
 export function playsFromSummary(summary,lastPlay){
   const byKey=new Map();
-  const add=(play,driveTeam)=>{
+  const add=(play,drive)=>{
     if(!play||!(play.text||play.shortText))return;
     const id=playIdentity(play),old=byKey.get(id);
-    byKey.set(id,{...old,...play,driveTeam:driveTeam||old?.driveTeam,start:{...old?.start,...play.start},end:{...old?.end,...play.end}});
+    byKey.set(id,{...old,...play,driveTeam:drive?.team||old?.driveTeam,
+      driveId:drive?.id??old?.driveId??play.driveId,
+      driveStart:drive?.start?.clock?.displayValue||old?.driveStart,
+      start:{...old?.start,...play.start},end:{...old?.end,...play.end}});
   };
-  for(const drive of [...list(summary?.drives?.previous),summary?.drives?.current].filter(Boolean))for(const play of list(drive.plays))add(play,drive.team);
+  for(const drive of [...list(summary?.drives?.previous),summary?.drives?.current].filter(Boolean)){
+    const plays=list(drive.plays);
+    if(!plays.length)continue;
+    const source={...drive,id:drive.id??playIdentity(plays[0])};
+    for(const play of plays)add(play,source);
+  }
   for(const play of list(summary?.plays))add(play);
   // Scoring summaries can abbreviate the same full drive play: keep the detailed version.
   for(const play of list(summary?.scoringPlays))if(!byKey.has(playIdentity(play)))add(play);
@@ -40,7 +48,7 @@ export function createPlayTracker({limit=TRANSCRIPT_LIMIT}={}){
     const rosterVersion=players.map(p=>[p.id,p.name,p.teamId,p.aliases]).flat().join('|');
     for(let index=0;index<plays.length;index++){
       const raw=plays[index],key=keys[index],fresh=!state.seen.has(key);
-      const fingerprint=JSON.stringify([raw.text,raw.shortText,raw.type,raw.start,raw.end,raw.team,raw.scoreValue,raw.scoringType,raw.isTurnover,raw.isPenalty,raw.participants,raw.athletesInvolved,raw.period,raw.clock,rosterVersion]);
+      const fingerprint=JSON.stringify([raw.text,raw.shortText,raw.type,raw.start,raw.end,raw.team,raw.scoreValue,raw.scoringType,raw.isTurnover,raw.isPenalty,raw.participants,raw.athletesInvolved,raw.period,raw.clock,raw.driveId,raw.driveStart,raw.driveTeam?.id,raw.scoringPlay,rosterVersion]);
       if(!fresh&&state.fingerprints.get(key)===fingerprint)continue;
       state.fingerprints.set(key,fingerprint);
       if((initial||prime)&&index<plays.length-limit){state.seen.add(key);continue;}

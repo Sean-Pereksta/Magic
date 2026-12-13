@@ -1,0 +1,28 @@
+@import './transcript.css';
+#playByPlayDialog{color:var(--ink);background:var(--panel);overscroll-behavior:contain}
+#playByPlayDialog .dialogTitle{background:var(--panel);z-index:2}
+#playByPlayDialog :is(select,button,summary,label:has(input[type=checkbox])){min-height:44px}
+#playByPlayDialog :is(select,input){accent-color:var(--accent);min-width:0}
+#playByPlayDialog :is(#playFilters,#playerSelection,.advancedSettings){scroll-margin-top:82px}
+#playByPlayDialog > .playByPlayControls{flex-flow:row wrap;align-items:center;justify-content:space-between;margin-bottom:16px}
+#playByPlayDialog .voiceShortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0}
+#playByPlayDialog .voiceShortcuts button{font-size:.8rem;padding:4px}
+#playByPlayDialog .announcerPreset{display:grid;gap:8px;font-size:.85rem}
+#playByPlayDialog .speechSlider{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+#playByPlayDialog .speechSlider output{color:var(--accent);font-variant-numeric:tabular-nums}
+#playByPlayDialog input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;padding:0}
+#playByPlayDialog .alertChoices{border-block:1px solid var(--line)}
+#playByPlayDialog .alertGrid,#playTypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr));gap:0 8px}
+#playByPlayDialog .alertGrid label,#playByPlayDialog #playTypes label{display:flex;gap:8px;align-items:center;line-height:1.35;font-size:.82rem}
+#playByPlayDialog input[type=checkbox]{width:19px;height:19px;flex-shrink:0}
+#playByPlayDialog .listeningGame{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,55%);gap:2px 6px}
+#playByPlayDialog .gameRules{grid-column:1/-1}
+#playByPlayDialog .gameRules summary,#playByPlayDialog .alertChoices summary{padding:13px 0;cursor:pointer;color:var(--accent);font-weight:650;font-size:.85rem}
+#playByPlayDialog .applyToAll{width:100%;margin:10px 0 22px}
+#playByPlayDialog .voiceRow{display:grid;grid-template-columns:1fr auto}
+#playByPlayDialog .voiceRow label{grid-column:1/-1}
+#playByPlayDialog fieldset:disabled{opacity:.6}
+#playByPlayDialog .voiceSliders{display:grid;gap:8px}
+#playByPlayDialog .settingHint,#playByPlayDialog small{color:var(--muted)}
+#playByPlayDialog .playerOption[aria-pressed=true],#playByPlayDialog .playerChip{color:var(--accent);border-color:var(--accent)}
+#playByPlayDialog [hidden]{display:none!important}

@@ -2,6 +2,40 @@
 
 Entry: `/game/nfl-radio.html`. The app is mobile-first, framework-free, and uses the existing ESPN schedule integration plus browser audio, voice commands, and spoken game updates.
 
+## Using the mobile dial
+
+- Home shows your featured matchup and the sections chosen in Customize. Drag
+  the handle or use the up/down buttons. Sections can collapse independently.
+- Games lets you view a matchup, follow it for updates or start radio. Manage
+  games applies bulk actions and reordering when you save. Other weeks are
+  for inspection only and do not replace your current audio or fantasy totals.
+- Listen keeps one radio player running across pages. The meter samples a copy
+  of the stream when supported and uses a playback indicator otherwise.
+  Rotation defaults to manual. Automatic modes require a live, playable
+  candidate and give 12 seconds to stay. Stay here snoozes for three minutes.
+  Lock broadcast persists. A hidden tab or delayed scores suspend switching.
+- Players combines followed games. Save groups by player ID, compare two
+  groups, or choose individual announcements. The timeline starts from the first
+  reported box score in the session. An unreported statistic stays unknown.
+- Settings includes Quick setup, appearance, favorites, scoring and voice.
+  Focus opens presets from any screen. Save a named profile to take a snapshot
+  of your preferences. Update it explicitly to replace the saved version.
+  Profiles live on this device. The voice selection is shared across leagues.
+- The microphone in the header opens announcement settings. Choose a frequency,
+  change play and alert types, then override individual games as needed.
+  Listen has hold-to-talk and a typed command field. Driving mode uses a
+  single tap to listen for a command on supported devices. The microphone,
+  background playback and downloadable voices depend on browser support.
+
+### Testing from the repository root
+
+Run `node --test game/nfl-radio/*.test.mjs`. With Playwright and Chromium,
+run both `node game/nfl-radio/browser-smoke.mjs` and
+`node game/nfl-radio/dial-smoke.mjs`. Set CHROMIUM_PATH for a system browser.
+These tests mock ESPN, stations and audio. Real-device acceptance should
+include audio focus, lock screen, provider availability, microphone permission,
+a network interruption, and a downloaded voice.
+
 ## Playback contract
 
 `Play` means audio plays inside Catnmice. It must never mean “open a provider page.”
@@ -117,19 +151,19 @@ Validation: `node --test game/nfl-radio/*.test.mjs`.
 
 ## Voice recovery and rotation fields
 
-Play-by-play / Visual tabs stay under the league links in a sticky navigation bar.
-Visual renders one responsive SVG field per rotation game using the existing poller;
-switching display modes never stops radio, play ingestion or spoken announcements.
+Game Center provides Overview, Plays, Stats, Drives and Fields.
+Fields renders one responsive SVG field per monitored game using the existing poller.
+Switching display modes preserves radio, play ingestion and spoken announcements.
 The view choice persists per league. Run paths are straight; completed pass paths
 are schematic curves. Coordinates come from ESPN possession-relative distances or
 named yard-line spots, never an invented starting location or player-tracking data.
 Missing positions remain unavailable. Delayed data is labeled. Home attacks right
 and away attacks left in this fixed schematic (not actual stadium direction).
 
-Calls now lead with the play's starting down and distance, including goal-to-go.
+Except for Brief, calls normally lead with the play's starting down and distance, including goal-to-go.
 Browser speech retains utterances and queues calls FIFO. A failed start or missing
 completion retries the head item once; repeated failure or autoplay blocking keeps
-the backlog and shows Resume voice. Tapping resumes in order. Microphone interruptions
+the backlog and shows Resume voice. Tapping resumes in order. Ordinary queued calls expire after 45 seconds and important plays after 90 seconds. Microphone interruptions
 retain the current call. Queued ESPN wording corrections are read when their turn
 arrives rather than silently dropping the call. Existing mode/player filters and
 intentional voice disabling still apply; historical backfill is not auto-narrated.
@@ -143,11 +177,10 @@ persistence and a three-play backlog while changing tabs.
 
 ## Game-center player stats and fantasy estimates
 
-Tap a Visual field card (or focus it and press Enter/Space) to open that game's
-Players dropdown in Play-by-play without changing the radio station. It shows
+Choose Stats from a field card to inspect players without changing stations. It shows
 passing/rushing/receiving leaders (including ties), all QB/RB/FB/WR/TE roster
 players, position filters, and expandable full ESPN offensive stat categories.
-The PPR/Standard choice is saved per league. Player rows show the fantasy points
+The Standard, Half PPR, PPR or Custom choice is saved per league. Player rows show the fantasy points
 breakdown and the exact scoring assumptions. These are estimates, excluding
 2-point conversions and league-specific bonuses, kicking and defense. Unreported
 stats are shown as a dash; roster-only players are not presented as having scored
@@ -180,16 +213,3 @@ Validation: `node --test game/nfl-radio/*.test.mjs` and
 fixture covers stats navigation, scoring switches, filters, responsive layout,
 latest-total footers and a failed optional voice download, alongside radio and
 voice-queue regressions.
-
-### Compact game center
-
-The new Game center tab shows the selected game's field and play calls together;
-Visual still shows the full rotation, and Play-by-play provides a text-only view.
-Desktop uses adjacent panels, while narrow screens stack a shortened field above
-the calls. The transcript and player list have bounded scrolling areas.
-
-Player stats include name/team search, position filtering, an independent player
-checkbox picker, and All players / My selected players modes. Top passer, rusher,
-and receiver can each be shown or hidden. Leaders use the full game's reported
-box score, independent of player filters. Player IDs, leader visibility, and list
-mode are saved per league on the device. These choices do not change voice filters.

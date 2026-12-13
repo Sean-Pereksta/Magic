@@ -201,7 +201,13 @@ export function installSpokenUpdates(){
 
   let settings=readSettings();
   let timer=null;
-  let fetching=false;
+  let fetching=false,muted=false;
+  window.addEventListener('nfl-radio:voice-state',e=>{muted=!!e.detail.muted;});
+  window.addEventListener('nfl-radio:preferences',()=>{
+    cancelBrowserSpeech(item=>item.key?.startsWith('game-update:auto:'));
+    settings=readSettings();hydrate();paint();schedule();
+    window.dispatchEvent(new CustomEvent('nfl-radio:recaps',{detail:{enabled:settings.enabled}}));
+  });
   const seenScores=new Map();
 
   const saveSettings=()=>{
@@ -254,7 +260,7 @@ export function installSpokenUpdates(){
   };
 
   const announce=async manual=>{
-    if(fetching||(!manual&&!settings.enabled))return;
+    if(fetching||(!manual&&(!settings.enabled||muted)))return;
     const ids=selectedGameIds();
     if(!ids.length){paint('Add games to your rotation first.');return;}
     fetching=true;
@@ -267,7 +273,7 @@ export function installSpokenUpdates(){
       if(!targets.length){paint('None of your selected games are live right now.');return;}
 
       const summaries=await Promise.all(targets.map(event=>settings.scoring?summaryFor(event.id):Promise.resolve(null)));
-      if(!manual&&!settings.enabled)return;
+      if(!manual&&(!settings.enabled||muted))return;
       const liveSettings=readPlayByPlaySettings();
       const onAir=document.getElementById('nowGame')?.dataset.playingGameId;
       let queued=0;
@@ -275,13 +281,14 @@ export function installSpokenUpdates(){
         const id=String(event.id),match=competitors(event).map(teamLabel).join(' and ');
         const seen=seenScores.get(id)||new Set();
         const calls=settingsForGame(liveSettings,id);
-        const hasLiveCalls=liveSettings.enabled&&(liveSettings.includeRadioGame||onAir!==id)&&calls.mode!=='off'&&(calls.mode!=='players'||calls.selectedPlayerIds.length>0);
+        if(!manual&&(calls.mode==='off'||!liveSettings.includeRadioGame&&onAir===id))return;
+        const hasLiveCalls=liveSettings.enabled&&(liveSettings.includeRadioGame||onAir!==id)&&!['off','scores'].includes(calls.mode)&&(calls.mode!=='players'||calls.selectedPlayerIds.length>0);
         const recapSettings=!manual&&hasLiveCalls?{...settings,lastPlay:false,scoring:false}:settings;
         const update=buildGameUpdate(event,summaries[index],{...recapSettings,seenScoreIds:seen});
         if(!update.speech)return;
         if(speakBrowserDefault(update.speech,{
           key:`game-update:${manual?'manual':'auto'}:${id}`,
-          shouldPlay:()=>manual||(settings.enabled&&selectedGameIds().includes(id)),
+          shouldPlay:()=>manual||(!muted&&settings.enabled&&selectedGameIds().includes(id)),
           onStart:()=>paint(`Speaking ${match}…`),
           onEnd:()=>{seenScores.set(id,new Set(update.scoreIds));paint(`Last spoken update ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`);},
           onError:error=>{if(error!=='canceled')paint('Voice is trying to resume. Check the voice status above the games.');}

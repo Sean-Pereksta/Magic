@@ -1,11 +1,14 @@
 import {loadNaturalVoice,onNaturalVoiceStatus} from './natural-voice.mjs';
 import {readSettings as readRecapSettings} from './game-updates.mjs';
 import {gamePlayerStats,playStatFooter} from './player-stats.mjs';
-import {installStatsView} from './stats-view.mjs';
+import {gameAlert,gameSnapshot,playerAlerts,commentary,applyPreset} from './announcer.mjs';
+import {installAnnouncerControls,gameRules} from './announcer-controls.mjs';
+import {installTranscript} from './transcript.mjs';
+import {installStatsView,playerVoiceIds,fantasyPoints} from './stats-view.mjs';
 import {installFieldView} from './field-view.mjs';
 import {leagueName,storagePrefix,API,SCOREBOARD_URL} from './league.mjs';
 import {browserSpeechAvailable,cancelBrowserSpeech,enqueueBrowserSpeech,getBrowserSpeechQueueState,playBrowserSpeechNow,removeQueuedSpeech,resumeBrowserSpeech,unlockBrowserSpeech,onBrowserSpeechQueueState} from './speech-queue.mjs';
-import {setRadioDucked} from './radio-audio-bridge.mjs';
+import {configureRadioMix,setRadioDucked} from './radio-audio-bridge.mjs';
 import {PLAY_TYPES,formatPlay,mergePlayers,summaryPlayers,rosterPlayers,shouldAnnouncePlay} from './play-formatter.mjs';
 import {createPlayTracker,playIdentity,playsFromSummary} from './play-tracker.mjs';
 import {STORAGE_KEY,readPlayByPlaySettings,settingsForGame,selectedGameIds,normalizeScoreInterval} from './play-settings.mjs';
@@ -90,24 +93,48 @@ export function installLivePlayByPlay(){
   const $=id=>document.getElementById(id);
   let settings=readPlayByPlaySettings(),voiceSettings=readVoiceSettings();
   let recapsEnabled=readRecapSettings().enabled;
-  let gameOptionsKey='',playerPaintKey='',listeningGamesKey='',transcriptKey='',lastSpoken='';
+  let gameOptionsKey='',playerPaintKey='',listeningGamesKey='',lastSpoken='',heroKey='';
   let events=[],viewedGame='',polling=false,nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000,disposed=false,dataFailed=false;
-  let renderPending=false;
+  let renderPending=false,viewOnly='',outsideEvent=null,mutedUntil=0,muteTimer;
+  const muted=()=>Date.now()<mutedUntil;
+  const automatic=()=>settings.enabled&&!muted();
+  const alertBaseline=new Map(),phrasing=new Map();
+  const emit=(name,detail)=>window.dispatchEvent(new CustomEvent('nfl-radio:'+name,{detail}));
   const tracker=createPlayTracker(),summaries=new Map(),rosters=new Map(),playersByGame=new Map(),historyStatus=new Map();
   const liveGames=new Set(),gameRequests=new Set();
   const fields=installFieldView();
   const statsView=installStatsView(),statsByGame=new Map();
-  const paintFields=()=>fields?.render(events,selectedGameIds(),id=>tracker.history(id).at(-1),{stale:dataFailed,focusedGame:viewedGame,getFooter:id=>playStatFooter(tracker.history(id).at(-1),statsByGame.get(id)||[])});
+  const paintFields=()=>fields?.render(events,targetIds(),id=>tracker.history(id).at(-1),{stale:dataFailed,focusedGame:viewedGame,getSummary:id=>summaries.get(String(id))?.data,isStale:id=>!!summaries.get(String(id))?.failed,getFooter:id=>playStatFooter(tracker.history(id).at(-1),statsByGame.get(id)||[])});
   const save=()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(settings));}catch{}};
   const currentRadioId=()=>$('nowGame')?.dataset.gameId||'';
   const onAirGame=()=>$('nowGame')?.dataset.playingGameId||'';
   const monitored=()=>selectedGameIds();
   const selectedPlayers=id=>settings.selectedPlayersByGame[String(id)]||[];
-  const rotationEvents=()=>{const ids=new Set(monitored());return events.filter(event=>ids.has(String(event.id)));};
+  const rule=id=>{
+    const options=settingsForGame(settings,id);
+    options.selectedPlayerIds=[...new Set([...options.selectedPlayerIds,...playerVoiceIds()])];
+    return options;
+  };
+  const playerPicks=id=>{
+    const selected=selectedPlayers(id),ids=new Set(playerVoiceIds());
+    return [...selected,...(playersByGame.get(id)||[]).filter(p=>ids.has(p.id)&&!selected.some(s=>s.id===p.id))];
+  };
+  const targetIds=()=>{
+    const ids=monitored();
+    if(viewOnly&&!ids.includes(viewOnly))ids.push(viewOnly);
+    if(!events.some(e=>ids.includes(String(e.id)))){
+      const featured=events.find(e=>gameState(e)==='in')||events[0];
+      if(featured)ids.push(String(featured.id));
+    }
+    return ids;
+  };
+  const currentBoard=()=>outsideEvent?events.filter(e=>e!==outsideEvent):events;
+  const targets=()=>{const ids=new Set(targetIds());return events.filter(event=>ids.has(String(event.id)));};
+  const rotationEvents=()=>{const ids=new Set(monitored());return currentBoard().filter(event=>ids.has(String(event.id)));};
   const gameName=event=>eventMatchup(event).join(' vs ')||event?.shortName||'Game';
   const canHear=event=>{
-    const id=String(event.id),mode=settingsForGame(settings,id).mode;
-    return mode!=='off'&&(mode!=='players'||selectedPlayers(id).length>0)&&(settings.includeRadioGame||onAirGame()!==id);
+    const id=String(event.id),mode=rule(id).mode;
+    return mode!=='off'&&(mode!=='players'||playerPicks(id).length>0||rule(id).alerts.length)&&(settings.includeRadioGame||onAirGame()!==id);
   };
   const currentEvent=()=>events.find(e=>String(e.id)===viewedGame);
   const renderLiveUpdates=()=>{
@@ -123,8 +150,8 @@ export function installLivePlayByPlay(){
   const allowed=entry=>{
     const event=events.find(e=>String(e.id)===entry.gameId);
     const latest=tracker.history(entry.gameId).find(play=>play.key===entry.key)||entry;
-    return !!event&&settings.enabled&&monitored().includes(entry.gameId)&&canHear(event)&&
-      shouldAnnouncePlay(latest.raw,settingsForGame(settings,entry.gameId),{event,players:playersByGame.get(entry.gameId)||[],formatted:latest});
+    return !!event&&event!==outsideEvent&&automatic()&&monitored().includes(entry.gameId)&&canHear(event)&&
+      shouldAnnouncePlay(latest.raw,rule(entry.gameId),{event,players:playersByGame.get(entry.gameId)||[],formatted:latest});
   };
   const status=message=>{$('playByPlayStatus').textContent=message;};
   const replayKey=entry=>`transcript-replay:${entry.gameId}:${entry.key}`;
@@ -151,6 +178,7 @@ export function installLivePlayByPlay(){
     else if(state.suspended){message='Voice paused for microphone'+queue;tone='attention';}
     else if(state.speaking){message=(state.current?.source==='transcript-replay'?'Playing replay':'Speaking')+queue;tone='speaking';}
     else if(state.starting){message=(state.current?.source==='transcript-replay'?'Starting replay':'Starting audio')+queue;tone='on';}
+    else if(muted()){message='Announcements muted until '+new Date(mutedUntil).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}
     else if(settings.enabled){
       tone='on';
       if(dataFailed)message='Play calls on · reconnecting to ESPN';
@@ -166,10 +194,10 @@ export function installLivePlayByPlay(){
     $('lastSpoken').textContent=lastSpoken?`Last play call ${lastSpoken}`:'';
     paintReplayButtons(state);
   };
-  const modeOptions=[['','Use default'],['every','All players'],['touchdowns','Touchdowns only'],['players','Followed players only'],['off','Mute play calls']];
+  const modeOptions=[['','Use default'],['every','All players'],['touchdowns','Touchdowns only'],['players','Followed players only'],['scores','Score changes only'],['off','Mute this game']];
   function paintListeningGames(){
     const games=rotationEvents(),container=$('listeningGames');
-    const key=JSON.stringify(games.map(event=>{const id=String(event.id);return [id,gameName(event),settings.modeByGame[id],selectedPlayers(id).length,onAirGame()===id&&!settings.includeRadioGame];}));
+    const key=JSON.stringify(games.map(event=>{const id=String(event.id);return [id,gameName(event),settings.modeByGame[id],playerPicks(id).length,onAirGame()===id&&!settings.includeRadioGame];}));
     if(key===listeningGamesKey)return;
     listeningGamesKey=key;
     const focused=document.activeElement?.dataset.listenGame;
@@ -178,17 +206,23 @@ export function installLivePlayByPlay(){
       const id=String(event.id),name=gameName(event);
       const row=element('div',null,{class:'listeningGame'});
       const label=element('label',null,{htmlFor:`listen-game-${id}`});
-      const detail=onAirGame()===id&&!settings.includeRadioGame?'On-air broadcast · play calls paused':`${selectedPlayers(id).length} followed`;
+      const detail=onAirGame()===id&&!settings.includeRadioGame?'On-air broadcast · play calls paused':`${playerPicks(id).length} followed`;
       label.append(element('strong',name),element('small',detail));
       const select=element('select',null,{id:`listen-game-${id}`});select.dataset.listenGame=id;
       for(const [value,text] of modeOptions)select.append(element('option',text,{value}));
       select.value=settings.modeByGame[id]||'';
-      select.onchange=()=>{if(select.value)settings.modeByGame[id]=select.value;else delete settings.modeByGame[id];saveFilters();};
-      row.append(label,select);container.append(row);
+      select.onchange=()=>{delete settings.overrides[id];if(select.value)settings.modeByGame[id]=select.value;else delete settings.modeByGame[id];saveFilters();};
+      row.append(label,select);
+      gameRules(row,settings,id,reset=>{if(reset)listeningGamesKey='';saveFilters();});
+      container.append(row);
       if(focused===id)select.focus({preventScroll:true});
     }
     if(!games.length)container.append(element('p','Add games to your rotation to set up play calls.',{class:'emptyState'}));
   }
+  const transcript=installTranscript({bindReplay,paintReplayButtons});
+  const controls=installAnnouncerControls({getSettings:()=>settings,getVoice:()=>voiceSettings,
+    onPreset:value=>choosePreset(value),onVoice:()=>saveVoiceSettings(voiceSettings),
+    onSave:reset=>{if(reset)listeningGamesKey='';saveFilters();},onMute:value=>setMute(value)});
   const paintControls=()=>{
     $('defaultPlayMode').value=settings.mode;
     for(const input of $('playTypes').querySelectorAll('input'))input.checked=settings.playTypes.includes(input.value);
@@ -196,6 +230,7 @@ export function installLivePlayByPlay(){
       const mode=button.dataset.playMode;
       button.setAttribute('aria-pressed',String(mode===settings.mode&&(mode!=='every'||!settings.playTypes.length)));
     }
+    $('playByPlayButton').dataset.on=String(automatic());
     $('fieldVoiceToggle').textContent=settings.enabled?'Play calls on':'Enable play calls';
     $('fieldVoiceToggle').setAttribute('aria-pressed',String(settings.enabled));
     $('announcementsToggle').textContent=settings.enabled?'Play calls on':'Enable play calls';
@@ -205,7 +240,7 @@ export function installLivePlayByPlay(){
     $('voiceStyle').value=voiceSettings.style;
     $('voiceEngine').value=voiceSettings.engine||'device';$('naturalVoice').value=voiceSettings.naturalVoice||'af_heart';
     const games=rotationEvents();
-    const followed=games.flatMap(event=>selectedPlayers(event.id));
+    const followed=games.flatMap(event=>playerPicks(String(event.id)));
     const count=followed.length;
     const names=[...new Set(followed.map(p=>p.name))];
     $('selectedPlayerSummary').textContent=names.slice(0,4).join(' · ')+(names.length>4?` · +${names.length-4} more`:'');
@@ -213,12 +248,15 @@ export function installLivePlayByPlay(){
     $('selectedPlayerCount').textContent=count?`· ${count}`:'';
     $('listenToFollowed').hidden=settings.mode==='players';
     $('listenToFollowed').disabled=!count;
-    const overrides=games.filter(event=>settings.modeByGame[String(event.id)]).length;
+    const overrides=games.filter(event=>settings.modeByGame[String(event.id)]||settings.overrides[String(event.id)]).length;
     const types=settings.playTypes.map(type=>PLAY_TYPES[type]);
-    const detail=settings.mode==='touchdowns'?'Touchdowns only':[settings.mode==='players'?'Followed players':'All players',types.length?types.join(', '):'Every play type'].join(' · ');
+    const detail=settings.mode==='scores'?'Alerts only':settings.mode==='touchdowns'?'Touchdowns only':[settings.mode==='players'?'Followed players':'All players',types.length?types.join(', '):'Every play type'].join(' · ');
     $('announcementHint').textContent=!browserSpeechAvailable()?'Voice is unavailable in this browser. Live transcripts still work.':
       `${detail}${overrides?` · ${overrides} ${overrides===1?'game has':'games have'} custom settings`:''}`;
+    controls.render(muted());
+    configureRadioMix(settings);
     paintListeningGames();paintVoiceState();
+    emit('voice-state',{enabled:settings.enabled,muted:muted()});
   };
   const paintVoiceList=()=>{
     const voices=englishVoices(globalThis.speechSynthesis?.getVoices?.()||[]),select=$('voiceSelect');
@@ -228,28 +266,37 @@ export function installLivePlayByPlay(){
     select.value=voiceSettings.voiceURI;
   };
   const paintGameOptions=()=>{
-    const ids=monitored(),available=events.filter(e=>ids.includes(String(e.id)));
+    const ids=targetIds(),available=targets();
+    for(const id of alertBaseline.keys())if(!monitored().includes(id))alertBaseline.delete(id);
     tracker.retain(ids);
     for(const cache of [summaries,playersByGame,historyStatus,statsByGame])for(const id of cache.keys())if(!ids.includes(id))cache.delete(id);
     for(const id of liveGames)if(!ids.includes(id))liveGames.delete(id);
-    if(!available.some(e=>String(e.id)===viewedGame))viewedGame=available.find(e=>String(e.id)===currentRadioId())?.id||available[0]?.id||'';
+    if(!available.some(e=>String(e.id)===viewedGame))viewedGame=available.find(e=>String(e.id)===(viewOnly||currentRadioId()))?.id||available[0]?.id||'';
     viewedGame=String(viewedGame);
-    const optionsKey=available.map(e=>`${e.id}:${eventMatchup(e).join('-')}`).join('|');
+    const optionsKey=monitored().join(',')+'|'+available.map(e=>`${e.id}:${eventMatchup(e).join('-')}`).join('|');
     if(optionsKey===gameOptionsKey){$('transcriptGame').value=viewedGame;return;}
     gameOptionsKey=optionsKey;
     for(const id of ['transcriptGame','playerGame']){
       const select=$(id),previous=select.value;
       select.replaceChildren();
-      if(id==='playerGame'||!available.length)select.append(element('option',available.length?'All rotation games':'Add a game to your rotation',{value:''}));
-      for(const event of available)select.append(element('option',eventMatchup(event).join(' vs '),{value:String(event.id)}));
-      select.value=id==='transcriptGame'?viewedGame:available.some(e=>String(e.id)===previous)?previous:'';
+      const choices=id==='playerGame'?rotationEvents():available;
+      if(id==='playerGame'||!choices.length)select.append(element('option',choices.length?'All followed games':'Follow a game first',{value:''}));
+      for(const event of choices)select.append(element('option',eventMatchup(event).join(' vs '),{value:String(event.id)}));
+      select.value=id==='transcriptGame'?viewedGame:choices.some(e=>String(e.id)===previous)?previous:'';
     }
   };
   function paintHero(){
     paintFields();
     const snapshot=summaries.get(viewedGame);
-    statsView.render(statsByGame.get(viewedGame)||[],eventMatchup(currentEvent()).join(' vs '),snapshot?`${dataFailed||snapshot.failed?'Data delayed · last saved totals':'Latest ESPN game totals'} · ${new Date(snapshot.at).toLocaleTimeString()} · may trail live plays`:'Waiting for ESPN player stats.');
-    const event=currentEvent(),c=competition(event),hero=$('gameScore');hero.replaceChildren();
+    statsView.render(statsByGame.get(viewedGame)||[],eventMatchup(currentEvent()).join(' vs '),snapshot?`${dataFailed||snapshot.failed?'Data delayed · last saved totals':'Latest ESPN game totals'} · ${new Date(snapshot.at).toLocaleTimeString()} · may trail live plays`:'Waiting for ESPN player stats.',{statsByGame,events,viewedGame,monitored:monitored(),history:id=>tracker.history(id),summaries,dataFailed});
+    const histories=new Map(targetIds().map(id=>[id,tracker.history(id)]));
+    emit('live',{events:currentBoard(),viewedGame,history:tracker.history(viewedGame),histories,statsByGame,summaries,playersByGame,stale:dataFailed});
+    const event=currentEvent(),c=competition(event),hero=$('gameScore');
+    const key=JSON.stringify([viewedGame,dataFailed,c?.status||event?.status,c?.situation?.possession,c?.situation?.downDistanceText,
+      c?.situation?.awayTimeouts,c?.situation?.homeTimeouts,competitors(event).map(e=>[e.team?.id,e.score,e.team?.logo])]);
+    if(heroKey===key){paintTranscript();return;}
+    heroKey=key;
+    hero.replaceChildren();
     $('gameLiveState').textContent=dataFailed?'RECONNECTING':event?gameState(event)==='in'?'LIVE':gameState(event)==='post'?'FINAL':'UPCOMING':'YOUR DIAL';
     $('gameLiveState').classList.toggle('isLive',!!event&&gameState(event)==='in'&&!dataFailed);
     if(!event){hero.append(element('p','Pick your games. We’ll follow the action.',{class:'gameEmpty'}));$('gameSituation').textContent='Add games below to start your live companion.';paintTranscript();return;}
@@ -269,33 +316,8 @@ export function installLivePlayByPlay(){
     paintTranscript();
   }
   function paintTranscript(){
-    const history=tracker.history(viewedGame),latest=history.at(-1),list=$('transcriptList');
-    $('latestPlay').textContent=latest?.text||'Waiting for the next play.';
-    $('latestPlayStats').textContent=playStatFooter(latest,statsByGame.get(viewedGame)||[]);
-    $('latestPlayLabel').textContent=latest?.label||'LIVE PLAY CALL';
-    $('latestCall').dataset.kind=latest?.kind||'play';
-    $('transcriptCount').textContent=String(history.length);
-    $('transcriptMeta').textContent=historyStatus.get(viewedGame)||'Recent plays appear here when ESPN posts them.';
-    const stats=statsByGame.get(viewedGame)||[];
-    const rows=history.slice().reverse().map(entry=>({entry,footer:playStatFooter(entry,stats)}));
-    const key=JSON.stringify([viewedGame,rows.map(({entry,footer})=>[entry.key,entry.text,entry.label,entry.kind,entry.important,entry.period,entry.clock,footer])]);
-    if(key===transcriptKey)return;
-    transcriptKey=key;
-    const focused=list.contains(document.activeElement)?document.activeElement.dataset.speechKey:null;
-    bindReplay($('replayLatestCall'),latest);
-    list.replaceChildren();
-    for(const {entry,footer} of rows){
-      const row=element('li',null,{class:`transcriptPlay ${entry.important?'important':''}`});row.dataset.kind=entry.kind;
-      const meta=element('div',null,{class:'playMeta'});meta.append(element('strong',entry.label),element('span',[entry.period?`Q${entry.period}`:'',entry.clock].filter(Boolean).join(' · ')));
-      const call=element('div',null,{class:'playWithAudio'}),button=element('button',null,{class:'replayPlay',type:'button'});
-      bindReplay(button,entry);
-      call.append(element('p',entry.text),button);
-      row.append(meta,call);
-      if(footer)row.append(element('small',footer,{class:'playStatFooter'}));list.append(row);
-      if(focused===button.dataset.speechKey)button.focus({preventScroll:true});
-    }
-    if(!history.length)list.append(element('li','No plays yet for this game.',{class:'emptyState'}));
-    paintReplayButtons(getBrowserSpeechQueueState());
+    transcript.render({history:tracker.history(viewedGame),viewedGame,stats:statsByGame.get(viewedGame)||[],
+      status:historyStatus.get(viewedGame),event:currentEvent(),selectedPlayers:playerPicks(viewedGame),roster:playersByGame.get(viewedGame)||[]});
   }
   function bindReplay(button,entry){
     button.hidden=!entry;
@@ -332,8 +354,10 @@ export function installLivePlayByPlay(){
       }).map(c=>ensureRoster(c.team));
       if(!requests.length)continue;
       void Promise.all(requests).then(()=>{
-        if(disposed||!monitored().includes(id))return;
-        cachePlayers(event,summaries.get(id)?.data);
+        if(disposed||!targetIds().includes(id))return;
+        const summary=summaries.get(id)?.data;
+        statsByGame.set(id,gamePlayerStats(summary,cachePlayers(event,summary)));
+        renderLiveUpdates();
         if($('playByPlayDialog').open)paintPlayers();
       });
     }
@@ -402,15 +426,18 @@ export function installLivePlayByPlay(){
   }
   function enqueuePlay(entry){
     if(!entry?.text||!allowed(entry))return false;
+    const started=Date.now(),variant=phrasing.get(entry.kind)||0;
+    phrasing.set(entry.kind,variant+1);
     const textFor=play=>{
-      if(rotationEvents().filter(event=>gameState(event)==='in'&&canHear(event)).length<2)return play.text;
+      const spoken=commentary(play,{variant,style:voiceSettings.style,stats:statsByGame.get(play.gameId),points:fantasyPoints,summary:summaries.get(play.gameId)?.data});
+      if(rotationEvents().filter(event=>gameState(event)==='in'&&canHear(event)).length<2)return spoken;
       const matchup=competitors(events.find(event=>String(event.id)===play.gameId)).map(teamLabel).filter(Boolean);
-      return matchup.length===2?`${matchup.join(' and ')}. ${play.text}`:play.text;
+      return matchup.length===2?`${matchup.join(' and ')}. ${spoken}`:spoken;
     };
     return enqueueBrowserSpeech(entry.text,{
       getText:()=>textFor(tracker.history(entry.gameId).find(p=>p.key===entry.key)||entry),
       source:'play-by-play',key:`play-by-play:${entry.gameId}:${entry.key}`,...playVoiceOptions(entry,voiceSettings.style),
-      shouldPlay:()=>allowed(entry),
+      shouldPlay:()=>Date.now()-started<(entry.important?90000:45000)&&allowed(entry),
       onStart:()=>{if(settings.duckRadio)setRadioDucked(true);status(`Speaking: ${entry.label}`);},
       onEnd:()=>{lastSpoken=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});setRadioDucked(false);status('Ready for the next play.');},
       onError:error=>{setRadioDucked(false);if(error!=='canceled')status(error==='speech-blocked'?'Voice needs a tap. Use Resume voice; your calls are still queued.':'Recovering voice; your calls remain queued.');},
@@ -442,10 +469,29 @@ export function installLivePlayByPlay(){
     });
   }
   function enqueueScores({manual=false}={}){
-    const speech=buildScoreUpdateSpeech(events,{selectedIds:monitored(),scope:settings.scoreScope});
+    const games=manual?currentBoard():currentBoard().filter(e=>rule(e.id).mode!=='off'&&(settings.includeRadioGame||onAirGame()!==String(e.id)));
+    const speech=buildScoreUpdateSpeech(games,{selectedIds:monitored(),scope:settings.scoreScope});
     if(!speech){status('No started games available for a score update.');return;}
-    enqueueBrowserSpeech(speech,{source:'score-update',key:`score-update:${speech}`,rate:1.08,shouldPlay:()=>manual||settings.enabled,
+    const start=Date.now();
+    enqueueBrowserSpeech(speech,{source:'score-update',key:`score-update:${speech}`,rate:1.08,shouldPlay:()=>manual||(automatic()&&Date.now()-start<60000),
       onStart:()=>{if(settings.duckRadio)setRadioDucked(true);},onEnd:()=>setRadioDucked(false),onError:()=>setRadioDucked(false)});
+  }
+  function enqueueAlert(text,id=''){
+    if(!text||!automatic())return;
+    const start=Date.now();
+    const shouldPlay=()=>automatic()&&Date.now()-start<60000&&(!id||
+      rotationEvents().some(event=>String(event.id)===id&&canHear(event)));
+    if(!shouldPlay())return;
+    enqueueBrowserSpeech(text,{source:'dial-alert',key:'alert:'+id+':'+text,shouldPlay,
+      ...playVoiceOptions({important:true},voiceSettings.style),
+      onStart:()=>{if(settings.duckRadio)setRadioDucked(true);},
+      onEnd:()=>setRadioDucked(false),onError:()=>setRadioDucked(false)});
+  }
+  function checkGameAlerts(event){
+    const id=String(event.id),before=alertBaseline.get(id),now=gameSnapshot(event);
+    alertBaseline.set(id,now);
+    const speech=gameAlert(before,now,rule(id).alerts);
+    if(speech)enqueueAlert(speech,id);
   }
   async function updateGame(event){
     const id=String(event.id),state=gameState(event),last=competition(event)?.situation?.lastPlay;
@@ -459,88 +505,116 @@ export function installLivePlayByPlay(){
     try{
       const old=summaries.get(id),lastKey=last?playIdentity(last):'';
       let snapshot=old,failed=false;
-      if(!old||old.failed||old.key!==lastKey||Date.now()-old.at>30000){
+      if(!old||old.failed||old.key!==lastKey||Date.now()-old.at>(state==='post'?300000:30000)){
         try{
           const data=await fetchJson(`${API}/summary?event=${encodeURIComponent(id)}`);
           if(!data||typeof data!=='object')throw new Error('Invalid ESPN summary');
           snapshot={data,key:lastKey,at:Date.now()};
         }catch{failed=true;snapshot=old?{...old,failed:true}:undefined;}
       }
-      if(disposed||!monitored().includes(id))return;
+      if(disposed||!targetIds().includes(id))return;
       if(snapshot)summaries.set(id,snapshot);
       const summary=snapshot?.data;
       const complete=!failed&&(!!summary?.drives||Array.isArray(summary?.plays));
       const players=cachePlayers(event,summary);
-      statsByGame.set(id,gamePlayerStats(summary,players));
+      const previous=statsByGame.get(id),rows=gamePlayerStats(summary,players);
+      statsByGame.set(id,rows);
+      const options=rule(id);
+      if(!failed&&(state==='in'||liveGames.has(id))&&options.alerts.length&&automatic()){
+        enqueueAlert(playerAlerts(previous,rows,options.selectedPlayerIds,options.alerts,fantasyPoints),id);
+      }
       historyStatus.set(id,complete?'Latest 60 plays · updated from ESPN':'Latest play only · retrying ESPN play history.');
       const plays=playsFromSummary(summary,last);
       if(plays.length){
-        const result=tracker.ingest(event,plays,{players,settings:settingsForGame(settings,id),complete});
-        if(state==='in'||liveGames.has(id))for(const entry of result.announcements)enqueuePlay(entry);
+        const result=tracker.ingest(event,plays,{players,settings:{mode:'every'},complete});
+        if(state==='in'||liveGames.has(id))for(const entry of result.announcements){
+          const spoken=enqueuePlay(entry);
+          if(!spoken&&options.alerts.includes('injury')&&entry.playerIds.some(id=>options.selectedPlayerIds.includes(id))&&/\binjur(?:y|ies|ed)\b/i.test(entry.raw.text))enqueueAlert(entry.text,id);
+        }
       }
       if(state==='in')liveGames.add(id);
     }catch{
-      if(!disposed&&monitored().includes(id))historyStatus.set(id,'Could not read play history · retrying ESPN.');
+      if(!disposed&&targetIds().includes(id))historyStatus.set(id,'Could not read play history · retrying ESPN.');
     }finally{
       gameRequests.delete(id);
-      if(!disposed&&monitored().includes(id))renderLiveUpdates();
+      if(!disposed&&targetIds().includes(id))renderLiveUpdates();
     }
   }
   async function poll(){
-    if(polling||disposed||(!monitored().length&&!(settings.enabled&&settings.scoreIntervalMinutes&&settings.scoreScope==='all')))return;
+    if(polling||disposed||(!events.length&&!monitored().length&&!(automatic()&&settings.scoreIntervalMinutes&&settings.scoreScope==='all')))return;
     polling=true;
     try{
       const board=await fetchJson(SCOREBOARD_URL);if(disposed)return;
       if(!Array.isArray(board?.events))throw new Error('Invalid ESPN scoreboard');
-      events=board.events;dataFailed=false;paintGameOptions();paintControls();
+      events=board.events.slice();
+      if(outsideEvent&&!events.some(e=>String(e.id)===viewOnly))events.push(outsideEvent);
+      else outsideEvent=null;
+      dataFailed=false;paintGameOptions();paintControls();
       $('liveDataStatus').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`;
-      const targets=rotationEvents();
-      loadRosters(targets);
-      for(const event of targets)void updateGame(event);
-      if(settings.enabled&&settings.scoreIntervalMinutes&&Date.now()>=nextScoreAt){enqueueScores();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;}
+      for(const event of rotationEvents())checkGameAlerts(event);
+      const games=targets();
+      loadRosters(games);
+      for(const event of games)void updateGame(event);
+      if(automatic()&&settings.scoreIntervalMinutes&&Date.now()>=nextScoreAt){enqueueScores();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;}
       paintHero();if($('playByPlayDialog').open)paintPlayers();
     }catch{dataFailed=true;$('liveDataStatus').textContent='Live data interrupted · retrying';status('ESPN is unavailable. Saved plays remain visible; live updates will retry.');paintHero();paintVoiceState();}
     finally{polling=false;}
   }
   const saveFilters=()=>{
     save();
-    removeQueuedSpeech(item=>item.source==='play-by-play'&&!item.shouldPlay?.());
+    removeQueuedSpeech(item=>['play-by-play','dial-alert'].includes(item.source)&&!item.shouldPlay?.());
     paintControls();
   };
+  const stopAutomatic=()=>cancelBrowserSpeech(item=>['play-by-play','score-update','voice-activation','dial-alert'].includes(item.source)||item.key?.startsWith('game-update:auto:'));
+  function setMute(minutes){
+    clearTimeout(muteTimer);
+    mutedUntil=Date.now()+Math.max(0,Number(minutes)||0)*60000;
+    if(muted()){stopAutomatic();muteTimer=setTimeout(()=>setMute(0),Math.max(0,mutedUntil-Date.now()));}
+    paintControls();
+  }
+  function choosePreset(preset){
+    applyPreset(settings,preset);
+    nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;
+    listeningGamesKey='';saveFilters();
+  }
   const setEnabled=value=>{
     const wasEnabled=settings.enabled;
-    settings.enabled=!!value;save();
+    settings.enabled=!!value;save();clearTimeout(muteTimer);mutedUntil=0;
     if(settings.enabled){
       const state=getBrowserSpeechQueueState();
       if(!wasEnabled||state.blocked||(!state.activated&&!state.starting))confirmVoice();
       nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;void poll();
-    }else cancelBrowserSpeech(item=>['play-by-play','score-update','voice-activation'].includes(item.source));
+    }else{
+      stopAutomatic();
+      if($('updatesEnabled')?.checked){$('updatesEnabled').checked=false;$('updatesEnabled').dispatchEvent(new Event('change'));}
+    }
     paintControls();
   };
   const openSettings=section=>{
     paintVoiceList();paintGameOptions();paintListeningGames();loadRosters();paintPlayers();$('playByPlayDialog').showModal();
-    if(section==='players'){$('playerSearch').focus({preventScroll:true});$('playerSelection').scrollIntoView({block:'start'});}
-    if(section==='filters')$('listenFilterHeading').focus();
+    if(!section)$('playByPlayDialog').scrollTop=0;else controls.focus(section);
+    if(section==='players')$('playerSearch').focus({preventScroll:true});
+    if(section==='filters')$('listenFilterHeading').focus({preventScroll:true});
   };
   for(const [value,text] of Object.entries(PLAY_TYPES)){
     const choice=element('label',null),input=element('input',null,{type:'checkbox',value});
-    input.onchange=()=>{settings.playTypes=[...$('playTypes').querySelectorAll('input:checked')].map(control=>control.value);saveFilters();};
+    input.onchange=()=>{settings.preset='custom';listeningGamesKey='';settings.playTypes=[...$('playTypes').querySelectorAll('input:checked')].map(control=>control.value);saveFilters();};
     choice.append(input,document.createTextNode(text));$('playTypes').append(choice);
   }
   for(const button of document.querySelectorAll('[data-play-mode]'))button.onclick=()=>{
-    settings.mode=button.dataset.playMode;
-    if(settings.mode==='every')settings.playTypes=[];
+    settings.preset='custom';settings.mode=button.dataset.playMode;settings.alerts=[];listeningGamesKey='';
+    if(settings.mode!=='touchdowns')settings.playTypes=[];
     saveFilters();setEnabled(true);
     if(settings.mode==='players')openSettings('players');
   };
   $('fieldVoiceToggle').onclick=()=>setEnabled(!settings.enabled);
   $('announcementsToggle').onclick=()=>setEnabled(!settings.enabled);$('playByPlayEnabled').onchange=()=>setEnabled($('playByPlayEnabled').checked);
-  $('defaultPlayMode').onchange=()=>{settings.mode=$('defaultPlayMode').value;saveFilters();};
-  $('listenToFollowed').onclick=()=>{settings.mode='players';saveFilters();setEnabled(true);$('playerSearch').focus();};
+  $('defaultPlayMode').onchange=()=>{settings.preset='custom';settings.mode=$('defaultPlayMode').value;listeningGamesKey='';saveFilters();};
+  $('listenToFollowed').onclick=()=>{settings.preset='custom';settings.mode='players';saveFilters();setEnabled(true);$('playerSearch').focus();};
   $('playByPlayButton').onclick=()=>openSettings();$('choosePlayers').onclick=()=>openSettings('players');$('editPlayFilters').onclick=()=>openSettings('filters');$('closePlayByPlay').onclick=()=>$('playByPlayDialog').close();
   $('playByPlayDuckRadio').onchange=()=>{settings.duckRadio=$('playByPlayDuckRadio').checked;save();const state=getBrowserSpeechQueueState();setRadioDucked(settings.duckRadio&&state.speaking&&state.current?.source!=='voice-command');};
   $('includeRadioGame').onchange=()=>{settings.includeRadioGame=$('includeRadioGame').checked;saveFilters();};
-  $('playByPlayScoreInterval').onchange=()=>{settings.scoreIntervalMinutes=normalizeScoreInterval($('playByPlayScoreInterval').value);save();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;paintControls();};
+  $('playByPlayScoreInterval').onchange=()=>{settings.preset='custom';settings.scoreIntervalMinutes=normalizeScoreInterval($('playByPlayScoreInterval').value);save();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;paintControls();};
   $('playByPlayScoreScope').onchange=()=>{settings.scoreScope=$('playByPlayScoreScope').value;save();};
   onNaturalVoiceStatus(message=>{$('naturalVoiceStatus').textContent=message;});
   $('voiceEngine').onchange=()=>{voiceSettings.engine=$('voiceEngine').value;saveVoiceSettings(voiceSettings);};
@@ -548,7 +622,7 @@ export function installLivePlayByPlay(){
   $('loadNaturalVoice').onclick=async()=>{const button=$('loadNaturalVoice');button.disabled=true;try{await loadNaturalVoice();voiceSettings.engine='natural';voiceSettings.naturalVoice=$('naturalVoice').value;saveVoiceSettings(voiceSettings);paintControls();}catch(error){$('naturalVoiceStatus').textContent=error.message+' Device voice remains available.';}finally{button.disabled=false;}};
   $('voiceSelect').onchange=()=>{voiceSettings.voiceURI=$('voiceSelect').value;saveVoiceSettings(voiceSettings);};
   $('voiceStyle').onchange=()=>{voiceSettings.style=$('voiceStyle').value;saveVoiceSettings(voiceSettings);};
-  $('previewVoice').onclick=()=>playOnDemand('Your football radio companion is ready.',{source:'voice-preview',key:'voice-preview',...playVoiceOptions({},voiceSettings.style)});
+  $('previewVoice').onclick=()=>playOnDemand(commentary(tracker.history(viewedGame).at(-1)||{text:'First down! A gain of 23 yards.',important:true,yards:23},{style:voiceSettings.style,stats:statsByGame.get(viewedGame),points:fantasyPoints}),{source:'voice-preview',key:'voice-preview',...playVoiceOptions({},voiceSettings.style)});
   $('speakLatestPlays').onclick=()=>{const latest=tracker.history(viewedGame).at(-1);if(latest)replayPlay(latest);else status('No plays are available to replay.');};
   $('speakScoresNow').onclick=()=>{unlockBrowserSpeech();enqueueScores({manual:true});};
   $('transcriptGame').onchange=()=>{viewedGame=$('transcriptGame').value;paintHero();};
@@ -562,12 +636,48 @@ export function installLivePlayByPlay(){
   onBrowserSpeechQueueState(paintVoiceState);
   $('resumeVoice').onclick=()=>{if(getBrowserSpeechQueueState().queued)unlockBrowserSpeech();else confirmVoice();};
   globalThis.speechSynthesis?.addEventListener?.('voiceschanged',paintVoiceList);
-  window.addEventListener('nfl-radio:scoreboard',e=>{if(!events.length){events=e.detail.events||[];paintGameOptions();paintHero();paintControls();}void poll();});
+  window.addEventListener('nfl-radio:scoreboard',e=>{if(!events.length){events=(e.detail.events||[]).slice();paintGameOptions();paintHero();paintControls();}void poll();});
   window.addEventListener('nfl-radio:rotation',()=>{paintGameOptions();paintHero();paintControls();if($('playByPlayDialog').open)paintPlayers();void poll();});
   window.addEventListener('nfl-radio:broadcast',()=>{paintListeningGames();paintVoiceState();});
   window.addEventListener('nfl-radio:recaps',event=>{recapsEnabled=event.detail.enabled;paintVoiceState();});
-  window.addEventListener('nfl-radio:inspect',e=>{viewedGame=String(e.detail.gameId);paintGameOptions();paintHero();statsView.open();});
-  window.addEventListener('nfl-radio:selection',e=>{viewedGame=String(e.detail.gameId);paintGameOptions();paintHero();});
+  function viewGame({gameId,event},inspect=false){
+    const id=String(gameId||'');
+    events=currentBoard();outsideEvent=null;
+    if(event&&String(event.id)===id&&!events.some(e=>String(e.id)===id)){outsideEvent=event;events.push(event);}
+    viewOnly=monitored().includes(id)?'':id;
+    viewedGame=id;paintGameOptions();paintHero();
+    if(inspect)statsView.open();
+    const game=currentEvent();
+    if(game){loadRosters([game]);void updateGame(game);}
+  }
+  window.addEventListener('nfl-radio:view',e=>viewGame(e.detail));
+  window.addEventListener('nfl-radio:inspect',e=>viewGame(e.detail,true));
+  window.addEventListener('nfl-radio:selection',e=>viewGame(e.detail));
+  window.addEventListener('nfl-radio:announcer',({detail})=>{
+    const {enabled,mode,preset,repeat,muteMinutes,section}=detail;
+    if(preset)choosePreset(preset);
+    if(['every','players','touchdowns'].includes(mode)){
+      settings.mode=mode;settings.playTypes=[];settings.alerts=[];settings.preset='custom';
+      if(mode==='touchdowns'){
+        settings.modeByGame=Object.create(null);settings.overrides=Object.create(null);listeningGamesKey='';
+        settings.scoreIntervalMinutes=0;
+        if($('updatesEnabled')?.checked){$('updatesEnabled').checked=false;$('updatesEnabled').dispatchEvent(new Event('change'));}
+      }
+      saveFilters();
+    }
+    if(typeof enabled==='boolean'||mode)setEnabled(enabled??true);
+    if(muteMinutes!=null)setMute(muteMinutes);
+    if(repeat)$('speakLatestPlays').click();
+    if(section)openSettings(section);
+  });
+  window.addEventListener('nfl-radio:player-announcement',e=>enqueueAlert(e.detail.text));
+  window.addEventListener('nfl-radio:players-mode',()=>emit('announcer',{mode:'players',enabled:true}));
+  window.addEventListener('nfl-radio:player-voice',()=>{paintControls();paintTranscript();});
+  window.addEventListener('nfl-radio:preferences',()=>{
+    stopAutomatic();settings=readPlayByPlaySettings();voiceSettings=readVoiceSettings();
+    nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;
+    listeningGamesKey='';paintVoiceList();paintGameOptions();paintControls();paintHero();void poll();
+  });
   window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){settings=readPlayByPlaySettings();paintControls();if($('playByPlayDialog').open)paintPlayers();}if(e.key===`${storagePrefix}:rotation`){paintGameOptions();paintHero();paintControls();void poll();}});
   const reconnect=()=>{if(settings.enabled||recapsEnabled)resumeBrowserSpeech();void poll();};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect();});

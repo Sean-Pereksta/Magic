@@ -1,6 +1,9 @@
+import {STYLES} from './announcer.mjs';
 const KEY='nfl-dial:voice';
 export function readVoiceSettings(storage=globalThis.localStorage){
-  try{const saved=JSON.parse(storage?.getItem(KEY)||'null')||{};return {voiceURI:typeof saved.voiceURI==='string'?saved.voiceURI:'',style:saved.style==='excited'?'excited':'normal',...(saved.engine==='natural'?{engine:'natural',naturalVoice:['af_heart','am_fenrir'].includes(saved.naturalVoice)?saved.naturalVoice:'af_heart'}:{})};}
+  try{const saved=JSON.parse(storage?.getItem(KEY)||'null')||{};return {voiceURI:typeof saved.voiceURI==='string'?saved.voiceURI:'',style:Object.hasOwn(STYLES,saved.style)?saved.style:'normal',
+    ...Object.fromEntries([['speed',.65,1.5],['pitch',.6,1.4],['volume',0,1],['energy',0,1]].flatMap(([key,min,max])=>Number.isFinite(saved[key])?[[key,Math.min(max,Math.max(min,saved[key]))]]:[])),
+    ...(saved.engine==='natural'?{engine:'natural',naturalVoice:['af_heart','am_fenrir'].includes(saved.naturalVoice)?saved.naturalVoice:'af_heart'}:{})};}
   catch{return {voiceURI:'',style:'normal'};}
 }
 export function saveVoiceSettings(settings,storage=globalThis.localStorage){try{storage?.setItem(KEY,JSON.stringify(settings));}catch{}}
@@ -10,5 +13,9 @@ export function chooseVoice(voices=[],preferredURI=''){
   return voices.find(v=>preferredURI&&v.voiceURI===preferredURI)||englishVoices(voices)[0]||voices.find(v=>v.default)||null;
 }
 export function playVoiceOptions({important=false}={},style='normal'){
+  if(style==='dramatic')return {rate:important?1.1:.98,pitch:important?1.1:.97};
+  if(style==='brief')return {rate:1.14,pitch:1};
+  if(style==='conversational')return {rate:1,pitch:1.02};
+  if(style==='analytical'||style==='fantasy')return {rate:1.03,pitch:1};
   return style==='excited'?{rate:important?1.13:1.1,pitch:important?1.08:1.02}:{rate:important?1.06:1.08,pitch:important?1.03:1};
 }

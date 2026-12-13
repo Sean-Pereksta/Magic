@@ -31,17 +31,17 @@ export function loadNaturalVoice(){
  // Allow retry after synchronous worker-construction failures as well.
  loading.catch(()=>{loading=null;});return loading;
 }
-export function tryNaturalSpeech(text,{voice='af_heart',rate=1,onStart,onEnd,onFallback}={}){
+export function tryNaturalSpeech(text,{voice='af_heart',rate=1,volume=1,onStart,onEnd,onFallback}={}){
  if(!ready||!worker||context?.state!=='running')return null;
- const id=++serial;let source=null,done=false;
- const cleanup=()=>{clearTimeout(timer);if(pending?.id===id)pending=null;if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();source=null;}};
+ const id=++serial;let source=null,gain=null,done=false;
+ const cleanup=()=>{clearTimeout(timer);if(pending?.id===id)pending=null;if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();gain?.disconnect();source=null;}};
  const fallback=()=>{if(done)return;done=true;cleanup();onFallback?.();};
  const timer=setTimeout(()=>reset('Natural voice was too slow.'),20000);
  pending={id,fallback,play(data){
   if(done)return;clearTimeout(timer);
   try{
    const buffer=context.createBuffer(1,data.samples.length,data.rate);buffer.copyToChannel(data.samples,0);
-   source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+   source=context.createBufferSource();source.buffer=buffer;gain=context.createGain();gain.gain.value=volume;source.connect(gain);gain.connect(context.destination);
    source.onended=()=>{if(done)return;done=true;cleanup();onEnd?.();};source.start();onStart?.();
   }catch{fallback();}
  }};

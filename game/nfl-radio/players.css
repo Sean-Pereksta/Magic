@@ -1,0 +1,98 @@
+/* Keep the dashboard responsive when it moves into a narrower game panel. */
+#gamePlayerStats {
+ --tint:color-mix(in srgb,var(--accent) 10%,var(--panel));
+ border:0;background:transparent;color:var(--ink);margin:12px 0;padding:0;container-type:inline-size;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+#gamePlayerStats>summary {padding-block:12px}
+#playerMount #gamePlayerStats>summary {display:none}
+#gamePlayerStats [hidden]{display:none!important}
+#gamePlayerStats :is(input:not([type=checkbox]),select,button){min-height:44px;max-width:100%;min-width:0}
+#gamePlayerStats :is(select,input:not([type=checkbox])){padding:8px 10px;width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+#gamePlayerStats input:not([type=checkbox]){font-size:1rem}
+#gamePlayerStats button{font-size:.84rem}
+#gamePlayerStats :is(label,summary){min-height:44px;cursor:pointer}
+#gamePlayerStats label{display:flex;align-items:center;gap:9px;font-size:.86rem}
+#gamePlayerStats input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px;flex:none}
+#gamePlayerStats .playersBody>details>summary{font-size:.86rem;color:var(--muted);font-weight:650;padding:12px 1px}
+#gamePlayerStats .playersBody>details[open]>summary{color:var(--ink)}
+#gamePlayerStats .playersBody>details[open]{padding:0 12px 12px;border-radius:12px;background:var(--panel)}
+#gamePlayerStats .groupBar{display:flex;gap:8px;align-items:center}
+#gamePlayerStats .groupBar :is(select,input){flex:1;font-weight:650}
+#gamePlayerStats .groupBar button{color:var(--accent);white-space:nowrap}
+#gamePlayerStats .groupEditor .groupBar{margin-bottom:8px}
+#gamePlayerStats .playerScore{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;padding:16px;gap:10px;border-radius:18px;background:linear-gradient(120deg,var(--tint),var(--panel));margin:4px 0 8px}
+#gamePlayerStats .playerScore small,#gamePlayerStats .matchScore small{display:block;color:var(--muted);font-size:.76rem}
+#gamePlayerStats .playerScore>small{grid-column:1/-1}
+#gamePlayerStats .playerSum span,#gamePlayerStats .matchScore span{font-weight:700;font-size:.86rem}
+#gamePlayerStats .playerSum strong,#gamePlayerStats .matchScore strong{display:block;font-size:2rem;letter-spacing:-.05em;color:var(--accent)}
+#gamePlayerStats .playerStates{display:flex;gap:6px;justify-content:space-between;font-size:.75rem;text-align:center;color:var(--muted)}
+#gamePlayerStats .playerStates b{font-size:1.25rem;display:block;color:var(--ink)}
+#gamePlayerStats .matchScore{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:center;margin-top:12px}
+#gamePlayerStats .matchScore div+div{border-left:1px solid var(--line)}
+#gamePlayerStats .pointHistory ol{list-style:none;padding:0;max-height:16rem;overflow:auto}
+#gamePlayerStats .pointHistory li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:.83rem;padding:8px 0;border-bottom:1px solid var(--line)}
+#gamePlayerStats .pointHistory time{color:var(--muted)}
+#gamePlayerStats .pointHistory b{color:var(--accent)}
+#gamePlayerStats .statsControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:4px}
+#gamePlayerStats .statsControls input{grid-column:1/-1}
+#gamePlayerStats .statsControls select{font-size:.88rem}
+#gamePlayerStats .scoreWeights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;margin-bottom:10px}
+#gamePlayerStats .scoreWeights input{margin-left:auto;width:6rem}
+#gamePlayerStats .scoreWeights input:disabled{opacity:1;border-color:transparent;text-align:right}
+#gamePlayerStats .leaderChoices{display:block;padding:0;margin:0}
+#gamePlayerStats .statPicker{margin:0}
+#gamePlayerStats .statPickerList{max-height:min(45dvh,360px)}
+#gamePlayerStats .statsLeaders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#gamePlayerStats .statLeader{background:var(--panel);font-size:.78rem;padding:10px}
+#gamePlayerStats .statLeader strong{color:var(--accent)}
+#gamePlayerStats .statsPlayers{display:grid;gap:8px;max-height:none;overflow:visible;min-width:0;grid-template-columns:minmax(0,1fr)}
+#gamePlayerStats .playerRow{display:flex;border-radius:16px;padding:10px;background:var(--panel);gap:5px;align-items:start}
+#gamePlayerStats .statPlayer{flex:1;min-width:0;padding:0;border:0;background:transparent}
+#gamePlayerStats .statPlayer summary{list-style:none;align-items:center;display:flex;gap:5px 8px}
+#gamePlayerStats .statPlayer summary::before,#gamePlayerStats .statPlayer summary::-webkit-details-marker{display:none}
+#gamePlayerStats .playerIdentity{flex:1 1 118px;display:grid;gap:3px}
+#gamePlayerStats .playerIdentity strong{font-size:.94rem;font-weight:740}
+#gamePlayerStats .playerIdentity small{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.75rem}
+#gamePlayerStats .playerPhoto{width:44px;height:44px;object-fit:cover;border-radius:50%;background:var(--tint)}
+#gamePlayerStats .playerLogo{width:18px;height:18px;object-fit:contain}
+#gamePlayerStats .fantasyTotal{color:var(--accent);font-size:.81rem;font-weight:800;margin:0}
+#gamePlayerStats :is(.statLine,.statValues dt,.lastTouch){color:var(--muted);font-size:.78rem;line-height:1.4}
+#gamePlayerStats .lastTouch{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex-basis:100%}
+#gamePlayerStats .statPlayer[open] .lastTouch{display:none}
+#gamePlayerStats .playerActions{display:flex;gap:2px;flex-direction:column}
+#gamePlayerStats :is(.voicePlayer,.followPlayer){width:44px;height:44px;background:transparent;border:1px solid var(--line);padding:0;display:grid;place-items:center;color:var(--muted);border-radius:50%;font-size:1.25rem}
+#gamePlayerStats .voicePlayer svg{height:19px;width:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#gamePlayerStats :is(.voicePlayer,.followPlayer)[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--tint)}
+#gamePlayerStats [data-format=compact] .playerActions{flex-direction:row}
+#gamePlayerStats [data-format=compact] .playerRow{padding:6px 9px}
+#gamePlayerStats [data-format=compact] .statLine{display:none}
+#gamePlayerStats .playerTable{width:100%;border-collapse:collapse;text-align:right;font-size:.8rem}
+#gamePlayerStats .playerTable :is(td,th){padding:4px 2px;border-bottom:1px solid var(--line)}
+#gamePlayerStats .playerTable :is(td,th):first-child{text-align:left}
+#gamePlayerStats .playerTable th button{border:0;background:none;padding:0;color:var(--muted);min-width:44px}
+#gamePlayerStats .playerTable th[aria-sort] button{color:var(--accent)}
+#gamePlayerStats .playerTable td:last-child{width:46px}
+#gamePlayerStats .playerTable summary{font-weight:650;padding:10px 0}
+#gamePlayerStats .playerTable td:nth-child(4){font-weight:800;color:var(--accent)}
+#gamePlayerStats .morePlayers{display:block;margin:12px auto}
+@container(min-width:620px){
+ #gamePlayerStats .statsControls{grid-template-columns:1.6fr repeat(4,1fr)}
+ #gamePlayerStats .statsControls input{grid-column:auto}
+ #gamePlayerStats .statsPlayers[data-format=cards]{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #gamePlayerStats .leaderChoices label{display:inline-flex;margin-right:14px}
+}
+@container(max-width:325px){
+ #gamePlayerStats .statsLeaders{grid-template-columns:minmax(0,1fr)}
+ #gamePlayerStats .playerScore{grid-template-columns:1fr}
+ #gamePlayerStats .playerTable th button{font-size:.76rem;min-width:38px}
+}
+#gamePlayerStats .groupEditor{background:var(--panel);border-radius:14px;padding:12px;margin-block:8px}
+#gamePlayerStats .playerTools{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:6px}
+#gamePlayerStats .playerTools details>summary{padding-block:12px;font-size:.82rem;color:var(--muted);cursor:pointer;min-height:44px}
+#gamePlayerStats .playerTools:has([open]){display:block}
+#gamePlayerStats .playerTools:has([open]) details:not([open]){display:none}
+#gamePlayerStats .playerTools details[open]{background:var(--panel);border-radius:14px;padding:0 12px 12px}
+#gamePlayerStats .groupBar button{padding-inline:10px}
+#gamePlayerStats .groupBar select{max-width:100%;text-overflow:ellipsis}
+#gamePlayerStats .groupBar{margin-bottom:10px}
