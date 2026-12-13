@@ -1383,7 +1383,22 @@ export class Renderer {
   effect(c, e, time, ground) {
     if (this.stage && (e.type==='summon-depart'||e.subtype==='goblin'&&e.type==='summon-arrive')) return;
     if (isWorldEffect(e)) { drawWorldEffect(c,e,time,ground,this.effectBudget,this.worldEffectOptions); return; }
-    if (e.type === 'combat-burst') { drawCombatBurst(c, e, time, ground, this.effectBudget); return; }
+    if (e.type === 'combat-burst') { if (this.stage && e.cast) return; drawCombatBurst(c, e, time, ground, this.effectBudget); return; }
+    if (e.type==='tree' && e.abilityId==='bramble-bed'){
+      // Thorn marks replace the healing crosses inherited from the zone type.
+      if(!ground)return;
+      const hostile=e.team!==this.effectBudget.viewerTeam;
+      const tone=hostile?'#ff6678':'#b9df57';
+      c.save();
+      c.globalAlpha=.13;disc(c,tone,e.x,e.y,e.r);
+      c.globalAlpha=.8;ring(c,tone,e.x,e.y,e.r,3);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,x=e.x+Math.cos(a)*e.r*.97,y=e.y+Math.sin(a)*e.r*.97;
+        diamond(c,x,y,4,7,tone,'#303721');
+      }
+      c.restore();return;
+    }
+    if(this.stage&&e.type==='tree'&&e.abilityId==='healing-tree'&&!ground)return;
     if(drawExpansionEffect(c,e,time,ground,this.effectBudget))return;
     drawSpellAccent(c, e, time, ground, this.effectBudget);
     if (e.type === 'flame') return;

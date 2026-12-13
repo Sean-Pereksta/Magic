@@ -4,7 +4,7 @@ A stylized 3D MOBA with solo and online play at `/game/CatLanes.html`. Standard 
 
 ## Your first match
 
-Use the hero hall to inspect the 3D cast, plan talent picks and pin a recipe. Select a lane or use Draft to choose a solo lineup. Training lets you practice without overwriting a saved solo match. Career records finished games on the current device.
+Use the hero hall to inspect the 3D cast, plan talent picks and pin a recipe. Tap an ability icon or press **Q**, **E**, **R** or **F** to replay that cast on the selected hero. **P** shows the passive. Reduced motion and the illustrated fallback keep the descriptions available without playing the animation. Select a lane or use Draft to choose a solo lineup. Training lets you practice without overwriting a saved solo match. Career records finished games on the current device.
 
 Grubnak is a tank who commands goblins. Q recruits troops or heals the army at capacity. Tap the E button to regroup, double tap to charge, or drag to an enemy, ally or location to attack, protect or defend. On a keyboard aim E with the mouse or press Shift+E to regroup. R leaps into the fight. F calls nine temporary reinforcements, including a Brute, for 12 seconds. The army panel shows capacity, health, orders and morale. A fallen warlord loses his army.
 
@@ -203,6 +203,8 @@ An unfinished solo match saves locally every ten seconds and when pausing or lea
 The results screen records hero and structure damage, effective healing, absorbed shielding, personal gold, lane/jungle last hits, assists, objectives, shutdowns, and streaks. Match badges highlight those contributions. Completing a match earns per-hero mastery that unlocks armor tints, trails, portrait treatments, and victory colors. Mastery never changes combat stats, and each completed match is credited once. Saves, settings, and mastery belong to the current browser/origin; they are not cloud-synced. When browser storage is unavailable, the game remains playable and reports the persistence limitation.
 
 ## Files and hosting
+
+The hero hall and battlefield share the effects in `spell-display.mjs` and the four `spells-*.mjs` modules. The simulation records the resolved cast separately from the next attack animation. Each cast can use up to 56 instanced parts at normal quality, 24 at low quality and 10 with reduced motion. Projectiles follow the simulation and impacts start at the struck unit.
 
 The battle canvas combines an orthographic WebGL layer with a transparent HUD for fog, aim, warnings and feedback. `battlefield.mjs` batches shared geometries in `models3d.mjs`, and `terrain3d.mjs` builds a textured world with animated water and foliage. `renderer.mjs` also supplies a software-compatible 2D path. The menu shares the same character rigs. `score.mjs` synthesizes the score and horns. `icons.mjs` draws hero, equipment and talent art. The WebGL smoke test verifies a horde, projection and draw-state isolation before the compatibility suite runs across desktop, phone orientations and the offline pack.
 

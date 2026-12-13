@@ -1,6 +1,7 @@
 import {HEROES} from './data.mjs';
 import * as T from './three.mjs';
 import {makeModel, animateModel} from './models3d.mjs';
+import {SpellDisplay} from './spell-display.mjs';
 import {dusk} from './kingdom.mjs';
 
 // A single WebGL context photographs the cast into tiny portrait canvases
@@ -42,7 +43,20 @@ function makeHall(canvas){
   draw.setClearColor(0,0);
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(28,1,2,620);
   const studio=new T.Scene(),lens=new T.OrthographicCamera(-27,27,27,-27,1,350);
-  const models=new Map();
+  const models=new Map(),fx=new SpellDisplay(stage);
+  const duration=.9;
+  const wideGestures=new Set(['dragon-flight','dragon-shield','sky-cleave','royal-quake',
+    'wingburst','winterfall','bolt-sentry','anchorline','captains-wake','bronze-peal',
+    'clapper-charge','warlord-command','kings-landing']);
+  const smooth=t=>t*t*(3-2*t);
+  let demo=null,viewMix=0;
+  function clearDemo(){
+    if(!demo)return;
+    fx.clear();demo=null;
+    delete hero.unit.visualAction;
+    glow.color.set(HEROES[hero.unit.heroId].color);
+    menu.classList.remove('demonstrating');
+  }
   function actor(id,cosmetics={}){
     const key=id+':'+(cosmetics.armorTint||'');
     if(!models.has(key)){
@@ -101,12 +115,14 @@ function makeHall(canvas){
   for(const portrait of document.querySelectorAll('#hero-grid canvas'))portrait.classList.add('developing');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let hero,angle=-.28,drag,enter=0,last=0,request=0;
-  const clock={time:0,units:[]};
+  const clock={time:.25,units:[]};
   function photograph(id){
     const {mesh,unit}=actor(id);
     const oldRotation=mesh.rotation.y;
     studio.add(mesh);mesh.rotation.y=-.24;
-    animateModel(mesh,unit,.3,{time:.3,units:[unit]});
+    // Never capture the current cast or its transient effects in a card.
+    const still={...unit,visualAction:null};
+    animateModel(mesh,still,.3,{time:.3,units:[still]});
     const face=document.createElement('canvas');
     face.width=face.height=144;
     const w=canvas.width,h=canvas.height;
@@ -130,26 +146,51 @@ function makeHall(canvas){
     const width=canvas.clientWidth,height=canvas.clientHeight;
     if(!width||!height)return;
     const elapsed=now-last;
-    if(elapsed<(drag?12:32)){schedule();return;}
+    if(last&&elapsed<((drag||demo)?12:32)){schedule();return;}
+    const dt=last?Math.max(0,Math.min(.09,elapsed*.001)):0;
     last=now;
+    if(!reduce.matches)clock.time+=dt;
     const ratio=Math.min(window.devicePixelRatio||1,1.7,Math.sqrt(640000/(width*height)));
     const w=Math.max(144,Math.round(width*ratio)),h=Math.max(144,Math.round(height*ratio));
-    if(w!==canvas.width||h!==canvas.height){
-      draw.setSize(w,h,false);camera.aspect=width/height;
-      const distance=Math.max(228,215/camera.aspect);
-      camera.position.set(0,35+distance*.22,distance);camera.lookAt(0,35,0);
-      camera.updateProjectionMatrix();
-    }
+    if(w!==canvas.width||h!==canvas.height)draw.setSize(w,h,false);
     for(let i=0;i<3&&queue.length;i++)photograph(queue.shift());
-    const time=clock.time=reduce.matches ? .25 : now*.001;
-    const cast=hero.unit.visualAction;
-    const burst=cast?Math.sin(Math.PI*Math.min(1,Math.max(0,(time-cast.startedAt)/cast.duration))):0;
-    glow.intensity=670+burst*4500;
+    const time=clock.time;
+    if(demo){
+      if(demo.started==null){
+        demo.started=time;
+        hero.unit.visualAction={kind:'cast',startedAt:time,duration,abilityId:demo.ability.id};
+      }
+      if(time-demo.started>=duration)clearDemo();
+    }
+    const age=demo?time-demo.started:0;
+    // Ease back a little and raise the eye for the floor sigils. Retain the
+    // angle set by a player's drag. The central subject never leaves its frame.
+    const fade=demo?smooth(Math.min(1,(duration-age)/.28)):0;
+    const rise=demo?smooth(Math.min(1,age/.18)):0;
+    viewMix=demo?fade*(demo.from+(1-demo.from)*rise):0;
+    const aspect=width/height;
+    // Long overhead swings need additional space on the weapon side of a
+    // portrait viewport. Preserve the neutral center for radial spells.
+    const narrow=Math.max(0,Math.min(1,(1.25-aspect)*4));
+    const swing=demo?.wide?viewMix*narrow:0;
+    const distance=Math.max(228,215/aspect)*(1+viewMix*.27+swing*.07);
+    const lookX=-13*swing*Math.cos(angle+.28),lookY=35+viewMix;
+    camera.aspect=aspect;
+    camera.position.set(lookX,lookY+distance*(.22+.10*viewMix),distance);
+    camera.lookAt(lookX,lookY,0);
+    camera.updateProjectionMatrix();
+    const burst=Math.sin(Math.PI*age/duration);
+    glow.intensity=670+burst*2650;
     trail.scale.setScalar(1+burst*.34);
-    const entry=reduce.matches?0:Math.pow(1-Math.min(1,(now-enter)/520),3);
-    hero.mesh.rotation.y=angle+entry*.98+Math.sin(time*.56)*.08;
+    const entry=reduce.matches?0:Math.pow(1-Math.min(1,(time-enter)/.52),3);
+    const yaw=angle+entry*.98+Math.sin(time*.56)*.08;
+    hero.mesh.rotation.y=yaw-(demo?.turn||0)*viewMix;
     hero.mesh.position.y=entry*5;
     animateModel(hero.mesh,hero.unit,time,clock);
+    if(demo){
+      hero.unit.angle=Math.PI*.5-hero.mesh.rotation.y;
+      fx.preview(hero.unit,demo.ability,age,hero.unit.angle);
+    }
     for(let i=0;i<trail.children.length;i++){
       const a=i*2.4+time*.27;
       const orb=trail.children[i];orb.position.set(Math.sin(a)*34,(i*7+time*9)%78,Math.cos(a)*26-8);
@@ -162,22 +203,34 @@ function makeHall(canvas){
   canvas.onpointermove=e=>{if(drag){angle=drag.angle+(e.clientX-drag.x)*.017;schedule();}};
   canvas.onlostpointercapture=()=>{drag=null;};
   canvas.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();angle+=e.key==='ArrowLeft'?-.3:.3;schedule();}};
-  document.addEventListener('visibilitychange',schedule);
+  function visibility(){
+    if(menu.hidden||document.hidden){
+      cancelAnimationFrame(request);request=0;last=0;
+      if(menu.hidden)clearDemo();
+    }else schedule();
+  }
+  document.addEventListener('visibilitychange',visibility);
+  reduce.addEventListener('change',()=>{if(reduce.matches)clearDemo();schedule();});
   canvas.addEventListener('webglcontextrestored',schedule);
   new ResizeObserver(schedule).observe(canvas);
-  new MutationObserver(schedule).observe(menu,{attributeFilter:['hidden']});
+  new MutationObserver(visibility).observe(menu,{attributeFilter:['hidden']});
   const choose=(id,cosmetics)=>{
+    clearDemo();viewMix=0;
     if(hero)stage.remove(hero.mesh);
     const pending=queue.indexOf(id);
     if(pending>0){queue.splice(pending,1);queue.unshift(id);}
     hero=actor(id,cosmetics);stage.add(hero.mesh);clock.units=[hero.unit];
-    enter=performance.now();angle=-.28;
+    enter=clock.time;angle=-.28;
     glow.color.set(HEROES[id].color);runes.color.set(HEROES[id].color).multiplyScalar(1.55);
     schedule();
   };
   choose.cast=ability=>{
-    if(reduce.matches||!hero)return;
-    hero.unit.visualAction={kind:'cast',startedAt:performance.now()*.001,duration:.8,abilityId:ability.id};
+    if(!hero||menu.hidden||document.hidden)return;
+    clearDemo();
+    if(!ability||reduce.matches){schedule();return;}
+    const turn=Math.abs(angle+.28)<.02&&ability.type!=='self' ? .48 : 0;
+    demo={ability,turn,started:null,from:viewMix,wide:wideGestures.has(ability.id)};
+    menu.classList.add('demonstrating');
     glow.color.set(ability.color||HEROES[hero.unit.heroId].color);
     schedule();
   };

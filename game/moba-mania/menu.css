@@ -290,3 +290,13 @@
 #end-record h3{color:#ffda91;font:700 18px Georgia,serif}
 #end-record b{color:#fff4d0}
 @media(max-width:580px){.hall nav button{padding-inline:3px;font-size:11px}}
+
+/* Keep the live spell unobstructed. The selected button echoes its hue. */
+#menu-screen.demonstrating #turn-hint{visibility:hidden}
+#menu-screen.demonstrating #hall-skills button[aria-pressed=true]{
+ box-shadow:0 0 0 2px #14284d,0 0 0 3px var(--tone),0 0 22px var(--tone);
+}
+#menu-screen.demonstrating #hall-view:before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse,#06152b77,transparent 72%);
+}

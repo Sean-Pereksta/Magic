@@ -281,7 +281,7 @@ export class Game {
     theme=COMBAT_COLORS[theme]?theme:'steel';
     const interval=fx==='hit'?.055:fx==='heal'?.18:fx==='shield-hit'?.09:0;
     if(interval&&this.effects.some(e=>e.type==='combat-burst'&&e.fx===fx&&e.theme===theme&&e.visibilityId===target.id&&e.maxLife-e.life<interval))return null;
-    const life=fx==='death'||fx==='shield-break'?.65:fx==='heal'?.6:fx==='cast'?.4:.38;
+    const life=fx==='death'||fx==='shield-break'?.65:fx==='heal'?.6:fx==='cast'?.9:.38;
     // Visual scatter must never consume the battle RNG or an entity/event ID.
     const seed=(Math.imul(target.id||0,73856093)^Math.imul(source?.id||0,19349663)^Math.imul(Math.round(this.time*1000),83492791)^Math.imul(Math.round(target.x),31)^Math.round(target.y)^Math.imul(fx.length,2654435761))>>>0;
     const visibleTo=[0,1].filter(team=>this.canSee(team,target));
@@ -672,7 +672,11 @@ export class Game {
       default:if(!castFrontierSkill(this,hero,a,{at,angle,power,area,shieldAmount,zone})&&!castResonanceSkill(this,hero,a,{aim,angle,at,power,area,shieldAmount,zone})&&!castExpansionSkill(this,hero,a,{aim,angle,at,power,area,shieldAmount,zone}))castHeroSkill(this,hero,a,{aim,angle,at,power,area,shieldAmount,zone});break;
     }
     if(a.mobility||['rift-step','sky-cleave'].includes(a.id)){hero.visualAction.toX=hero.x;hero.visualAction.toY=hero.y;hero.visualAction.snapMotion=true;}
-    this.combatBurst(hero,hero,'cast',this.combatTheme(hero),.8,{angle,abilityId:a.id});
+    this.combatBurst(hero,hero,'cast',this.combatTheme(hero),.8,{
+      // Basic attacks can replace visualAction on the next tick. Preserve the
+      // resolved endpoints and talent-adjusted radius for the cast's own life.
+      angle,abilityId:a.id,cast:{...hero.visualAction,radius:a.radius}
+    });
     const control=hero.isPlayer?this.controlFor(hero):null;
     if(control&&a.id!=='warlord-command'){
       control.moveTarget=null;
@@ -724,7 +728,7 @@ export class Game {
       props.slow=scaled.extra.factor;props.slowDuration=scaled.duration;
     }
     if(props.burn||props.poison||props.slow)props.itemScaled=true;
-    const p={id:this.nextId++,x:hero.x+Math.cos(angle)*(hero.r+8),y:hero.y+Math.sin(angle)*(hero.r+8),prevX:hero.x,prevY:hero.y,angle,
+    const p={id:this.nextId++,abilityId:this._castSource?.visualAction?.abilityId,x:hero.x+Math.cos(angle)*(hero.r+8),y:hero.y+Math.sin(angle)*(hero.r+8),prevX:hero.x,prevY:hero.y,angle,
       vx:Math.cos(angle)*props.speed,vy:Math.sin(angle)*props.speed,team:hero.team,ownerId:hero.id,sourceId:hero.id,sourceKind:hero.kind,life:props.range/props.speed,hit:new Set(),theme:this.combatTheme(hero,props.damageType||'magic',{basic:props.type==='arrow'||props.type==='longshot'}),...props};
     this.projectiles.push(p);return p;
   }

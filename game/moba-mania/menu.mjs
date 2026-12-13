@@ -101,6 +101,16 @@ export function launchMenu(profile,select,legacyPortrait){
     const body=$('guidebook-body');body.replaceChildren();populate(body);
     $('guidebook').showModal();body.scrollTop=0;
   };
+  // Mirror the match hotkeys only while the gallery owns the screen.
+  document.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.repeat||event.altKey||event.metaKey||event.ctrlKey||
+       $('menu-screen').hidden||document.querySelector('dialog[open]')||
+       event.target.closest?.('input,select,textarea,[contenteditable]'))return;
+    const slot=['KeyP','KeyQ','KeyE','KeyR','KeyF'].indexOf(event.code);
+    if(slot<0)return;
+    event.preventDefault();
+    $('hall-skills').children[slot]?.click();
+  });
   $('open-draft').onclick=()=>open('Solo draft',draftRoom);
   $('difficulty').addEventListener('change',syncDraft);
   $('open-armory').onclick=()=>open('Grand Armory · '+active.name,armory);
@@ -136,7 +146,9 @@ export function selectHero(id,profile,legacyPortrait){
   choices.forEach((obj,i)=>{
     if(!obj)return;
     const key='PQERF'[i],button=element('button');
-    button.title=obj.name;button.setAttribute('aria-label',obj.name);button.style.setProperty('--tone',obj.color||active.color);
+    button.title=key+' · '+obj.name;
+    button.setAttribute('aria-keyshortcuts',key);
+    button.setAttribute('aria-label',i?'Demonstrate '+obj.name:'Inspect '+obj.name);button.style.setProperty('--tone',obj.color||active.color);
     button.append(icon(i?'ability':'passive',i?obj:{...obj,color:active.color}),element('kbd',key));
     $('hall-skills').append(button);
     const describe=()=>{
@@ -145,7 +157,12 @@ export function selectHero(id,profile,legacyPortrait){
         element('h3',obj.name),element('p',obj.description));
     };
     if(!i)describe();
-    button.onclick=()=>{describe();if(i)previewCast(obj);skill.scrollIntoView({block:'nearest'});};
+    button.onclick=()=>{
+      describe();previewCast(i?obj:null);
+      // Scroll the independent info panel only, never the stage or page.
+      const panel=info.closest('.hall-info');
+      panel.scrollTop+=skill.getBoundingClientRect().top-panel.getBoundingClientRect().top-14;
+    };
   });
   const cosmetics=heroCosmetics(profile,id);
   legacyPortrait($('hall-fallback'),id,192,cosmetics);

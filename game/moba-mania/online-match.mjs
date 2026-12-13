@@ -176,6 +176,9 @@ export class OnlineMatch {
       if (game.winner !== null && effect.type === 'structure-collapse' && effect.kind === 'core') return true;
       if (effect.type === 'reward-gold' && effect.ownerId !== player.id) return false;
       if (!pointVisible(effect)) return false;
+      const a = effect.cast;
+      if (a && effect.team !== team && (!effect.visibleTo?.includes(team) ||
+        !pointVisible({x:a.fromX,y:a.fromY}) || !pointVisible({x:a.toX,y:a.toY}))) return false;
       const targetId = effect.visibilityId ?? effect.followId;
       return targetId == null || visible.has(targetId) || !alive.has(targetId) && effect.visibleTo?.includes(team);
     });

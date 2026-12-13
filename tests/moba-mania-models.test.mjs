@@ -67,3 +67,40 @@ test('camps, lane regiments, summons, goblin jobs and river bosses have distinct
   }
   assert.ok(geometries.size<=10,'keep geometries shared for low draw-call counts');
 });
+
+test('independent silhouettes survive coarse projection from front, side and back',()=>{
+  // Project visible meshes at half a texel per world unit without color,
+  // using the same inclination as the battlefield. Each bit is a footprint
+  // of a visible part. This catches accidental palette-only duplicates.
+  const slope=.78,forward=Math.sqrt(1-slope*slope);
+  for(const angle of [0,Math.PI/2,Math.PI]){
+    const silhouettes=new Map();
+    for(const heroId of Object.keys(HEROES)){
+      const u={...base,heroId,kind:'hero'};
+      const model=makeModel(u);
+      animateModel(model,u,1,game);
+      model.rotation.y=angle;
+      model.updateMatrixWorld(true);
+      const pixels=new Set();
+      let parts=0;
+      model.traverseVisible(node=>{
+        if(!node.isMesh)return;
+        parts++;
+        const m=node.matrixWorld.elements;
+        const positions=node.geometry.attributes.position;
+        for(let j=0;j<positions.count;j++){
+          const x=positions.getX(j),y=positions.getY(j),z=positions.getZ(j);
+          const side=m[0]*x+m[4]*y+m[8]*z+m[12];
+          const up=m[1]*x+m[5]*y+m[9]*z+m[13];
+          const depth=m[2]*x+m[6]*y+m[10]*z+m[14];
+          const col=Math.round(side*.5),row=Math.round((up*forward-depth*slope)*.5);
+          pixels.add(row*256+col);
+        }
+      });
+      const key=Array.from(pixels).sort((a,b)=>a-b).join('.');
+      assert.ok(!silhouettes.has(key),heroId+' duplicates '+silhouettes.get(key));
+      assert.ok(parts<175,heroId+' exceeds the per-hero part budget');
+      silhouettes.set(key,heroId);
+    }
+  }
+});
