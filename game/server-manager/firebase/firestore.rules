@@ -2,6 +2,268 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // BEGIN TRIPLE FRONTIER V2 RULES
+    // Add this block inside match /databases/{database}/documents. Leave the original
+    // game rules in place for existing games and optional Classic deck imports.
+    // Triple Frontier v2. The lobby has public callsigns; a playing room's committed
+    // orders are visible to its two members. Profiles store only ratings and room IDs.
+    function tf2Signed() { return request.auth != null; }
+    function tf2Uid() { return request.auth.uid; }
+    function tf2Code(id) { return id is string && id.matches('^[A-HJ-NP-Z2-9]{7}$'); }
+    function tf2Text(s, maxLen) { return s is string && s.size() > 0 && s.size() <= maxLen; }
+    // Published deck documents carry owner, callsign, title, 16 card IDs, searchable
+    // title prefixes, revision and server timestamp. Room seats retain a snapshot.
+    function tf2LibraryId(id) { return id is string && id.matches('^[A-Za-z0-9]{20}$'); }
+    // Keep these construction values aligned with src/multiplayer/engine/catalog.js. Cost paid
+    // during battle and additions earned from Campaign drafts are independent.
+    function tf2DeckValues() {
+      return {
+        'infantry':0, 'mortar':3, 'special':1, 'medic':2, 'scout':0, 'engineer':1, 'officer':0,
+        'rifle':0, 'drill':2, 'planner':1, 'commander':5, 'machine':0, 'anti':1, 'artillery':3,
+        'gas':2, 'mad':1, 'coms':2, 'sniper':1, 'rescue':3, 'reinforce':4, 'para':1,
+        'saboteur':3, 'dummy':2, 'veteran':2, 'flamethrower':3, 'footman':2, 'mine':0, 'turret':2,
+        'commando':0, 'recon':2, 'skirmisher':1, 'scanner':1, 'junker':5, 'bugger':1, 'dive':4,
+        'supplyplane':4, 'fighter':2, 'gladiator':3, 'carpet':4, 'grumman':4, 'escort':3, 'support':3,
+        'firefly':1, 'hawker':0, 'huntsman':2, 'pacifier':1, 'warblimp':6, 'interceptor':1, 'deployer':6,
+        'foxtrot':3, 'bombadier':3, 'tank':1, 'light':0, 'truck':5, 'armescort':1, 'dingo':3,
+        'jeep':1, 'flak':3, 'rocket':5, 'siege':2, 'goliath':6, 'repellant':2, 'scrapper':1,
+        'abrahm':2, 'outpost':3, 'transport':2, 'fracker':5, 'incindiary':2, 'rover':5, 'bulldozer':3,
+        'harley':0, 'hellcat':2, 'panzer':3, 'sherman':4, 'cruiser':4, 'sweeper':4, 'fieldcommander':6,
+        'chief':1, 'armsdealer':4, 'airstriker':4, 'squadleader':1, 'valor':1, 'agitator':5, 'searchparty':3,
+        'survivor':3, 'shadow':3, 'basterds':1, 'easycompany':1, 'littleman':4, 'twinster':3, 'pathrazer':5,
+        'dogfighter':1, 'salvado':5, 'raptor':3, 'airchief':3, 'presser':1, 'bunker':2, 'shockmortar':6
+      };
+    }
+    function tf2CopyLimit(cards, id) {
+      // Removing every copy from sixteen must leave at least fourteen.
+      return cards.removeAll([id]).size() >= 14;
+    }
+    function tf2BalancedCards(cards) {
+      let v = tf2DeckValues();
+      return cards is list && cards.size() == 16
+        && (v[cards[0]] + v[cards[1]] + v[cards[2]] + v[cards[3]]
+          + v[cards[4]] + v[cards[5]] + v[cards[6]] + v[cards[7]]
+          + v[cards[8]] + v[cards[9]] + v[cards[10]] + v[cards[11]]
+          + v[cards[12]] + v[cards[13]] + v[cards[14]] + v[cards[15]]) <= 36
+        && tf2CopyLimit(cards,cards[0]) && tf2CopyLimit(cards,cards[1]) && tf2CopyLimit(cards,cards[2])
+        && tf2CopyLimit(cards,cards[3]) && tf2CopyLimit(cards,cards[4]) && tf2CopyLimit(cards,cards[5])
+        && tf2CopyLimit(cards,cards[6]) && tf2CopyLimit(cards,cards[7]) && tf2CopyLimit(cards,cards[8])
+        && tf2CopyLimit(cards,cards[9]) && tf2CopyLimit(cards,cards[10]) && tf2CopyLimit(cards,cards[11])
+        && tf2CopyLimit(cards,cards[12]) && tf2CopyLimit(cards,cards[13]) && tf2CopyLimit(cards,cards[14])
+        && tf2CopyLimit(cards,cards[15]);
+    }
+    function tf2ValidLibraryDeck(d) {
+      return d.keys().hasOnly(['ownerUid','name','author','cards','prefixes','version','updatedAt'])
+        && d.ownerUid == tf2Uid() && tf2Text(d.name,40) && tf2Text(d.author,28) && tf2BalancedCards(d.cards)
+        && d.prefixes is list && d.prefixes.size() > 0 && d.prefixes.size() <= 96
+        && d.prefixes.join('').size() <= 3500 && d.name.lower() in d.prefixes
+        && d.version is int && d.updatedAt == request.time;
+    }
+    match /threeFrontsV2Decks/{id} {
+      allow get: if tf2Signed();
+      allow list: if tf2Signed() && request.query.limit <= 21;
+      allow create: if tf2Signed() && tf2LibraryId(id) && tf2ValidLibraryDeck(request.resource.data)
+        && request.resource.data.version == 1;
+      allow update: if tf2Signed() && resource.data.ownerUid == tf2Uid() && tf2ValidLibraryDeck(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1;
+    }
+    function tf2MatchesPublished(deck) {
+      let published = get(/databases/$(database)/documents/threeFrontsV2Decks/$(deck.id)).data;
+      return deck.name == published.name && deck.cards == published.cards && tf2BalancedCards(deck.cards);
+    }
+    function tf2Deck(s) {
+      return (s is string && s in ['vanguard','airwing','armored','raiders','siege','signals'])
+        || (s is map && s.keys().hasOnly(['id','name','cards']) && tf2LibraryId(s.id) && tf2MatchesPublished(s));
+    }
+    function tf2Rating(n) { return n is int && n >= 0 && n <= 10000; }
+    function tf2Room(id) { return /databases/$(database)/documents/threeFrontsV2Rooms/$(id); }
+    function tf2Player(uid) { return /databases/$(database)/documents/threeFrontsV2Players/$(uid); }
+    function tf2Lobby(id) { return /databases/$(database)/documents/threeFrontsV2Lobbies/$(id); }
+    function tf2Member(r) { return tf2Uid() == r.host || tf2Uid() == r.guest; }
+    function tf2Changed(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+
+    function tf2ValidProfile(p) {
+      return p.keys().hasOnly(['elo','wins','losses','draws','activeRoom','lastRoom'])
+        && tf2Rating(p.elo) && p.wins is int && p.wins >= 0 && p.losses is int && p.losses >= 0
+        && p.draws is int && p.draws >= 0 && (p.activeRoom == '' || tf2Code(p.activeRoom))
+        && (p.lastRoom == '' || tf2Code(p.lastRoom));
+    }
+    function tf2SeatLock(id, uid, elo) {
+      let p = getAfter(tf2Player(uid)).data;
+      return p.activeRoom == id && p.lastRoom == id && p.elo == elo;
+    }
+    function tf2Reserve(id, uid) {
+      let r = getAfter(tf2Room(id)).data;
+      return tf2Uid() == uid && resource.data.activeRoom == '' && tf2Code(id)
+        && request.resource.data.lastRoom == id && tf2Changed(['activeRoom','lastRoom'])
+        && ((r.status == 'open' && r.host == uid && !exists(tf2Room(id)))
+          || (r.status == 'playing' && r.guest == uid && get(tf2Room(id)).data.status == 'open'));
+    }
+    function tf2Delta(r) {
+      let odds = math.pow(10.0, (r.guestElo - r.hostElo) * 0.0025);
+      let expected = math.round(32.0 * math.pow(1.0 + odds, -1.0));
+      let raw = (r.winner == 0 ? 32 : (r.winner == -1 ? 16 : 0)) - expected;
+      let low = r.hostElo < 10000-r.guestElo ? -r.hostElo : r.guestElo-10000;
+      let high = r.guestElo < 10000-r.hostElo ? r.guestElo : 10000-r.hostElo;
+      return raw < low ? low : (raw > high ? high : raw);
+    }
+    function tf2Settlement(r, uid, before, after) {
+      let seat = uid == r.host ? 0 : 1;
+      let start = seat == 0 ? r.hostElo : r.guestElo;
+      let delta = tf2Delta(r);
+      return uid in [r.host,r.guest] && before.activeRoom == r.roomId && before.elo == start
+        && after.activeRoom == '' && after.lastRoom == r.roomId
+        && after.elo == start + (seat == 0 ? delta : -delta)
+        && after.wins == before.wins + (r.winner == seat ? 1 : 0)
+        && after.losses == before.losses + (r.winner == 1-seat ? 1 : 0)
+        && after.draws == before.draws + (r.winner == -1 ? 1 : 0);
+    }
+    function tf2Release(uid, p) {
+      let id = resource.data.activeRoom;
+      let before = get(tf2Room(id)).data;
+      let after = getAfter(tf2Room(id)).data;
+      return tf2Code(id) && tf2Member(before) && p.activeRoom == '' && p.lastRoom == id
+        && ((before.status == 'open' && after.status == 'cancelled' && uid == before.host
+            && tf2Uid() == uid && tf2Changed(['activeRoom']))
+          || (before.status == 'playing' && after.status == 'finished'
+            && tf2Settlement(after,uid,resource.data,p)));
+    }
+    match /threeFrontsV2Players/{uid} {
+      allow get: if tf2Signed() && tf2Uid() == uid;
+      allow create: if tf2Signed() && tf2Uid() == uid && tf2ValidProfile(request.resource.data)
+        && request.resource.data == {'elo':1000,'wins':0,'losses':0,'draws':0,'activeRoom':'','lastRoom':''};
+      allow update: if tf2Signed() && tf2ValidProfile(request.resource.data)
+        && ((request.resource.data.activeRoom == '' && tf2Code(resource.data.activeRoom) && tf2Release(uid,request.resource.data))
+          || (tf2Code(request.resource.data.activeRoom) && existsAfter(tf2Room(request.resource.data.activeRoom))
+            && tf2Reserve(request.resource.data.activeRoom,uid)));
+    }
+
+    function tf2Open(r,id) {
+      return r.keys().hasOnly(['roomId','roomName','mode','status','host','guest','hostName','guestName',
+          'hostDeck','guestDeck','hostElo','guestElo','seed','revision','events','hostVote','guestVote',
+          'winner','reason','createdAt','updatedAt'])
+        && tf2Code(id) && r.roomId == id && r.host == tf2Uid() && r.status == 'open'
+        && r.mode in ['duel','campaign'] && tf2Text(r.roomName,40) && tf2Text(r.hostName,28) && tf2Deck(r.hostDeck) && tf2Rating(r.hostElo)
+        && r.seed is string && r.seed.matches('^[0-9a-f]{32}$') && r.revision == 0 && r.events == []
+        && r.guest == '' && r.guestName == '' && r.guestDeck == '' && r.guestElo == 1000
+        && r.hostVote == -2 && r.guestVote == -2 && r.winner == -2 && r.reason == ''
+        && r.createdAt == request.time && r.updatedAt == request.time
+        && tf2SeatLock(id,tf2Uid(),r.hostElo) && existsAfter(tf2Lobby(id));
+    }
+    function tf2Join(r,n) {
+      return r.status == 'open' && r.host != tf2Uid() && n.guest == tf2Uid() && n.status == 'playing'
+        && tf2Text(n.guestName,28) && tf2Deck(n.guestDeck) && tf2Rating(n.guestElo)
+        && tf2Changed(['guest','guestName','guestDeck','guestElo','status','revision','updatedAt'])
+        && tf2SeatLock(r.roomId,tf2Uid(),n.guestElo)
+        && get(tf2Lobby(r.roomId)).data.expiresAt > request.time && !existsAfter(tf2Lobby(r.roomId));
+    }
+    function tf2Cancel(r,n) {
+      return r.status == 'open' && tf2Uid() == r.host && n.status == 'cancelled'
+        && tf2Changed(['status','revision','updatedAt'])
+        && getAfter(tf2Player(r.host)).data.activeRoom == '' && !existsAfter(tf2Lobby(r.roomId));
+    }
+
+    function tf2OrderAt(a,i) {
+      return a.size() <= i || (a[i] is map && a[i].keys().hasOnly(['unit','lane'])
+        && a[i].unit is int && a[i].unit >= 0 && a[i].unit <= 1000000
+        && a[i].lane is int && a[i].lane >= 0 && a[i].lane <= 2);
+    }
+    function tf2Orders(a) {
+      return a.size() <= 12 && tf2OrderAt(a,0) && tf2OrderAt(a,1) && tf2OrderAt(a,2)
+        && tf2OrderAt(a,3) && tf2OrderAt(a,4) && tf2OrderAt(a,5) && tf2OrderAt(a,6)
+        && tf2OrderAt(a,7) && tf2OrderAt(a,8) && tf2OrderAt(a,9) && tf2OrderAt(a,10) && tf2OrderAt(a,11);
+    }
+    function tf2Event(r,e) {
+      return e is map && e.keys().hasOnly(['type','seat','requestId','orders','option'])
+        && e.seat is int && e.seat == (tf2Uid() == r.host ? 0 : 1)
+        && e.requestId is string && e.requestId.matches('^[A-Za-z0-9_-]{12,80}$')
+        && e.orders is list && e.option is int
+        && (e.type == 'commit' ? e.option == -1 && tf2Orders(e.orders)
+          : e.type == 'choose' && e.orders == [] && e.option >= -1 && e.option <= 512);
+    }
+    function tf2Append(r,n) {
+      let i = r.events.size();
+      return tf2Changed(['events','revision','updatedAt']) && (r.hostVote == -2 || r.hostVote != r.guestVote)
+        && i < 256 && n.events is list && n.events.size() == i+1
+        && n.events == r.events.concat([n.events[i]]) && tf2Event(r,n.events[i]);
+    }
+    // Long Campaigns archive each full event page atomically with the first
+    // event on the next page. Only members can read history; pages are immutable.
+    function tf2Page(id,key) {
+      return /databases/$(database)/documents/threeFrontsV2Rooms/$(id)/campaignPages/$(key);
+    }
+    function tf2Roll(r,n) {
+      return tf2Changed(['events','archive','revision','updatedAt']) && (r.hostVote == -2 || r.hostVote != r.guestVote)
+        && r.mode == 'campaign'
+        && r.events.size() == 256 && n.events is list && n.events.size() == 1 && tf2Event(r,n.events[0])
+        && n.archive is string && n.archive.matches('^p[0-9]{1,15}$')
+        && !exists(tf2Page(r.roomId,n.archive)) && existsAfter(tf2Page(r.roomId,n.archive));
+    }
+    function tf2Archive(id,key,d) {
+      let before = get(tf2Room(id)).data;
+      let after = getAfter(tf2Room(id)).data;
+      return tf2Member(before) && before.status == 'playing' && after.status == 'playing'
+        && after.archive == key && after.revision == before.revision + 1
+        && d.keys().hasOnly(['previous','events']) && d.previous == before.get('archive','')
+        && before.events.size() == 256 && d.events == before.events;
+    }
+    function tf2Vote(r,n) {
+      return (r.hostVote == -2 || r.hostVote != r.guestVote) && (tf2Uid() == r.host
+        ? r.hostVote != n.hostVote && n.hostVote in [-1,0,1] && tf2Changed(['hostVote','revision','updatedAt'])
+        : r.guestVote != n.guestVote && n.guestVote in [-1,0,1] && tf2Changed(['guestVote','revision','updatedAt']));
+    }
+    function tf2ClosedProfile(uid,id) {
+      let p = getAfter(tf2Player(uid)).data;
+      return get(tf2Player(uid)).data.activeRoom == id && p.activeRoom == '' && p.lastRoom == id;
+    }
+    function tf2Finish(r,n) {
+      return n.status == 'finished' && tf2Changed(['status','winner','reason','revision','updatedAt'])
+        && ((n.reason == 'battle' && r.hostVote in [-1,0,1] && r.hostVote == r.guestVote && n.winner == r.hostVote)
+          || (n.reason == 'forfeit' && n.winner == (tf2Uid() == r.host ? 1 : 0)))
+        && tf2ClosedProfile(r.host,r.roomId) && tf2ClosedProfile(r.guest,r.roomId);
+    }
+    match /threeFrontsV2Rooms/{id} {
+      allow get: if tf2Signed() && (resource == null || resource.data.status == 'open' || tf2Member(resource.data));
+      allow create: if tf2Signed() && tf2Open(request.resource.data,id);
+      allow update: if tf2Signed() && request.resource.data.updatedAt == request.time
+        && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1
+        && (resource.data.status == 'open'
+          ? (request.resource.data.status == 'playing'
+            ? tf2Join(resource.data,request.resource.data) : tf2Cancel(resource.data,request.resource.data))
+          : resource.data.status == 'playing' && tf2Member(resource.data)
+            && (request.resource.data.status == 'finished' ? tf2Finish(resource.data,request.resource.data)
+              : (request.resource.data.events.size() != resource.data.events.size()
+                ? (resource.data.events.size() == 256 && request.resource.data.events.size() == 1
+                  ? tf2Roll(resource.data,request.resource.data) : tf2Append(resource.data,request.resource.data))
+                : tf2Vote(resource.data,request.resource.data))));
+      match /campaignPages/{key} {
+        allow get: if tf2Signed() && tf2Member(get(tf2Room(id)).data);
+        allow create: if tf2Signed() && tf2Archive(id,key,request.resource.data);
+      }
+    }
+
+    function tf2Listing(d,id) {
+      let r = getAfter(tf2Room(id)).data;
+      return d.keys().hasOnly(['roomId','roomName','mode','hostName','hostElo','status','createdAt','expiresAt'])
+        && r.host == tf2Uid() && r.status == 'open' && d.status == r.status && d.roomId == id
+        && d.mode == r.mode && d.roomName == r.roomName && d.hostName == r.hostName && d.hostElo == r.hostElo
+        && d.createdAt == request.time && d.createdAt == r.createdAt && d.expiresAt is timestamp
+        && d.expiresAt > request.time && d.expiresAt <= request.time + duration.value(2,'d');
+    }
+    // Joining consumes the listing atomically. Validate the reserved host roster
+    // on this write and the guest roster on the room write so each stays in budget.
+    function tf2RemoveListing(id) {
+      let r = getAfter(tf2Room(id)).data;
+      return tf2Member(r) && (r.status == 'cancelled' || (r.status == 'playing'
+        && (r.hostDeck is string || tf2BalancedCards(r.hostDeck.cards))));
+    }
+    match /threeFrontsV2Lobbies/{id} {
+      allow get: if tf2Signed();
+      allow list: if tf2Signed() && request.query.limit <= 50;
+      allow create: if tf2Signed() && tf2Code(id) && tf2Listing(request.resource.data,id);
+      allow delete: if tf2Signed() && tf2RemoveListing(id);
+    }
+    // END TRIPLE FRONTIER V2 RULES
     // BEGIN TRIPLE FRONTIER RULES
     // Triple Frontier. The lobby has public callsigns; a playing room's committed
     // orders are visible to its two members. Profiles store only ratings and room IDs.

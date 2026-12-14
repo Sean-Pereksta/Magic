@@ -23,9 +23,8 @@ async function catalog() {
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
-  const truthGames = {underwritten:'underwritten',triplefrontier:'triple-frontier',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
-    triplefrontier: {singleRoute:'?solo=1', multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}
   };
@@ -56,6 +55,9 @@ test('Triple Frontier offers its credited solo campaign and guest ranked duels',
   const game = (await catalog()).find(game => game.key === 'triplefrontier');
   assert.ok(game);
   assert.match(game.desc, /Jay Johnson/);
+  assert.equal(game.route,'/lobby/triple-frontier.html');
+  assert.equal(game.singleRoute,game.route+'?solo=1');
+  assert.equal(game.multiplayerRoute,game.route+'?online=1');
   assert.deepEqual(library.getActions(game), [
     {type:'single', label:'Solo Campaign'},
     {type:'online', label:'Ranked Multiplayer'}
