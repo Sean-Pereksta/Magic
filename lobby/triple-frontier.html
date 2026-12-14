@@ -12,33 +12,11 @@
 <body>
   <main><p>Opening Triple Frontier…</p><a href="/lobby/lobby.html">Back to the lobby</a></main>
   <script>
-    (async () => {
+    (() => {
       const current = 'https://jayjohnson1372-dot.github.io/Triple-Frontier/';
-      const classic = 'https://sean-pereksta.github.io/Truth/games/triple-frontier/';
       const params = new URLSearchParams(location.search);
       const mode = params.get('online') === '1' ? '?online=1' : params.get('solo') === '1' ? '?solo=1' : '';
-      // Jay's first successful Pages deployment takes over both launch buttons.
-      // Don't send a returning player to a different anonymous account on a timeout.
-      const key = 'catnmice.triple-frontier.pages.v2';
-      try {
-        if (localStorage.getItem(key) === 'ready') {
-          location.replace(current + mode);
-          return;
-        }
-      } catch {}
-      let ready = false;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4000);
-      try {
-        const response = await fetch(current + 'triple-frontier.json', {
-          cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal
-        });
-        const info = response.ok && await response.json();
-        ready = info?.game === 'triple-frontier' && info.multiplayer === 2;
-      } catch { /* The project may still be waiting for Pages activation. */ }
-      finally { clearTimeout(timer); }
-      if (ready) try { localStorage.setItem(key, 'ready'); } catch {}
-      location.replace((ready ? current : classic) + mode);
+      location.replace(current + mode);
     })();
   </script>
 </body>
