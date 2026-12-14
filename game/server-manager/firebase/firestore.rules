@@ -72,7 +72,7 @@ service cloud.firestore {
       return deck.name == published.name && deck.cards == published.cards && tf2BalancedCards(deck.cards);
     }
     function tf2Deck(s) {
-      return (s is string && s in ['vanguard','airwing','armored','raiders','siege','signals'])
+      return (s is string && s in ['vanguard','airwing','armored','raiders','siege','signals','aftershock','blackwatch','salvage','highflight','windfall','ironclad'])
         || (s is map && s.keys().hasOnly(['id','name','cards']) && tf2LibraryId(s.id) && tf2MatchesPublished(s));
     }
     function tf2Rating(n) { return n is int && n >= 0 && n <= 10000; }
