@@ -1668,6 +1668,27 @@
       "tile": "game-tiles/triple-frontier.webp",
       "thumb": "game-thumbnails/triple-frontier.webp",
       "hero": "game-heroes/triple-frontier.webp"
+    },
+    "underwritten": {
+      "key": "underwritten",
+      "title": "Underwritten",
+      "emoji": "💼",
+      "imagePath": "/lobby/assets/game-tiles/underwritten.webp",
+      "desc": "Take McGoofy from trainee to chief underwriter in a 3D Bangkok office. Learn on the job, upgrade your desk, hire an assistant and juggle endless client deadlines.",
+      "route": "https://sean-pereksta.github.io/Truth/games/underwritten/",
+      "category": "Adventure",
+      "modes": [
+        "single"
+      ],
+      "singleLabel": "Play Underwritten",
+      "featured": false,
+      "tier": "library",
+      "provenance": "original-game-screenshot",
+      "sourceArtwork": "Underwritten • in-engine Bangkok title scene",
+      "ready": true,
+      "tile": "game-tiles/underwritten.webp",
+      "thumb": "game-thumbnails/underwritten.webp",
+      "hero": "game-heroes/underwritten.webp"
     }
   },
   "files": {
@@ -2817,6 +2838,24 @@
       "height": 720,
       "bytes": 270346,
       "sha256": "672680a5c02fb4bf3f6ad55a36ac09f23139a77d292e5b09c6778bd463b5cffc"
+    },
+    "game-thumbnails/underwritten.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 10936,
+      "sha256": "e194e138c40a40106bbf0bc88d1a4ef2c5b1402e23bf050855d990f44801e737"
+    },
+    "game-tiles/underwritten.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 44590,
+      "sha256": "f3889b6a11e655ac9996cc32b2cf5601102547bfac3874b80a3c72842ffa8baa"
+    },
+    "game-heroes/underwritten.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 104620,
+      "sha256": "a5a2db7215b258962a1ede83699dc6f66486630d91eaeb3f2f2af24d471c32a6"
     }
   },
   "interfaceFiles": {

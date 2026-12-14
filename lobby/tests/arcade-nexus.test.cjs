@@ -23,7 +23,7 @@ async function catalog() {
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
-  const truthGames = {triplefrontier:'triple-frontier',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {underwritten:'underwritten',triplefrontier:'triple-frontier',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
     triplefrontier: {singleRoute:'?solo=1', multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
@@ -42,6 +42,14 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   }
   assert.equal(new Set(games.map(game => game.key)).size, games.length);
   for (const key of ['circuitbound','fantasyfootball','mtgcatalog']) assert.ok(games.some(game => game.key===key));
+});
+
+test('Underwritten opens its single-player career from Truth', async () => {
+  const game = (await catalog()).find(game => game.key === 'underwritten');
+  assert.ok(game);
+  assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/underwritten/');
+  assert.deepEqual(library.getActions(game), [{type:'single', label:'Play Underwritten'}]);
+  assert.notEqual(game.requiresUser, true);
 });
 
 test('Triple Frontier offers its credited solo campaign and guest ranked duels', async () => {
