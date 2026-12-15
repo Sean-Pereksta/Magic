@@ -884,7 +884,7 @@
   <details id="ffGraphicsWarnings" class="ff-graphics-warnings" hidden><summary id="ffGraphicsWarningSummary">Graphics warnings</summary><div class="ff-graphics-warning-body"><p id="ffGraphicsWarningStatus" role="status" aria-live="polite">Some graphics are unavailable. The game is using available artwork and troop symbols.</p><ul id="ffGraphicsWarningList"></ul><button id="ffGraphicsRetry" class="btn" type="button">Retry missing graphics</button></div></details>
   <div class="topbar" inert>
     <div class="row">
-      <span class="badge">⚔️ Draft Brawl — Factions</span>
+      <span class="badge ff-hud-brand">Faction Forge</span>
       <span id="phaseBadge" class="badge phase">—</span>
       <span id="syncBadge" class="badge phase" style="display:none">syncing…</span>
     </div>
@@ -928,6 +928,7 @@
   <dialog id="battleSettings" aria-labelledby="battleSettingsTitle" style="color:#e5e7eb;background:#0f172a;border:1px solid #d0b16e;border-radius:14px;max-width:90vw">
     <form method="dialog" style="display:grid;gap:14px;min-width:240px">
       <h3 id="battleSettingsTitle" style="margin:0">Battle effects</h3>
+      <label>Board <select id="effectsBoard"><option value="3d">3D miniatures</option><option value="classic">Classic sprites</option></select></label>
       <label>Visual detail <select id="effectsIntensity"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option><option value="off">Off</option></select></label>
       <label><input id="effectsMotion" type="checkbox"> Reduce motion</label>
       <label><input id="effectsFlash" type="checkbox"> Allow brief glow flashes</label>
@@ -4557,9 +4558,10 @@ function initializeBattleSettings(){
   const settings={intensity:"auto",reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches,screenFlash:false,audio:false,volume:.35,...saved};
   spriteRenderer.configure(settings);
   const intensity=$("effectsIntensity"),motion=$("effectsMotion"),flash=$("effectsFlash"),audio=$("effectsAudio"),volume=$("effectsVolume");
+  const board=$("effectsBoard");board.value=settings.board==="classic"?"classic":"3d";
   intensity.value=settings.intensity;motion.checked=!!settings.reducedMotion;flash.checked=!!settings.screenFlash;audio.checked=!!settings.audio;volume.value=settings.volume;
-  const update=()=>{const value={intensity:intensity.value,reducedMotion:motion.checked,screenFlash:flash.checked,audio:audio.checked,volume:Number(volume.value)};spriteRenderer.configure(value);if(value.audio)spriteRenderer.unlockAudio();try{localStorage.setItem("ff.battleEffects",JSON.stringify(value))}catch{}};
-  for(const input of [intensity,motion,flash,audio,volume])input.onchange=update;
+  const update=()=>{const value={board:board.value,intensity:intensity.value,reducedMotion:motion.checked,screenFlash:flash.checked,audio:audio.checked,volume:Number(volume.value)};spriteRenderer.configure(value);if(value.audio)spriteRenderer.unlockAudio();try{localStorage.setItem("ff.battleEffects",JSON.stringify(value))}catch{}};
+  for(const input of [board,intensity,motion,flash,audio,volume])input.onchange=update;
   $("effectsBtn").onclick=()=>$("battleSettings").showModal();
   const unlock=()=>spriteRenderer?.unlockAudio?.();document.addEventListener("pointerdown",unlock,{once:true});document.addEventListener("keydown",unlock,{once:true});
 }
@@ -4569,7 +4571,7 @@ function initializeExpansion(){
   await startupGraphicsReady;
   forgeProfile=defaultForgeProfile();
   const assets=forgeAssets;
-  spriteRenderer=createBattleRenderer({assets,layer:partsEl,cell:CELL,gap:GAP,troops:TROOPS,fallbackPath:troopImagePath});
+  spriteRenderer=createBattleRenderer({assets,viewport,layer:partsEl,cell:CELL,gap:GAP,troops:TROOPS,fallbackPath:troopImagePath});
   initializeBattleSettings();
   expansionUI=createExpansionUI({assets,troops:TROOPS,counters:TROOP_COUNTERS,legendaryAbilities:LEGENDARY_ABILITIES,getProfile:()=>forgeProfile,isActiveMatch:()=>!!S&&S.phase!=="game-over",missionDefinitions:MISSIONS,fallbackPath:troopImagePath,
     onSaveDeck:async deck=>{const connected=await ensureForgeProfile();try{const response=await connected.saveDeck(deck);forgeProfile=response.profile;return response;}catch(error){throw profileConnectionError(error);}},

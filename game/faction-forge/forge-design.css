@@ -1,0 +1,197 @@
+/* The classic grid remains laid out for instantaneous fallback. */
+.viewport.ff-in-3d #canvas{visibility:hidden;pointer-events:none}
+.viewport.ff-in-3d{background:radial-gradient(ellipse at 48% 0,#254359,#111e2b 50%,#050a10 95%)!important;isolation:isolate}
+.ff-world:not([hidden]){position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse at 50% 86%,#c1803320,transparent 68%),linear-gradient(105deg,#95241720,transparent 28% 76%,#126cac20)}
+.ff-world canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.ff-world .ff-can-pan{touch-action:none;pointer-events:auto;cursor:grab}
+.ff-world .ff-can-pan:active{cursor:grabbing}
+.ff-camera{position:absolute;right:12px;bottom:max(12px,env(safe-area-inset-bottom))}
+.ff-camera button{color:#ffe8bf;cursor:pointer;font:600 12px system-ui;padding:10px 14px;background:#0b151de0;border:1px solid #bb9960;border-radius:3px}
+.ff-camera button:hover,.ff-camera button[aria-pressed=true]{background:#473724}
+body .topbar{background:linear-gradient(#172732,#0c151c);border-bottom:1px solid #9e8350;box-shadow:0 2px 10px #0006}
+body .topbar :is(.btn,.badge){border-radius:4px;box-shadow:none}
+body .topbar #p0Badge{border-left:3px solid #ff6559}
+body .topbar #p1Badge{border-left:3px solid #44dcff}
+#battleSettings select{float:right;font:inherit;background:#101d29;color:#ffeabe;border:1px solid #c6a66a80;border-radius:4px}
+#battleSettings::backdrop{background:#02080dbc}
+
+
+body .topbar .ff-hud-brand{border:0;background:none;letter-spacing:.14em;text-transform:uppercase;font:700 15px Georgia,serif;color:#f8dc9b}
+body:has(.ff-in-3d){background:#0c151c}
+.viewport.ff-in-3d{border-radius:0}
+.ff-expansion .ff-view-menu{
+ --gold:#e0bd78;--paper:#f4e7ce;--gutter:clamp(24px,6vw,144px);--nav:clamp(350px,30vw,490px);
+ max-width:none;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto auto;
+ min-height:100dvh;isolation:isolate;background:#080f16;color:var(--paper);padding:0;
+}
+.ff-horizon,.ff-horizon:after,.ff-horizon:before,.ff-coals{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ff-horizon{z-index:-1;background:#060c10 url("../../lobby/assets/faction-forge-lobby.webp") right 18% / auto 100% no-repeat;bottom:68px}
+.ff-horizon:before{content:"";background:linear-gradient(90deg,#060c10 1%,#060d13f5 13%,#071018c4 30%,#07101832 50%,transparent 66%),linear-gradient(#060b1399,transparent 19%,transparent 65%,#0308107a 89%,#080f16)}
+.ff-horizon:after{content:"";background:radial-gradient(ellipse at 70% 19%,#6397ff6e,transparent 33%),radial-gradient(ellipse at 93% 83%,#e750164f,transparent 44%);mix-blend-mode:screen;animation:ff-furnace 9s ease-in-out infinite}
+@media(min-aspect-ratio:3/2){.ff-horizon{background-size:82% auto}}
+.ff-coals i{position:absolute;display:block;width:3px;height:3px;background:#ffd089;box-shadow:0 0 7px 2px #ff6e13bb;border-radius:50%;opacity:0;animation:ff-ember linear infinite}
+.ff-coals i:nth-child(3n){width:2px;height:6px}
+.ff-coals i:nth-child(4n){background:#ccf5ff;box-shadow:0 0 8px 1px #428ffb;width:2px;height:2px}
+@keyframes ff-ember{0%{opacity:0;transform:translate(0,0)}25%{opacity:.97}70%{opacity:.42;transform:translate(-3vw,-28vh) rotate(42deg)}100%{opacity:0;transform:translate(4vw,-52vh) scale(.45)}}
+@keyframes ff-furnace{0%,100%,67%,72%{opacity:.17}43%,76%{opacity:.56}69%{opacity:.94}}
+.ff-command{position:relative;align-self:center;width:var(--nav);margin:clamp(30px,6vh,100px) 0 clamp(24px,4vh,64px) var(--gutter);animation:ff-enter .48s ease-out}
+@keyframes ff-enter{from{opacity:0;transform:translateY(9px)}}
+.ff-brand{position:relative;margin:0 0 clamp(20px,4vh,60px);text-align:center;filter:drop-shadow(0 4px 9px #040909)}
+.ff-brand .ff-title{font:700 clamp(86px,7.38vw,120px)/.95 Georgia,'Times New Roman',serif;text-transform:uppercase;letter-spacing:.025em}
+.ff-brand .ff-title span{display:block;color:transparent;background:linear-gradient(#fff5d7 12%,#f9d997 41%,#b17b36 56%,#f3d58e 90%);background-clip:text;-webkit-text-stroke:.6px #ffe8b1;filter:drop-shadow(0 2px 0 #604124)}
+.ff-brand .ff-title span:first-child{font-size:.48em;line-height:1.18;letter-spacing:.32em;text-indent:.32em;background:linear-gradient(#fffdf6,#d1bf9a);background-clip:text}
+.ff-view-menu .ff-brand .ff-subtitle{display:flex;gap:12px;align-items:center;margin:10px 0 0;color:var(--gold);text-transform:uppercase;font:600 11px/1.5 system-ui;letter-spacing:.26em}
+.ff-brand .ff-subtitle:before,.ff-brand .ff-subtitle:after{content:"";height:5px;flex:1;background:linear-gradient(90deg,transparent,#d9b872) 50% 50%/100% 1px no-repeat,linear-gradient(45deg,#d9b872,#e5c575) right/5px 5px no-repeat}
+.ff-brand .ff-subtitle:after{transform:scaleX(-1)}
+.ff-view-menu .ff-command .ff-menu-actions{display:grid;grid-template-columns:1fr;margin:0;gap:10px}
+.ff-view-menu .ff-command .ff-menu-collection-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid #d4bb7447;margin:14px 0 0;padding-top:13px}
+.ff-command svg,.ff-loadout svg{height:31px;width:31px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;flex:none}
+.ff-command .ff-menu-primary,.ff-command .ff-train{display:grid;position:relative;grid-template-columns:39px 1fr 15px;align-items:center;column-gap:14px;min-height:clamp(68px,9.4vh,92px);padding:10px 18px;text-align:left;border-radius:2px;border:1px solid #b09562cc;outline-offset:2px;background:linear-gradient(115deg,#283541f7,#101c28f7);color:#fff0cf;box-shadow:inset 0 0 0 3px #09131f80,inset 0 0 0 4px #f5deb92b,0 4px 15px #0005;transition:filter .18s,transform .18s}
+.ff-command .ff-menu-primary:after,.ff-command .ff-train:after{content:"";width:7px;height:7px;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg);grid-column:3;grid-row:1/3}
+.ff-command .ff-menu-primary svg{grid-row:1/3;justify-self:center;height:35px;width:35px}
+.ff-command .ff-menu-primary strong{display:block;align-self:end;font-size:clamp(21px,1.6vw,27px);line-height:1.18;letter-spacing:.015em;margin:0 0 3px}
+.ff-command .ff-menu-primary span{color:#c9d9e2;font:500 12px/1.25 system-ui;align-self:start;text-wrap:balance}
+.ff-command .ff-menu-primary:first-child{color:#271a0f;background:linear-gradient(110deg,#dfa955 3%,#ffdf9e 46%,#d0994d 98%);border-color:#ffe6a1;box-shadow:inset 0 0 0 3px #efcc85,inset 0 0 0 4px #86501594,0 2px 24px #d5902f20}
+.ff-command .ff-menu-primary:first-child span{color:#493312}
+.ff-command .ff-train{font:600 15px system-ui;min-height:48px;background:linear-gradient(90deg,#101b23de,#0e141ac7);border-color:#a589565e;color:#d7c8a7}
+.ff-command .ff-train svg{width:22px;height:22px;justify-self:center}
+.ff-command .ff-menu-action:enabled:hover,.ff-command .ff-train:enabled:hover{filter:brightness(1.18);transform:translateX(4px)}
+.ff-command .ff-menu-collection-action{min-height:59px;display:grid;gap:9px;align-content:center;justify-items:center;text-align:center;color:#e2c393;background:none;border:0;border-radius:0;padding:0 4px;transition:color .2s,transform .2s}
+.ff-command .ff-menu-collection-action+.ff-menu-collection-action{border-left:1px solid #b19b6847}
+.ff-command .ff-menu-collection-action strong{margin:0;color:#f3e7cc;font:600 13px/1.2 system-ui}
+.ff-command .ff-menu-collection-action span{display:none}
+.ff-command .ff-menu-collection-action:hover{box-shadow:none;color:#ffe1a6}
+.ff-account{position:absolute;z-index:3;right:var(--gutter);top:22px;max-width:50vw;display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;align-items:center}
+.ff-account .ff-button,.ff-view-menu .ff-account .ff-player-summary{border-radius:3px;border:1px solid #bca36d83;background:#07111dde;backdrop-filter:blur(12px);color:#edd6a3;min-height:42px;font:600 12px/1.25 system-ui;margin:0;padding:9px 15px;gap:12px}
+.ff-account .ff-player-summary strong{overflow-wrap:anywhere;color:white}
+.ff-account .ff-player-summary span+span{padding-left:12px;border-left:1px solid #b6915659}
+.ff-account .ff-connection{order:3;flex-basis:100%;margin:0;color:#f4e5d0;text-shadow:0 1px 4px #000,0 1px 10px #000;font-size:11px;text-align:right}
+.ff-loadout{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:13px var(--gutter);background:linear-gradient(110deg,#131d26e8,#091218f5);border-block:1px solid #b79a6269}
+.ff-loadout .ff-menu-deck{display:flex;min-width:0;align-items:center;background:none;margin:0;box-shadow:none;gap:clamp(18px,3.5vw,65px);border:none;padding:0;flex:1}
+.ff-loadout .ff-menu-deck-troops{width:clamp(230px,25vw,390px)}
+.ff-loadout .ff-menu-deck h2{font-size:clamp(18px,1.55vw,26px)}
+.ff-loadout .ff-menu-deck-troop .ff-portrait{height:43px}
+.ff-loadout .ff-menu-deck-troop>span{font-size:10px;color:#cddae4}
+.ff-loadout .ff-menu-deck-heading{max-width:26vw}
+.ff-loadout .ff-deck-eyebrow{font-size:10px;letter-spacing:.16em;color:#caaa72}
+.ff-loadout .ff-button,.ff-view-menu .ff-active-match-actions .ff-button,.ff-panel .ff-inspect{display:inline-flex;align-items:center;justify-content:center;gap:10px;color:#f3d49c;font:600 13px/1.25 system-ui;border:1px solid #b1966166;border-radius:3px;background:#121f28;padding:10px 16px}
+.ff-loadout .ff-button:hover,.ff-panel .ff-inspect:hover{background:#2a353b;border-color:#ddbc7a}
+.ff-loadout .ff-explore{margin-left:auto}
+.ff-explore svg{width:22px;height:22px}
+.ff-view-menu .ff-menu-factions{margin:0;padding:0 var(--gutter) 6px;border:0}
+.ff-view-menu .ff-menu-factions summary{color:#a8bac6}
+.ff-view-menu .ff-active-match-actions{margin:10px 0;display:flex;flex-wrap:wrap;gap:6px}
+.ff-view-menu .ff-active-match-actions p{font-size:13px;line-height:1.4;margin:0;width:100%}
+.ff-view-menu .ff-active-match-actions .ff-button:first-of-type{background:#e9c17c;color:#21160c}
+.ff-view-menu button:disabled{filter:saturate(.4);opacity:.5;cursor:default}
+
+
+@media (max-width:1050px){
+ .ff-expansion .ff-view-menu{--gutter:3.8vw}
+ .ff-loadout .ff-menu-deck{gap:15px}
+ .ff-loadout .ff-button{padding:8px 12px;font-size:12px}
+ .ff-horizon{background-position:52% top}
+}
+@media(max-height:690px) and (min-width:741px){
+ .ff-brand .ff-title{font-size:66px}
+ .ff-brand{margin-bottom:14px}
+ .ff-command{margin-block:18px}
+ .ff-command .ff-menu-primary{min-height:60px;padding-block:7px}
+ .ff-command .ff-menu-primary span{font-size:11px}
+ .ff-command .ff-menu-primary strong{font-size:20px}
+ .ff-command .ff-train{min-height:41px;padding-block:6px}
+ .ff-command .ff-menu-collection-action svg{height:25px}
+ .ff-view-menu .ff-command .ff-menu-collection-actions{padding-top:7px;margin-top:10px}
+ .ff-horizon{background-size:auto 106%;background-position:right top}
+ .ff-loadout{padding-block:8px}
+ .ff-view-menu .ff-menu-factions summary{padding:4px 0}
+}
+@media(max-width:740px),(max-aspect-ratio:4/5){
+ .ff-expansion .ff-view-menu{--nav:min(91vw,435px);--gutter:4.5vw;display:flex;flex-direction:column;justify-content:space-between}
+ .ff-horizon{background-size:cover;background-position:50% top;height:clamp(340px,92vw,650px);bottom:auto}
+ .ff-horizon:before{background:linear-gradient(180deg,#070e18ac,transparent 29%,#080f163b 47%,#080f16e6 79%,#080f16)}
+ .ff-account{position:relative;order:-1;top:auto;right:auto;max-width:none;justify-content:center;margin:10px auto 0;width:var(--nav)}
+ .ff-account .ff-button,.ff-view-menu .ff-account .ff-player-summary{font-size:10px;min-height:34px;padding:7px 9px;justify-content:center;gap:7px}
+ .ff-account .ff-player-summary span+span{padding-left:7px}
+ .ff-account .ff-connection{text-align:center;font-size:10px}
+ .ff-account .ff-rank-emblem{width:21px;height:21px}
+ .ff-command{margin:clamp(100px,31vw,242px) auto 15px}
+ .ff-brand .ff-title{font-size:min(18vw,86px)}
+ .ff-brand{margin-bottom:18px}
+ .ff-view-menu .ff-brand .ff-subtitle{font-size:10px;margin-top:6px}
+ .ff-command .ff-menu-primary{padding:9px 15px;column-gap:10px;min-height:64px}
+ .ff-command .ff-menu-primary span{font-size:11px}
+ .ff-command .ff-train{font-size:14px;min-height:44px}
+ .ff-view-menu .ff-command .ff-menu-actions{gap:8px}
+ .ff-view-menu .ff-command .ff-menu-collection-actions{margin-top:11px;padding-top:9px}
+ .ff-command .ff-menu-collection-action strong{font-size:12px}
+ .ff-loadout{flex-direction:column;gap:11px;padding:12px var(--gutter)}
+ .ff-loadout .ff-menu-deck{width:100%;display:grid;grid-template-columns:1fr auto;gap:12px}
+ .ff-loadout .ff-menu-deck-heading{max-width:none}
+ .ff-loadout .ff-menu-deck-troops{width:100%;grid-area:2/1/3/3}
+ .ff-loadout .ff-menu-deck-troop .ff-portrait{height:38px}
+ .ff-loadout .ff-explore{width:100%;min-height:39px}
+ .ff-view-menu .ff-menu-factions summary{text-align:center;padding:10px}
+}
+@media(max-height:480px) and (min-width:741px){
+ .ff-command{margin-block:12px}
+ .ff-brand .ff-title{font-size:51px}
+ .ff-command .ff-menu-primary{min-height:50px}
+ .ff-command .ff-menu-primary strong{font-size:18px}
+ .ff-command .ff-menu-primary span{line-height:1.1}
+ .ff-view-menu .ff-command .ff-menu-actions{gap:6px}
+ .ff-brand .ff-subtitle{display:none!important}
+ .ff-horizon{background-size:auto 100%;height:100dvh}
+ .ff-account{top:10px}
+ .ff-view-menu .ff-account .ff-player-summary{font-size:10px;gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+ .ff-horizon:after,.ff-coals i,.ff-command{animation:none}
+ .ff-command :is(.ff-menu-action,.ff-train){transition:none}
+}
+.ff-expansion .ff-panel:not(.ff-view-menu){background-color:#0b1721;border-inline:1px solid #a9895425}
+.ff-panel:not(.ff-view-menu) .ff-header{border-color:#c4aa6a55}
+.ff-panel .ff-inspect{margin-top:10px;width:100%}
+.ff-panel.ff-view-gallery{max-width:1330px;padding-bottom:18px}
+.ff-gallery{display:grid;grid-template-columns:1.25fr 1fr;gap:22px;margin:18px auto}
+.ff-roster{display:grid;align-content:start;gap:18px}
+.ff-model-list,.ff-species,.ff-model-tools,.ff-model-tiers{display:flex;gap:7px}
+.ff-gallery .ff-button{flex:1;min-width:0;border-radius:3px;font-size:14px;padding:10px 7px;background:#0d1b29;border-color:#97794966}
+.ff-gallery .ff-button:hover{background:#192c3d}
+.ff-gallery .ff-button[aria-pressed=true]{color:#ffdc94;background:#35332a;border-color:#debb76}
+.ff-model-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ff-model-list .ff-button{min-height:64px;font-family:Georgia,serif;font-size:17px}
+.ff-display{position:relative;text-align:center;min-width:0;height:clamp(510px,75dvh,780px);background:radial-gradient(ellipse at center,#38505c,#132330 54%,#060e16 92%);border:1px solid #c5aa7155;isolation:isolate;overflow:hidden}
+.ff-display>canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab;z-index:1}
+.ff-display>canvas:active{cursor:grabbing}
+.ff-display h2{font:700 clamp(24px,3.5vw,40px)/1.1 Georgia,serif;color:#f5dfae;margin:2px 0}
+.ff-display p{font:600 11px system-ui;text-transform:uppercase;letter-spacing:.18em;color:#b9c9d8;margin:18px 0 5px}
+.ff-rotate{position:absolute;bottom:72px;left:0;right:0;color:#d5d7db;font:500 12px system-ui}
+.ff-model-tools{position:absolute;bottom:12px;left:5%;right:5%;justify-content:space-between;z-index:2}
+.ff-model-tiers .ff-button{min-width:42px}
+.ff-model-tools>.ff-button{flex:0 1 142px}
+.ff-model-fallback{position:absolute;top:30%;width:100%}
+.ff-model-fallback .ff-portrait{height:200px}
+@media(max-width:780px){
+ .ff-gallery{grid-template-columns:1fr;gap:12px}
+ .ff-display{height:clamp(374px,57dvh,560px)}
+ .ff-model-list{grid-template-columns:repeat(3,1fr)}
+ .ff-model-list .ff-button{font-size:14px;min-height:48px;overflow-wrap:anywhere}
+ .ff-roster{gap:10px}
+}
+
+
+.ff-view-menu .ff-menu-factions{order:5;grid-row:3}
+.ff-view-menu .ff-loadout{order:4;grid-row:2}
+.ff-expansion:has(.ff-view-gallery)~.ff-forge-fab{display:none}
+.ff-portrait .ff-painted{display:none}
+.ff-painted-ready .ff-portrait>.ff-painted{display:block;height:100%;max-width:100%;aspect-ratio:1;background:url("./miniatures.webp") 0 0/800% 1200% no-repeat;filter:drop-shadow(0 3px 3px #030912ac);transition:transform .28s}
+.ff-painted-ready .ff-portrait:has(>.ff-painted)>:is(.ff-portrait-fallback,.ff-portrait-canvas,.ff-portrait-symbol){display:none}
+.ff-painted-ready .ff-portrait:hover>.ff-painted{transform:scale(1.09)}
+.ff-painted-ready .ff-loadout .ff-portrait>.ff-painted{transform:scale(1.14)}
+.ff-view-menu .ff-command .ff-menu-action:focus-visible{outline:2px solid #efd49d;outline-offset:3px}
+.ff-gallery .ff-rotate{z-index:2;pointer-events:none;text-shadow:0 1px 4px #000;padding:3px 10px;background:#091523ae;width:max-content;margin:auto;border-radius:3px;bottom:67px}
+.ff-model-tools .ff-button{min-width:38px}
+.ff-quiet .ff-horizon:after,.ff-quiet .ff-coals i,.ff-quiet .ff-command{animation:none}
+.ff-quiet .ff-command button,.ff-quiet .ff-portrait .ff-painted{transition:none}
+
