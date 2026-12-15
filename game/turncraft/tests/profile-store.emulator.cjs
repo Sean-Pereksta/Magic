@@ -20,10 +20,14 @@ const api = require('firebase/firestore');
       await api.setDoc(api.doc(db, 'users', 'Commander'), {
         bio: 'Keep this', gameStats: { otherGame: { wins: 9 }, turncraft: { mmr: 1500, rankedMatches: 10 } }
       });
-      await api.setDoc(api.doc(db, 'factionForgeNames', 'Commander'), { uid: 'owner' });
+      for(const [uid,username] of [['owner','Commander'],['peer','Peer']]){
+        const account={uid,username,verified:true};
+        await api.setDoc(api.doc(db,'factionForgeNames',username),account);
+        await api.setDoc(api.doc(db,'factionForgeAccounts',uid),account);
+      }
       await api.setDoc(api.doc(db, 'users', 'ExistingLegacyAccount'), { gameStats: { otherGame: { wins: 4 } } });
     });
-    const db = env.authenticatedContext('owner').firestore();
+    const db = env.authenticatedContext('owner',{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
     const store = createProfileStore({ db, api });
     const campaign = { missionId: MISSIONS[0].id, won: true, stars: 2, difficulty: 'medium', optionalObjectives: [] };
     const saved = await store.save('Commander', 'campaign', campaign);
@@ -49,7 +53,7 @@ const api = require('firebase/firestore');
     assert.equal(account.gameStats.turncraft.rankedMatches, 10);
     assert.deepEqual(account.gameStats.otherGame, { wins: 9 });
     assert.equal(account.bio, 'Keep this');
-    assert.equal((await store.save('ExistingLegacyAccount', 'campaign', campaign)).wrote, true, 'existing username account works without a new binding');
+    await assertFails(store.save('ExistingLegacyAccount','campaign',campaign));
     const peerDb = env.authenticatedContext('peer').firestore();
     await assertFails(createProfileStore({ db: peerDb, api }).save('Commander', 'campaign', { ...campaign, difficulty: 'pro' }));
     await assertFails(api.updateDoc(api.doc(db, 'users', 'Commander'), { 'gameStats.turncraft.mmr': 9999 }));

@@ -18,7 +18,7 @@ const roster = Array.from({ length: 20 }, (_, i) => ({
 }));
 const [alice, bob] = roster;
 let env, count = 0;
-const dbFor = p => env.authenticatedContext(p.authUid).firestore();
+const dbFor = p => env.authenticatedContext(p.authUid,{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
 const sessionPath = `lobbies/${lobbyId}/bibleSessions/${sid}`;
 const playerPath = p => `${sessionPath}/players/${p.uid}`;
 const memberPath = p => `${sessionPath}/members/${p.authUid}`;
@@ -38,7 +38,11 @@ async function main() {
     batch.set(doc(db, 'lobbies', lobbyId), { gameType: 'biblegame', host: alice.name, players: roster.map(p => p.name), status: 'started' });
     roster.forEach(p => batch.set(doc(db, 'users', p.name), { username: p.name, chatAuthUid: p.authUid, bibleGame: { elo: 0, gamesPlayed: 0 } }));
     // Reproduce the cross-profile restriction that previously aborted room results.
-    batch.set(doc(db, 'factionForgeNames', bob.name), { uid: bob.authUid });
+    for(const p of roster){
+      const account={uid:p.authUid,username:p.name,verified:true};
+      batch.set(doc(db,'factionForgeNames',p.name),account);
+      batch.set(doc(db,'factionForgeAccounts',p.authUid),account);
+    }
     await batch.commit();
   });
   const a = dbFor(alice), b = dbFor(bob), outsider = env.authenticatedContext(`outsider_${suffix}`).firestore();

@@ -92,7 +92,11 @@ const {
         gameStats: { otherGame: { wins: 4 } },
         bio: 'Legacy'
       });
-      await setDoc(doc(db, 'factionForgeNames', 'Owner'), { uid: 'owner' });
+      for(const [uid,username] of [['owner','Owner'],['peer','Peer']]){
+        const account={uid,username,verified:true};
+        await setDoc(doc(db,'factionForgeNames',username),account);
+        await setDoc(doc(db,'factionForgeAccounts',uid),account);
+      }
       await setDoc(doc(db, 'turncraftProfiles', 'owner'), {
         uid: 'owner',
         mmr: 1500
@@ -105,8 +109,8 @@ const {
         mmr: 1500
       });
     });
-    const owner = env.authenticatedContext('owner').firestore(),
-      peer = env.authenticatedContext('peer').firestore(),
+    const owner = env.authenticatedContext('owner',{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore(),
+      peer = env.authenticatedContext('peer',{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore(),
       stranger = env.authenticatedContext('stranger').firestore(),
       guest = env.unauthenticatedContext().firestore();
     await assertSucceeds(getDoc(doc(owner, 'turncraftProfiles', 'owner')));
@@ -164,7 +168,7 @@ const {
         bio: 'Updated'
       })
     );
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(stranger, 'users', 'Unmigrated'), {
         bio: 'Compatible legacy field',
         'gameStats.otherGame.wins': 5
@@ -444,10 +448,10 @@ const {
     await assertFails(deleteDoc(doc(peer,'rewards','gridbound-reward')));
     await assertSucceeds(updateDoc(doc(peer,'rewards','gridbound-reward'),{claimed:true,claimedAt:serverTimestamp()}));
     await assertSucceeds(deleteDoc(doc(peer,'rewards','gridbound-reward')));
-    await assertSucceeds(setDoc(doc(owner,'users','Unmigrated','otherGame','save'),{round:8}));
-    await assertSucceeds(setDoc(doc(owner,'users','Unmigrated','otherGame','save','history','one'),{round:7}));
+    await assertSucceeds(setDoc(doc(owner,'users','Owner','otherGame','save'),{round:8}));
+    await assertSucceeds(setDoc(doc(owner,'users','Owner','otherGame','save','history','one'),{round:7}));
     await assertSucceeds(setDoc(doc(owner,'lobbies','other','invites','ordinary-game-invite'),{invite:'compatible'}));
-    await assertSucceeds(setDoc(doc(owner,'lobbyInvites','ordinary-hub-invite'),{username:'Owner',lobbyId:'other'}));
+    await assertSucceeds(setDoc(doc(owner,'lobbyInvites','ordinary-hub-invite'),{fromUsername:'Owner',toUsername:'Peer',lobbyId:'other'}));
     await assertSucceeds(getDoc(doc(peer,'lobbyInvites','ordinary-hub-invite')));
     await assertSucceeds(deleteDoc(doc(owner,'lobbyInvites','ordinary-hub-invite')));
     await assertFails(setDoc(doc(owner,'users','Owner','factionForge','profile'),{forgeDust:-1}));

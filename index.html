@@ -823,7 +823,7 @@
       const unavailable=()=>Promise.reject(new Error("Chat is temporarily unavailable. Check your connection and reload to reconnect."));
       const reference=(_db,...parts)=>({path:parts.join("/")});
       return {initializeApp:()=>({}),getFirestore:()=>({}),getAuth:()=>({currentUser:null}),
-        onAuthStateChanged:()=>{},collection:reference,doc:reference,
+        signInAnonymously:unavailable,onAuthStateChanged:()=>{},collection:reference,doc:reference,
         query:ref=>ref,orderBy:()=>({}),limit:()=>({}),where:()=>({}),serverTimestamp:()=>null,
         addDoc:unavailable,getDoc:unavailable,getDocs:unavailable,
         onSnapshot:(_ref,_success,fail)=>{queueMicrotask(()=>fail?.(error));return ()=>{};},

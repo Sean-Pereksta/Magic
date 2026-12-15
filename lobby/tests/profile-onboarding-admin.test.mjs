@@ -39,35 +39,38 @@ test('all members can be searched and sorted including missing login dates',()=>
 });
 function adminHarness(){
   const elements=new Map();const $=id=>{if(!elements.has(id))elements.set(id,{hidden:false,value:'',innerHTML:'',textContent:''});return elements.get(id);};
-  const ctx=vm.createContext({username:'Sean',seanAdminUnlocked:false,adminMembers:[],adminMembersLoaded:false,adminLoadSeq:0,$,db:{},memberActivity,normalize:v=>v.toLowerCase(),collection:()=>({}),doc:()=>({}),setMessage:(_id,message)=>{$('adminMembersMessage').textContent=message;},setBusy:()=>{},renderAdminMembers:()=>{},getDocs:async()=>({forEach:()=>{}})});
+  const ctx=vm.createContext({username:'Sean',adminClaim:true,adminUnlocked:false,
+    auth:{currentUser:{uid:'admin',email:'test@example.test',getIdTokenResult:async()=>({claims:{admin:true}})}},
+    EmailAuthProvider:{credential:(_,password)=>password},
+    reauthenticateWithCredential:async(user,password)=>{if(password!=='unique-secret')throw Error('Invalid credentials');return {user};},adminMembers:[],adminMembersLoaded:false,adminLoadSeq:0,$,db:{},memberActivity,normalize:v=>v.toLowerCase(),collection:()=>({}),doc:()=>({}),setMessage:(_id,message)=>{$('adminMembersMessage').textContent=message;},setBusy:()=>{},renderAdminMembers:()=>{},getDocs:async()=>({forEach:()=>{}})});
   for(const name of ['canViewAdminMembers','renderAdminMembersAccess','lockAdminMembers','loadAdminMembers','unlockAdminMembers'])vm.runInContext(source(name),ctx);
   return {ctx,$};
 }
 test('a remembered username or display name cannot unlock the dashboard',()=>{
   const h=adminHarness();assert.equal(h.ctx.canViewAdminMembers(),false);
-  h.ctx.seanAdminUnlocked=true;assert.equal(h.ctx.canViewAdminMembers(),true);
-  for(const name of ['sean','Other','']){h.ctx.username=name;assert.equal(h.ctx.canViewAdminMembers(),false);h.ctx.renderAdminMembersAccess();assert.equal(h.$('adminMembersPanel').hidden,true);}
+  h.ctx.adminUnlocked=true;assert.equal(h.ctx.canViewAdminMembers(),true);
+  h.ctx.adminClaim=false;for(const name of ['Sean','sean','Other','']){h.ctx.username=name;assert.equal(h.ctx.canViewAdminMembers(),false);h.ctx.renderAdminMembersAccess();assert.equal(h.$('adminMembersPanel').hidden,true);}
 });
-test('dashboard unlock requires the actual Sean password and clears password input',async()=>{
-  const h=adminHarness();h.ctx.getDoc=async()=>({exists:()=>true,data:()=>({password:'unique-secret'})});
-  h.$('adminPassword').value='wrong';await h.ctx.unlockAdminMembers();assert.equal(h.ctx.seanAdminUnlocked,false);assert.equal(h.$('adminPassword').value,'');
-  h.$('adminPassword').value='unique-secret';await h.ctx.unlockAdminMembers();assert.equal(h.ctx.seanAdminUnlocked,true);assert.equal(h.$('adminPassword').value,'');
+test('dashboard unlock requires Firebase reauthentication and clears password input',async()=>{
+  const h=adminHarness();
+  h.$('adminPassword').value='wrong';await h.ctx.unlockAdminMembers();assert.equal(h.ctx.adminUnlocked,false);assert.equal(h.$('adminPassword').value,'');
+  h.$('adminPassword').value='unique-secret';await h.ctx.unlockAdminMembers();assert.equal(h.ctx.adminUnlocked,true);assert.equal(h.$('adminPassword').value,'');
 });
 test('dashboard includes every registered account and handles missing lastLogin',async()=>{
-  const h=adminHarness();h.ctx.seanAdminUnlocked=true;
+  const h=adminHarness();h.ctx.adminUnlocked=true;
   h.ctx.getDocs=async()=>({forEach:callback=>{for(let i=0;i<85;i++)callback({id:'Player'+i,data:()=>({username:'Player'+i})});}});
   await h.ctx.loadAdminMembers();assert.equal(h.ctx.adminMembers.length,85);assert.equal(h.ctx.adminMembers[0].lastLogin,null);
 });
 test('locking while a member request is in flight prevents stale results from reappearing',async()=>{
-  const h=adminHarness();h.ctx.seanAdminUnlocked=true;
+  const h=adminHarness();h.ctx.adminUnlocked=true;
   let resolve;h.ctx.getDocs=()=>new Promise(r=>resolve=r);
   const pending=h.ctx.loadAdminMembers();h.ctx.lockAdminMembers();
   resolve({forEach:callback=>callback({id:'Private',data:()=>({username:'Private'})})});await pending;
-  assert.equal(h.ctx.adminMembers.length,0);assert.equal(h.ctx.seanAdminUnlocked,false);assert.equal(h.$('adminMembersContent').hidden,true);
+  assert.equal(h.ctx.adminMembers.length,0);assert.equal(h.ctx.adminUnlocked,false);assert.equal(h.$('adminMembersContent').hidden,true);
 });
 test('locking cancels an in-flight password verification',async()=>{
-  const h=adminHarness();let resolve;h.ctx.getDoc=()=>new Promise(r=>resolve=r);
+  const h=adminHarness();let resolve;h.ctx.reauthenticateWithCredential=()=>new Promise(r=>resolve=r);
   h.$('adminPassword').value='unique-secret';const pending=h.ctx.unlockAdminMembers();h.ctx.lockAdminMembers();
-  resolve({exists:()=>true,data:()=>({password:'unique-secret'})});await pending;
-  assert.equal(h.ctx.seanAdminUnlocked,false);
+  resolve({user:h.ctx.auth.currentUser});await pending;
+  assert.equal(h.ctx.adminUnlocked,false);
 });
