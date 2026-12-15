@@ -32,7 +32,7 @@
 <div id="login">
   <div class="loginBox">
     <h1>Massive Grid RTS</h1>
-    <p>Anonymous Firebase session + username/password game account. New accounts are randomly assigned a free gold territory with a fortress.</p>
+    <p>Separate Crownlands character login. New accounts are randomly assigned a free gold territory with a fortress.</p>
     <label>Player name</label><input id="loginName" placeholder="Example: RedCommander" autocomplete="username" />
     <label>Password</label><input id="loginPass" placeholder="Password" type="password" autocomplete="current-password" />
     <div class="row"><button id="createBtn" class="primary">Create Account</button><button id="loginBtn">Login</button></div>
@@ -1369,7 +1369,8 @@ function totalHourlyIncome(){
 }
 
 async function authReady(){return new Promise(res=>onAuthStateChanged(auth,u=>{if(u){uid=u.uid;res(u)}}));}
-signInAnonymously(auth).catch(e=>{$('loginMsg').textContent=e.message});
+await auth.authStateReady();
+if (!auth.currentUser) signInAnonymously(auth).catch(e=>{$('loginMsg').textContent=e.message});
 
 $('createBtn').onclick=()=>createOrLogin(true); $('loginBtn').onclick=()=>createOrLogin(false);
 async function createOrLogin(create){

@@ -156,6 +156,7 @@
   </div>
 
 <script type="module">
+  import { gamePlayer } from "./hub-player.mjs";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
   import {
     getFirestore,
@@ -194,7 +195,7 @@
   const qs = new URLSearchParams(location.search);
   const gameId = (qs.get("gameId") || "").trim();
   const usernameRaw = (qs.get("username") || "").trim();
-  const username = (usernameRaw.length ? usernameRaw : "Player").slice(0, 22);
+  const username = (await gamePlayer(auth))?.username || (usernameRaw.length ? usernameRaw : "Player").slice(0, 22);
 
   const $ = (id)=>document.getElementById(id);
   $("deckDealSource").innerHTML = BalatleTable.cardBackMarkup?.() || "";

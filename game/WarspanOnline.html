@@ -895,7 +895,7 @@ const auth = firebase.auth();
 
 const qp = new URLSearchParams(location.search);
 const lobbyId = qp.get("gameId") || "";
-const username = qp.get("username") || localStorage.getItem("gh.username") || "Guest";
+let username = qp.get("username") || localStorage.getItem("gh.username") || "Guest";
 const stateRef = lobbyId ? db.doc(`lobbies/${lobbyId}/crowncouncil/warspan_state`) : null;
 const lobbyRef = lobbyId ? db.doc(`lobbies/${lobbyId}`) : null;
 let suppressSync = false;
@@ -3585,7 +3585,11 @@ async function bootstrapFromLobby(){
     return;
   }
 
-  await auth.signInAnonymously();
+  const { gamePlayer } = await import('./hub-player.mjs');
+  const hubPlayer = await gamePlayer(auth, async (collection, id) =>
+    (await db.collection(collection).doc(id).get({source:'server'})).data());
+  if (hubPlayer) username = hubPlayer.username;
+  if (!auth.currentUser) await auth.signInAnonymously();
   const lobbySnap = await lobbyRef.get();
   if(!lobbySnap.exists){
     alert("Lobby not found.");

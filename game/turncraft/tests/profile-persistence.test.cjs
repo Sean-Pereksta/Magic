@@ -73,14 +73,19 @@ test('custom/draw history is separate from ranked and identity changes cannot wr
   assert.equal(changed.writes(), 0);
 });
 
-test('the same hub profile recovers an unsettled match after its Firebase auth UID is replaced', async () => {
+test('only the original account can recover an unsettled match or read back its receipt', async () => {
   const {saveMatchResult} = await load('result-store.mjs'), state = database();
   state.auth.currentUser = {uid: 'replacement-auth-uid'};
+  await assert.rejects(saveMatchResult(state, 'duel', 'Alpha'), /profile that entered/);
+  assert.equal(state.writes(), 0);
+  state.auth.currentUser = {uid: 'a'};
   const saved = await saveMatchResult(state, 'duel', 'Alpha');
   assert.equal(saved.history.uid, 'a');
   assert.equal(saved.history.outcome, 'win');
   assert.equal(saved.profile.mmr, 1025);
   assert.equal((await saveMatchResult(state, 'duel', 'Alpha')).wrote, false);
+  state.auth.currentUser = {uid: 'replacement-auth-uid'};
+  await assert.rejects(saveMatchResult(state, 'duel', 'Alpha'), /profile that entered/);
 });
 
 test('solo losses, campaign stars and survival history persist with stable once-only run IDs', async () => {

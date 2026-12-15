@@ -417,6 +417,8 @@
 <script src="./assets/game-artwork.js?v=21-stonefall"></script>
 <script src="./lobby-artwork.js?v=2"></script>
   <link rel="stylesheet" href="./player-account.css?v=1">
+  <link rel="stylesheet" href="./profile-ratings.css?v=1">
+  <link rel="stylesheet" href="./match-confirmations.css?v=1">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to games</a>
@@ -497,6 +499,7 @@
             <div class="current-body">
               <div id="currentLobbyState" class="current-state"><span style="display:flex;align-items:center;gap:8px"><i></i> You are in this lobby</span><span id="currentLobbyRole">Player</span></div>
               <div id="currentLobbyPlayers" class="player-list"></div>
+              <p id="currentLobbyScoring" class="help"></p>
               <div id="waitingForHost" class="waiting-host" hidden>Waiting for the host to start the game.</div>
               <div class="current-actions">
                 <button id="invitePlayerBtn" class="btn secondary" hidden>✉ Invite Player</button>
@@ -510,11 +513,9 @@
       </div>
 
       <div class="section-head"><div><div class="section-title">Top Players</div><div class="section-sub" id="ladderCaption">Each ranked game has its own Elo standings.</div></div>
-        <select id="ladderGame" class="select" style="width:auto;max-width:100%" aria-label="Choose leaderboard">
-          <option value="trash">Trash Tactics · Elo</option><option value="forge">Faction Forge · Elo</option><option value="wins">All games · Recorded wins</option>
-        </select>
+        <select id="ladderGame" class="select" aria-label="Choose leaderboard"></select>
       </div>
-      <div id="leaderboardEntries" class="game-grid"></div>
+      <div id="leaderboardEntries" class="game-grid" aria-live="polite"></div>
 
       <section id="onlineWorldSection">
         <div class="section-head">
@@ -560,7 +561,7 @@
             <div id="profileName" class="profile-name">Player</div>
             <div id="profileBio" class="profile-bio">Game Hub player</div>
             <div class="profile-stats">
-              <div class="profile-stat"><strong id="profileWins">0</strong>Wins</div>
+              <div class="profile-stat"><strong id="profileWins">0</strong>Recorded wins</div>
               <div class="profile-stat"><strong id="profileFavoriteCount">0</strong>Favorites</div>
               <div class="profile-stat"><strong id="profileRecentCount">0</strong>Recent Games</div>
               <div class="profile-stat"><strong id="profileMostPlayed">—</strong>Most Played</div>
@@ -597,8 +598,10 @@
 
         <div class="profile-layout">
           <div>
-            <div class="card card-pad">
-              <div class="section-title" style="font-size:1.05rem">Game ratings</div><p class="help">Each game has its own rating. Game records are tracked separately from server-ranked matches.</p>
+            <div id="matchConfirmations"></div>
+            <div class="card card-pad elo-panel">
+              <div class="section-title" style="font-size:1.05rem">Game ratings</div>
+              <p class="help">Each game has its own Elo. Only rated matches count. A linked account or a game launch alone earns no points.</p>
               <div id="profileRanks" class="rank-grid"></div>
             </div>
             <div class="card card-pad" style="margin-top:18px">
@@ -752,8 +755,8 @@
             <div class="section-title" style="font-size:1rem">Most Played</div>
             <div id="publicProfileMostPlayed" style="margin-top:8px;font-weight:900"></div>
           </div>
-          <div class="card card-pad" style="margin-top:15px;box-shadow:none">
-            <div class="section-title" style="font-size:1rem">Game Ranks</div>
+          <div class="card card-pad elo-panel" style="margin-top:15px;box-shadow:none">
+            <div class="section-title" style="font-size:1rem">Game ratings</div>
             <div id="publicProfileRanks" class="rank-grid"></div>
           </div>
         </div>
@@ -773,8 +776,12 @@
     import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
     import { playerSession, validHandle, registration, accountError } from "./player-account.mjs";
+    import { attachLobby, attachOnline, communityRequest, joinPatch, launchKind, occupant, verifiedRoom } from "./online-account.mjs";
+    import { showMatches } from "./match-confirmations.mjs";
+    import { ratingMode } from "./rating-modes.mjs";
     import { firebaseConfig } from "./firebase-config.mjs";
     import { memberActivity, filterMembers } from "./lobby-admin-members.mjs";
+    import { onlineCatalog, ladderField, leaderboardRow, seasonBoard, renderRatings } from "./profile-ratings.mjs";
     import { trashTacticsRank } from "../game/trash-tactics/rank-tiers.mjs";
 
     const app = initializeApp(firebaseConfig);
@@ -878,12 +885,6 @@
       "🎮","👑","🛡️","⚔️","🧙","🐉","📖","🌿","🔥","🌙","🦅","🤖",
       "/graphics/chessgraphics/paladin.png","/graphics/turncraft/immortal.png"
     ];
-    const BIBLE_RANKS = [
-      [1000,"✨","Crown of Life"],[800,"👑","Crown Bearer"],[625,"🦁","Kingdom Champion"],
-      [475,"🦅","Watchman"],[350,"🕊️","Disciple"],[250,"🛡️","Armor Bearer"],
-      [175,"📜","Scripture Scribe"],[100,"🪔","Lamp Bearer"],[50,"🐑","Faithful Flock"],[0,"🌱","Mustard Seed"]
-    ];
-    const CHESS_RANKS = [[500,"💎","Diamond"],[400,"🟢","Emerald"],[300,"🥇","Gold"],[200,"🥈","Silver"],[0,"🥉","Bronze"]];
     const isImageAvatar = value => /^\/graphics\/[a-z0-9 _&().\/-]+\.png$/i.test(String(value||""));
     const normalizedAvatar = value => {
       const avatar=String(value||"🎮").trim()||"🎮";
@@ -1041,61 +1042,21 @@
       const key=normalize(name);if(!key)return {name,base:{},chess:{},bible:{}};
       if(force)profileBundleCache.delete(key);
       if(!profileBundleCache.has(key))profileBundleCache.set(key,(async()=>{
-        const [base,chessSnap,bibleSnap]=await Promise.all([
+        const [base,chessSnap,links]=await Promise.all([
           getBaseProfile(name,force),
           getDoc(doc(db,"Users",name)).catch(()=>null),
-          getDocs(query(collection(db,"users"),where("username","==",name),limit(12))).catch(()=>null)
+          getDocs(collection(db,"hubGameAccounts",name,"games")).catch(()=>null)
         ]);
-        const candidates=[];
-        if(base?.bibleGame||Number.isFinite(Number(base?.bibleGameElo)))candidates.push(base);
-        bibleSnap?.forEach?.(d=>{const data=d.data();if(normalize(data.username)===key)candidates.push(data);});
-        candidates.sort((a,b)=>{
-          const aTime=valueMs(a?.bibleGame?.lastGameAt||a?.lastLogin||a?.updatedAt),bTime=valueMs(b?.bibleGame?.lastGameAt||b?.lastLogin||b?.updatedAt);
-          return bTime-aTime||Number(b?.bibleGameElo||b?.bibleGame?.elo||0)-Number(a?.bibleGameElo||a?.bibleGame?.elo||0);
-        });
-        return {name,base:base||{},chess:chessSnap?.exists?.()?chessSnap.data():{},bible:candidates[0]||{}};
+        return {name,base,bible:base,chess:chessSnap?.exists?.()?chessSnap.data():{},links};
       })());
       return profileBundleCache.get(key);
     }
-    function crownRank(elo){
-      if(elo>=3000)return ["👑","Grandmaster"];if(elo>=2500)return ["⚜️","Masters"];if(elo>=2000)return ["💎","Diamond"];
-      if(elo>=1600)return ["🥇","Gold"];if(elo>=1300)return ["🥈","Silver"];return ["🥉","Bronze"];
-    }
-    function tierFor(elo,tiers){return tiers.find(([min])=>elo>=min)||tiers[tiers.length-1];}
-    function ranksForBundle(bundle){
-      const crownRaw=bundle?.base?.crowncouncilElo;
-      const chessData=bundle?.chess?.chessWarlord||bundle?.chess?.chessWarlordEloProfile||bundle?.chess||{};
-      const chessRaw=chessData.elo??chessData.rating??bundle?.chess?.chessWarlordElo;
-      const bibleData=bundle?.bible?.bibleGame||{};
-      const bibleRaw=bibleData.elo??bundle?.bible?.bibleGameElo;
-      const trashTactics=bundle?.base?.gameStats?.trashTactics;
-      const trashRank=trashTacticsRank(trashTactics);
-      const crownElo=Number(crownRaw),chessElo=Number(chessRaw),bibleElo=Number(bibleRaw);
-      const crown=Number.isFinite(crownElo)?crownRank(crownElo):["👑","Unranked"];
-      const chess=Number.isFinite(chessElo)?tierFor(chessElo,CHESS_RANKS):[0,"♛","Unranked"];
-      const bible=Number.isFinite(bibleElo)?tierFor(bibleElo,BIBLE_RANKS):[0,"📖","Unranked"];
-      const extra=Object.entries(bundle?.base?.ranked||{}).filter(([,record])=>Number.isSafeInteger(record?.rating)).map(([key,record])=>({
-        game:GAME_BY_KEY[key]?.title||key,emoji:"◆",title:"Ranked",elo:record.rating,color:"#159e91",record
-      }));
-      return [
-        ...extra,
-        {game:"Faction Forge",emoji:crown[0],title:crown[1],elo:Number.isFinite(crownElo)?Math.round(crownElo):null,color:"#b45309"},
-        {game:"Chess Warlord",emoji:chess[1],title:chess[2],elo:Number.isFinite(chessElo)?Math.round(chessElo):null,color:"#2563eb"},
-        {game:"Bible Game",emoji:bible[1],title:bible[2],elo:Number.isFinite(bibleElo)?Math.round(bibleElo):null,color:"#7c3aed"},
-        {game:"Trash Tactics",emoji:"♻️",title:trashRank.title,elo:trashRank.title==="Unranked"?null:trashTactics.rating,color:trashRank.color}
-      ];
-    }
     function renderRankCards(target,bundle){
-      const stats=bundle?.base?.gameStats?.trashTactics;
-      const detail=rank=>{
-        const forge=rank.game==="Faction Forge", trash=rank.game==="Trash Tactics";
-        if(rank.record)return Number(rank.record.games||0)+" matches";
-        if(!forge&&!trash)return "Game record";
-        const change=forge?bundle?.base?.crowncouncilLastDelta:stats?.lastDelta;
-        const record=trash&&stats?.games?[stats.wins,stats.losses,stats.draws].map(n=>Number(n)||0).join(" / ")+" W/L/D":"Ranked";
-        return record+(Number.isSafeInteger(change)?" · "+(change>0?"+":"")+change+" last match":"");
-      };
-      target.innerHTML=ranksForBundle(bundle).map(rank=>`<div class="rank-card" style="--rank:${rank.color}"><div class="rank-game">${escapeHtml(rank.game)}</div><div class="rank-title">${rank.emoji} ${escapeHtml(rank.title)}</div><div class="rank-elo">${rank.elo===null?"No games recorded":`${rank.elo} Elo`}</div><div class="rank-record">${escapeHtml(detail(rank))}</div></div>`).join("");
+      if(!bundle.base?.username||bundle.base.username!==bundle.name){
+        target.textContent="Could not load this player's game ratings.";
+        return;
+      }
+      renderRatings(target,ratingCatalog,bundle,showGameBoard);
     }
     function setTrashTacticsProfileBorder(node,profile){
       const rank=trashTacticsRank(profile?.gameStats?.trashTactics);
@@ -1127,17 +1088,20 @@
         node.dataset.avatarLoaded="1";hydrateAvatar(node,node.dataset.avatarFor);
       });
     }
+    let publicProfileRequest=0;
     async function viewPublicProfile(name){
       if(!name)return;
+      const request=++publicProfileRequest;
       $("publicProfileLoading").hidden=false;$("publicProfileContent").hidden=true;openModal("publicProfileModal");
       try{
         const bundle=await getProfileBundle(name,true);
+        if(request!==publicProfileRequest)return;
         const d=bundle.base||{};setAvatarNode($("publicProfileAvatar"),d.avatar||"🎮",`${name} profile icon`);
         setTrashTacticsProfileBorder($("publicProfileAvatar"),d);
         $("publicProfileName").textContent=d.displayName&&d.displayName!==name?d.displayName+" · @"+name:"@"+name;$("publicProfileBio").textContent=d.bio||"Game Hub player";
         $("publicProfileMostPlayed").textContent=mostPlayedLabel(d);renderRankCards($("publicProfileRanks"),bundle);
         $("publicProfileLoading").hidden=true;$("publicProfileContent").hidden=false;
-      }catch(e){$("publicProfileLoading").innerHTML='<div class="big">⚠️</div>That profile could not be loaded.';}
+      }catch(e){if(request!==publicProfileRequest)return;$("publicProfileLoading").innerHTML='<div class="big">⚠️</div>That profile could not be loaded.';}
     }
 
     function showView(view){
@@ -1463,6 +1427,38 @@
       save(SK.lastGame,game.key);launchGameUrl(url,"single-play");
     }
 
+    // Joins may be initiated by a catalog card, a live-room listing or a direct
+    // invite. A signed-out player can still use a game's existing guest route.
+    async function linkOnline(game,kind=launchKind(game)){
+      const player=username;
+      if(!player||!game?.modes.includes("multi"))return "";
+      const write=attachOnline({auth,db,game:game.key,username:player,kind})
+        .then(()=>{profileBundleCache.delete(normalize(player));return username===player?player:"";})
+        .catch(()=>{toast("Profile activity could not sync. You can still play.","bad");return "";});
+      return Promise.race([write,new Promise(done=>setTimeout(()=>done(""),1500))]);
+    }
+    globalThis.linkLiveRoom=async key=>{
+      const game=MULTI_GAMES.find(g=>g.liveLobbyGame===key||g.key===key);
+      return game?linkOnline(game,"external"):"";
+    };
+    document.addEventListener("click",async e=>{
+      if(!username||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      const a=e.target.closest?.("a[href]");
+      const game=a&&MULTI_GAMES.find(g=>g.hostRoute===a.getAttribute("href"));
+      if(!game)return;
+      e.preventDefault();
+      await linkOnline(game);
+      launchGameUrl(game.hostRoute,"matchmaking-join");
+    });
+    function recordSeat(game,lobbyId){
+      const player=username;
+      if(!player||!game?.modes.includes("multi"))return;
+      void attachLobby({db,auth,game:game.key,lobbyId,username:player}).then(()=>{
+        profileBundleCache.delete(normalize(player));
+      }).catch(()=>{
+        if(username===player&&!launchingGame)toast("Seat sync failed. Reopen this lobby to retry before reporting results.","bad");
+      });
+    }
     async function joinOnlineGame(game,userInitiated=false){
       if(!userInitiated){
         console.warn("Blocked non-user-initiated online launch",game?.key);
@@ -1476,6 +1472,7 @@
       }
       if(game.key==="trashtactics"||(game.guestMultiplayer&&game.multiplayerRoute)){
         if(launchingGame)return;
+        if(username)await linkOnline(game);
         void logGamePlay(game).catch(error=>console.warn("Play logging skipped",error));
         save(SK.lastGame,game.key);launchGameUrl(game.multiplayerRoute,"matchmaking-join");return;
       }
@@ -1488,6 +1485,7 @@
       if(!requireUser({type:"online",gameKey:game.key}))return;
       if(currentLobbyId)await leaveLobby();
       await logGamePlay(game);
+      await linkOnline(game);
       const params=new URLSearchParams();params.set("username",username);
       if(mode===MULTIPLAYER_LAUNCH_MODES.REALM&&game.realmId)params.set("realm",game.realmId);
       save(SK.lastGame,game.key);
@@ -1747,11 +1745,15 @@
             const members=d.members||{},uid=auth.currentUser.uid;
             if(!members[uid]&&Object.keys(members).length>=(d.gameType==="crowncouncil"?2:6))throw new Error("This lobby is full.");
             tx.update(ref,{players:[...new Set([...players,username])],members:{...members,[uid]:username},updatedAt:Date.now()});
-          }else if(!players.includes(username))tx.update(ref,{players:[...players,username],updatedAt:Date.now()});
+          }else{
+            const patch=joinPatch(d,auth.currentUser.uid,username);
+            if(patch)tx.update(ref,patch);
+          }
         });
         if(inviteId)await deleteDoc(doc(db,"lobbyInvites",inviteId)).catch(()=>{});
         const snap=await getDoc(ref);if(!snap.exists())throw new Error("This lobby no longer exists.");
         currentLobbyId=id;currentLobbyData={id,...snap.data()};isHost=(currentLobbyData.gameType==="ironthrone"||currentLobbyData.gameType==="crowncouncil"&&currentLobbyData.hostUid)?currentLobbyData.hostUid===auth.currentUser?.uid:currentLobbyData.host===username;
+        recordSeat(getGame(currentLobbyData.gameType),id);
         save(SK.lastLobby,id);save(SK.lastGame,currentLobbyData.gameType);listenToCurrentLobby();renderLobbyBrowser();toast(`Joined ${currentLobbyData.name}.`,"good");
         if(matchMedia("(max-width:1020px)").matches)setTimeout(()=>$("currentLobbyPanel").scrollIntoView({behavior:"smooth",block:"start"}),80);
       }catch(e){toast(e.message||"Unable to join lobby.","bad");if(inviteId)await deleteDoc(doc(db,"lobbyInvites",inviteId)).catch(()=>{});}
@@ -1787,7 +1789,8 @@
       setBusy($("createLobbySubmit"),true,"Creating…");
       try{
         if(currentLobbyId)await leaveLobby();
-        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...(["ironthrone","crowncouncil"].includes(game.key)?{hostUid:auth.currentUser.uid,members:{[auth.currentUser.uid]:username}}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
+        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
+        recordSeat(game,created.id);
         currentLobbyId=created.id;isHost=true;save(SK.lastLobby,created.id);save(SK.lastGame,game.key);closeModal();listenToCurrentLobby();toast("Lobby created.","good");
       }catch(e){setMessage("createLobbyMessage",e.message||"Unable to create lobby.","error");}
       finally{setBusy($("createLobbySubmit"),false);}
@@ -1821,7 +1824,7 @@
           return;
         }
         const data=snapshot.data(),players=Array.isArray(data.players)?data.players:[];
-        if((data.gameType==="ironthrone"||data.gameType==="crowncouncil"&&data.hostUid)?!data.members?.[auth.currentUser?.uid]:!players.includes(username)){clearCurrentLobby("You are no longer in that lobby.");return;}
+        if(!occupant(data,auth.currentUser?.uid,username)){clearCurrentLobby("You are no longer in that lobby.");return;}
         const changed=currentLobbyStateKey(currentLobbyData)!==currentLobbyStateKey(data);
         currentLobbyData={id:lobbyId,...data};isHost=(data.gameType==="ironthrone"||data.gameType==="crowncouncil"&&data.hostUid)?data.hostUid===auth.currentUser?.uid:data.host===username;if(changed)renderCurrentLobby();
         if(data.status==="started"){
@@ -1840,7 +1843,7 @@
         if(currentLobbyId!==lobbyId)return;
         if(!snap.exists()){clearCurrentLobby("That lobby has closed.");void cleanupInvitesForLobby(lobbyId).catch(()=>{});return;}
         const data=snap.data(),players=Array.isArray(data.players)?data.players:[];
-        if((data.gameType==="ironthrone"||data.gameType==="crowncouncil"&&data.hostUid)?!data.members?.[auth.currentUser?.uid]:!players.includes(username)){clearCurrentLobby("You are no longer in that lobby.");return;}
+        if(!occupant(data,auth.currentUser?.uid,username)){clearCurrentLobby("You are no longer in that lobby.");return;}
         currentLobbyData={id:snap.id,...data};isHost=(data.gameType==="ironthrone"||data.gameType==="crowncouncil"&&data.hostUid)?data.hostUid===auth.currentUser?.uid:data.host===username;renderCurrentLobby();
         if(data.status==="started"){
           // Launch first. iPhone Safari can delay or suspend Firestore work during navigation,
@@ -1864,6 +1867,12 @@
         const row=document.createElement("div");row.className="player-row";row.innerHTML=`<button class="player-profile" data-profile-name="${escapeHtml(player)}"><span class="avatar-mini" data-avatar-for="${escapeHtml(player)}" style="margin:0">${initials(player)}</span><span>${escapeHtml(player)}</span> ${player===currentLobbyData.host?'<span class="host-tag">HOST</span>':''}</button>`;$("currentLobbyPlayers").appendChild(row);
       });
       bindProfileLinks($("currentLobbyPlayers"));
+      const scoring=ratingMode(game.key);
+      $("currentLobbyScoring").textContent=scoring==="lobby"
+        ?"After the match, open your profile to confirm the standings. Everyone must agree for Elo to count."
+        :scoring==="official"&&currentLobbyData.forgeRanked!==false
+          ?"Only matches on the official ranked service count toward Elo."
+          :"This lobby plays without Elo changes.";
       $("currentLobbyRole").textContent=isHost?"Host":"Player";$("waitingForHost").hidden=isHost;
       const warRealmsNeedsPlayer=game.key==="warrealms"&&(currentLobbyData.players||[]).length<2;
       $("invitePlayerBtn").hidden=!isHost||getMaxPlayers(game.key)<=1;$("startGameBtn").hidden=!isHost;$("startGameBtn").disabled=warRealmsNeedsPlayer;$("startGameBtn").textContent=warRealmsNeedsPlayer?"🚀 Need 2 Players":`🚀 Start ${gameTitle(game.key,true)}`;
@@ -1920,8 +1929,10 @@
     function redirectStartedGame(id,data){
       const players=Array.isArray(data?.players)?data.players:[];
       if(!id||data?.status!=="started"||currentLobbyId!==id||!players.includes(username))return;
+      if(launchingGame||!occupant(data,auth.currentUser?.uid,username))return;
       stopCurrentLobbySafetyPolling();
       const game=getGame(data.gameType),launchId=data.activeGameId||id;save(SK.lastGame,game.key);save(SK.lastLobby,id);
+      recordSeat(game,id);
       if(game.key==="quipclash"){
         launchGameUrl(`/game/quip-clash.html?lobbyId=${encodeURIComponent(id)}&username=${encodeURIComponent(username)}`,"lobby-started");return;
       }
@@ -1952,9 +1963,14 @@
           tx.update(ref,{members,players:Object.values(members),updatedAt:Date.now()});return {removed:true,closed:false};
         }
         if(!existing.includes(playerName))return {removed:false,closed:false};
+        if(data.hubMembers&&!occupant(data,auth.currentUser?.uid,playerName))return {removed:false,closed:false};
         const players=existing.filter(player=>player!==playerName);
         if(!players.length){tx.delete(ref);return {removed:true,closed:true};}
         const patch={players,updatedAt:Date.now()};
+        if(data.hubMembers&&data.status==="waiting"){
+          patch.hubMembers={...data.hubMembers};
+          delete patch.hubMembers[auth.currentUser.uid];
+        }
         if(data.host===playerName)patch.host=players[0];
         tx.update(ref,patch);
         return {removed:true,closed:false};
@@ -2052,27 +2068,75 @@
     }
 
     let leaderboardRequest=0;
-    $("ladderGame").onchange=()=>loadLeaderboard();
+    const ratingCatalog=onlineCatalog([...MULTI_GAMES,...GAMES.filter(game=>game.liveLobbyGame)]);
+    const ladderPicker=$("ladderGame");
+    for(const game of ratingCatalog.filter(g=>ratingMode(g.key)!=="activity")){
+      const label=game.seasonal?" · Season":ratingMode(game.key)==="official"?"":" · Player-confirmed";
+      ladderPicker.add(new Option(game.title+label,game.key));
+    }
+    ladderPicker.add(new Option("All games · Recorded wins","wins"));
+    if(ratingCatalog.some(game=>game.key==="trashtactics"))ladderPicker.value="trashtactics";
+    ladderPicker.onchange=()=>loadLeaderboard();
+    function showGameBoard(key){
+      if(!ratingCatalog.some(game=>game.key===key))return;
+      if(!$("modalLayer").hidden)closeModal();
+      showView("multiplayer");
+      const details=ladderPicker.closest("details");
+      if(details)details.open=true;
+      ladderPicker.value=key;
+      void loadLeaderboard();
+      requestAnimationFrame(()=>{
+        ladderPicker.focus({preventScroll:true});
+        ladderPicker.closest(".section-head").scrollIntoView({block:"start"});
+      });
+    }
     async function loadLeaderboard(){
-      const request=++leaderboardRequest,mode=$("ladderGame").value;
-      const field=mode==="forge"?"crowncouncilElo":mode==="trash"?"gameStats.trashTactics.rating":"wins";
-      $("ladderCaption").textContent=mode==="wins"?"Recorded wins include unranked games.":"Top eight by Elo · Select a player to see their game ratings.";
-      const box=$("leaderboardEntries");box.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+      const request=++leaderboardRequest,mode=ladderPicker.value;
+      const game=ratingCatalog.find(g=>g.key===mode);
+      if(!game&&mode!=="wins")return;
+      const box=$("leaderboardEntries"),caption=$("ladderCaption");
+      caption.textContent=mode==="wins"?"Recorded wins include unranked games.":"Top eight by Elo · Select a player to see their ratings.";
+      box.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
       try{
-        const snap=await getDocs(query(collection(db,"users"),orderBy(field,"desc"),limit(24)));
-        if(request!==leaderboardRequest)return;
         const rows=[];
-        snap.forEach(d=>{
-          const data=d.data(),stats=data.gameStats?.trashTactics;
-          const score=mode==="forge"?data.crowncouncilElo:mode==="trash"?stats?.rating:data.wins;
-          if(!Number.isSafeInteger(score)||normalize(data.username)!==normalize(d.id))return;
-          const title=mode==="forge"?crownRank(score)[1]:mode==="trash"?trashTacticsRank(stats).title:"Recorded wins";
-          rows.push({name:d.id,score,avatar:data.avatar||"🎮",title});
-        });
-        rows.sort((a,b)=>b.score-a.score);
+        if(game?.seasonal){
+          const board=await seasonBoard(mode);
+          if(request!==leaderboardRequest)return;
+          caption.textContent="Season "+board.season+" · Top eight by Elo";
+          rows.push(...board.rows);
+        }else{
+          const ordered=orderBy(ladderField(mode),"desc");
+          let cursor;
+          do{
+            const snap=await getDocs(query(collection(db,"users"),ordered,...(cursor?[cursor]:[]),limit(24)));
+            if(request!==leaderboardRequest)return;
+            snap.forEach(d=>{
+              const row=leaderboardRow(mode,d.id,d.data());
+              if(row)rows.push(row);
+            });
+            if(rows.length>=8||snap.size<24)break;
+            // Invalid or unlinked historic records must not displace rated players.
+            const {startAfter}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+            cursor=startAfter(snap.docs.at(-1));
+          }while(request===leaderboardRequest);
+        }
+        if(request!==leaderboardRequest)return;
+        rows.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
         box.innerHTML=rows.length?"":'<p class="help">No results recorded for this board yet.</p>';
-        rows.slice(0,8).forEach((r,i)=>{const card=document.createElement("div");card.className="card card-pad";card.innerHTML=`<button class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span style="display:flex;align-items:center;gap:12px"><span class="game-mark" style="--game:${i<3?["#f59e0b","#94a3b8","#b45309"][i]:"#b4232f"}">${avatarMarkup(r.avatar,`${r.name} profile icon`)}</span><span style="flex:1"><span style="display:block;font-weight:950">#${i+1} ${escapeHtml(r.name)}</span><span class="help">${escapeHtml(r.title)}</span></span><strong>${r.score} ${mode==="wins"?"wins":"Elo"}</strong></span></button>`;box.appendChild(card);});bindProfileLinks(box);
-      }catch(e){if(request!==leaderboardRequest)return;box.innerHTML='<div class="empty-state" style="grid-column:1/-1">Leaderboard unavailable.</div>';}
+        let place=0;
+        rows.slice(0,8).forEach((r,i)=>{
+          if(!i||r.score!==rows[i-1].score)place=i+1;
+          const card=document.createElement("div");card.className="card card-pad";
+          const avatar=r.avatar?avatarMarkup(r.avatar,r.name+" profile icon"):escapeHtml(initials(r.name));
+          card.innerHTML=`<button type="button" class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span class="elo-place"><span class="game-mark" style="--game:${["#f59e0b","#94a3b8","#b45309"][place-1]||"#2563eb"}">${avatar}</span><span class="elo-person"><strong>#${place} ${escapeHtml(r.name)}</strong><span class="help">${escapeHtml(r.title)}</span></span><strong>${r.score} ${mode==="wins"?"wins":"Elo"}</strong></span></button>`;
+          box.appendChild(card);
+        });
+        bindProfileLinks(box);
+      }catch(e){
+        if(request!==leaderboardRequest)return;
+        box.innerHTML='<div class="empty-state" style="grid-column:1/-1">Leaderboard unavailable. <button class="btn secondary small" type="button">Retry</button></div>';
+        box.querySelector("button").onclick=()=>loadLeaderboard();
+      }
     }
     async function loadMembers(){
       const box=$("memberList");box.innerHTML='<div class="dropdown-empty">Loading…</div>';
@@ -2151,16 +2215,32 @@
 
     function renderProfile(refreshRanks=false){
       renderAdminMembersAccess();
+      const player=username,root=$("matchConfirmations");
+      if(!player)showMatches({root,username:""});
+      else if($("view-profile").classList.contains("active")){
+        showMatches({root,username:player,games:MULTI_GAMES,
+          request:message=>communityRequest(auth,player,message),
+          onSettled:()=>{
+            if(username!==player)return;
+            baseProfileCache.clear();profileBundleCache.clear();
+            renderProfile(true);void loadLeaderboard();
+          }
+        });
+      }
       const logged=!!username;$("profileGuest").hidden=logged;$("profileContent").hidden=!logged;if(!logged)return;
       $("profileHandle").textContent="@"+username;
       const d=currentUserData||{},display=d.displayName||username,avatar=d.avatar||"🎮",bio=d.bio||"Game Hub player";
       setAvatarNode($("profileAvatar"),avatar,`${display} profile icon`);$("profileName").textContent=display;$("profileBio").textContent=bio;$("profileWins").textContent=d.wins||0;$("profileFavoriteCount").textContent=favorites.size;$("profileRecentCount").textContent=recentGames.length;$("profileMostPlayed").textContent=mostPlayedGame(d)?.game?.title||"—";
       setTrashTacticsProfileBorder($("profileAvatar"),d);
-      const seq=++ownProfileRenderSeq;$("profileRanks").innerHTML='<div class="help">Loading saved game ranks…</div>';
-      getProfileBundle(username,refreshRanks).then(bundle=>{if(seq===ownProfileRenderSeq&&username){
-        renderRankCards($("profileRanks"),bundle);
-        setTrashTacticsProfileBorder($("profileAvatar"),bundle.base);
-      }});
+      const seq=++ownProfileRenderSeq;
+      if($("view-profile").classList.contains("active")){
+        $("profileRanks").innerHTML='<div class="help">Loading saved game ranks.</div>';
+        getProfileBundle(username,refreshRanks).then(bundle=>{
+          if(seq!==ownProfileRenderSeq||bundle.name!==username)return;
+          renderRankCards($("profileRanks"),bundle);
+          setTrashTacticsProfileBorder($("profileAvatar"),bundle.base);
+        });
+      }
       const fav=$("profileFavorites");fav.innerHTML="";[...favorites].map(getGame).slice(0,8).forEach(g=>fav.appendChild(gameCard(g,true)));if(!fav.children.length)fav.innerHTML='<div class="empty-state" style="grid-column:1/-1;padding:25px">No favorite games yet. Use the star on a game card.</div>';
       const rec=$("profileRecent");rec.innerHTML="";recentGames.slice(0,10).forEach(item=>{const key=typeof item==="string"?item:item.key,g=getGame(key),date=typeof item==="string"?null:item.playedAt;const row=document.createElement("div");row.className="activity-row";row.innerHTML=`<span style="display:flex;align-items:center">${gameVisual(g,"tiny")}<strong>${escapeHtml(g.title)}</strong></span><span class="help">${date?fmtAge(date):"Recently"}</span>`;rec.appendChild(row);});if(!rec.children.length)rec.innerHTML='<div class="empty-state" style="padding:25px">Play a game to begin your history.</div>';
       $("profileDetails").innerHTML=`<div class="activity-list"><div class="activity-row"><span>Username</span><strong>${escapeHtml(username)}</strong></div><div class="activity-row"><span>Favorite category</span><strong>${escapeHtml(d.favoriteCategory||"Not selected")}</strong></div><div class="activity-row"><span>Account</span><strong>Game Hub Member</strong></div><div class="activity-row"><span>Lobby invites</span><strong>${inviteCache.size}</strong></div></div>`;
@@ -2197,6 +2277,7 @@
             currentLobbyId=handoff;currentLobbyData={id:handoff,...data};isHost=data.hostUid?data.hostUid===auth.currentUser?.uid:data.host===username;
             save(SK.lastLobby,handoff);save(SK.lastGame,"crowncouncil");del(SK.staleLobby);showView("multiplayer");
             params.delete("forgeJoin");history.replaceState({},"",`${location.pathname}${params.toString()?`?${params}`:""}`);
+            recordSeat(getGame("crowncouncil"),handoff);
             listenToCurrentLobby();renderLobbyBrowser();return;
           }
         }

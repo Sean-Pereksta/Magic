@@ -3,7 +3,8 @@
 // Resumable, idempotent and read-only by default. Writes are paged by document ID.
 async function prepareProfiles({db,apply=false,pageSize=150}) {
   const {FieldValue,FieldPath}=require('firebase-admin/firestore');
-  const summary={profiles:0,credentials:0,reservations:0,linked:0,applied:apply};
+  const summary={profiles:0,credentials:0,reservations:0,linked:0,legacyRatings:0,applied:apply};
+  const firstRelease=!(await db.doc('hubConfig/profilesV2').get()).exists;
   let last;
   const query=db.collection('users').orderBy(FieldPath.documentId()).limit(pageSize);
   for(;;){
@@ -21,11 +22,19 @@ async function prepareProfiles({db,apply=false,pageSize=150}) {
         clean.username=id;
         summary.linked++;
       } else if(password!==undefined&&!clean.username)clean.username=id;
-      if(apply && (password!==undefined||passwordHash!==undefined||email!==undefined||
+      // Before this release, clients could write arbitrary ranked fields.
+      // Keep an Admin-only copy for review, never seed new ladders from them.
+      const archive=firstRelease&&data.ranked!==undefined;
+      if(archive)summary.legacyRatings++;
+      if(apply && (archive||password!==undefined||passwordHash!==undefined||email!==undefined||
         clean.chatAuthUid!==chatAuthUid||clean.username!==data.username)){
         const patch={password:FieldValue.delete(),passwordHash:FieldValue.delete(),email:FieldValue.delete(),
           chatAuthUid:clean.chatAuthUid??FieldValue.delete()};
         if(clean.username!==data.username)patch.username=clean.username;
+        if(archive){
+          batch.create(db.collection('hubLegacyRatings').doc(id),{ranked:data.ranked});
+          patch.ranked=FieldValue.delete();
+        }
         batch.update(snapshot.ref,patch,{lastUpdateTime:snapshot.updateTime});
       }
       const lower=id.trim().toLowerCase();

@@ -1,3 +1,4 @@
+import {gamePlayer} from '../hub-player.mjs';
 import {initializeApp, getApps} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {getAuth, signInAnonymously, onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getFirestore, doc, collection, getDocFromServer, setDoc, onSnapshot, runTransaction, serverTimestamp, writeBatch} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
@@ -51,7 +52,10 @@ export class RelicSession {
   }
   async start() {
     const app=getApps().find(a=>a.name==='[DEFAULT]')||initializeApp(config);this.db=getFirestore(app);
-    this.uid=(await restoredAuth(getAuth(app))).uid;
+    const auth=getAuth(app);
+    this.uid=(await restoredAuth(auth)).uid;
+    const hubPlayer=await gamePlayer(auth);
+    if(hubPlayer)this.name=hubPlayer.username;
     this.lobbyRef=doc(this.db,'lobbies',this.gameId);this.playersRef=collection(this.lobbyRef,'players');this.trapsRef=collection(this.lobbyRef,'traps');
     this.myRef=doc(this.playersRef,this.uid);this.runtimeRef=doc(this.lobbyRef,'stoneyRuntime','state');
     const lobby=await getDocFromServer(this.lobbyRef);
@@ -122,7 +126,7 @@ export class RelicSession {
     watch(this.playersRef,'players',snap=>{
       for(const change of snap.docChanges({includeMetadataChanges:true})) {
         const id=change.doc.id;if(change.type==='removed'){this.players.delete(id);continue;}
-        const p=change.doc.data();this.players.set(id,{...p,uid:id,name:String(p.name||'Player').slice(0,22)});
+        const p=change.doc.data();this.players.set(id,{...p,uid:id,name:String(p.name||'Player').slice(0,24)});
         if(id===this.uid) {
           if(p.sessionId&&p.sessionId!==this.sessionId){this.errors.set('session','This player is active in another tab. Close that tab and reconnect here.');continue;}
           if(p.spawnSeq!==this.pose?.spawnSeq||p.runId!==this.pose?.runId)this.pose={...p};

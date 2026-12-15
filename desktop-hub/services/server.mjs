@@ -43,7 +43,37 @@ function proxy(req,res,entry,path) {
   upstream.on('error',()=>{if(!res.headersSent)json(res,503,{error:'The match ended or is unreachable.'});else res.destroy();});
   res.on('close',()=>{if(!res.writableEnded)upstream.destroy();});req.pipe(upstream);
 }
-export function createHubService({ledger,identity,engineFactory,mintDesktopToken,serviceOrigin=publicService,siteOrigin=officialSite}) {
+// Only accept the private roster from the official ledger. Never look up a
+// caller-supplied UID or copy account identifiers into the public response.
+function safeName(name) {
+  return typeof name==='string' && name.length>0 && name.length<=32 && name===name.trim()
+    && !/[\/\x00-\x1f\x7f]/.test(name) && name!=='.' && name!=='..' && !/^__.*__$/.test(name);
+}
+async function verifiedRatings({db,auth},entries) {
+  const rows=entries.filter(e=>e&&safeName(e.username)&&typeof e.uid==='string'&&e.uid.length<=128&&!e.uid.includes('/'));
+  if(!rows.length)return [];
+  const refs=new Map();
+  for(const {uid,username} of rows){
+    for(const path of ['users/'+username,'factionForgeNames/'+username,'factionForgeAccounts/'+uid]){
+      if(!refs.has(path))refs.set(path,db.doc(path));
+    }
+  }
+  const ids=[...new Set(rows.map(e=>e.uid))].map(uid=>({uid}));
+  const [documents,accounts]=await Promise.all([
+    db.getAll(...refs.values(),{fieldMask:['username','uid','verified','chatAuthUid']}),
+    auth.getUsers(ids)
+  ]);
+  const active=new Set(accounts.users.filter(u=>u.emailVerified===true&&!u.disabled).map(u=>u.uid));
+  const data=new Map(documents.map(doc=>[doc.ref.path,doc.data()]));
+  return rows.filter(({username,uid})=>{
+    const profile=data.get('users/'+username);
+    const byName=data.get('factionForgeNames/'+username),byUid=data.get('factionForgeAccounts/'+uid);
+    return active.has(uid)&&profile?.username===username&&profile.chatAuthUid===uid
+      && byName?.verified===true&&byName.uid===uid&&byName.username===username
+      && byUid?.verified===true&&byUid.uid===uid&&byUid.username===username;
+  });
+}
+export function createHubService({ledger,identity,engineFactory,mintDesktopToken,permissions,community,serviceOrigin=publicService,siteOrigin=officialSite}) {
   const matches=manageMatches(ledger,engineFactory);
   const desktop=mintDesktopToken&&createDesktopAuthorization({mint:mintDesktopToken,site:siteOrigin});
   const rate=new Map();
@@ -85,8 +115,23 @@ export function createHubService({ledger,identity,engineFactory,mintDesktopToken
         const player=await verified(req);return json(res,200,{username:player.username});
       }
       if(path==='/v1/counts')return json(res,200,ledger.counts());
-      if(path==='/v1/leaderboard')return json(res,200,ledger.leaderboard(url.searchParams.get('game'),url.searchParams.get('season')||undefined));
-      if(path==='/v1/history'){const player=await verified(req);return json(res,200,{matches:ledger.history(player.username)});}
+      if(path==='/v1/ratings'){
+        const names=url.searchParams.getAll('username');
+        if(names.length!==1||!safeName(names[0]))throw error(400,'Choose one exact player name.');
+        if(!permissions)throw error(503,'Profile ratings are unavailable.');
+        const username=names[0],{season,entries}=ledger.ratings(username);
+        const rows=await verifiedRatings(permissions,entries);
+        const ratings=Object.fromEntries(rows.map(({game,score})=>[game,score]));
+        return json(res,200,{username,season,verified:true,ratings});
+      }
+      if(path==='/v1/leaderboard'){
+        const board=ledger.leaderboard(url.searchParams.get('game'),url.searchParams.get('season')||undefined);
+        if(!permissions)return json(res,200,board);
+        const rows=await verifiedRatings(permissions,board.players.map(p=>ledger.seasonEntry(p.username,board.game,board.season)));
+        const verifiedNames=new Set(rows.map(r=>r.username));
+        return json(res,200,{...board,verified:true,players:board.players.filter(p=>verifiedNames.has(p.username))});
+      }
+      if(path==='/v1/history'){const player=await verified(req);return json(res,200,{matches:ledger.history(player.username,player.uid)});}
       if(path==='/v1/result'){
         const e=matches.session(cookie(req));if(!e)throw error(401,'Ranked session expired.');
         return json(res,200,{receipt:e.receipt||null,username:e.player.username});
@@ -95,6 +140,10 @@ export function createHubService({ledger,identity,engineFactory,mintDesktopToken
     if(req.method!=='POST')throw error(404,'Unknown route.');
     if(origin&&!fromSite&&origin!==serviceOrigin&&!guestTelemetry)throw error(403,'Unsupported origin.');
     const message=await body(req);
+    if(path==='/v1/community' && community){
+      if(!fromSite)throw error(403,'Open Catnmice to manage matches.');
+      return json(res,200,await community(await verified(req,message.username),message));
+    }
     if(path.startsWith('/v1/desktop/')){
       if(!desktop)throw error(503,'Desktop authorization is unavailable.');
       if(path==='/v1/desktop/approve'||path==='/v1/desktop/deny'){
@@ -156,7 +205,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const permissions={auth:getAuth(app),db:getFirestore(app)};
   const rankings=lib.createRankings(permissions);
   const ledger=createLedger(HUB_DATABASE,catalog);
-  const gateway=createHubService({ledger,identity:rankings.identity,mintDesktopToken:createDesktopTokenIssuer(permissions),engineFactory:createEngineFactory({bannerlands:join(TRUTH_ROOT,'games/bannerlands'),catEdition:join(MAGIC_ROOT,'game/catandmouse/edition')})});
+  const {createCommunity}=await import(pathToFileURL(join(MAGIC_ROOT,'server/accounts/community.mjs')).href);
+  const gateway=createHubService({ledger,identity:rankings.identity,permissions,community:createCommunity(permissions),mintDesktopToken:createDesktopTokenIssuer(permissions),engineFactory:createEngineFactory({bannerlands:join(TRUTH_ROOT,'games/bannerlands'),catEdition:join(MAGIC_ROOT,'game/catandmouse/edition')})});
   gateway.server.listen(Number(process.env.PORT||57292),'127.0.0.1');
   process.once('SIGTERM',async()=>{await gateway.close();ledger.close();});
 }

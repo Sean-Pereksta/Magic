@@ -6,12 +6,12 @@ import {getRankedToken} from '../ranked-auth.mjs';
 
 function fixture(game) {
   const rows = new Map([
-    ['users/Alice', {displayName: 'Alice', password: 'legacy fixture', gameStats: {turncraft: {achievements: []}}}],
-    ['users/Bob', {displayName: 'Bob'}],
-    ['factionForgeAccounts/a', {verified: true, username: 'Alice'}],
-    ['factionForgeAccounts/b', {verified: true, username: 'Bob'}],
-    ['factionForgeNames/Alice', {verified: true, uid: 'a'}],
-    ['factionForgeNames/Bob', {verified: true, uid: 'b'}]
+    ['users/Alice', {username:'Alice',chatAuthUid:'a',displayName: 'Alice', password: 'legacy fixture', gameStats: {turncraft: {achievements: []}}}],
+    ['users/Bob', {username:'Bob',chatAuthUid:'b',displayName: 'Bob'}],
+    ['factionForgeAccounts/a', {verified: true, uid:'a',username: 'Alice'}],
+    ['factionForgeAccounts/b', {verified: true, uid:'b',username: 'Bob'}],
+    ['factionForgeNames/Alice', {verified: true, uid: 'a', username:'Alice'}],
+    ['factionForgeNames/Bob', {verified: true, uid: 'b', username:'Bob'}]
   ]);
   const snap = path => ({id: path.split('/').at(-1), exists: rows.has(path), data: () => structuredClone(rows.get(path))});
   const db = {
@@ -80,14 +80,17 @@ test('ranked tokens cannot be supplied to a community tunnel or a spoofed servic
 });
 
 test('a separate game uses its own protected Elo ladder and receipt namespace',async()=>{
-  const {rows,rankings}=fixture('sampleGame');
+  const {rows,rankings}=fixture('samplegame');
   rows.get('users/Alice').gameStats.trashTactics={rating:1950};
   const players=await Promise.all(['a','b'].map(rankings.identity));
   await rankings.recordResult({id:'m1',players,winnerTeam:1});
   const player=rows.get('users/Alice');
-  assert.equal(player.ranked.sampleGame.rating,984);
-  assert.equal(player.ranked.sampleGame.lastDelta,-16);
+  assert.equal(player.ranked.samplegame.rating,984);
+  assert.equal(player.ranked.samplegame.lastDelta,-16);
+  assert.equal(player.ranked.samplegame.source,'server');
+  assert.equal(player.ranked.samplegame.version,1);
+  assert.equal(player.ranked.samplegame.uid,'a');
   assert.equal(player.gameStats.trashTactics.rating,1950);
-  assert.ok(rows.has('rankedResults_sampleGame/m1'));
+  assert.ok(rows.has('rankedResults_samplegame/m1'));
   assert.equal((await rankings.profile('Bob')).rating,1016);
 });

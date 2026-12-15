@@ -1636,6 +1636,7 @@
   import { createStructureQueries } from "./catandmouse/structure-queries.mjs";
   import { resolveWinAccount, readWinCount, recordWinTransaction, readPendingWins, savePendingWins } from "./catandmouse/wins.mjs";
 
+  import { gamePlayer } from "./hub-player.mjs";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
   import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
   import {
@@ -1666,7 +1667,8 @@
 
   // ✅ Auth required by your rules
   const auth = getAuth(app);
-  await signInAnonymously(auth);
+  const hubPlayer = await gamePlayer(auth);
+  if (!auth.currentUser) await signInAnonymously(auth);
   const uid = auth.currentUser.uid;
 
   // ============================================================
@@ -1674,9 +1676,8 @@
   // ============================================================
   const urlParams = new URLSearchParams(window.location.search);
   const gameId = urlParams.get("gameId") || "default";
-  let savedAccountUsername="";
-  try{savedAccountUsername=(localStorage.getItem("gh.username") || "").trim();}catch{}
-  let username = (urlParams.get("username")?.trim() || savedAccountUsername || "guest").trim();
+  const savedAccountUsername = hubPlayer?.username || "";
+  let username = savedAccountUsername || urlParams.get("username")?.trim() || "guest";
   const usernameNorm = username.toLowerCase();
 
   const ASSET_DIR = "/graphics/mousegraphics";

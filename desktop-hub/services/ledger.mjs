@@ -66,6 +66,34 @@ export function createLedger(path, catalogIds, clock = () => new Date()) {
     required(games.has(game) && /^\d{4}-Q[1-4]$/.test(season), 'Unknown season or queue.');
     return {game,season,players:db.prepare('SELECT username,rating,games,change FROM scores WHERE season=? AND game=? ORDER BY rating DESC,games DESC,username LIMIT 100').all(season,game).map(format)};
   }
+  // The original scores table is keyed by name. Prove which UID played this
+  // season from the private input of every settled match, including receipts
+  // created before the profile view existed. Public history is capped at 50.
+  const readMatches=db.prepare(`SELECT r.input,h.completedAt FROM history h JOIN results r ON r.id=h.id
+    WHERE h.username=? AND json_extract(r.input,'$[0]')=? AND json_extract(r.input,'$[1]')=?`);
+  function seasonEntry(username,game,season) {
+    const row=db.prepare('SELECT rating,games,change FROM scores WHERE season=? AND game=? AND username=?').get(season,game,username);
+    if(!row)return null;
+    let uid,wins=0,losses=0,draws=0,lastPlayedAt=0;
+    for(const {input,completedAt} of readMatches.iterate(username,season,game)){
+      const [,,roster,winner]=JSON.parse(input);
+      const seat=roster.findIndex(([,name])=>name===username);
+      const owner=roster[seat]?.[0];
+      if(!owner||(uid!==undefined&&uid!==owner))return null;
+      uid=owner;
+      if(winner===null)draws++;
+      else if(winner===seat)wins++;
+      else losses++;
+      lastPlayedAt=Math.max(lastPlayedAt,Date.parse(completedAt));
+    }
+    if(!uid||wins+losses+draws!==row.games)return null;
+    const {change,...score}=format(row);
+    return {username,uid,game,score:{...score,season,lastDelta:change,wins,losses,draws,lastPlayedAt}};
+  }
+  function ratings(username) {
+    const season=seasonAt(clock());
+    return {season,entries:[...games].map(game=>seasonEntry(username,game,season)).filter(Boolean)};
+  }
   function record({id,season,game,players,winner,scores=null}) {
     required(typeof id==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id) && games.has(game) && /^\d{4}-Q[1-4]$/.test(season), 'Invalid match.');
     required(Array.isArray(players) && players.length===2 && accountKey(players[0])!==accountKey(players[1]) && players[0].uid!==players[1].uid,'Two different verified accounts are required.');
@@ -78,7 +106,14 @@ export function createLedger(path, catalogIds, clock = () => new Date()) {
         if (saved.input!==input) throw Object.assign(new Error('Conflicting match receipt.'),{status:409});
         return JSON.parse(saved.result);
       }
-      const before=players.map(({username})=>db.prepare('SELECT rating,games FROM scores WHERE season=? AND game=? AND username=?').get(season,game,username)??{rating:1000,games:0});
+      const before=players.map(({username,uid})=>{
+        const entry=seasonEntry(username,game,season);
+        if(entry?.uid===uid)return entry.score;
+        if(entry||db.prepare('SELECT 1 FROM scores WHERE season=? AND game=? AND username=?').get(season,game,username)){
+          throw Object.assign(new Error('Ranked ownership conflict.'),{status:409});
+        }
+        return {rating:1000,games:0};
+      });
       const expected=1/(1+10**((before[1].rating-before[0].rating)/400));
       const adjustment=Math.min(before[1].rating,Math.max(-before[0].rating,Math.round(32*((winner===null?.5:Number(winner===0))-expected))));
       const completedAt=clock().toISOString();
@@ -95,8 +130,9 @@ export function createLedger(path, catalogIds, clock = () => new Date()) {
       return receipt;
     });
   }
-  function history(username) {
-    return db.prepare('SELECT r.result FROM history h JOIN results r ON r.id=h.id WHERE h.username=? ORDER BY h.completedAt DESC LIMIT 50').all(username).map(row=>JSON.parse(row.result));
+  function history(username,uid) {
+    const rows=db.prepare('SELECT r.input,r.result FROM history h JOIN results r ON r.id=h.id WHERE h.username=? ORDER BY h.completedAt DESC LIMIT 50').all(username);
+    return rows.filter(row=>uid===undefined||JSON.parse(row.input)[2].some(([owner,name])=>owner===uid&&name===username)).map(row=>JSON.parse(row.result));
   }
-  return {activity,linkGuest,counts,leaderboard,record,history,close:()=>db.close()};
+  return {activity,linkGuest,counts,leaderboard,record,history,seasonEntry,ratings,close:()=>db.close()};
 }

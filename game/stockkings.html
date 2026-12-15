@@ -394,8 +394,9 @@
 
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.162/build/three.module.js";
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, doc, onSnapshot, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 /* ============================================================
@@ -425,7 +426,7 @@ function randId(){
 }
 
 let gameId=(params.get("gameId")||localStorage.getItem(LS_LOBBY)||"").trim();
-let username=(params.get("username")||localStorage.getItem(LS_USER)||"Racer").trim();
+let username=(await gamePlayer(auth))?.username || (params.get("username")||localStorage.getItem(LS_USER)||"Racer").trim();
 
 if(!gameId){
   gameId = randId();
@@ -434,7 +435,7 @@ if(!gameId){
 }
 if(!username) username="Racer";
 localStorage.setItem(LS_LOBBY, gameId);
-localStorage.setItem(LS_USER, username);
+
 
 const RACE_REF = doc(db, "lobbies", gameId, "stockkings", "race");
 
@@ -485,13 +486,10 @@ function updateFullscreenBtn(){
 }
 
 /* ============================================================
-   AUTH (Anonymous)
+   AUTH
 ============================================================ */
 async function ensureAuthed(){
   let signInErr = null;
-
-  try { await setPersistence(auth, browserLocalPersistence); }
-  catch(e){ console.warn("setPersistence failed:", e); }
 
   if(auth.currentUser) return auth.currentUser;
 

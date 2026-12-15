@@ -382,6 +382,7 @@
   <div id="toast"></div>
 
   <script type="module">
+    import { gamePlayer } from "./hub-player.mjs";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -400,7 +401,7 @@
     const $ = (s)=>document.querySelector(s);
     const qp = new URLSearchParams(location.search);
     const lobbyId = qp.get('gameId') || qp.get('lobbyId') || '';
-    const myName = (qp.get('username') || qp.get('name') || localStorage.getItem('username') || 'Player').trim().slice(0,32);
+    const myName = (await gamePlayer(auth))?.username || (qp.get('username') || qp.get('name') || localStorage.getItem('username') || 'Player').trim().slice(0,32);
     const forceSolo = qp.get('solo') === '1' || qp.get('singleplayer') === '1';
     const GRAPHICS_ROOT = '../graphics/';
     const STARTERS = ['townhall','farm','mill'];
@@ -1871,7 +1872,7 @@ function resolveOne(rd, manual){
     }
     async function returnToLobby(){
       stopGameOverCountdown();$('#returnLobbyBtn').disabled=true;$('#returnLobbyBtn').textContent='Returning…';
-      try{localStorage.setItem('gh.username',myName);localStorage.setItem('username',myName);localStorage.setItem('gh.lastLobbyId','');localStorage.setItem('gh.lastGameType','');}catch{}
+      try{localStorage.setItem('username',myName);localStorage.setItem('gh.lastLobbyId','');localStorage.setItem('gh.lastGameType','');}catch{}
       await Promise.race([markPresence({active:false,ready:false,leftAt:serverTimestamp()}).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,700))]);
       location.href=`/lobby/lobby.html?username=${encodeURIComponent(myName)}`;
     }
@@ -1883,6 +1884,7 @@ function resolveOne(rd, manual){
         const winner=finishedWinner(game);if(!winner)throw new Error('The winning player could not be identified.');
         if(game.resultRecordedAt)return{profileUpdated:!!game.winAwardedTo,winner:winner.name};
         let profileUpdated=false;
+        if(!winner.isAI && winner.name!==myName)return{profileUpdated:false,winner:winner.name};
         if(!winner.isAI){
           const winnerRef=doc(db,'users',winner.name),winnerSnap=await tx.get(winnerRef),profile=winnerSnap.exists()?winnerSnap.data():{};
           tx.set(winnerRef,{wins:Math.max(0,Number(profile.wins)||0)+1,grassRealmsWins:Math.max(0,Number(profile.grassRealmsWins??profile.magicRealmsWins)||0)+1,magicRealmsWins:Math.max(0,Number(profile.magicRealmsWins)||0)+1,lastGrassRealmsWinAt:serverTimestamp(),lastMagicRealmsWinAt:serverTimestamp()},{merge:true});
@@ -1903,7 +1905,7 @@ function resolveOne(rd, manual){
       if(!dialog.open){try{dialog.showModal();}catch{dialog.setAttribute('open','');}}
       try{
         const result=await recordFinishedGameOnce();
-        $('#gameOverStatus').textContent=localWon?(result.profileUpdated?'Win saved to your Firebase profile.':'Victory already recorded on your profile.'):'Game result saved.';returnBtn.disabled=false;returnBtn.textContent='Return to Lobby';
+        $('#gameOverStatus').textContent=localWon?(result.profileUpdated?'Win saved to your Firebase profile.':'Victory already recorded on your profile.'):'Match finished.';returnBtn.disabled=false;returnBtn.textContent='Return to Lobby';
         startGameOverCountdown(12);
       }catch(error){
         console.error('Unable to record Grass Realms result:',error);

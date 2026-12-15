@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createClient} from '../network.mjs';
 import { MAX_PLAYERS, WRITE_MS, VOTE_MS } from '../core.mjs';
 import {
   REVEAL_MS, SCORES_MS, phaseKey, deadlineOf, playerIds, assignmentsFor, answersFor, votersFor,
@@ -9,6 +10,34 @@ import {
 const identities = count => Array.from({ length: count }, (_, index) => ({
   uid: `uid-${index}`, username: `account${index}`, displayName: `Player ${index}`,
 }));
+
+test('verified profile attaches once per confirmed room and rematch, never to another account', async () => {
+  const identity = identities(1)[0], db = {};
+  const auth = {currentUser: {uid: identity.uid, emailVerified: true}};
+  const writes = [], errors = [];
+  const sdk = {doc: (_, ...keys) => keys.join('/'), onSnapshot: (_, __, receive) => receive};
+  const client = createClient({db, sdk, auth, identity, attach: args => writes.push(args)});
+  const receive = client.watch('ABCDEF', () => {}, e => errors.push(e));
+  const room = createRoom(identity, {seed: 'first', now: 1});
+  const push = (data, metadata = {}) => receive({exists: () => true, id: 'ABCDEF', data: () => data, metadata});
+  push(room, {fromCache: true});
+  push(room, {hasPendingWrites: true});
+  push({...room, members: {}});
+  push({...room, roster: []});
+  await Promise.resolve();
+  assert.equal(writes.length, 0);
+  push(room); push(room);
+  await Promise.resolve();
+  assert.deepEqual(writes, [{db, auth, game: 'quipclash', lobbyId: 'ABCDEF', username: identity.username}]);
+  push({...room, matchId: 'rematch'});
+  await Promise.resolve();
+  assert.equal(writes.length, 2);
+  auth.currentUser = {uid: 'other', emailVerified: true};
+  push({...room, matchId: 'other'});
+  await assert.rejects(client.join('ABCDEF'), /account changed/);
+  assert.equal(writes.length, 2);
+  assert.match(errors[0].message, /account changed/);
+});
 const setup = (count = 4, now = 1000) => {
   const people = identities(count);
   let room = createRoom(people[0], { name: 'Test room', seed: `seed-${count}`, now });

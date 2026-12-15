@@ -581,6 +581,7 @@
 <div id="toast" class="toast"></div>
 
 <script type="module">
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
   getFirestore, doc, getDoc, onSnapshot, runTransaction, serverTimestamp
@@ -606,7 +607,7 @@ const auth = getAuth(app);
 
 const qp = new URLSearchParams(location.search);
 const roomId = qp.get("gameId") || qp.get("room") || "";
-const me = (qp.get("username") || "").trim();
+const me = (await gamePlayer(auth))?.username || (qp.get("username") || "").trim();
 
 if (!roomId || !me) {
   alert("Missing gameId or username in the page URL.");

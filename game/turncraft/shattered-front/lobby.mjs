@@ -1,5 +1,6 @@
 import {LOBBY_MAP_CATALOG} from './battle-config.mjs';
-import {firebase, getProfile, saveLobbyResult, rememberLobby, forgetLobby, rankFor, rankEmblem} from './profile.mjs';
+import {firebase, onlineCommander, saveLobbyResult, rememberLobby, forgetLobby, rankFor, rankEmblem} from './profile.mjs';
+import {linkCommander} from './online-seat.mjs';
 import {firebaseError} from './firebase-connection.mjs';
 import {createLobbyStore} from './lobby-store.mjs';
 import {assetUrl, loadManifest} from './assets.mjs';
@@ -22,7 +23,8 @@ async function action(fn) {
   try { await fn(); } catch (error) { status(firebaseError(error).message, true); }
   finally { busy = false; }
 }
-function displayName() { return identity?.username || localStorage.getItem('gh.username') || identity?.displayName || 'Commander'; }
+function displayName() { return identity?.username || identity?.displayName || 'Commander'; }
+let seatState;
 function panels(name) {
   for (const [id, key] of [['browserPanel', 'browse'], ['roomPanel', 'room'], ['rankPanel', 'rank']]) $(id).hidden = name !== key;
 }
@@ -84,10 +86,11 @@ function renderRoom() {
   let report = $('roomResult');
   if (!report) {report = document.createElement('div'); report.id = 'roomResult'; $('players').after(report);}
   report.innerHTML = '';
+  if (seatState === 'pending') $('roomNote').textContent += ' Community ranking is unavailable. TurnCraft can still save your match history.';
   if (finished) {
     const result = room.turncraftResult || {}, players = result.players || room.players.map(name => ({name})), winner = result.winnerIdx == null ? 'Draw' : players[result.winnerIdx]?.name || 'Commander';
     report.innerHTML = `<div class="notice"><h3>${escape(winner)}${result.winnerIdx == null ? '' : ' wins'}</h3><p>${escape(result.reason || 'The battlefield is secure.')}</p><small>${Math.max(0, Math.floor(result.durationSeconds || 0))} seconds · ${room.ranked ? 'Ranked duel · Saving MMR and history' : 'Custom match · Saving history'}</small></div>`;
-    if (!resultSaves.has(room.id)) {
+    if (identity.linked && !resultSaves.has(room.id)) {
       const id = room.id, name = room.members[identity.uid];
       resultSaves.set(id, saveLobbyResult(id, name).then(value => {
         if (room?.id === id) status(`Battle saved to ${name}'s history.${room.ranked ? ` ${value.history.mmrAfter} MMR.` : ''}`);
@@ -95,16 +98,18 @@ function renderRoom() {
     }
   }
   status(finished ? 'Battle complete. Syncing your profile history…' : started ? 'Your match is ready. Reconnecting to the battlefield…' : 'Lobby synchronized. Choose your faction, then mark yourself ready.');
+  if (finished && !identity.linked) status('Custom battle complete. Guest matches are unranked.');
   if (started) launch();
 }
 async function openRoom(data) {
   if (data.nextLobbyId) return openRoom(await store.get(data.nextLobbyId));
-  unsubscribe?.(); launched = false; room = data;
-  if (data.members?.[identity.uid]) await rememberLobby(data.id, data.members[identity.uid]);
   sessionStorage.setItem('turncraft.lastLobby', data.id);
+  const {db, auth, storeApi} = await firebase();
+  seatState = await linkCommander({db, auth, storeApi}, identity, data.id, data);
+  unsubscribe?.(); launched = false; room = data;
+  if (identity.linked) await rememberLobby(data.id, identity.username);
   history.replaceState({}, '', `?lobbyId=${encodeURIComponent(data.id)}`);
   renderRoom();
-  const {db, storeApi} = await firebase();
   let generation = 0;
   unsubscribe = storeApi.onSnapshot(storeApi.doc(db, 'lobbies', data.id), async snapshot => {
     const observed = ++generation;
@@ -114,7 +119,7 @@ async function openRoom(data) {
     }
     if (!snapshot.exists() || snapshot.data().status === 'closed') {unsubscribe?.(); room = null; await browse(); status('This command room has closed.'); return;}
     const row = snapshot.data();
-    if (!row.members?.[identity.uid]) {unsubscribe?.(); room = null; await browse(); status('You are no longer a member of this room.'); return;}
+    if (auth.currentUser?.uid !== identity.uid || row.members?.[identity.uid] !== displayName()) {unsubscribe?.(); room = null; panels('browse'); status('Your seat changed. Reopen the lobby.', true); return;}
     const decorated = await store.decorate({id: data.id, ...row, inviteCode: room.inviteCode || data.inviteCode});
     if (observed !== generation || room?.id !== data.id) return;
     room = decorated; renderRoom();
@@ -143,6 +148,7 @@ async function rankings() {
   $('leaderboard').innerHTML = result.players.length ? `<table class="rank-table"><thead><tr><th>Rank</th><th>Commander</th><th>MMR</th><th>Wins / Losses</th></tr></thead><tbody>${result.players.map((p, i) => `<tr><td>${i+1}</td><td><img class="emblem" src="${escape(rankEmblem(p))}" alt="${escape(rankFor(p.mmr, p.rankedMatches))}"> ${p.username === displayName() ? '<a href="./turncraft.html?view=profile">'+escape(p.username)+'</a>' : escape(p.username)}</td><td>${Math.round(p.mmr)}</td><td>${p.rankedWins || 0} / ${p.rankedLosses || 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No saved TurnCraft ranked profiles yet.</p>';
 }
 async function ranked() {
+  if (!identity?.linked) throw new Error('Verify your Game Hub account before playing a ranked duel.');
   status('Finding a ranked opponent…');
   const response = await store.browse(true);
   const existing = response.lobbies.find(row => row.members?.[identity.uid]) || response.lobbies.find(row => !row.members?.[identity.uid]);
@@ -197,9 +203,9 @@ async function boot() {
   const categories = [['2-player', '2-Player Maps'], ['3-player', '3-Player Maps'], ['4-player', '4-Player Maps']];
   for (const [id, name] of categories) {const group = document.createElement('optgroup');group.label = name;for (const map of LOBBY_MAP_CATALOG.filter(map => map.category === id)) {const option = document.createElement('option');option.value = map.id;option.textContent = `${map.name} · ${map.capacity} commanders · ${map.width}×${map.height}${map.legacy ? ' · Legacy' : ''}`;group.append(option)}$('map').append(group)}
   await loadManifest(); document.body.style.backgroundImage = `linear-gradient(120deg,#08111be8,#111f34dc),url("${assetUrl('menu.background', 'ui/main_menu/battlefield.webp')}")`;
-  const response = await getProfile(); identity = response.identity;
+  identity = await onlineCommander();
   const {db, auth, storeApi} = await firebase();
-  store = createLobbyStore({db, auth, api: storeApi, getIdentity: async () => {identity = (await getProfile()).identity;return {...identity, username: displayName()};}});
+  store = createLobbyStore({db, auth, api: storeApi, getIdentity: () => identity});
   const value = params.get('lobbyId') || params.get('gameId'), code = params.get('code');
   if (code) {$('joinCode').value = code; $('codeDialog').showModal(); status('Invitation found. Press Join Lobby to claim your seat.'); return;}
   if (value) {
@@ -211,7 +217,7 @@ async function boot() {
   if (previous && !['create','code','leaderboard'].includes(mode)) {
     try {
       const saved = await store.get(previous);
-      if (saved.members?.[identity.uid] === identity.username && saved.status !== 'closed' && (mode !== 'ranked' || saved.ranked)) {await openRoom(saved); return;}
+      if (saved.members?.[identity.uid] === displayName() && saved.status !== 'closed' && (mode !== 'ranked' || saved.ranked)) {await openRoom(saved); return;}
     } catch { sessionStorage.removeItem('turncraft.lastLobby'); }
   }
   if (mode === 'create') $('createDialog').showModal();

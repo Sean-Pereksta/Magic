@@ -14,13 +14,17 @@ export async function saveMatchResult({db, auth, api, isCurrentAccount = () => t
       tx.get(api.doc(db, 'lobbies', lobbyId)), tx.get(profileRef), tx.get(historyRef)
     ]);
     check(auth.currentUser?.uid === uid && isCurrentAccount(), 'Your selected profile changed before this match synced.');
-    if (receipt.exists()) return {history: receipt.data(), wrote: false};
+    if (receipt.exists()) {
+      const history = receipt.data();
+      check(history.uid === uid && history.username === username && history.lobbyId === lobbyId, 'Return with the profile that entered this match.');
+      return {history, wrote: false};
+    }
     check(roomSnap.exists() && profileSnap.exists(), 'Your match or Game Hub profile could not be found.');
     const room = roomSnap.data(), account = profileSnap.data(), seats = room.turncraftSeats || [];
     const seatUid = seats.find(memberUid => room.members?.[memberUid] === username && room.turncraftPlayers?.[memberUid]?.name === username);
     const slot = seats.indexOf(seatUid), result = room.turncraftResult;
     check(room.gameType === 'turncraft' && room.turncraftVersion === 1 && room.status === 'finished' && result, 'The shared match result is still syncing.');
-    check(slot >= 0, 'This result belongs to the profile that entered the lobby.');
+    check(slot >= 0 && seatUid === uid && result.players?.[slot]?.name === username, 'This result belongs to the profile that entered the lobby.');
     check(result.winnerIdx === null || Number.isInteger(result.winnerIdx) && result.winnerIdx >= 0 && result.winnerIdx < result.players.length, 'The match winner is invalid.');
     const ranked = room.ranked === true;
     check(!ranked || seats.length === 2 && result.players.length === 2 && room.settings.maxPlayers === 2 && room.settings.fillAi === false, 'Ranked matches require two human commanders.');
@@ -60,7 +64,8 @@ export async function saveMatchResult({db, auth, api, isCurrentAccount = () => t
       // Rules can reject a stale atomic rating update before Firestore retries
       // contention. A committed receipt recovers the successful concurrent tab.
       const receipt = await api.getDoc(historyRef);
-      if (receipt.exists() && receipt.data().username === username && receipt.data().lobbyId === lobbyId) return {history: receipt.data(), wrote: false};
+      if (auth.currentUser?.uid !== uid || !isCurrentAccount()) throw error;
+      if (receipt.exists() && receipt.data().uid === uid && receipt.data().username === username && receipt.data().lobbyId === lobbyId) return {history: receipt.data(), wrote: false};
       if (attempt === 2) throw error;
     }
   }
