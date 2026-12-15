@@ -156,6 +156,7 @@
   </div>
 
 <script type="module">
+  import { gamePlayer } from "./hub-player.mjs";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
   import {
     getFirestore,
@@ -194,7 +195,7 @@
   const qs = new URLSearchParams(location.search);
   const gameId = (qs.get("gameId") || "").trim();
   const usernameRaw = (qs.get("username") || "").trim();
-  const username = (usernameRaw.length ? usernameRaw : "Player").slice(0, 22);
+  let username = "Player";
 
   const $ = (id)=>document.getElementById(id);
   $("deckDealSource").innerHTML = BalatleTable.cardBackMarkup?.() || "";
@@ -233,6 +234,13 @@
   let authUser = null;
 
   async function ensureAuthed(){
+    // Resolve the verified account before constructing the seat or subscribing.
+    // The table without a lobby stays local and never needs a network login.
+    const hubPlayer = await gamePlayer(auth);
+    username = hubPlayer?.username || (usernameRaw || "Player").slice(0, 22);
+    meRef = doc(db, "lobbies", gameId, "balatroPlayers", username);
+    $("youName").textContent = username;
+    BalatleTable.paintAvatar?.($("youAvatar"), username);
     if(auth.currentUser){
       try{ await auth.currentUser.getIdToken(); }catch(e){}
       return auth.currentUser;
@@ -287,7 +295,7 @@
   const lobbyRef  = gameId ? doc(db, "lobbies", gameId) : null;
   const stateRef  = gameId ? doc(db, "lobbies", gameId, "balatro", "state") : null;
   const playersCol= gameId ? collection(db, "lobbies", gameId, "balatroPlayers") : null;
-  const meRef     = gameId ? doc(db, "lobbies", gameId, "balatroPlayers", username) : null;
+  let meRef = null;
 
   // ---------------------------
   // Match + player mirrors (live)

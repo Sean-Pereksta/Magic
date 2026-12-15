@@ -1,0 +1,73 @@
+#matchConfirmations {
+  min-width:0;
+  color:var(--ink,#edf3ff);
+  font-size:.88rem;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+#matchConfirmations:not(:empty) {
+  margin:0 0 16px;
+  border-radius:15px;
+  border:1px solid #334960;
+  background:linear-gradient(122deg,#152539,#101a2c);
+}
+#matchConfirmations summary {
+  min-height:46px;
+  padding:12px;
+  cursor:pointer;
+  font-weight:800;
+}
+#matchConfirmations summary::marker {color:#83dec9}
+#matchConfirmations summary small {display:block;font-size:.78rem;font-weight:500;color:#b7c8de;margin-top:4px}
+#matchConfirmations :focus-visible {outline:2px solid #91e2fb;outline-offset:2px}
+#matchConfirmations .mc-badge {
+  display:inline-block;
+  margin-inline-start:8px;
+  padding:3px 8px;
+  border-radius:8px;
+  color:#a6f4dc;
+  background:#12443f;
+  font-size:.75rem;
+  font-weight:750;
+}
+#matchConfirmations .mc-group {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  min-width:0;
+  margin:0;
+  padding:0;
+  border:0;
+  gap:10px;
+}
+#matchConfirmations fieldset.mc-group,
+#matchConfirmations details details > .mc-group {padding:0 12px 12px}
+#matchConfirmations details details {
+  min-width:0;
+  background:#0e1829;
+  border:1px solid #314259;
+  border-radius:12px;
+}
+#matchConfirmations p {margin:0;color:#b7c8de}
+#matchConfirmations p:empty {display:none}
+#matchConfirmations p[role=status] {color:#99ecdb}
+#matchConfirmations p.mc-error,#matchConfirmations .mc-cancel summary {color:#ffa3b0}
+#matchConfirmations .mc-cancel {border:0;background:none}
+#matchConfirmations .mc-cancel summary {padding-inline:0;font-size:.8rem}
+#matchConfirmations .mc-cancel p {margin-bottom:6px}
+#matchConfirmations .mc-actions,
+#matchConfirmations .mc-player,
+#matchConfirmations .mc-check {display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:44px}
+#matchConfirmations .mc-check {cursor:pointer}
+#matchConfirmations input[type=checkbox] {width:19px;height:19px;accent-color:#75ddc7}
+#matchConfirmations .mc-actions > * {flex:1 1 85px}
+#matchConfirmations .mc-player {padding-block:5px;border-bottom:1px solid #293b56}
+#matchConfirmations .mc-player strong {flex:1 1 80px}
+#matchConfirmations .mc-player .select {flex:0 1 98px;font-size:.86rem;padding-inline:6px}
+#matchConfirmations .mc-player b {color:#99ecdb}
+#matchConfirmations code {display:inline-block;user-select:all;letter-spacing:.08em;color:#b9f6e6;font-size:1rem}
+#matchConfirmations .select,
+#matchConfirmations .field,
+#matchConfirmations .btn {min-width:0;max-width:100%;min-height:44px;white-space:normal}
+#matchConfirmations .field {text-transform:uppercase;font-size:1rem}
+#matchConfirmations .field::placeholder {text-transform:none}
+#matchConfirmations .btn {font-size:.82rem}

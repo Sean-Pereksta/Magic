@@ -225,6 +225,8 @@
   </div>
 
 <script type="module">
+import { gamePlayer } from "./hub-player.mjs";
+import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction,
@@ -250,7 +252,7 @@ window.addEventListener('contextmenu', e => {
 /* URL Params */
 const params = new URLSearchParams(location.search);
 const gameId = params.get("gameId") || "local";
-const username = params.get("username") || ("Player" + Math.floor(Math.random()*999));
+const username = (await gamePlayer(getAuth(app)))?.username || params.get("username") || ("Player" + Math.floor(Math.random()*999));
 
 /* Constants */
 const W = 64, H = 64;

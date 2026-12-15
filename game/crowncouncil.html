@@ -946,7 +946,7 @@ import { createBattleRenderer } from "./faction-forge/renderer.js";
 import { createExpansionUI } from "./faction-forge/ui.js";
 import { createFirebaseProgress, soloMission } from "./faction-forge/firebase-progress.js";
 import { createProfileConnectionWaiter, profileConnectionError } from "./faction-forge/profile-connection.js";
-import { resolveForgeUsername, selectSoloAccount } from "./faction-forge/solo-account.js";
+import { resolveForgeAccount, selectSoloAccount } from "./faction-forge/solo-account.js";
 import { createMatchmaking, estimatedOpponent } from "./faction-forge/matchmaking.js";
 import { getMission, createEndlessMission, chooseAIDraft, chooseAIDeck, MISSIONS, playerStartingRoster, prepareBattle, tickCampaignHazards } from "./faction-forge/campaign.js";
 import * as FFUnits from "./faction-forge/units.js";
@@ -956,7 +956,7 @@ import * as FFDecks from "./faction-forge/decks.js";
 // NOTE: Make sure your Firestore rules allow access to
 // /lobbies/{gameId} and /lobbies/{gameId}/crowncouncil/state
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, onSnapshot, runTransaction, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 const firebaseConfig = {
@@ -984,7 +984,7 @@ const params   = new URLSearchParams(location.search);
 // An explicit solo launch never inherits multiplayer context from its URL.
 const gameId   = params.get("mode") === "solo" ? null : (params.get("gameId")?.trim() || null);
 let requestedRanked=params.get("ranked")!=="0";
-const username = resolveForgeUsername({params,solo:!gameId});
+let username = "Guest", verifiedForgeUid = null;
 const storedHubUsername=()=>{try{return localStorage.getItem("gh.username")?.trim()||"";}catch{return "";}};
 const launchHubUsername=storedHubUsername();
 let executionMode = gameId ? "legacy-online" : "menu";
@@ -1615,7 +1615,7 @@ function showStartupError(error){
   console.error("Forge startup failed",error);startupError=error;updateAssetGate();
   $("assetGateRetry").onclick=()=>{
     startupError=null;updateAssetGate();profileLoadPromise=null;progressIdentity=null;
-    initializeExpansion().then(()=>{if(gameId){if(auth.currentUser)return restoreExpansionProfile(auth.currentUser);connectGuestProfile();}}).catch(showStartupError);
+    initializeExpansion().then(()=>gameId ? ensureForgeProfile() : undefined).catch(showStartupError);
   };
 }
 function assetReadyEntryValid(e,n,k){return !!e&&e.username===n&&e.sessionKey===k&&e.version===TROOP_IMAGE_VERSION}
@@ -4275,6 +4275,13 @@ function startListeners(){
     const lob = snap.data() || {};
     const wasHost = isHost;
     lobbyPlayers = (Array.isArray(lob.players) ? lob.players : []).slice(0,2);
+    if(!verifiedForgeUid || auth.currentUser?.uid!==verifiedForgeUid || lob.gameType!=="crowncouncil" ||
+       !lobbyPlayers.includes(username) || (lob.hostUid && lob.members?.[verifiedForgeUid]!==username)){
+      stopHostLoops();isHost=false;listenersStarted=false;
+      unsubscribeLobby?.();unsubscribeState?.();unsubscribeBattle?.();
+      showStartupError(new Error("Reopen the Game Hub account that joined this Faction Forge room."));
+      return;
+    }
     isHost = lob.hostUid ? lob.hostUid===auth.currentUser?.uid : (lob.host === username);
 
     configureBattleListener();
@@ -4511,10 +4518,11 @@ async function startProgressionMatch(mode,missionId,value){
 }
 async function beginMatchmaking(value){
   await ensureForgeProfile();
+  if(!verifiedForgeUid || auth.currentUser?.uid!==verifiedForgeUid)throw new Error("Verify your Game Hub account before joining an online match.");
   const deck=selectedForgeDeck(value);
   if(progression?.selectDeck&&forgeProfile?.selectedDeckId!==deck.id){const response=await progression.selectDeck(deck.id);forgeProfile=response.profile||forgeProfile;}
   resetActiveRuntime();executionMode="menu";S=null;updateAssetGate();
-  const matchUsername=forgeProfile?.uid?forgeProfile.username:username;
+  const matchUsername=username;
   const onBrowse=()=>{matchSearch?.stop();location.href="../lobby/lobby.html?view=multiplayer&game=crowncouncil";};
   let rows=[],status="Searching public Faction Forge lobbies…",offerAI=null;
   const update=()=>expansionUI?.showMatchmaking({rows,status,onJoin:async row=>{try{return await matchSearch.join(row.id)}catch(error){status=error.message;update();throw error}},onBrowse,onCancel:()=>{matchSearch.stop();expansionUI.showMenu()},offerAI});
@@ -4611,7 +4619,11 @@ async function restoreExpansionProfile(user){
   await initializeExpansion();
   if(!current())return;
   try{
-    const account=await selectSoloAccount({auth,db,api:{doc,getDoc,runTransaction},username,troops:TROOPS,useHubProfile:!!(launchHubUsername||params.get("username")?.trim())});
+    const identity=await resolveForgeAccount({auth,db,api:{doc,getDocFromServer},multiplayer:!!gameId});
+    if(!current())return;
+    username=identity.username;
+    verifiedForgeUid=identity.useHubProfile?user.uid:null;
+    const account=await selectSoloAccount({auth,db,api:{doc,getDoc,runTransaction},...identity,troops:TROOPS});
     if(!current())return;
     connectForgeProgress(account);
     const connected=progression,loaded=await connected.loadProfile();
@@ -4640,12 +4652,15 @@ async function restoreExpansionProfile(user){
 }
 
 function clearForgeIdentity(){
+  verifiedForgeUid=null;username="Guest";matchSearch?.stop();
   profileLoadVersion++;profileConnectionFailed=false;authConnectionError=null;
   progression?.dispose();progression=null;progressIdentity=null;profileLoadPromise=null;
   unsubscribeLobby?.();unsubscribeLobby=null;unsubscribeState?.();unsubscribeState=null;unsubscribeBattle?.();unsubscribeBattle=null;listenersStarted=false;
   returnToForgeMenu();forgeProfile=defaultForgeProfile();expansionUI?.refresh();
 }
-function connectGuestProfile(){
+async function connectGuestProfile(){
+  await initialAuthReady;
+  if(auth.currentUser)return auth.currentUser;
   if(anonymousSignIn)return anonymousSignIn;
   startupError=null;updateAssetGate();
   anonymousSignIn=signInAnonymously(auth).catch(error=>{

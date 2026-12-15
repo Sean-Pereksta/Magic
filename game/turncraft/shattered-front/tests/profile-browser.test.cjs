@@ -127,19 +127,19 @@ test('cloud checkpoints and history reload under their profile and an older resu
  }finally{await browser.close();}
 });
 
-test('a fresh browser auth session settles cloud-pending history under the same hub profile',async()=>{
+test('a fresh browser with the same verified UID settles cloud-pending history under the same hub profile',async()=>{
  const {browser,page,errors}=await setup();try{
   await page.waitForFunction(()=>profileEvents.at(-1)?.identity?.linked);
   await page.evaluate(async()=>{
-    sdk.auth.currentUser={uid:'replacement-auth-uid'};
-    sdk.accounts['lobbies/recovered-duel']={gameType:'turncraft',turncraftVersion:1,status:'finished',ranked:true,finishedAt:500,players:['AccountA','Opponent'],members:{original:'AccountA',peer:'Opponent'},turncraftSeats:['original','peer'],turncraftPlayers:{original:{name:'AccountA',factionId:'frontier'},peer:{name:'Opponent',factionId:'brood'}},settings:{maxPlayers:2,fillAi:false,mapId:'classic',gameMode:'annihilation'},turncraftResult:{winnerIdx:0,players:[{name:'AccountA',factionId:'frontier'},{name:'Opponent',factionId:'brood'}],durationSeconds:100}};
+    sdk.auth.currentUser={uid:'existing-auth-uid',emailVerified:true};
+    sdk.accounts['lobbies/recovered-duel']={gameType:'turncraft',turncraftVersion:1,status:'finished',ranked:true,finishedAt:500,players:['AccountA','Opponent'],members:{'existing-auth-uid':'AccountA',peer:'Opponent'},turncraftSeats:['existing-auth-uid','peer'],turncraftPlayers:{'existing-auth-uid':{name:'AccountA',factionId:'frontier'},peer:{name:'Opponent',factionId:'brood'}},settings:{maxPlayers:2,fillAi:false,mapId:'classic',gameMode:'annihilation'},turncraftResult:{winnerIdx:0,players:[{name:'AccountA',factionId:'frontier'},{name:'Opponent',factionId:'brood'}],durationSeconds:100}};
     sdk.accounts['users/AccountA/turncraftPending/recovered-duel']={lobbyId:'recovered-duel',username:'AccountA',createdAt:100};
     localStorage.removeItem('turncraft.pendingMatches.AccountA');
     await profile.getProfile();
   });
   await page.waitForFunction(()=>sdk.accounts['users/AccountA/turncraftHistory/recovered-duel']&&!sdk.accounts['users/AccountA/turncraftPending/recovered-duel']);
   const saved=await page.evaluate(()=>({history:sdk.accounts['users/AccountA/turncraftHistory/recovered-duel'],profile:sdk.accounts['users/AccountA'].gameStats.turncraft}));
-  assert.equal(saved.history.uid,'original');assert.equal(saved.history.outcome,'win');assert.equal(saved.profile.mmr,1225);assert.equal(saved.profile.rankedMatches,10);assert.deepEqual(errors,[]);
+  assert.equal(saved.history.uid,'existing-auth-uid');assert.equal(saved.history.outcome,'win');assert.equal(saved.profile.mmr,1225);assert.equal(saved.profile.rankedMatches,10);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 

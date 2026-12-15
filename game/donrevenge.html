@@ -713,6 +713,7 @@
 
   <script type="module">
   // ---------------- FIREBASE AUTH (ONLY) ----------------
+  import { gamePlayer } from "./hub-player.mjs";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
   import {
     getAuth,
@@ -739,7 +740,7 @@
 
   const params = new URLSearchParams(window.location.search);
   const gameId = params.get("gameId") || "dev-overlord";
-  const displayName = (params.get("username") || "Guest").trim() || "Guest";
+  const displayName = (await gamePlayer(auth))?.username || (params.get("username") || "Guest").trim() || "Guest";
 
   const TROOPS = {
     rifle:   { key:"rifle",   name:"Rifleman",      emoji:"🔫", baseHp:12, dmg:3, range:3, cost:8 },
@@ -1846,7 +1847,7 @@
   // ---------------- AUTH FLOW ----------------
   log("Connecting to Firebase (auth only) and waiting for authentication…");
 
-  signInAnonymously(auth).catch(err=>{
+  if (!auth.currentUser) signInAnonymously(auth).catch(err=>{
     console.error(err);
     alert("Failed to sign in anonymously to Firebase: "+err.message);
   });

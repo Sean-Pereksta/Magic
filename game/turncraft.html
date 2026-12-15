@@ -490,7 +490,7 @@ const firebaseConfig={apiKey:"AIzaSyB7twY7z31ucB6pGA8JC_HrVMZhA8lNaJA",authDomai
 const app=typeof getApps==='function'&&getApps().length?getApp():initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const params=new URLSearchParams(location.search);
 let lobbyId=params.get('mode')==='solo'?'':params.get('gameId')||params.get('lobbyId')||'';
-let username=(localStorage.getItem('gh.username')||params.get('username')||'Commander').trim();
+let username=lobbyId?'':(typeof selectedUsername==='function'&&selectedUsername()||'Commander');
 let returnTo=params.get('returnTo')||params.get('return')||localStorage.getItem('gh.returnUrl')||'/game/index.html';
 const NET_KEY='chess_starfront';
 let lobbyRef=null,stateRef=null,presenceRef=null,lobbyData=null,stateUnsub=null,lobbyUnsub=null,presenceUnsub=null,presenceTimer=null,controllerTimer=null,commandUnsub=null;
@@ -1473,7 +1473,11 @@ async function sendCommand(command){
 function applyCommand(c){if(!gameStarted||gameOver||players[c.slot]?.eliminated)return;const e=entityById(c.entityId);if(e&&e.faction!==c.slot)return;const group=(c.entityIds||[]).map(entityById).filter(unit=>unit&&unit.faction===c.slot&&unit.kind==='unit');if(e&&['stop','hold'].includes(c.type))cancelPendingBuild(e);if(['groupStop','groupHold'].includes(c.type))for(const unit of group)cancelPendingBuild(unit);switch(c.type){case'move':issueMoveOrder(e,c.x,c.y);break;case'groupMove':moveGroup(group.map(unit=>unit.id),c.x,c.y,c.slot);break;case'attack':issueAttack(e,entityById(c.targetId));break;case'groupAttack':{const target=entityById(c.targetId);for(const unit of group)if(target&&target.faction!==unit.faction)issueAttack(unit,target);break}case'build':issueBuildOrder(e,c.buildType,c.x,c.y);break;case'train':queueUnit(e,c.unitType);break;case'research':queueResearch(e,c.researchId);break;case'orbitalScan':useOrbitalScan(e,c.x,c.y);break;case'massRecall':massRecall(e);break;case'morph':morphLarva(e,c.unitType);break;case'ability':useAbility(e,c.abilityId,{x:c.x,y:c.y,targetId:c.targetId});break;case'groupAbility':for(const unit of group)useAbility(unit,c.abilityId,{x:c.x,y:c.y,targetId:c.targetId});break;case'garrison':garrisonUnit(e,entityById(c.bunkerId));break;case'unloadBunker':unloadBunker(e);break;case'unloadDropship':unloadDropship(e,{x:e.x,y:e.y},false);break;case'cancelQueue':if(e?.queue?.length){const item=e.queue.pop();refund(e.faction,item.cost);markDirty()}break;case'stop':if(e){e.targetId=null;e.attackMode=false;clearMoveDestination(e);e.order='idle';markDirty()}break;case'groupStop':for(const unit of group){unit.targetId=null;unit.attackMode=false;clearMoveDestination(unit);unit.order='idle'}markDirty();break;case'hold':if(e){e.targetId=null;e.attackMode=false;clearMoveDestination(e);e.order='hold';markDirty()}break;case'groupHold':for(const unit of group){unit.targetId=null;unit.attackMode=false;clearMoveDestination(unit);unit.order='hold'}markDirty();break}refreshUI(true)}
 async function bootNetwork(){if(!lobbyId){setStatus('Local solo simulation');setNetworkBadge('local','Local');PLAYER=0;renderStartMenu();overlay.style.display='flex';return}
  await restoreFirebaseUser(auth,{onAuthStateChanged,signInAnonymously});
-  try{lobbyRef=doc(db,'lobbies',lobbyId);stateRef=stateDoc();presenceRef=doc(db,'lobbies',lobbyId,`${NET_KEY}_presence`,safeId(username));const snap=await getDoc(lobbyRef);if(!snap.exists())throw new Error('Lobby not found');lobbyData=snap.data();
+  try{
+    const {onlineCommander,firebase}=await import('./turncraft/shattered-front/profile.mjs');
+    const identity=await onlineCommander();
+    username=identity.username||identity.displayName;
+    lobbyRef=doc(db,'lobbies',lobbyId);stateRef=stateDoc();presenceRef=doc(db,'lobbies',lobbyId,`${NET_KEY}_presence`,safeId(username));const snap=await getDoc(lobbyRef);if(!snap.exists())throw new Error('Lobby not found');lobbyData=snap.data();
     if(lobbyData.turncraftVersion===1){
       const uid=auth.currentUser?.uid,seats=lobbyData.turncraftSeats||[];
       if(!uid||!Object.hasOwn(lobbyData.members||{},uid)||!seats.includes(uid))throw new Error('Only confirmed lobby members can enter this battlefield.');
@@ -1481,7 +1485,11 @@ async function bootNetwork(){if(!lobbyId){setStatus('Local solo simulation');set
       humanNames=seats.map(id=>lobbyData.turncraftPlayers?.[id]?.name||lobbyData.members[id]);PLAYER=seats.indexOf(uid);if(username!==humanNames[PLAYER])throw new Error('Reopen the Game Hub profile that joined this lobby.');username=humanNames[PLAYER];presenceRef=doc(db,'lobbies',lobbyId,`${NET_KEY}_presence`,safeId(username));
       chosenMapId=mapDefinition(lobbyData.settings?.mapId).id;chosenGameMode=GAME_MODES[lobbyData.settings?.gameMode]?lobbyData.settings.gameMode:'annihilation';chosenFaction=lobbyData.turncraftPlayers?.[uid]?.factionId||'frontier';
       if(lobbyData.ranked&&(seats.length!==2||lobbyData.settings?.maxPlayers!==2||lobbyData.settings?.fillAi!==false))throw new Error('Ranked duels require exactly two human commanders.');
-      await rememberLobby(lobbyId,username);
+      const {linkCommander}=await import('./turncraft/shattered-front/online-seat.mjs');
+      const seatState=await linkCommander(await firebase(),identity,lobbyId,lobbyData);
+      if(seatState==='pending')toast('Community ranking unavailable. TurnCraft history still works.',4000);
+      if(identity.linked)await rememberLobby(lobbyId,username);
+      else resultSaved=true;
     }else{humanNames=(Array.isArray(lobbyData.players)?lobbyData.players:[username]).slice(0,4);if(!humanNames.includes(username))humanNames.unshift(username);humanNames=humanNames.slice(0,4);PLAYER=Math.max(0,humanNames.indexOf(username));}
     ensureCommandSession();document.getElementById('aiCommanderDetails').hidden=true;difficultyBox.style.display='none';aiCountBox.style.display='none';aiStyleBox.style.display='none';objectiveBox.style.display='block';startStatus.textContent=`Multiplayer lobby ${lobbyId}: choose a faction and deploy. The match begins when everyone is ready, or 12 seconds after the first ready player.`;setStatus('Connecting to shared battlefield…');setNetworkBadge('connecting','Connecting');
     lobbyUnsub=onSnapshot(lobbyRef,s=>{if(!s.exists())return;lobbyData=s.data();controllerLease=lobbyData.chessStarfrontController||controllerLease;if(isController&&(controllerLease?.ownerUid!==auth.currentUser?.uid||!leaseFresh())){isController=false;manageCommandListener();setNetworkBadge('synced','Synced');void getDoc(stateRef).then(latest=>{if(latest.exists()&&!isController)applyRemoteState(latest.data())}).catch(reportNetworkFailure)}updatePresenceFromLobby();void maybeInitializeMultiplayer().catch(reportNetworkFailure);renderStartStatus();if(lobbyData.status==='finished')void syncMyMatchResult();},reportNetworkFailure);

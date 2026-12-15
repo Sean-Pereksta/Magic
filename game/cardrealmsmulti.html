@@ -580,6 +580,7 @@
 /* =========================
    Firebase (PASTE YOUR CONFIG)
    ========================= */
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {
@@ -1308,6 +1309,7 @@ function showPile(title, cards){
 let uid = null;
 let roomId = null;
 let mySeat = null;
+let hubPlayer = null;
 let myName = getNameFromLobby();
 let isHost = false;
 
@@ -1583,7 +1585,7 @@ function startLobbyList(){
 
 btnCreateRoom.onclick = async ()=>{
   const nm = (nameCreate.value||"").trim();
-  if(nm) { myName = nm.slice(0,22); localStorage.setItem("balatle_solo_name", myName); }
+  if(nm && !hubPlayer) { myName = nm.slice(0,22); localStorage.setItem("balatle_solo_name", myName); }
   const code = makeRoomCode();
   createHint.textContent = `Creating lobby ${code}...`;
   await joinRoom(code);
@@ -1730,11 +1732,16 @@ els.viewScrapBtn.onclick = ()=>{ if(state && mySeat!==null) showPile("Your Scrap
 (async function boot(){
   setStatus("Signing in…");
 
-  await signInAnonymously(auth);
+  hubPlayer = await gamePlayer(auth, async (...path) => {
+    const { getFirestore, doc, getDocFromServer } = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js');
+    return (await getDocFromServer(doc(getFirestore(app), ...path))).data();
+  });
+  if (!auth.currentUser) await signInAnonymously(auth);
   onAuthStateChanged(auth, async (u)=>{
     if(!u) return;
     uid = u.uid;
-    myName = getNameFromLobby();
+    myName = hubPlayer?.username || getNameFromLobby();
+    if (hubPlayer) { nameCreate.value = myName; nameCreate.readOnly = true; }
     showNetOverlay(true);
     setStatus("Create or join a lobby to begin.");
     startLobbyList();

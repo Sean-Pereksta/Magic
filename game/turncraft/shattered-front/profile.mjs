@@ -33,7 +33,12 @@ let firebasePromise, authUnsubscribe, profileUnsubscribe, rebindProfile, watchSt
 let last = { identity: null, profile: defaultProfile(), capabilities };
 const listeners = new Set();
 let sawSelectedProfile = false;
+let onlineSelection;
 export function selectedUsername() {
+  if (onlineSelection) {
+    const {auth, identity} = onlineSelection;
+    return auth.currentUser?.uid === identity.uid ? identity.username : null;
+  }
   let selected = null;
   try { selected = localStorage.getItem('gh.username'); } catch {}
   if (selected) sawSelectedProfile = true;
@@ -41,6 +46,14 @@ export function selectedUsername() {
   return typeof value === 'string' && value.trim() && !value.includes('/') ? value.trim() : null;
 }
 const username = selectedUsername;
+export async function onlineCommander() {
+  const connection = await firebase();
+  const {resolveCommander} = await import('./online-seat.mjs');
+  const identity = await withFirebaseTimeout(resolveCommander(connection));
+  onlineSelection = {auth: connection.auth, identity};
+  rebindProfile?.();
+  return identity;
+}
 export async function firebase() {
   if (!firebasePromise) firebasePromise = (async () => {
     const [appApi, authApi, storeApi] = await Promise.all([

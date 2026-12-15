@@ -154,7 +154,7 @@
         if(!html.includes('id="live-lobbies"')){
           html=html.replace(main,main+liveLobbies)
             .replace(/<nav class="(?:main|mobile)-nav"[^>]*>[\s\S]*?<\/nav>/g, nav=>nav.replace('</nav>','<button class="nav-btn" type="button" data-view="livelobbies"><span aria-hidden="true">◎</span>Live Lobbies</button></nav>'))
-            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=7"><\/script></head>');
+            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=8"><\/script></head>');
         }
         const desktopDownload=`<aside class="desktop-hub-download" aria-labelledby="desktop-hub-heading">
           <img src="/lobby/assets/catnmice-mark.svg" alt="" width="52" height="52">
@@ -166,9 +166,9 @@
         if(html.includes('catnmice-arcade:v1')){
           html=html.replace('</head>',`
             <link rel="preload" as="image" href="./assets/nexus/chase.webp">
-            <link rel="modulepreload" href="./nexus.mjs?v=1">
+            <link rel="modulepreload" href="./nexus.mjs?v=2">
             <link rel="stylesheet" href="./nexus.css?v=2">
-            <link rel="stylesheet" href="./nexus-identity.css?v=1">
+            <link rel="stylesheet" href="./nexus-identity.css?v=2">
             <link rel="stylesheet" href="./nexus-forum.css?v=1">
             <link rel="icon" href="./assets/nexus/logo.svg"></head>`)
             .replace('</main>',`<section class="view" id="view-rankings" aria-label="Rankings"></section>

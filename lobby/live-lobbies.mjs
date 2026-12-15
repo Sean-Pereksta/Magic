@@ -58,7 +58,8 @@ function mount(section, directory) {
       try {
         const available = await directory.probe(current);
         if (available && view.classList.contains("active")) {
-          location.assign(directory.joinUrl(available));
+          const player = await globalThis.linkLiveRoom?.(room.game);
+          if (view.classList.contains("active")) location.assign(directory.joinUrl(available,player || ""));
         } else {
           setFeedback("This server has no seat available or has gone offline.");
         }

@@ -172,9 +172,12 @@ test('Spell Tower online action opens the existing shared lobby creator', async 
   assert.deepEqual(calls, [['lobby','spelltower']]);
 });
 
-test('a started Spell Tower room launches the correct online session and encoded player', () => {
-  const launches=[];
+test('a started Spell Tower room launches the correct online session and encoded player', async () => {
+  const launches=[], seats=[];
+  const {occupant}=await import('../online-account.mjs');
   const context = vm.createContext({
+    launchingGame:false, auth:{currentUser:{uid:'mage'}}, occupant,
+    recordSeat:(game,id)=>seats.push([game.key,id]),
     username:'Mage & Friend', currentLobbyId:'spell-room',
     stopCurrentLobbySafetyPolling(){}, getGame:()=>spelltower,
     SK:{lastGame:'game',lastLobby:'room'}, save(){},
@@ -191,6 +194,8 @@ test('a started Spell Tower room launches the correct online session and encoded
   context.redirectStartedGame('other-room',data);
   context.redirectStartedGame('spell-room',{...data,status:'waiting'});
   context.redirectStartedGame('spell-room',{...data,players:['Other Mage']});
+  context.redirectStartedGame('spell-room',{...data,hubMembers:{other:'Mage & Friend'}});
+  assert.deepEqual(seats,[['spelltower','spell-room']]);
   assert.equal(launches.length,1,'unstarted rooms, other rooms and nonmembers cannot launch');
 });
 

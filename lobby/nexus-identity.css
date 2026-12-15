@@ -61,6 +61,16 @@
 #ni-recent img {width:31%;height:58px;object-position:right}
 #ni-recent svg:last-child {margin-left:auto;color:var(--su)}
 #ni-history,#ni-settings,#ni-favorites {margin-top:22px}
+#ni-game-panels {margin-top:24px;min-width:0}
+#ni-game-panels .elo-card p {margin:0;font-size:.82rem;color:#bdcde6}
+#ni-game-panels .elo-card .elo-legacy {color:#f1d298}
+#ni-all-boards {margin:28px 0 20px;padding-top:16px;border-top:1px solid var(--line);scroll-margin-top:100px}
+#ni-all-boards .section-head {flex-wrap:wrap;scroll-margin-top:100px;min-width:0}
+#ni-all-boards #ladderGame {width:min(100%,380px);max-width:100%;min-width:0;min-height:44px;font-size:1rem}
+#ni-all-boards #leaderboardEntries {grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr))}
+#ni-all-boards .elo-person {overflow-wrap:anywhere}
+#ni-featured .ni-top,.ni-shortcuts {flex-wrap:wrap}
+.ni-shortcuts {display:flex;align-items:center;gap:8px 18px}
 #ni-history summary {cursor:pointer;color:var(--su);padding:14px 0}
 #ni-settings .profile-stats {margin-bottom:18px}
 #ni-settings .profile-stat {background:var(--card)}

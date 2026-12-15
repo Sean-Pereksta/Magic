@@ -17,15 +17,23 @@ export function estimatedOpponent(mmr = 1000, difficulty = .5, random = Math.ran
 // A transaction rechecks visibility, status and both seats before adding a member.
 export function createMatchmaking({db,auth,api,username,onRows,onStatus,onFallback,onJoined,timeoutMs=30000}) {
   let unsubscribe = null, timeout = null, generation = 0, joining = false;
+  const searchUid = auth.currentUser?.uid;
+  function verifyAccount() {
+    const current = auth.currentUser;
+    if (!searchUid || current?.uid !== searchUid || current.isAnonymous || !current.emailVerified || !username || username === 'Guest') {
+      throw new Error('Sign in to your verified Game Hub account to join an online lobby.');
+    }
+  }
   const stop = () => { generation++; unsubscribe?.(); unsubscribe=null; clearTimeout(timeout); timeout=null; };
   const join = async id => {
     if (joining) return false;
-    if (!auth.currentUser || !username || username === 'Guest') throw new Error('Sign in to your Game Hub profile to join an online lobby.');
+    verifyAccount();
     joining = true;
     const uid = auth.currentUser.uid;
     try {
       await api.runTransaction(db, async tx => {
         const ref = api.doc(db,'lobbies',id), snap = await tx.get(ref);
+        verifyAccount();
         if (!snap.exists()) throw new Error('This lobby has closed.');
         const data = snap.data();
         if (data.players?.includes(username)) {
@@ -35,6 +43,7 @@ export function createMatchmaking({db,auth,api,username,onRows,onStatus,onFallba
         if (!publicForgeLobby(data,username)) throw new Error('This lobby is no longer available.');
         tx.update(ref,{players:[...data.players,username],...(data.hostUid?{members:{...(data.members||{}),[uid]:username}}:{}),updatedAt:Date.now()});
       });
+      verifyAccount();
       stop();
       onJoined?.(id);
       return true;
@@ -49,7 +58,15 @@ export function createMatchmaking({db,auth,api,username,onRows,onStatus,onFallba
       const rows = await Promise.all(lobbies.map(async row=>{
         let mmr=1000;
         try { const user = await api.getDoc(api.doc(db,'users',row.host));
-          const value=Number(user.data()?.crowncouncilElo); if (Number.isFinite(value)&&value>0) mmr=Math.round(value);
+          const profile=user.data(), ranked=profile?.ranked?.crowncouncil;
+          if (ranked?.source==='confirmed' && ranked.version===1 && typeof ranked.uid==='string' &&
+              ranked.uid && ranked.uid===profile.chatAuthUid && Number.isSafeInteger(ranked.games) && ranked.games>0 &&
+              Number.isSafeInteger(ranked.rating) && ranked.rating>=0) {
+            mmr=ranked.rating;
+          } else {
+            const legacy=Number(profile?.crowncouncilElo);
+            if (Number.isFinite(legacy)&&legacy>0) mmr=Math.round(legacy);
+          }
         } catch { /* Rating is optional; lobby remains joinable. */ }
         return {...row,mmr};
       }));

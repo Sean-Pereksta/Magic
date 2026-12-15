@@ -60,10 +60,11 @@ export function createRankings({db, auth, game='trashTactics'}) {
     if(verified.email_verified!==true || verified.firebase?.sign_in_provider==='anonymous') throw notLinked();
     const {uid}=verified;
     const binding = (await bindingRef(uid).get()).data();
-    if (binding?.verified !== true || !usernameIsValid(binding.username)) throw notLinked();
+    if (binding?.verified !== true || binding.uid!==uid || !usernameIsValid(binding.username)) throw notLinked();
 
     const [name, profile] = await Promise.all([nameRef(binding.username).get(), userRef(binding.username).get()]);
-    if (name.data()?.uid !== uid || name.data()?.verified !== true || !profile.exists) throw notLinked();
+    if (name.data()?.uid !== uid || name.data()?.verified !== true || name.data()?.username!==binding.username ||
+        !profile.exists || profile.data()?.username!==binding.username || profile.data()?.chatAuthUid!==uid) throw notLinked();
     return {uid, ...publicProfile(profile)};
   }
 
@@ -86,6 +87,13 @@ export function createRankings({db, auth, game='trashTactics'}) {
       throw rankError('INVALID_RESULT', 'The ranked match result is invalid.', 400);
     }
 
+    if(game!=='trashTactics'){
+      // Use the same source lock and receipt format as every other new ladder.
+      const {settleMatch}=await import('../../server/accounts/settle.mjs');
+      const prior=await db.collection(RESULT_PATH).doc(id).get();
+      return settleMatch({db,game,id,source:'server',completedAt:prior.data()?.completedAt??Date.now(),
+        players:players.map((player,i)=>({...player,place:winnerTeam===null||winnerTeam===i?1:2}))});
+    }
     const resultRef = db.collection(RESULT_PATH).doc(id);
     const completedAt = Date.now();
     return db.runTransaction(async tx => {
@@ -106,8 +114,10 @@ export function createRankings({db, auth, game='trashTactics'}) {
       ]);
       if (players.some((player, team) => {
         const binding = bindings[team].data(), name = names[team].data();
-        return !profiles[team].exists || binding?.verified !== true || binding.username !== player.username ||
-          name?.verified !== true || name.uid !== player.uid;
+        return !profiles[team].exists || profiles[team].data()?.chatAuthUid!==player.uid ||
+          profiles[team].data()?.username!==player.username || binding?.verified !== true ||
+          binding.uid!==player.uid || binding.username !== player.username ||
+          name?.verified !== true || name.uid !== player.uid || name.username!==player.username;
       })) throw notLinked();
 
       const [first, second] = profiles.map(snapshot => readStats(snapshot.data(),game));

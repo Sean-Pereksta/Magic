@@ -13,6 +13,8 @@ const directory=await mkdtemp(join(tmpdir(),'stoney-network-'));
 const core=await readFile(new URL('../game/stoney-relic/core.mjs',import.meta.url),'utf8');
 let network=await readFile(new URL('../game/stoney-relic/network.mjs',import.meta.url),'utf8');
 network=network.replace(/from 'https:\/\/www\.gstatic\.com\/firebasejs\/[^']+'/g,"from './sdk.mjs'");
+// The copied module still uses the real shared account adapter from the game tree.
+network=network.replace("'../hub-player.mjs'",JSON.stringify(new URL('../game/hub-player.mjs', import.meta.url).href));
 await writeFile(join(directory,'core.mjs'),core);await writeFile(join(directory,'network.mjs'),network);
 await writeFile(join(directory,'sdk.mjs'),`
 export const store=new Map();export let rejectPrefix='';export function reject(path){rejectPrefix=path;}
@@ -21,7 +23,7 @@ export const doc=(...parts)=>({path:parts.map(p=>p?.path|| (typeof p==='string'?
 export function collection(...parts){return doc(...parts);}
 const originalDoc=doc;
 export const serverTimestamp=()=>10000;
-export const getApps=()=>[];export const initializeApp=()=>({});export const getFirestore=()=>db;export const getAuth=()=>({currentUser:{uid:'p'}});
+export const getApps=()=>[];export const initializeApp=()=>({});export const getFirestore=()=>db;export const getAuth=()=>({currentUser:{uid:'p',isAnonymous:true},authStateReady:async()=>{}});
 export const signInAnonymously=async()=>({user:{uid:'p'}});export const onAuthStateChanged=(auth,fn)=>{queueMicrotask(()=>fn(auth.currentUser));return()=>{};};
 function snapshot(ref,data=store.get(ref.path)){return {exists:()=>data!==undefined,data:()=>structuredClone(data),id:ref.path.split('/').at(-1)};}
 function patch(target,values){for(const [key,value] of Object.entries(values)){const names=key.split('.');let node=target;for(const part of names.slice(0,-1))node=node[part]??={};node[names.at(-1)]=structuredClone(value);}return target;}

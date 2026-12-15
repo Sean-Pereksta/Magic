@@ -55,12 +55,37 @@ export function portraitHTML(data,fallback='') {
   return face(portrait<0 && !fallback?0:portrait,border,fallback);
 }
 
+// Reuse the hub's live controls. Moving the nodes retains their listeners,
+// pending proposals and selected leaderboard when the featured board redraws.
+export function placeGamePanels(doc) {
+  const get=id=>doc.getElementById(id);
+  const reviews=get('matchConfirmations');
+  const ratings=get('profileRanks').closest('.card');
+  const slot=get('ni-game-panels');
+  if(reviews)slot.append(reviews);
+  slot.append(ratings);
+  const heading=get('ladderGame')?.closest('.section-head');
+  const entries=get('leaderboardEntries');
+  if(!heading||!entries)return;
+  const wrapper=heading.closest('details.arcade-more');
+  heading.querySelector('.section-title').textContent='All game standings';
+  const board=doc.createElement('section');
+  board.id='ni-all-boards';
+  board.setAttribute('aria-label','All game standings');
+  board.append(heading,entries);
+  get('view-rankings').append(board);
+  if(wrapper&&!wrapper.querySelector(':scope > :not(summary)'))wrapper.remove();
+}
+
 export function mountIdentity(api) {
   const {db, icon, escapeHtml:esc, showView, showGame, viewPublicProfile, openAccount, avatarMarkup}=api;
   const $=id=>document.getElementById(id);
   const myself=()=>api.user()||{};
   const sdk=()=>api.firestore || import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js');
   const profile=$('profileContent'), ranking=$('view-rankings');
+  const featured=document.createElement('section');
+  featured.id='ni-featured';
+  ranking.append(featured);
   const legacy=d=>avatarMarkup(d?.avatar||'🎮');
   const size=(s,html)=>`<span class="ni-size" style="--ni-size:${s}px">${html}</span>`;
   const avatar=(d,s)=>size(s,portraitHTML(d,legacy(d)));
@@ -91,17 +116,19 @@ export function mountIdentity(api) {
     </div>
     <div id="ni-overview">
       <div class="ni-columns">
-        <div><div class="ni-heading"><h2>Your rankings</h2>${link('rankings','View rankings')}</div><div id="ni-ranks"></div></div>
+        <div><div class="ni-heading"><h2>Reward ladders</h2>${link('rankings','View rankings')}</div><div id="ni-ranks"></div></div>
         <div><div class="ni-heading"><h2>Next unlock</h2>${link('rewards','All rewards')}</div><div id="ni-next"></div></div>
       </div>
+      <div id="ni-game-panels"></div>
       <div class="ni-heading"><h2>Recently played</h2>${link('history','Full history')}</div><div id="ni-recent"></div>
-      <details id="ni-history"><summary>Game records &amp; history</summary></details>
+      <details id="ni-history"><summary>Play history</summary></details>
     </div>
     <div id="ni-settings"></div><div id="ni-favorites"></div><div id="ni-rewards"></div>`;
   originalHero.after(panel);
   $('ni-settings').append(originalStrip,originalStats,$('profileDetails').closest('.card'),$('adminMembersPanel'));
   $('ni-favorites').append($('profileFavorites').closest('.card'));
-  $('ni-history').append($('profileRanks').closest('.card'),$('profileRecent').closest('.card'));
+  placeGamePanels(document);
+  $('ni-history').append($('profileRecent').closest('.card'));
   originalCards.remove();
   profile.classList.add('ni-profile');
 
@@ -294,9 +321,10 @@ export function mountIdentity(api) {
     $('ni-status').textContent=records.length?'':'No results on this board yet.';
   }
   function boardShell(){
-    ranking.innerHTML=`<div class="ni-shell">
+    featured.innerHTML=`<div class="ni-shell">
       <div class="ni-heading ni-top"><h1>Rankings</h1>
-      <button class="ni-action" data-ni="mine">${icon('LocateFixed',20)} Find my rank</button></div>
+      <div class="ni-shortcuts">${$('ni-all-boards')?link('all-boards','All game standings'):''}
+      <button class="ni-action" data-ni="mine">${icon('LocateFixed',20)} Find my rank</button></div></div>
       <div class="ni-controls"><div class="ni-modes">
         ${Object.entries(boards).map(([key,board])=>`<button data-ni="board" data-mode="${key}" ${selected(mode,key)}>${key!=='wins'?cover(key):''}${board.title}</button>`).join('')}
       </div>
@@ -367,6 +395,11 @@ export function mountIdentity(api) {
     const button=event.target.closest('button[data-ni]');
     if(!button)return;
     const {ni,key,person,pick}=button.dataset;
+    if(ni==='all-boards'){
+      $('ladderGame').focus({preventScroll:true});
+      $('ni-all-boards').scrollIntoView({block:'start'});
+      return;
+    }
     if(ni==='mine')return name?lookup(name):openAccount();
     if(ni==='more'||ni==='retry')return loadBoard(ni==='more');
     if(ni==='player')return viewPublicProfile(person);

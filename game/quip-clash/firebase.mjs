@@ -13,7 +13,7 @@ export async function loadIdentity() {
   await auth.authStateReady();
   const user = auth.currentUser || (await signInAnonymously(auth)).user;
   const session=await playerSession(user,async (...path)=>(await firestore.getDocFromServer(firestore.doc(db,...path))).data());
-  if(session.step!=='ready')return null;
+  if(session.step!=='ready' || auth.currentUser?.uid!==user.uid)return null;
   const {name:username,profile}=session;
   return { uid: user.uid, username, displayName: String(profile.displayName || username).slice(0, 80) };
 }

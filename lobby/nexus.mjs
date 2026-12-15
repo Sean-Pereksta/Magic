@@ -206,7 +206,7 @@ export function mount(api){
     if(!invitation)route();
     window.addEventListener('hashchange',route);
     $('view-rankings').textContent='Loading rankings…';
-    import('./nexus-identity.mjs?v=1').then(async module=>{
+    import('./nexus-identity.mjs?v=2').then(async module=>{
       portraitHTML=module.portraitHTML;
       $('view-rankings').replaceChildren();
       identity=await module.mountIdentity(api);home.update();identity.navigate(active);

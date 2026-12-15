@@ -1729,8 +1729,10 @@
   };
   const query = new URLSearchParams(location.search);
   const gameId = (query.get("gameId") || query.get("lobbyId") || "").trim();
-  const gameHubStoredUsername = String(safeLocalRead("gh.username", "") || "").trim().slice(0, 48);
-  const username = String(query.get("username") || query.get("name") || gameHubStoredUsername || safeLocalRead("username", "") || "Commander").trim().slice(0, 48);
+  await auth.authStateReady?.();
+  const hubPlayer = auth.currentUser?.emailVerified
+    ? await (await import("./hub-player.mjs")).gamePlayer(auth) : null;
+  const username = hubPlayer?.username || String(query.get("username") || query.get("name") || safeLocalRead("username", "") || "Commander").trim().slice(0, 48);
   const profileId = username.replaceAll("/", "_").slice(0, 80) || "Commander";
   const profileRef = doc(db, "users", profileId);
   const lobbyRef = gameId ? doc(db, "lobbies", gameId) : null;
@@ -2142,19 +2144,18 @@
   }
 
   async function verifyGameHubAccount() {
-    if (!gameHubStoredUsername || gameHubStoredUsername.toLowerCase() !== username.toLowerCase()) {
-      hubAccountVerified = false;
-      return false;
-    }
-    try {
-      const snapshot = await getDoc(doc(db, "users", gameHubStoredUsername));
-      const data = snapshot.exists() ? snapshot.data() : null;
-      hubAccountVerified = !!data && typeof data.password === "string" && data.password.length > 0;
-    } catch (error) {
-      console.warn("Game Hub account verification failed", error);
-      hubAccountVerified = false;
-    }
+    hubAccountVerified = !!hubPlayer && hubPlayer.uid === auth.currentUser?.uid && hubPlayer.username === username;
+    if (!hubAccountVerified && gameId) throw new Error("Sign into your verified Game Hub account before joining multiplayer.");
     return hubAccountVerified;
+  }
+
+  async function attachWarLobby(lobbyId) {
+    try {
+      const { attachLobby } = await import("../lobby/online-account.mjs");
+      await attachLobby({db,auth,game:"warrealms",lobbyId,username});
+    } catch {
+      showToast("Your match could not be linked to rankings. You can still play.", "bad");
+    }
   }
 
   function preferredDockHandShare(handCount) {
@@ -5530,8 +5531,15 @@
     };
   }
 
+  // A guest's local deck must never create or edit another player's cloud profile.
+  async function profileTransaction(callback) {
+    if (hubAccountVerified) return runTransaction(db, callback);
+    const { guestProfileTransaction } = await import("./warrealms/guest-profile.mjs");
+    return guestProfileTransaction(callback, { read: safeLocalRead, write: safeLocalWrite });
+  }
+
   async function loadOrCreateProfile() {
-    await runTransaction(db, async transaction => {
+    await profileTransaction(async transaction => {
       const snapshot = await transaction.get(profileRef);
       const rawUserData = snapshot.exists() ? snapshot.data() : {};
       const isNewWarProfile = !rawUserData.warRealms;
@@ -5904,8 +5912,7 @@
       snapshot.forEach(userSnapshot => {
         const rawUser = userSnapshot.data() || {};
         if (!rawUser.warRealms) return;
-        const looksLikeAccount = (typeof rawUser.password === "string" && rawUser.password.length > 0)
-          || !!rawUser.username
+        const looksLikeAccount = !!rawUser.username
           || !!rawUser.createdAt;
         if (!looksLikeAccount) return;
         const ownerId = userSnapshot.id;
@@ -6122,7 +6129,7 @@
     try {
       let updatedProfile = null;
       let newDeckId = "";
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -6426,6 +6433,7 @@
         visibility: "public",
         source: "warrealms-armory"
       };
+      await attachWarLobby(lobbyDocument.id);
       subscribeCurrentArmoryLobby(lobbyDocument.id);
       showToast("War Realms lobby created and published to Game Hub.", "good");
     } catch (error) {
@@ -6457,6 +6465,7 @@
       const snapshot = await getDoc(ref);
       if (!snapshot.exists()) throw new Error("That lobby no longer exists.");
       currentArmoryLobbyData = { id: snapshot.id, ...snapshot.data() };
+      await attachWarLobby(lobbyId);
       subscribeCurrentArmoryLobby(lobbyId);
       showToast(`Joined ${currentArmoryLobbyData.name || "the War Realms lobby"}.`, "good");
     } catch (error) {
@@ -6870,7 +6879,7 @@
     actionBusy = true;
     try {
       let updatedProfile = null;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -6912,7 +6921,7 @@
     actionBusy = true;
     try {
       let updatedProfile = null;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -6957,7 +6966,7 @@
     try {
       let updatedProfile = null;
       let nextEnabled = false;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -7012,7 +7021,7 @@
     actionBusy = true;
     try {
       let updatedProfile = null;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -7085,7 +7094,7 @@
     try {
       const newDeckId = makeId("deck");
       let updatedProfile = null;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -7129,7 +7138,7 @@
     try {
       syncEditedSpecializationsToDeck();
       let updatedProfile = null;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);
@@ -7457,7 +7466,7 @@
     try {
       let awarded = null;
       let wasNewAward = false;
-      await runTransaction(db, async transaction => {
+      await profileTransaction(async transaction => {
         const snapshot = await transaction.get(profileRef);
         const rawData = snapshot.exists() ? snapshot.data() : {};
         const currentProfile = normalizeProfile(rawData, !rawData.warRealms);

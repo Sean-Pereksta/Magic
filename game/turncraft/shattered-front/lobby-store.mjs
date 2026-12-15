@@ -98,6 +98,7 @@ export function createLobbyStore({db, auth, api, getIdentity, now = Date.now}) {
       const ref = roomRef(value), snap = await tx.get(ref);
       fail(snap.exists() && snap.data().gameType === 'turncraft' && snap.data().turncraftVersion === 1, 'This room has closed.', 'NOT_FOUND');
       const row = snap.data();
+      fail(!row.ranked || user.username, 'Verify your Game Hub account before playing a ranked duel.');
       if (row.members[user.uid]) {
         fail(row.members[user.uid] === user.name, 'Reopen the Game Hub profile that joined this room.', 'PROFILE_CHANGED');
         return;

@@ -14,8 +14,11 @@ const root=path.resolve(import.meta.dirname,'../../..');
 const execFileAsync=promisify(execFile);
 const firebaseMocks={
   'firebase-app.js':`export const initializeApp=()=>({});export const getApp=()=>({});export const getApps=()=>[];`,
-  'firebase-auth.js':`const auth={currentUser:{uid:'owner-uid',getIdToken:async()=> 'test-token'}};export const getAuth=()=>auth;export const signInAnonymously=async()=>({user:auth.currentUser});export const signInWithEmailAndPassword=async()=>({user:auth.currentUser});export const onAuthStateChanged=(a,fn)=>{setTimeout(()=>fn(a.currentUser),0);return ()=>{}};`,
-  'firebase-firestore.js':`export const getFirestore=()=>({});export const doc=(...parts)=>({path:parts.slice(1).join('/')});export const collection=doc;export const query=(...x)=>x;export const where=(...x)=>x;export const getDoc=async()=>({exists:()=>false,data:()=>({})});export const setDoc=async ref=>{const counter=ref.path.startsWith('lobbies/')?'__fireWrites':'__soloWrites';globalThis[counter]=(globalThis[counter]||0)+1};export const updateDoc=setDoc;export const runTransaction=async(db,fn)=>fn({get:getDoc,set:setDoc,update:updateDoc});export const onSnapshot=(ref,fn)=>{setTimeout(()=>ref instanceof Array?fn({docs:[]}):fn({exists:()=>false,data:()=>({})}),0);return ()=>{}};`
+  'firebase-auth.js':`const auth={currentUser:{uid:'owner-uid',emailVerified:true,getIdToken:async()=> 'test-token'}};export const getAuth=()=>auth;export const signInAnonymously=async()=>({user:auth.currentUser});export const signInWithEmailAndPassword=async()=>({user:auth.currentUser});export const onAuthStateChanged=(a,fn)=>{setTimeout(()=>fn(a.currentUser),0);return ()=>{}};`,
+  'firebase-firestore.js':`export const getFirestore=()=>({});export const doc=(...parts)=>({path:parts.slice(1).join('/')});export const collection=doc;export const query=(...x)=>x;export const where=(...x)=>x;export const getDoc=async()=>({exists:()=>false,data:()=>({})});export const getDocFromServer=async ref=>{
+    const data={'factionForgeAccounts/owner-uid':{uid:'owner-uid',username:'Hero',verified:true},'users/Hero':{username:'Hero',chatAuthUid:'owner-uid'}}[ref.path];
+    return {exists:()=>!!data,data:()=>data};
+  };export const setDoc=async ref=>{const counter=ref.path.startsWith('lobbies/')?'__fireWrites':'__soloWrites';globalThis[counter]=(globalThis[counter]||0)+1};export const updateDoc=setDoc;export const runTransaction=async(db,fn)=>fn({get:getDoc,set:setDoc,update:updateDoc});export const onSnapshot=(ref,fn)=>{setTimeout(()=>ref instanceof Array?fn({docs:[]}):fn({exists:()=>false,data:()=>({})}),0);return ()=>{}};`
 };
 
 async function startupServer({graphicsTimeout=20000}={}){
@@ -49,7 +52,7 @@ test('opening waits for every Cloudflare graphic to decode before entering the s
       });
       const requested=new Set(),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
       await context.route('https://forge-assets.test/**',route=>{requested.add(route.request().url());return route.fulfill({contentType:'image/svg+xml',body:startupImage});});
-      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Guest':''));
+      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Hero':''));
       await page.waitForFunction(()=>globalThis.__decodeHeld&&__forgeStartupTest?.assets.stats.loads===138);
       assert.equal(requested.size,139);assert.equal(await page.locator('body.ff-starting').count(),1);
       assert.equal(await page.locator('#assetGate').isVisible(),true);assert.equal(await page.locator('.ff-expansion').count(),0);
@@ -77,7 +80,7 @@ test('missing Cloudflare artwork opens solo and multiplayer with an exact diagno
         const path=new URL(route.request().url()).pathname;requested.set(path,(requested.get(path)||0)+1);
         return path==='/units/rifleman-tier1.webp'&&failing?route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:'unavailable'}):route.fulfill({contentType:'image/svg+xml',body:startupImage});
       });
-      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Guest':''));
+      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Hero':''));
       await page.waitForFunction(()=>!document.body.classList.contains('ff-starting'));
       await page.waitForFunction(()=>FactionForgeGraphicsReport?.failures?.[0]?.httpStatus===503);
       assert.equal(await page.evaluate(()=>__forgeStartupTest.assets.preloadedSize),138);assert.equal(requested.size,139);
@@ -102,7 +105,7 @@ test('missing Cloudflare artwork opens solo and multiplayer with an exact diagno
   }finally{await browser?.close();await new Promise(resolve=>app.close(resolve));}
 });
 
-test('multiplayer guest profile connection failure offers a working startup retry', {skip:!chromium},async()=>{
+test('multiplayer startup retry blocks guests until the linked account is restored', {skip:!chromium},async()=>{
   const {app,url}=await startupServer();let browser;
   try{
     browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -111,12 +114,16 @@ test('multiplayer guest profile connection failure offers a working startup retr
     await context.route('**/firebase-auth.js',route=>route.fulfill({contentType:'text/javascript',body:`
       const auth={currentUser:null};let notify;export const getAuth=()=>auth;
       export const onAuthStateChanged=(a,fn)=>{notify=fn;setTimeout(()=>fn(a.currentUser),0);return ()=>{}};
-      export const signInAnonymously=async()=>{globalThis.__guestAttempts=(globalThis.__guestAttempts||0)+1;if(__guestAttempts===1)throw new Error('Connection unavailable');auth.currentUser={uid:'owner-uid'};setTimeout(()=>notify(auth.currentUser),0);return {user:auth.currentUser}};
+      export const signInAnonymously=async()=>{globalThis.__guestAttempts=(globalThis.__guestAttempts||0)+1;if(__guestAttempts===1)throw new Error('Connection unavailable');auth.currentUser={uid:'guest-uid',isAnonymous:true};setTimeout(()=>notify(auth.currentUser),0);return {user:auth.currentUser}};
       export const signInWithEmailAndPassword=signInAnonymously;
+      globalThis.__restoreAccount=()=>{auth.currentUser={uid:'owner-uid',emailVerified:true};notify(auth.currentUser)};
     `}));
     await page.goto(url+'/game/crowncouncil.html?gameId=existing-room');await page.getByRole('button',{name:'Retry loading',exact:true}).waitFor();
     assert.match(await page.locator('#assetGateStatus').textContent(),/connect your profile/);assert.equal(await page.locator('.ff-expansion').isVisible(),false);
-    await page.getByRole('button',{name:'Retry loading',exact:true}).click();await page.waitForFunction(()=>!document.body.classList.contains('ff-starting'));
+    await page.getByRole('button',{name:'Retry loading',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#assetGateStatus').textContent.includes('verify your Game Hub account'));
+    assert.equal(await page.locator('body.ff-starting').count(),1);
+    await page.evaluate(()=>__restoreAccount());await page.waitForFunction(()=>!document.body.classList.contains('ff-starting'));
     assert.equal(await page.evaluate(()=>__guestAttempts),2);assert.equal(await page.locator('body.ff-starting').count(),0);
   }finally{await browser?.close();await new Promise(resolve=>app.close(resolve));}
 });
@@ -137,7 +144,7 @@ test('failed and stalled image decodes finish loading attempts and open both des
       });
       await context.route('https://forge-assets.test/**',route=>route.fulfill({contentType:'image/svg+xml',body:startupImage}));
       const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
-      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Guest':''));
+      await page.goto(url+'/game/crowncouncil.html'+(multiplayer?'?gameId=existing-room&username=Hero':''));
       await page.waitForFunction(()=>!document.body.classList.contains('ff-starting'));
       const report=await page.evaluate(()=>FactionForgeGraphicsReport),byPath=Object.fromEntries(report.failures.map(entry=>[entry.path,entry]));
       assert.equal(report.completed,139);assert.equal(report.loaded,137);assert.equal(report.failures.length,2);

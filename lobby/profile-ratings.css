@@ -1,0 +1,44 @@
+.profile-layout>*, .elo-panel, .elo-list>* {min-width:0}
+#profileRanks, #publicProfileRanks {display:block; margin-top:10px}
+.elo-panel .help {line-height:1.55; margin:8px 0}
+.elo-totals {font-size:.85rem; font-weight:800; color:#a2f0dd; margin-bottom:12px}
+.elo-tools {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,170px); gap:10px}
+.elo-tools :is(.field,.select) {min-width:0; min-height:44px; width:100%; font-size:.9rem}
+.elo-status {display:block; margin:10px 0; font-size:.8rem; line-height:1.5; color:var(--muted)}
+.elo-list {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr)); gap:12px}
+.elo-card {
+  --accent:#b7c8e4;
+  display:flex; flex-direction:column; gap:8px; padding:15px 15px 6px; overflow-wrap:anywhere;
+  background:linear-gradient(130deg,#192944,#10192c); border:1px solid #33476b; border-radius:16px;
+  color:#edf3ff; font-variant-numeric:tabular-nums
+}
+.elo-card[data-status="Rated"] {--accent:#81edd2; border-color:#367168; background:radial-gradient(circle at top right,#163f49,transparent 65%),#122337}
+.elo-card[data-status="Linked"] {--accent:#94c9ff}
+.elo-heading {display:flex; align-items:flex-start; justify-content:space-between; gap:6px; flex-wrap:wrap}
+.elo-heading strong {font-size:1rem; line-height:1.35}
+.elo-heading span {font-size:.72rem; font-weight:850; padding:4px 7px; color:var(--accent); background:#0b152b; border-radius:7px}
+.elo-card p {color:#bdcde6; font-size:.8rem; line-height:1.55; margin:0}
+.elo-card .elo-legacy {padding-top:7px; border-top:1px solid #41516d; color:#f1d298}
+.elo-score {display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; font-size:.78rem; font-weight:850; color:var(--accent)}
+.elo-score b {font-size:1.95rem; letter-spacing:-.04em; line-height:1.12; color:#fff}
+.elo-change {align-self:center; padding:3px 6px; margin-left:4px; border-radius:6px; background:#0d172d; color:#ccdaf3}
+.elo-up {color:#78efb0}
+.elo-down {color:#ffacb6}
+.elo-record {display:flex; flex-wrap:wrap; gap:5px 12px; font-size:.81rem; font-weight:750}
+.elo-card button {display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; min-height:44px; padding:0; margin-top:auto; font-size:.82rem; font-weight:850; color:var(--accent); background:none; border:0; cursor:pointer}
+.elo-card button:hover {text-decoration:underline}
+.elo-card button:focus-visible {outline:2px solid var(--accent); outline-offset:3px; border-radius:4px}
+.elo-more {display:block; width:100%; margin-top:12px; min-height:44px}
+.elo-more[hidden] {display:none}
+#view-multiplayer .section-head:has(#ladderGame) {flex-wrap:wrap; scroll-margin-top:95px}
+#view-multiplayer #ladderGame {min-width:0; max-width:100%; width:min(100%,310px); min-height:44px}
+#view-multiplayer #leaderboardEntries {grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr))}
+.elo-place {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.elo-place .game-mark {width:44px; height:44px}
+.elo-place .elo-person {flex:1 1 7rem; min-width:0; overflow-wrap:anywhere}
+.elo-person strong {display:block}
+@media(max-width:540px){
+  .elo-tools {grid-template-columns:minmax(0,1fr)}
+  .elo-tools :is(.field,.select) {font-size:16px}
+  .elo-card {padding:13px 13px 4px}
+}

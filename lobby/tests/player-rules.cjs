@@ -23,15 +23,44 @@ const {readFileSync} = require('node:fs');
     const app=firebase.initializeApp({projectId:'demo-arcade'});
     try{
       const db=app.firestore();
-      await db.doc('users/Player').set({username:'Player',chatAuthUid:'stale',wins:24});
+      await db.doc('users/Player').set({username:'Player',chatAuthUid:'stale',wins:24,ranked:{grass:{rating:9000}}});
       assert.equal((await prepareProfiles({db,pageSize:1})).credentials,1);
       assert.equal((await db.doc('users/Legacy').get()).data().password,'test only');
       await prepareProfiles({db,pageSize:1,apply:true});
       assert.deepEqual((await db.doc('users/Player').get()).data(),{username:'Player',wins:24});
+      assert.equal((await db.doc('hubLegacyRatings/Player').get()).data().ranked.grass.rating,9000);
+      await assertFails(getDoc(doc(guest,'hubLegacyRatings/Player')));
       assert.deepEqual((await db.doc('users/Legacy').get()).data(),{username:'Legacy'});
     }finally{await app.delete();}
     await assertSucceeds(register(alice,'a','Alice'));
     await assertSucceeds(register(bob,'b','Bobby'));
+    const launch=doc(alice,'hubGameAccounts/Alice/games/warrealms');
+    const stamp={uid:'a',username:'Alice',game:'warrealms',kind:'lobby',joinedAt:serverTimestamp()};
+    await assertSucceeds(setDoc(launch,stamp));
+    await assertSucceeds(getDocs(collection(guest,'hubGameAccounts/Alice/games')));
+    await assertFails(setDoc(doc(bob,launch.path),stamp));
+    await assertFails(setDoc(launch,{...stamp,rating:3333}));
+    await assertFails(setDoc(launch,{...stamp,uid:'b'}));
+    for(const path of ['hubConfirmedMatches/test','hubMatchIndex/a','rankedLadders/warrealms','rankedResults_warrealms/test']){
+      await assertFails(setDoc(doc(alice,path),stamp));
+      await assertFails(getDoc(doc(alice,path)));
+    }
+    const room=doc(alice,'lobbies/boundRoom'), other=doc(bob,room.path);
+    const waiting={gameType:'warrealms',status:'waiting',players:['Alice'],host:'Alice',hubMembers:{a:'Alice'},createdAt:1};
+    const both={players:['Alice','Bobby'],hubMembers:{a:'Alice',b:'Bobby'}};
+    await assertFails(setDoc(other,waiting));
+    await assertSucceeds(setDoc(room,waiting));
+    await assertFails(updateDoc(room,both));
+    await assertFails(updateDoc(other,{...both,host:'Bobby'}));
+    await assertFails(updateDoc(other,{players:['Alice','Other'],hubMembers:{a:'Alice',b:'Other'}}));
+    await assertSucceeds(updateDoc(other,both));
+    await assertFails(updateDoc(other,{status:'started'}));
+    await assertSucceeds(updateDoc(other,{players:['Alice'],hubMembers:{a:'Alice'}}));
+    await assertSucceeds(updateDoc(other,both));
+    await assertSucceeds(updateDoc(room,{status:'started'}));
+    await assertFails(updateDoc(other,{hubMembers:{b:'Bobby'}}));
+    await assertFails(updateDoc(doc(guest,room.path),{score:5}));
+    await assertSucceeds(updateDoc(other,{score:5}));
     await assertSucceeds(updateDoc(profile,{displayName:'Sun',favoriteGames:['abc']}));
     assert.equal((await playerSession({uid:'a',emailVerified:true},async (...path)=>(await getDoc(doc(alice,...path))).data())).name,'Alice');
     await assertSucceeds(getDocs(collection(guest,'users')));

@@ -101,6 +101,11 @@ async function newPage(browser, base, viewport = {width:1366,height:768}, multip
   await page.route('**/*', route => {
     const url = route.request().url();
     if (url.startsWith('https://www.gstatic.com/firebasejs/')) return route.fulfill({status:200,contentType:'text/javascript',body:firebaseStub});
+    // This isolated transport fixture has no accounts or Auth state. Keep the
+    // real multiplayer engine, and simulate an unlinked guest on the hub.
+    if (new URL(url).pathname === '/game/hub-player.mjs') {
+      return route.fulfill({status:200, contentType:'text/javascript', body:'export async function gamePlayer(){ return null; }'});
+    }
     if (new URL(url).pathname === '/hub/play-signal.mjs') return route.fulfill({status:200,contentType:'text/javascript',body:''});
     if (!url.startsWith(base)) return route.abort();
     return route.continue();

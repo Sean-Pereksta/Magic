@@ -1,7 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newSoloProfile} from '../firebase-progress.js';
-import {resolveForgeUsername,selectSoloAccount} from '../solo-account.js';
+import {resolveForgeAccount,resolveForgeUsername,selectSoloAccount} from '../solo-account.js';
+
+test('verified account resolution ignores stale URL and device names and rejects inconsistent bindings',async()=>{
+  const auth={currentUser:{uid:'owner',emailVerified:true}};
+  const rows={'factionForgeAccounts/owner':{uid:'owner',verified:true,username:'Alpha'},'users/Alpha':{username:'Alpha',chatAuthUid:'owner'}};
+  const api={doc:(_, ...path)=>path.join('/'),getDocFromServer:async path=>({exists:()=>!!rows[path],data:()=>rows[path]})};
+  const options={auth,db:{},api,username:'Other',multiplayer:true};
+  assert.deepEqual(await resolveForgeAccount(options),{username:'Alpha',useHubProfile:true});
+  rows['users/Alpha'].chatAuthUid='other';
+  await assert.rejects(resolveForgeAccount(options),/Invalid binding/);
+  delete rows['factionForgeAccounts/owner'];
+  await assert.rejects(resolveForgeAccount(options),{code:'ACCOUNT_NOT_LINKED'});
+  auth.currentUser={uid:'guest',isAnonymous:true};
+  await assert.rejects(resolveForgeAccount(options),{code:'ACCOUNT_NOT_LINKED'});
+  assert.deepEqual(await resolveForgeAccount({...options,multiplayer:false}),{username:'Guest',useHubProfile:false});
+});
 
 const troops={rifleman:{},medic:{},signalhawk:{unlockable:true}};
 const rootPath='factionForgeSoloProfiles/owner';

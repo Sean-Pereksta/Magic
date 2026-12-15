@@ -126,10 +126,10 @@ const actions = {
 draw('loading');
 async function initialize() {
   try {
-    const { loadIdentity, sdk, db } = await import('./firebase.mjs');
+    const { loadIdentity, sdk, db, auth } = await import('./firebase.mjs');
     identity = await loadIdentity();
     if (!identity) { draw('account'); return; }
-    client = createClient({ db, sdk, identity }); connected = navigator.onLine;
+    client = createClient({ db, sdk, auth, identity, onSeatError: note => { message = note; draw(); } }); connected = navigator.onLine;
     const code = params.get('lobbyId') || (params.has('mode') ? '' : session.get('quip.room'));
     if (code) await actions.join(code);
     else draw('home');

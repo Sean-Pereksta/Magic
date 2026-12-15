@@ -977,7 +977,44 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['top10','updatedAt']);
     }
 
+    // Only the player's verified account can publish an activity stamp.
+    // Match participation, votes, inboxes, ratings and receipts are Admin-only.
+    match /hubGameAccounts/{name}/games/{game} {
+      allow read: if isAuthed();
+      allow create, update: if ownsHandle(name)
+        && game.matches('^[a-z][a-z0-9]{1,63}$')
+        && request.resource.data.kind in ['lobby','online','external']
+        && request.resource.data == {'username':name,'game':game,'uid':request.auth.uid,
+          'kind':request.resource.data.kind,'joinedAt':request.time};
+    }
+
     match /lobbies/{gameId} {
+      // Keep a signed roster separate from mutable, game-specific player data.
+      // Each account can add or remove only its own seat while waiting.
+      function hubRoster(d){
+        return d.hubMembers is map && d.players is list && d.players.size()>0
+          && d.hubMembers.size()==d.players.size() && d.players.toSet().size()==d.players.size()
+          && d.players.toSet()==d.hubMembers.values().toSet() && d.host in d.players;
+      }
+      function hubRoomCreate(d){
+        return !('hubMembers' in d) || (d.status=='waiting' && hubRoster(d)
+          && d.hubMembers.size()==1 && d.hubMembers[request.auth.uid]==d.host && ownsHandle(d.host));
+      }
+      function hubRoomEdit(a,b){
+        let uid=request.auth.uid;
+        let diff=b.diff(a).affectedKeys();
+        return !('hubMembers' in a) ? !('hubMembers' in b) :
+          b.gameType==a.gameType && b.createdAt==a.createdAt && (
+          (a.status=='waiting' && b.status=='waiting' && hubRoster(b)
+            && diff.hasOnly(['hubMembers','players','host','updatedAt'])
+            && b.hubMembers.diff(a.hubMembers).affectedKeys().hasOnly([uid])
+            && (b.host==a.host || (a.hubMembers[uid]==a.host && !(uid in b.hubMembers) && b.host==b.players[0]))
+            && (uid in b.hubMembers ? ownsHandle(b.hubMembers[uid]) : uid in a.hubMembers))
+          || (uid in a.hubMembers && b.hubMembers==a.hubMembers
+            && (a.status=='waiting'
+              ? a.hubMembers[uid]==a.host && b.status=='started' && diff.hasOnly(['status','updatedAt','dm','activeGameId'])
+              : b.status!='waiting')));
+      }
       function arenaDirectoryId() {
         return gameId.matches('^lastsignal-[A-Za-z0-9_-]{1,100}$');
       }
@@ -996,10 +1033,10 @@ service cloud.firestore {
           && d.humans is int && d.humans>=1 && d.humans<8 && d.lastSignalListedAt==request.time;
       }
       allow read: if isAuthed();
-      allow create: if isAuthed() && (!arenaDirectoryId() || validArenaListing()) && (turncraftType(request.resource.data) ? turncraftLobbyCreate() : ((forgeLobbyType(request.resource.data)) ? forgeLobbyCreate() : (request.resource.data.get('gameType','') != 'ironthrone' || (
+      allow create: if isAuthed() && hubRoomCreate(request.resource.data) && (!arenaDirectoryId() || validArenaListing()) && (turncraftType(request.resource.data) ? turncraftLobbyCreate() : ((forgeLobbyType(request.resource.data)) ? forgeLobbyCreate() : (request.resource.data.get('gameType','') != 'ironthrone' || (
         request.resource.data.hostUid == request.auth.uid && request.resource.data.members.keys().hasOnly([request.auth.uid])
         && request.resource.data.members[request.auth.uid] == request.resource.data.host && request.resource.data.status == 'waiting'))));
-      allow update: if isAuthed() && (!arenaDirectoryId() || validArenaListing()) && ((turncraftType(resource.data) || turncraftType(request.resource.data)) ? turncraftLobbyUpdate() : ((forgeLobbyType(resource.data) || forgeLobbyType(request.resource.data)) ? forgeLobbyUpdate() : (resource.data.get('gameType','') != 'ironthrone' && request.resource.data.get('gameType','') != 'ironthrone' || (
+      allow update: if isAuthed() && hubRoomEdit(resource.data,request.resource.data) && (!arenaDirectoryId() || validArenaListing()) && ((turncraftType(resource.data) || turncraftType(request.resource.data)) ? turncraftLobbyUpdate() : ((forgeLobbyType(resource.data) || forgeLobbyType(request.resource.data)) ? forgeLobbyUpdate() : (resource.data.get('gameType','') != 'ironthrone' && request.resource.data.get('gameType','') != 'ironthrone' || (
         resource.data.get('gameType','') == 'ironthrone' && request.resource.data.get('gameType','') == 'ironthrone' && (
           (resource.data.status == 'waiting' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','players','updatedAt'])
             && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid]) && request.resource.data.members.size() <= 6)
@@ -1007,7 +1044,9 @@ service cloud.firestore {
           || (ironController() && ironAfter().hostUid == request.auth.uid && request.resource.data.hostUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hostUid','host','updatedAt']))
         )))));
-      allow delete: if isAuthed() && (!arenaDirectoryId() || ownsArenaListing()) && (!turncraftType(resource.data) || resource.data.get('turncraftVersion',0) != 1) && ((forgeLobbyType(resource.data)) ? forgeLobbyDelete() : (resource.data.get('gameType','') != 'ironthrone' || resource.data.hostUid == request.auth.uid && resource.data.status == 'waiting'));
+      allow delete: if isAuthed() && (!('hubMembers' in resource.data) ||
+        resource.data.hubMembers[request.auth.uid]==resource.data.host)
+        && (!arenaDirectoryId() || ownsArenaListing()) && (!turncraftType(resource.data) || resource.data.get('turncraftVersion',0) != 1) && ((forgeLobbyType(resource.data)) ? forgeLobbyDelete() : (resource.data.get('gameType','') != 'ironthrone' || resource.data.hostUid == request.auth.uid && resource.data.status == 'waiting'));
       // Bible room metadata and the public scoreboard can be read while a
       // browser is joining. Private actions require a verified username and an
       // Auth-to-player index; team chats never inherit the legacy catch-all.

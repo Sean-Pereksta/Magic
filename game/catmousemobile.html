@@ -353,9 +353,10 @@
 
 <script type="module">
 /* ----------------------------- Firebase setup ----------------------------- */
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-app.js";
 import {
-  getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection,
+  getFirestore, doc, getDocFromServer, getDoc, setDoc, updateDoc, onSnapshot, collection,
   addDoc, deleteDoc, serverTimestamp, getDocs, query, where, increment,
   orderBy, limit
 } from "https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore.js";
@@ -380,7 +381,8 @@ const auth = getAuth(app);
 /* ------------------------------- Parameters ------------------------------- */
 const url = new URLSearchParams(location.search);
 const gameId = url.get("gameId") || "sandbox";
-const myName = (url.get("username")||"Player").trim().toLowerCase();
+const hubPlayer = await gamePlayer(auth, async (...path) => (await getDocFromServer(doc(db,...path))).data());
+const myName = (hubPlayer?.username || url.get("username") || "Player").trim().toLowerCase();
 
 /* --------------------------------- State --------------------------------- */
 const gridSize = 40;
@@ -2064,11 +2066,10 @@ async function initGame(){
   showMetaOverlay();
 }
 
-/* Start: sign in anonymously, THEN start the game */
+/* Keep restored Game Hub accounts signed in during play. */
 async function start(){
   try{
-    await signInAnonymously(auth);
-    console.log("Signed in anonymously for Cat vs Mouse");
+    if (!auth.currentUser) await signInAnonymously(auth);
   }catch(e){
     console.error("Anonymous sign-in failed:", e);
     alert("Could not connect to the game server (auth error). Please try again.");

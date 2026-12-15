@@ -63,6 +63,12 @@ function simulation(faction = 'frontier', options = {}) {
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/);
   if (!module) throw new Error('Turncraft inline simulation module was not found');
   let code = module[1].replace(/^import .*;$/gm, '');
+  // The host's legacy-room reconnect dynamically restores the selected profile.
+  // Supply that external module explicitly in the isolated simulation.
+  if (options.profileApi) {
+    sandbox.testProfileApi = options.profileApi;
+    code = code.replace("import('./turncraft/shattered-front/profile.mjs')", 'testProfileApi');
+  }
   if (options.fragments?.length) {
     const fragments = options.fragments.map(file => fs.readFileSync(file, 'utf8')).join('\n');
     code = code.replace('// ---------- Main loop ----------', `${fragments}\n// ---------- Main loop ----------`);

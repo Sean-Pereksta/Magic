@@ -108,6 +108,8 @@
 </div>
 
 <script type="module">
+  import { gamePlayer } from "./hub-player.mjs";
+  import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
   import {
     getFirestore, doc, getDoc, updateDoc
@@ -128,7 +130,7 @@
   // ---------- Params ----------
   const qs = new URLSearchParams(location.search);
   const encounterId = qs.get("encounter") || "";
-  const username = qs.get("username") || localStorage.getItem("gh.username") || "";
+  const username = (await gamePlayer(getAuth(app)))?.username || qs.get("username") || localStorage.getItem("gh.username") || "";
 
   function gotoWorldRelative(){
     const worldURL = new URL('./rock.html', location.href).toString();

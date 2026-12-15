@@ -42,7 +42,7 @@ test('expired controller cannot publish state or acknowledge commands',async()=>
   assert.equal(h.writes.length,0);assert.equal(h.env.pendingCommandReceipts.size,1);assert.equal(h.env.stateDirty,true);
 });
 
-test('duplicate result settlement increments every player once, including eliminated players',async()=>{
+test('each player saves only their own result once, including eliminated players',async()=>{
   const record={id:'m1',season:'2026-Q3',participants:[{slot:0,name:'Winner',elo:100,human:true,faction:'iron'},{slot:1,name:'RunnerUp',elo:100,human:true,faction:'shadow'},{slot:2,name:'Third',elo:100,human:true,faction:'ember'}],placements:{0:1,1:2,2:3},kings:{0:2},territory:{0:50}};
   const docs=new Map([['state',{matchRecord:record}]]);
   const env={console,JSON,Date,Number,Math,Map,Set,Promise,lobbyId:'lobby',stateRef:'state',db:{},resultSaving:false,settledResults:new Set(),username:'RunnerUp',matchRecord:record,
@@ -54,7 +54,17 @@ test('duplicate result settlement increments every player once, including elimin
     runTransaction:async(db,callback)=>{const staged=[];const value=await callback({get:async ref=>({exists:()=>docs.has(ref),data:()=>structuredClone(docs.get(ref))}),set:(ref,value)=>staged.push([ref,structuredClone(value)])});for(const [ref,value] of staged)docs.set(ref,value);return value;}
   };
   vm.createContext(env);vm.runInContext(fn('settleMatchResults'),env);
-  await env.settleMatchResults();env.settledResults.clear();await env.settleMatchResults();
+  await env.settleMatchResults();
+  assert.equal(docs.has('users/Winner'),false);
+  assert.equal(docs.has('users/Third'),false);
+  env.canAuthoritativelyWriteState=()=>false;
+  for(const name of ['Winner','RunnerUp','Third']){
+    env.username=name;
+    env.settledResults.clear();
+    await env.settleMatchResults();
+    env.settledResults.clear();
+    await env.settleMatchResults();
+  }
   for(const name of ['Winner','RunnerUp','Third'])assert.equal(docs.get('users/'+name).chessWarlord.games,1);
   assert.equal(docs.get('users/Winner').chessWarlord.wins,1);
   assert.equal(docs.get('users/Third').chessWarlord.losses,1);

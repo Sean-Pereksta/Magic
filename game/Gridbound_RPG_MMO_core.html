@@ -281,6 +281,7 @@ button,input,select{touch-action:manipulation}
 <div id="deathModal" class="modal"><div class="modalCard"><h2>Fallen</h2><p>Your adventurer will return to the nearest safe town. A little gold is lost, but equipment, quests, spells, and experience remain.</p><button id="respawnBtn">Return to Safety</button></div></div>
 <div id="loading"><div id="loadingCard"><h1>Gridbound Realms</h1><div id="loadingText">Connecting your adventurer to the shared realm…</div><div class="loadTrack"><div></div></div></div></div>
 <script type="module">
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
   getFirestore, doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp,
@@ -314,8 +315,7 @@ const realtimeDb = getDatabase(app);
 const params = new URLSearchParams(location.search);
 const realmId = safeId(params.get('realm') || params.get('gameId') || 'public-gridbound-realm');
 let username = String(params.get('username') || localStorage.getItem('gh.username') || '').trim();
-if(!username) username = (prompt('Choose an adventurer name') || `Adventurer${Math.floor(Math.random()*9999)}`).trim();
-localStorage.setItem('gh.username', username);
+let hubPlayer = null;
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d',{alpha:false,desynchronized:true});
@@ -1373,7 +1373,7 @@ function recordEnemyDefeat(data){if(!localPlayer||!data?.enemyType)return;const 
 function statusCombination(enemy){const active=Object.keys(STATUS_DEFS).filter(id=>statusActive(enemy,id)).sort(),pairs=[];for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++)pairs.push(`${active[i]}+${active[j]}`);return pairs}
 // Keep all data inside paths already permitted by the shared hub rules.
 // Firestore collection names are case-sensitive: the rules allow `users`, not `Users`.
-function profileDoc(){return doc(db,'users',uidKey(username))}
+function profileDoc(){return doc(db,'users',hubPlayer?.username || uidKey(username))}
 // Firestore is durable only: legacy room reads, persistent checkpoints, and reward ownership.
 function currentRoomDoc(roomId=currentRoomId){return doc(db,'lobbies',realmId,'rpg_rooms',safeId(roomId))}
 function persistentRoomStateDoc(roomId=currentRoomId){return currentRoomDoc(roomId)}
@@ -2117,12 +2117,15 @@ function initialEnemiesForMap(m){
 
 async function ensureAuth(){
   try{
+    hubPlayer = await gamePlayer(auth);
+    if (hubPlayer) username = hubPlayer.username;
+    if (!username) username = (prompt('Choose an adventurer name') || `Adventurer${Math.floor(Math.random()*9999)}`).trim();
     const user=auth.currentUser||(await signInAnonymously(auth)).user;
     if(!user?.uid)throw new Error('Firebase returned no authenticated user.');
     uid=user.uid;
   }catch(error){
     const code=error?.code?` (${error.code})`:'';
-    throw new Error(`Firebase anonymous sign-in failed${code}. Enable Anonymous Authentication in Firebase Console, then reload. ${error?.message||''}`.trim());
+    throw new Error(`Account sign-in failed${code}. Reopen Gridbound from the lobby. ${error?.message||''}`.trim());
   }
 }
 async function loadProfile(){

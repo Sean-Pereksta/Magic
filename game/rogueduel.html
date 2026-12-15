@@ -297,6 +297,7 @@
 
 <script type="module">
 /* ===================== Firebase ===================== */
+import { gamePlayer } from "./hub-player.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp
@@ -324,7 +325,7 @@ let stateRef;    // set in boot()
 /* ===================== URL Params / Seats ===================== */
 const usp = new URLSearchParams(location.search);
 const GAME_ID = usp.get('gameId') || '';
-const USER    = usp.get('username') || '';
+const USER    = (await gamePlayer(auth))?.username || usp.get('username') || '';
 document.getElementById('gameId').textContent = GAME_ID || '—';
 document.getElementById('me').textContent     = USER || '—';
 
@@ -1826,10 +1827,6 @@ onAuthStateChanged(auth, (user) => {
   }
 });
 
-// Kick off anonymous sign-in if we don't yet have a user
-if (!auth.currentUser) {
-  signInAnonymously(auth).catch(()=>{ /* handled in onAuthStateChanged */ });
-}
 </script>
 </body>
 </html>
