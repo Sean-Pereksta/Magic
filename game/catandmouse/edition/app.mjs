@@ -405,7 +405,8 @@ function settingsMarkup() {
     <label class="check"><input type="checkbox" id="reduced" ${settings.reduced ? 'checked' : ''}> Reduced motion</label>
     <label class="check"><input type="checkbox" id="follow" ${settings.follow ? 'checked' : ''}> Follow my mouse with the camera</label>
     <label class="check"><input type="checkbox" id="touch" ${settings.touch ? 'checked' : ''}> Touch controls</label>
-    <p>Move with WASD, with the arrow keys when no structure is selected, or by clicking or tapping the floor. Choose a structure with 1–8 or the build menu, then click a tile or use the arrow keys to build on one of the four adjacent tiles. Press Esc to clear the selection. On touch, tap a tile and press Place. You can walk through your own structures.</p>
+    <p>Move with WASD, the arrow keys or a tap on the floor. On Great Hunt maps, run into a friendly wall or building to climb over it. Tap a building and choose Climb to stay on top. Gates let you through without slowing down.</p>
+    <p>Choose a structure with 1–8 or the build menu, then click a tile or use the arrow keys to build on one of the four adjacent tiles. Press Esc to clear the selection. On touch, tap a tile and press Place.</p>
     <p>Defeat the Cat to win. His maximum health grows over time, and Menders or a break in combat can restore some of his health.</p>`;
 }
 

@@ -41,7 +41,7 @@ async function peer(match) {
 test('hunt server synchronizes maze and stance without transmitting concealed hunters', {timeout: 22000}, async t=>{
   const match=await createMatchServer({...options,capacity:2,map:'manor-224',difficulty:'hard'});
   t.after(()=>match.close());
-  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','exploration.mjs','models.mjs']){
+  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','exploration.mjs','models.mjs','climbing.mjs','climb-heights.mjs']){
     const res=await fetch(new URL('/'+name,match.url));
     assert.equal(res.status,200,name);await res.arrayBuffer();
   }

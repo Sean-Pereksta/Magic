@@ -4,6 +4,7 @@ import { generateWorld } from './worlds.mjs';
 import { Props, terrain } from './renderer-land.mjs';
 import { isWall, WALL_DIRECTIONS } from './walls.mjs';
 import { TOWERS } from './battlefield.mjs';
+import { roofHeight } from './climb-heights.mjs';
 
 const {clamp,lerp}=T.MathUtils;
 const tilt=.69, lift=Math.sqrt(1-tilt*tilt), tau=Math.PI*2;
@@ -167,13 +168,20 @@ export class HuntBoard {
       this.previous.clear();
       for(const group of ['players','enemies','allies','projectiles'])
         for(const e of this.state?.[group]||[]) this.previous.set(e.id,e);
+      for(const mouse of state.players) {
+        const prev=this.previous.get(mouse.id);
+        if(!prev?.hp||!mouse.hp||prev.climbPhase==='land')continue;
+        if(mouse.climbPhase==='land'||(prev.climbPhase==='down'&&!mouse.climbPhase)) {
+          this.effects.push({type:'landing',x:mouse.x,y:mouse.y,h:mouse.climbHeight||0,born:now+this.duration});
+        }
+      }
     }
     const player=state.players.find(p=>p.id===id);
     if(!this.state&&player) Object.assign(this.camera,{x:player.x,y:player.y});
     this.state=state; this.localId=id;
     const live=new Set([...(state.enemies||[]),...state.allies,...state.players].map(e=>e.id));
     for(const key of this.facings.keys())if(!live.has(key))this.facings.delete(key);
-    if(player?.hp){
+    if(player?.hp&&!player.climbHeight&&(!player.climbPhase||player.climbPhase==='land')){
       const x=Math.round(player.x),z=Math.round(player.y),cell=z*this.map.size+x;
       if(cell!==this.stepCell){
         this.stepCell=cell;
@@ -205,8 +213,19 @@ export class HuntBoard {
   }
   at(e) {
     const prev=this.previous.get(e.id);
-    if(!prev || Math.abs(e.x-prev.x)+Math.abs(e.y-prev.y)>4)return e;
-    return {x:lerp(prev.x,e.x,this.fraction),y:lerp(prev.y,e.y,this.fraction)};
+    const t=this.fraction;
+    if(!prev || t>=1 || Math.abs(e.x-prev.x)+Math.abs(e.y-prev.y)>4)return e;
+    const p={x:lerp(prev.x,e.x,t),y:lerp(prev.y,e.y,t)};
+    if(e.climbPhase||prev.climbPhase){
+      p.climbHeight=lerp(prev.climbHeight||0,e.climbHeight||0,t);
+      // Finish the pull-up or drop at the same instant the feet make contact.
+      const finish=prev.climbPhase!==e.climbPhase && (prev.climbPhase==='up'||prev.climbPhase==='down'
+        ||(prev.climbPhase==='land'&&!e.climbPhase));
+      p.climbPhase=finish?prev.climbPhase:e.climbPhase;
+      const start=p.climbPhase===prev.climbPhase?prev.climbProgress||0:0;
+      p.climbProgress=lerp(start,finish?1:e.climbProgress||0,t);
+    }
+    return p;
   }
   seen(e) { return this.state.visible?.[Math.round(e.y)*this.map.size+Math.round(e.x)] ?? true; }
   setCamera(now,settings) {
@@ -286,6 +305,17 @@ export class HuntBoard {
     }
     if(!low&&!reduced) {
       const snow=this.map.theme==='winter';
+      for(const landing of this.effects) {
+        if(landing.type!=='landing'||!this.inView(landing))continue;
+        const age=(now-landing.born)/300;
+        if(age<0||age>=1)continue;
+        const {x,y,h}=landing, ground=this.map.elevation(x,y)+h;
+        for(let i=0;i<7;i++) {
+          const a=tau*i/7, distance=.1+age*(.42+.14*Math.sin(i*3.2)), size=.09*(1-age);
+          animated.item('head',x+distance*Math.cos(a),ground+.035+.14*Math.sin(Math.PI*age),
+            y+distance*Math.sin(a),size*1.4,size,size,snow?'#ebf8ff':'#f0d09f');
+        }
+      }
       for(let i=0;i<72;i++) {
         const x=Math.floor(camera.x)+(i*3.427)%22-11+.23*Math.sin(i+now*.001);
         const z=Math.floor(camera.y)+(i*7.761)%22-11;
@@ -347,6 +377,7 @@ export class HuntBoard {
     models.begin(state.time+this.fraction*50,reduced,low);
     this.labels=[];
     const colors=new Map(state.players.map((e,i)=>[e.id,palette[i%4]]));
+    const local=this.player?.hp&&this.at(this.player);
     const draw=(e,category)=>{
       if(!this.inView(e))return;
       const p=this.at(e);
@@ -356,9 +387,22 @@ export class HuntBoard {
         if(lights[e.type]&&!(e.disabledUntil>state.time) && !(e.readyAt>state.time))
           active.push({x:e.x,z:e.y,y:.8,color:lights[e.type]});
         if(e.type==='gate')options.open=state.players.concat(state.allies).some(a=>Math.hypot(e.x-a.x,e.y-a.y)<.77);
-        if(this.player && Math.hypot(e.x-this.player.x,e.y-this.player.y)<.7) options.scale=.58;
-        else if(e.readyAt>state.time) options.ghost=true;
+        if(e.readyAt>state.time) options.ghost=true;
+        else if(local&&!options.open){
+          // Only fade a foreground face that crosses the mouse's torso in
+          // screen space. Keep full-size rooftops and connected wall rails.
+          const dx=e.x-local.x,dy=e.y-local.y;
+          const front=dx*this.sin+dy*this.cos;
+          if(front>.08&&front<2.5&&Math.abs(dx*this.cos-dy*this.sin)<.44) {
+            const torso=this.map.elevation(local.x,local.y)+(local.climbHeight||0)+.4;
+            options.occluded=options.y+roofHeight(e)>torso+Math.max(0,front-.28)*tilt/lift;
+          }
+        }
       } else if(category!=='cheese') {
+        if(category==='mouse'&&p.climbPhase){
+          options.y+=p.climbHeight||0;
+          if(p!==e)e={...e,...p};
+        }
         let angle=e.facing??0;
         if(e.windupUntil>state.time && Number.isFinite(e.attackX)) angle=Math.atan2(e.attackY-e.y,e.attackX-e.x);
         else if(Math.hypot(e.vx||0,e.vy||0)>.02)angle=Math.atan2(e.vy,e.vx);
@@ -436,9 +480,9 @@ export class HuntBoard {
     const {ctx:c,state,unit,width,height}=this;
     c.save(); c.textAlign='center'; c.lineJoin=c.lineCap='round';
     c.font='bold 12px system-ui';
-    const ring=(p,r,color,fill)=>{
-      const [x,y]=this.project(p.x,p.y);
-      c.beginPath();c.ellipse(x,y,unit*r,unit*r*tilt,0,0,tau);
+    const ring=(p,r,color,fill,front=false)=>{
+      const [x,y]=this.project(p.x,p.y,p.climbHeight||0);
+      c.beginPath();c.ellipse(x,y,unit*r,unit*r*tilt,0,front?-.16:0,front?Math.PI+.16:tau);
       c.strokeStyle=color;c.lineWidth=2;c.stroke();
       if(fill){c.fillStyle=fill;c.fill();}
     };
@@ -463,9 +507,9 @@ export class HuntBoard {
     }
     for(const {e,p,category} of this.labels) {
       const cat=e.type==='cat',enemy=category==='enemy',mouse=category==='mouse',building=category==='building';
-      const [x,y]=this.project(p.x,p.y,cat?2:building?1.45:1.03);
+      const [x,y]=this.project(p.x,p.y,(cat?2:building?1.45:mouse?1.37:1.03)+(p.climbHeight||0));
       if(mouse || state.selectedAllies?.includes(e.id))
-        ring(p,.52,mouse?(e.sneak?'#7be8c6':'#fff5bd'):'#98f9ff');
+        ring(p,.52,mouse?(e.sneak?'#7be8c6':'#fff5bd'):'#98f9ff',null,mouse);
       if(e.shield>0||e.shieldHp>0)ring(p,.61,'#81daff88');
       if(e.trapUntil>state.time)ring(p,.44,'#a7e0ff','#75caff52');
       if(e.signalUntil>state.time) text('!  REPORTING',x,y-12,'#ffbd69');
@@ -495,7 +539,7 @@ export class HuntBoard {
     }
     this.effects=this.effects.filter(e=>now-e.born<550);
     for(const e of this.effects) {
-      if(!this.inView(e)||!this.seen(e))continue;
+      if(e.type==='landing'||!this.inView(e)||!this.seen(e))continue;
       // RAF can be stamped before the simulation batch creating this effect.
       const t=clamp((now-e.born)/550,0,1);
       const color=glowColors[e.kind]||'#ffce76';
@@ -533,7 +577,8 @@ export class HuntBoard {
     const visibleCat=state.enemies.find(e=>e.type==='cat'&&this.seen(e));
     if(visibleCat && this.player?.hp){
       const [cx,cy]=this.project(visibleCat.x,visibleCat.y);
-      const [px,py]=this.project(this.player.x,this.player.y);
+      const mouse=this.at(this.player);
+      const [px,py]=this.project(mouse.x,mouse.y,mouse.climbHeight||0);
       const dx=cx-px,dy=cy-py;
       const along=Math.min(width*.5/(Math.abs(dx)||.001),height*.5/(Math.abs(dy)||.001));
       const ex=width*.5+dx*along,ey=height*.5+dy*along;

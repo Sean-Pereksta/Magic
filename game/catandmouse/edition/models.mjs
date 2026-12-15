@@ -114,7 +114,7 @@ export class ModelBatch {
     const key = this.preview ? 'ghost-' + kind : kind;
     let mesh = this.pool.get(key);
     if (!mesh || mesh.count === mesh.instanceMatrix.count) mesh = this.grow(key,kind,mesh);
-    const tint = this.preview || color;
+    const tint = this.preview === true ? color : this.preview || color;
     let c = this.palette.get(tint);
     if (!c) { c = new T.Color(tint); this.palette.set(tint,c); }
     if (this.hit && !this.preview && kind !== 'shade') c = this.mix.copy(c).lerp(this.hitColor,this.hit*.75);
@@ -135,7 +135,8 @@ export class ModelBatch {
     const size = (o.scale ?? 1) * (building ? 1-.67*dead : 1-.22*dead);
     this.lite = this.low && !big && category !== 'mouse';
     this.close = !this.low && (big || category === 'mouse');
-    this.preview = o.ghost ? (o.ghost === 'invalid' ? 0xfa6758 : 0x62ebbc) : null;
+    // Foreground cutaways share the ghost batch but retain their own colors.
+    this.preview = o.ghost ? (o.ghost === 'invalid' ? 0xfa6758 : 0x62ebbc) : !!o.occluded;
     this.hit = flash(this.ms,e.lastHitAt,180);
     this.fire = flash(this.ms,e.lastAttackAt,260);
     this.wind = e.windupUntil > this.ms;
@@ -144,7 +145,8 @@ export class ModelBatch {
     this.push(0,0,0,0,0,building ? 0 : -facing,size);
     const phase = seed(String(e.id || ''));
     const t = this.t;
-    if (!this.preview) {
+    const airborne = category === 'mouse' && (e.climbPhase === 'up' || e.climbPhase === 'down');
+    if (!this.preview && !airborne) {
       const w = big ? 2.02 : building ? 1.1 : category === 'cheese' ? .52 : .89;
       this.part('shade',0x100b22,0,.018,0,w,1,w*(building?1:.7));
     }
@@ -168,7 +170,7 @@ export class ModelBatch {
     else if (type === 'vulture') this.bird(move,cycle,attack);
     else if (type === 'flea') this.flea(cycle);
     else if (type === 'ox') this.ox(move,cycle,attack);
-    else this.rodent(type,category,move,cycle,attack,e.sneak,o.color || scarves[e.color] || scarves[0]);
+    else this.rodent(type,category,move,cycle,attack,e,o.color || scarves[e.color] || scarves[0]);
   }
 
   cat(e,move,cycle,attack) {
@@ -286,10 +288,10 @@ export class ModelBatch {
       this.oval(ink,.294,-.12,s*.08,.068,.043,.046);
     }
   }
-  rodent(type,category,move,cycle,attack,sneak,color) {
+  rodent(type,category,move,cycle,attack,e,color) {
     const mouse=category==='mouse', ally=category==='ally', friendly=mouse||ally;
     const rabbit=ally&&['rabbit','ranger','captainrabbit','guardian'].includes(type);
-    const rat=!friendly, king=type==='king', hush = !!sneak || this.wind;
+    const rat=!friendly, king=type==='king', hush = !!e.sneak || this.wind;
     const captain=type==='captain'||type==='captainrabbit';
     const prickles=type==='hedgehog', bushy=type==='squirrel';
     const armored=type==='armored'||type==='guardian';
@@ -297,17 +299,35 @@ export class ModelBatch {
     const pale=friendly?cream:0xd8a599;
     const accent=mouse?color:ally?teal:ruby;
     const size=king?1.36:captain||armored?1.17:mouse?1.06:type==='runner' ? .79:1;
-    const bounce=move*Math.max(0,sin(cycle))*(rabbit ? .19:.044);
-    const run=move*(hush ? .38:1);
+    // Climbing is tied to the actual traversal, not the walk clock. The
+    // forepaws trade grips, then both pull down as the hips clear the lip.
+    const phase = mouse && !this.calm && e.climbPhase;
+    const p = phase ? Math.min(1,Math.max(0,e.climbProgress || 0)) : 0;
+    const up = phase === 'up';
+    const grip = up ? Math.min(1,p*6,Math.max(0,(.81-p)*5)) : 0;
+    const crest = up && p>.52 ? sin(PI*(p-.52)/.48) : 0;
+    const drop = phase === 'down' ? sin(PI*p) : 0;
+    const land = phase === 'land' ? sin(PI*p)*(1.35-.85*p) : 0;
+    const stroke = up ? cos(PI*(p-.18)*3.4) : 0;
+    const balance = Math.max(grip,crest,drop,land);
+    const gait = move*(1-balance);
+    const bounce=gait*Math.max(0,sin(cycle))*(rabbit ? .19:.044);
+    const run=gait*(hush ? .38:1);
     this.push(0,bounce,0,0,0,0,size);
     for (const s of sides) {
-      const phase=rabbit ? 1 : s;
-      const forward=phase*run*sin(cycle);
-      const foot=.061 + Math.max(0,cos(cycle)*phase*run)*.102;
-      this.oval(fur,-.052,.163,s*.103,.187,.237,.168,forward*.51);
-      this.oval(rat?pink:cream,.026+.127*forward,foot,s*.117,rabbit ? .26:.216,.106,.125,forward*.289);
+      const side=rabbit ? 1 : s;
+      const forward=side*run*sin(cycle);
+      const kick = grip*(.5-.5*s*stroke);
+      const foot=.061 + Math.max(0,cos(cycle)*side*run)*.102 + kick*.143
+        + crest*(.061-.05*s) + drop*(.056+.037*s);
+      const step=.127*forward+.114*grip+.052*kick+.116*s*crest+.109*s*drop;
+      this.oval(fur,-.052+step*.44,.163+.058*kick-.042*land,s*.103,.187,.237,.168,step*4);
+      this.oval(rat?pink:cream,.026+step,foot,s*(.117+.055*land),rabbit ? .26:.216,.106,.125,
+        forward*.289+.6*grip-.39*crest-.36*drop);
     }
-    this.push(-.025,.327+.012*sin(cycle*.4)-(hush ? .079:0),0,-.19-run*.28-(hush ? .18:0)-attack*.37);
+    const lean=-.19-run*.28-(hush ? .18:0)-attack*.37+.134*grip-.78*crest-.3*drop-.44*land;
+    this.push(-.025-.063*grip+.035*crest,.327+.012*sin(cycle*.4)-(hush ? .079:0)
+      +.022*grip*stroke*stroke-.093*land,0,lean,.12*grip*stroke);
     if (rabbit) this.oval(white,-.195,-.083,0,.233,.199,.21);
     else if(bushy) {
       this.oval(wood,-.338,.105,0,.285,.747,.278,.36);
@@ -318,9 +338,10 @@ export class ModelBatch {
         this.cone(i===j?pine:oak,-.214,i*.105,.108*j,.191,.355,.141,Q-i*.44,.45*j);
       }
     } else if (type!=='mole') {
-      this.push(-.136,-.115,0,.497);
+      // Drag the tail down the wall, then flick it up to balance the drop.
+      this.push(-.136,-.115,0,.497+.96*grip-.44*drop);
       for (let i=0; i<4; i++) {
-        this.push(i?-.124:0,0,0,-.286,0,sin(cycle*.31-i*.72)*.477);
+        this.push(i?-.124:0,0,0,-.286+.17*grip+.14*land,0,sin(cycle*.31-i*.72)*.477+.12*grip*stroke);
         this.oval(pink,-.067,0,0,.189,.058-.008*i,.054-.007*i);
       }
       this.depth-=5;
@@ -329,27 +350,36 @@ export class ModelBatch {
     this.oval(pale,.101,0,0,.221,.338,.245);
     this.pin(accent,0,.156,0,.386,.081,.394);
     if (mouse || captain || king || type==='ranger') {
-      this.box(king?violet:accent,-.26,.038,0,.385,.038,.308,-.68+.12*sin(cycle*.63));
-      this.box(king?violet:accent,-.47,-.029,.049,.217,.029,.155,.054+.17*sin(cycle*.62));
+      const flutter=.075*drop-.073*grip;
+      this.box(king?violet:accent,-.26,.038+.5*flutter,0,.385,.038,.308,-.68+.12*sin(cycle*.63)-flutter*3);
+      this.box(king?violet:accent,-.47,-.029+flutter,.049,.217,.029,.155,.054+.17*sin(cycle*.62)-flutter*3);
       this.glow(gold,.208,.137,0,.076);
     }
     for(const s of sides) {
       const swing=run*(rabbit ? .66 : s)*sin(cycle);
-      this.push(.013,.106,s*.161,-.55*swing+attack*1.24+(this.wind ? .52:0));
-      this.oval(armored?slate:fur,.055,-.095,.026*s,.137,.243,.123,.49);
-      this.oval(s===1&&captain?brass:pale,.115,-.174,.047*s,.122,.116,.117);
+      const reach=grip*(.5+.5*s*stroke);
+      const arm=-.55*swing+attack*1.24+(this.wind ? .52:0)+grip*1.32+reach*.64+crest*.91+.41*drop+.53*land;
+      const extend=.061*grip+.078*reach+.069*crest;
+      this.push(.013,.106,s*.161,arm,-s*(.94*drop+.32*land));
+      this.oval(armored?slate:fur,.055+.258*extend,-.095-.43*extend,.026*s,.137,.243+extend,.123,.49);
+      this.oval(s===1&&captain?brass:pale,.115+.516*extend,-.174-.86*extend,.047*s,.122,.116,.117);
       if (armored) {
         this.oval(slate,.014,.024,s*.041,.215,.158,.224);
         this.pin(iron,.174,-.144,s*.084,.422,.098,.407,0,Q);
         this.pin(brass,.174,-.144,s*.142,.23,.041,.23,0,Q);
         this.pin(accent,.174,-.144,s*.173,.159,.031,.159,0,Q);
       }
-      if(mouse && s>0) {
-        this.pin(oak,.189,-.184,.066,.1,.19);
-        this.glow(gold,.19,-.173,.066,.145,.126,.145);
-        this.cone(brass,.189,-.089,.066,.162,.076);
-      }
       this.pop();
+      if(mouse && s>0) {
+        // Clip the lantern to the pack to free both paws during a climb.
+        const holster=Math.max(grip,crest,drop);
+        this.push(.013,.106,.161,arm*(1-holster));
+        this.push(.189-.374*holster,-.184+.043*holster,.066+.032*holster,-holster*lean);
+        this.pin(oak,0,0,0,.1,.19);
+        this.glow(gold,.001,.011,0,.145,.126,.145);
+        this.cone(brass,0,.095,0,.162,.076);
+        this.depth-=2;
+      }
     }
     // Distinct silhouettes carry role information even at a distance.
     switch(type) {
@@ -390,14 +420,15 @@ export class ModelBatch {
         for(let i=-1;i<=1;i++) this.oval(i?moss:gold,-.21,.267,.101*i+.088,.077,.197,.078,.07,.45+i*.23);
         break;
     }
-    this.push(.09,.287,0,.163+run*.16+(hush ? .2:0),0,move||this.wind ? 0 : sin(cycle*.22)*.18);
+    this.push(.09,.287,0,.163+run*.16+(hush ? .2:0)+.31*grip+.55*crest-.16*drop+.17*land,
+      0,move||this.wind ? 0 : sin(cycle*.22)*.18);
     this.part(this.close?'face':'ball',fur,0,0,0,.42,.378,.411);
     const snout=rat ? .273:.211;
     this.oval(pale,.142,-.034,0,rat ? .284:.228,.166,.242,-.209);
     this.oval(type==='tracker'?ink:pink,snout,-.007,0,.082,.072,type==='tracker' ? .151:.089);
     for(const s of sides) {
       const size=rabbit ? .37:mouse ? .218:.16;
-      const tilt=s*(rabbit ? .258:.681)+.067*sin(cycle*.4+s);
+      const tilt=s*((rabbit ? .258:.681)+.25*land-.13*drop)+.067*sin(cycle*.4+s);
       this.oval(fur,-.084,size*.788,.154*s,rabbit ? .126:size,rabbit ? .51:size*1.13,rabbit ? .128:size,-.06+run*.38,tilt);
       this.oval(pink,-.041,size*.788,s*.179,rabbit ? .069:size*.755,rabbit ? .415:size*.904,rabbit ? .071:size*.789,-.06+run*.38,tilt);
       const blink=mouse && !this.calm && this.t%3.53 > 3.39;

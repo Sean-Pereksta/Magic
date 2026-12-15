@@ -1,5 +1,6 @@
 import { TOWERS, MAPS, ENEMIES, DIFFICULTIES, isCompleteLoadout, STARTER_LOADOUT } from './battlefield.mjs';
 import { generateWorld } from './worlds.mjs';
+import { HUNT_RULES } from './hunters.mjs';
 
 const html = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const glyphs = {
@@ -92,7 +93,7 @@ export function regionCards(current) {
 export const regionNote = m => regions[m.theme||'classic'][2];
 
 const enemies = {
-  cat:['The Cat','Break sight at a corner, then take a second turn. A repeated exit can become an ambush.'],
+  cat:['The Cat','On Normal and above, the Cat can outsprint you and aims ahead. Dodge sideways when the marker appears. Turn twice to break sight. At 35% health it goes into a frenzy.'],
   rat:['Common Rat','The backbone of the siege. Place defenses where several lanes converge.'],
   runner:['Runner','Use a web or a patch of slime to slow its pursuit.'],
   stink:['Stink Rat','Spread your defenses out to limit local disruption.'],
@@ -111,7 +112,11 @@ const enemies = {
 export const foeName = id => enemies[id]?.[0]||id;
 export function displayCase(category, id) {
   const building = category==='building', def = (building?TOWERS:ENEMIES)[id];
-  const stats = building ? [[def.cost,'Cheese'],[def.hp,'Health'],[def.range,'Range']] : [[def.hp,'Base health'],[def.speed,'Speed'],[def.damage,'Damage']];
+  const stats = building ? [[def.cost,'Cheese'],[def.hp,'Health'],[def.range,'Range']]
+    : id==='cat' ? [
+      [(def.hp*DIFFICULTIES.normal.catHpMultiplier*HUNT_RULES.normal.hp).toLocaleString('en-US'),'Normal HP'],
+      [HUNT_RULES.normal.sprint,'Sprint'],[Math.ceil(def.damage*HUNT_RULES.normal.power),'Claw'],
+    ] : [[def.hp,'Base health'],[def.speed,'Speed'],[def.damage,'Damage']];
   return `<div class="specimen"><div class="turntable"><canvas id="specimen"></canvas><span>${icon(building?id:'paw')}</span></div>
     <div><span class="eyebrow">${html(def.role||'FIELD NOTES')}</span>
     <h2>${html(building?def.name:foeName(id))}</h2>
@@ -127,11 +132,11 @@ export function cabinet(category, id) {
 }
 
 export const guide = `<div class="survival-guide">
-  <details open><summary>01 &nbsp; Scout two exits</summary><p>Move with WASD or tap the floor. Find a room, trace both exits and collect cheese. Leave a clear path to the next room in case your hideout is discovered.</p></details>
+  <details open><summary>01 &nbsp; Scout two exits</summary><p>Move with WASD or tap the floor. Run into a friendly wall or building to climb over it. To stop on a roof, tap your building and choose Climb. Gates are faster. Keep a second exit in sight because the Cat can tear down your perch.</p></details>
   <details><summary>02 &nbsp; Start a settlement</summary><p>Spend your first cheese on a Generator and a Turret. Place walls in front of your defenses. Select a building from Build or use 1–8, then click a tile. On touch, confirm with Place.</p></details>
   <details><summary>03 &nbsp; Lose the trail</summary><p>Hold Shift or use Sneak. Hide behind corners, cross the shallows and avoid leaving a trail in snow. New construction and working machinery can draw the search parties. Stop scouts before they finish signaling.</p></details>
   <details><summary>04 &nbsp; Defend or relocate</summary><p>Tap a building to manage it. Dismantling returns part of its cost. Place a Rabbit Den to defend a side door, or try a Barracks to train specialists. Losing your base doesn’t end the hunt.</p></details>
-  <details><summary>05 &nbsp; Defeat the Cat</summary><p>Rat waves never end. Lure the Cat into overlapping tower ranges and move out of its marked attacks. Destroy it while a mouse survives to win. In co-op, keep one mouse alive until your team recovers.</p></details>
+  <details><summary>05 &nbsp; Defeat the Cat</summary><p>Rat waves never end. Lure the Cat into overlapping tower ranges. Space out towers to limit its tail sweep and dodge sideways after it marks a pounce or charge. The Cat recovers if you give it a long break. Defeat it with a mouse alive to win.</p></details>
   <details><summary>06 &nbsp; Take command</summary><p>Select a troop or double-tap to group that type. Choose Troops for the whole army. Select an order, then tap the destination if prompted. Use M for the tactical map, Q or E to rotate, and Space to sprint.</p></details>
   </div>
   <h2>A scout at the door</h2>

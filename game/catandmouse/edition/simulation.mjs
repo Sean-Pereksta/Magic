@@ -6,6 +6,7 @@ import { createColony, TROOPS } from './settlements.mjs';
 import { generateWorld, WORLD_VERSION } from './worlds.mjs';
 import { createSight, journal } from './sight.mjs';
 import { createFinds } from './exploration.mjs';
+import { createClimbing } from './climbing.mjs';
 
 export { DIFFICULTIES, ENEMIES, MAPS, SHOTS, STARTER_LOADOUT, STARTING_WAVES, STEP_MS, TOWERS, isCompleteLoadout, normalizeLoadout } from './battlefield.mjs';
 
@@ -50,6 +51,15 @@ const SPECIAL_MOVES = {
   mend: { windup: 725, radius: 2.4, range: 3.3, interval: 4900, heal: 10 },
   'tail-sweep': { windup: 1050, radius: 2.6, range: 2.25, interval: 5450, damage: 16 },
   'cat-charge': { windup: 1050, radius: 0.95, range: 7.1, interval: 7500, damage: 12, duration: 450 },
+};
+
+// Hunt attacks lock a landing point before the warning appears. Changing
+// course after the warning still works, running straight down a hall doesn't.
+const HUNT_MOVES = {
+  ...SPECIAL_MOVES,
+  pounce: { windup: 600, radius: 1.6, range: 6.8, interval: 5200, damage: 21 },
+  'tail-sweep': { windup: 850, radius: 2.6, range: 2.25, interval: 5900, damage: 16 },
+  'cat-charge': { windup: 800, radius: 1, range: 9.5, interval: 7700, damage: 24, duration: 350 },
 };
 
 const refuse = code => ({ ok: false, code });
@@ -161,6 +171,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   if (ranked && mapId !== 'flour-mill') throw new RangeError('Ranked uses the classic mill.');
   const map = MAPS[mapId].theme ? generateWorld(mapId,seed) : MAPS[mapId];
   const hunt = !!map.rooms;
+  const moves = hunt ? HUNT_MOVES : SPECIAL_MOVES;
+  const huntRules = HUNT_RULES[difficulty];
   if (!hunt && difficulty==='apocalypse') throw new RangeError('Choose a hunt map for Apocalypse.');
   const sight = hunt && createSight(map);
   const finds = hunt ? createFinds(map) : null;
@@ -215,11 +227,12 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     return Math.round(y) * map.size + Math.round(x);
   }
 
+  const climbing = hunt && createClimbing((x,y)=>structures.get(cellAt(x,y)));
   function passable(x, y, ownerId) {
     const tile = tileAt(map, x, y);
     if (tile === '#' || tile === '~') return false;
     const structure = structures.get(cellAt(x, y));
-    return !structure || (hunt ? structure.type==='gate' && team.has(ownerId) : structure.ownerId===ownerId);
+    return !structure || (hunt ? team.has(ownerId) : structure.ownerId===ownerId);
   }
 
   function setMovement(actor, action) {
@@ -236,7 +249,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     const destination = { x: Math.round(action.x), y: Math.round(action.y) };
     const walkable = (x, y) => passable(x, y, actor.id);
     if (!walkable(destination.x, destination.y)) return refuse('blocked');
-    const route = findPath(actor, destination, map.size, walkable);
+    const route = findPath(hunt ? climbing.destination(actor) : actor, destination, map.size, walkable);
     if (!route) return refuse('unreachable');
     actor.inputX = 0;
     actor.inputY = 0;
@@ -294,7 +307,11 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     if (!actor || !action || typeof action !== 'object') return refuse('invalid-command');
     if (status !== 'active') return refuse('match-ended');
     if (!actor.hp) return refuse('mouse-caught');
-    if(hunt && ['order','dismantle','repair','use','train'].includes(action.type)) return colony.command(actor,action);
+    if(hunt && ['order','dismantle','repair','use','train'].includes(action.type)) {
+      const result = colony.command(actor,action);
+      if (result.ok && action.type === 'use') climbing.reset(actor);
+      return result;
+    }
     if(hunt && action.type==='pace'){
       actor.sneak=action.mode==='sneak';
       actor.running=action.mode==='run';
@@ -346,6 +363,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         }
         continue;
       }
+      if (hunt && climbing.tick(actor,time,STEP_SECONDS)) continue;
       if (actor.path.length && !walkable(actor.path[0].x, actor.path[0].y)) {
         actor.path = findPath(actor, actor.destination, map.size, walkable) ?? [];
       }
@@ -354,10 +372,11 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       const speed = hunt && map.surface(actor.x,actor.y)==='water' ? pace * .72 : pace;
       if (waypoint) {
         approach(actor, waypoint, speed, walkable);
-        if (distanceSquared(actor, waypoint) < 0.000001) actor.path.shift();
       } else {
         moveEntity(actor, actor.inputX * speed * STEP_SECONDS, actor.inputY * speed * STEP_SECONDS, walkable);
       }
+      if (hunt) climbing.cross(actor,time);
+      if (waypoint && distanceSquared(actor,waypoint) < .000001) actor.path.shift();
       for (const pickup of pickups.values()) {
         if (distanceSquared(actor, pickup) > 0.64) continue;
         actor.cheese += pickup.value;
@@ -372,7 +391,6 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   let cat = ranked ? null : spawnEnemy('cat', Math.floor(random() * map.spawns.length), wave);
 
   const director = hunt ? createHunt({ map, difficulty, structures, team, allies, enemies, event, random }) : null;
-  const huntRules = HUNT_RULES[difficulty];
   const roar = { windup: 950, range: 5.5, radius: 5.5, interval: 12000 };
 
   function beginWave() {
@@ -444,7 +462,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       hp, maxHp: hp, vx: 0, vy: 0, facing: 0,
       spawnedAt: time, lastAttackAt: -1000000, lastHitAt: -1000000, nextAttackAt: 0,
       windupUntil: 0, slowUntil: 0, trapUntil: 0,
-      damageScale: boss ? 1 : 1 + (hunt ? Math.log1p(spawnWave - 1) * .25 : (spawnWave - 1) * 0.10),
+      damageScale: boss ? (hunt ? huntRules.power : 1) : 1 + (hunt ? Math.log1p(spawnWave - 1) * .25 : (spawnWave - 1) * 0.10),
       spawnWave,
       specialTimes: boss ? { pounce: time - 3200 } : {},
       attackTarget: null, attackKind: null, lastAttackKind: null, aiCell: null,
@@ -481,6 +499,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     if (target.hp > 0) return;
     event('defeat', target, { entityId: target.id, sourceId: source.id, kind: target.type || 'mouse' });
     if (team.has(target.id)) {
+      if (hunt) climbing.reset(target);
       Object.assign(target, {
         inputX: 0, inputY: 0, vx: 0, vy: 0, reviveAt: time + 9500, path: [], destination: null,
       });
@@ -517,14 +536,15 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       cat.maxHp = maxHp;
     }
     if (time - cat.lastHitAt >= CAT_RECOVERY_DELAY) {
-      healEnemy(cat, Math.min(8, Math.ceil(cat.maxHp * 0.0125)), 'cat-recover', cat.id);
+      const amount = hunt ? Math.ceil(cat.maxHp*.006) : Math.min(8, Math.ceil(cat.maxHp * 0.0125));
+      healEnemy(cat, amount, 'cat-recover', cat.id);
     }
   }
 
   function staggerCat(cat, duration) {
     if (time < (cat.staggerReadyAt ?? 0)) return;
     cat.trapUntil = time + duration;
-    cat.staggerReadyAt = cat.trapUntil + 1400;
+    cat.staggerReadyAt = cat.trapUntil + (hunt ? 3300 : 1400);
   }
 
   const clearPath = (origin, target) =>
@@ -564,7 +584,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   }
 
   function startSpecial(enemy, kind, target) {
-    const def = kind === 'roar' ? roar : SPECIAL_MOVES[kind];
+    const def = kind === 'roar' ? roar : moves[kind];
     if (!target || time - (enemy.specialTimes[kind] ?? -Infinity) < def.interval * (enemy.enraged ? .75 : 1)) return false;
     enemy.specialTimes[kind] = time;
     armAttack(enemy, kind, target, def.windup, def.radius);
@@ -595,17 +615,51 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
 
   function catSkillUnlocked(kind) {
     const unlock = CAT_SKILL_UNLOCKS[kind];
-    if (hunt) return cat.enraged || wave >= unlock.wave - 3 || time >= unlock.time * .62;
+    if (hunt) {
+      if (difficulty === 'easy') return kind === 'pounce' && (wave >= 2 || cat.enraged);
+      if (kind === 'pounce' || cat.enraged) return true;
+      if (kind === 'tail-sweep') return wave >= 1 || huntRules.coordination >= 5;
+      return wave >= 3 || huntRules.coordination >= 5;
+    }
     return ranked || (wave >= unlock.wave && time >= unlock.time);
+  }
+
+  function aimCatStrike(enemy, mouse, kind) {
+    const def = moves[kind];
+    const lead = (def.windup + (def.duration || 0)) / 1000;
+    const x = mouse.x + mouse.vx * lead, y = mouse.y + mouse.vy * lead;
+    const aim = { x, y };
+    // If the projected landing is behind a corner aim at the last open
+    // position, never through a wall. Close distance before committing.
+    const end = clearPath(mouse,aim) && clearPath(enemy,aim) ? aim : mouse;
+    if (distanceSquared(end,enemy) > def.range ** 2) return false;
+    return startSpecial(enemy,kind,{ id:mouse.id, x:end.x, y:end.y });
   }
 
   function chooseSpecial(enemy, visibleMouse, targetStructure) {
     if (time < enemy.nextAttackAt) return false;
     if (enemy.type === 'cat') {
+      if (hunt) {
+        const sweep = moves['tail-sweep'];
+        if (visibleMouse) {
+          const d = distanceSquared(enemy,visibleMouse);
+          if (d <= sweep.range**2 && catSkillUnlocked('tail-sweep')
+            && startSpecial(enemy,'tail-sweep',position(enemy))) return true;
+          if (d > 1.2**2 && d <= moves.pounce.range**2 && catSkillUnlocked('pounce')
+            && aimCatStrike(enemy,visibleMouse,'pounce')) return true;
+          if (d >= 2.45**2 && catSkillUnlocked('cat-charge')
+            && aimCatStrike(enemy,visibleMouse,'cat-charge')) return true;
+          return false;
+        }
+        if (targetStructure && distanceSquared(enemy,targetStructure) <= sweep.range**2
+          && catSkillUnlocked('tail-sweep')
+          && bestWithin(enemy,structures.values(),sweep.radius,null,b=>b!==targetStructure && clearTerrain(enemy,b))
+          && startSpecial(enemy,'tail-sweep',position(enemy))) return true;
+        return bestWithin(enemy, allies.values(), roar.range, null, ally => ally.hp && clearTerrain(enemy, ally))
+          && startSpecial(enemy, 'roar', position(enemy));
+      }
       const charge = SPECIAL_MOVES['cat-charge'];
       const sweep = SPECIAL_MOVES['tail-sweep'];
-      if (hunt && bestWithin(enemy, allies.values(), roar.range, null, ally => ally.hp && clearTerrain(enemy, ally))
-        && startSpecial(enemy, 'roar', position(enemy))) return true;
       if (!visibleMouse) return false;
       const distance = distanceSquared(enemy, visibleMouse);
       if (rules.catCharge && catSkillUnlocked('cat-charge') && distance >= 2.45 ** 2 && distance <= charge.range ** 2
@@ -645,14 +699,17 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
           target.x += dx;
           target.y += dy;
         }
-        if (team.has(target.id)) { target.path = []; target.destination = null; }
+        if (team.has(target.id)) {
+          target.path = []; target.destination = null;
+          if (target.climbPhase) climbing.reset(target);
+        }
       }
     }
   }
 
   function moveCharge(enemy) {
     const charge = enemy.charge;
-    const def = SPECIAL_MOVES['cat-charge'];
+    const def = moves['cat-charge'];
     const fraction = Math.min(1, (time - charge.startedAt) / def.duration);
     const nextX = charge.x + (charge.endX - charge.x) * fraction;
     const nextY = charge.y + (charge.endY - charge.y) * fraction;
@@ -667,7 +724,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       if (hit === null) continue;
       charge.hits.add(target.id);
       const scale = structures.get(cellAt(target.x, target.y)) === target ? 1 : 0.75;
-      damage(target, Math.ceil(def.damage * scale * rules.damage), enemy, 'cat-charge');
+      damage(target, Math.ceil(def.damage * scale * rules.damage * enemy.damageScale), enemy, 'cat-charge');
     }
     enemy.x += dx * travel;
     enemy.y += dy * travel;
@@ -693,7 +750,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       Object.assign(enemy, land, { previousX: land.x, previousY: land.y, aiCell: null });
       for (const mouse of team.values()) {
         if (distanceSquared(mouse, enemy) <= def.radius ** 2 && clearPath(enemy, mouse)) {
-          damage(mouse, Math.ceil(def.damage * rules.damage), enemy, kind);
+          damage(mouse, Math.ceil(def.damage * rules.damage * enemy.damageScale), enemy, kind);
         }
       }
       return;
@@ -709,7 +766,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         && (rat.nextHealAt ?? 0) <= time && distanceSquared(rat, target) <= def.radius ** 2 && clearTerrain(target, rat));
       wounded.sort((a, b) => (b.maxHp - b.hp) - (a.maxHp - a.hp));
       for (const rat of wounded.slice(0, 3)) {
-        const amount = rat.type === 'cat' ? Math.min(5, Math.ceil(rat.maxHp * 0.01)) : def.heal;
+        const amount = rat.type !== 'cat' ? def.heal : hunt ? Math.ceil(rat.maxHp*.004) : Math.min(5, Math.ceil(rat.maxHp * 0.01));
         healEnemy(rat, amount, kind, enemy.id);
       }
     } else if (kind === 'cat-charge') {
@@ -725,11 +782,11 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     const kind = enemy.attackKind;
     enemy.lastAttackAt = time;
     enemy.lastAttackKind = kind;
-    enemy.nextAttackAt = time + def.cooldown * (enemy.enraged ? .7 : 1);
+    enemy.nextAttackAt = time + (hunt && enemy===cat ? 950 : def.cooldown) * (enemy.enraged ? .68 : 1);
     if (kind === 'roar') {
       resolveSpecial(enemy, kind, roar);
-    } else if (SPECIAL_MOVES[kind]) {
-      resolveSpecial(enemy, kind, SPECIAL_MOVES[kind]);
+    } else if (moves[kind]) {
+      resolveSpecial(enemy, kind, moves[kind]);
     } else {
       const target = actors.get(enemy.attackTarget);
       const hit = Boolean(target?.hp && distanceSquared(enemy, target) <= (def.reach + 0.46) ** 2
@@ -755,7 +812,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   }
 
   function windup(enemy, target) {
-    if (time >= enemy.nextAttackAt) armAttack(enemy, MELEE_MOVES[enemy.type] ?? 'rat-bite', target, ENEMIES[enemy.type].windup);
+    const delay = hunt && enemy === cat ? 400 : ENEMIES[enemy.type].windup;
+    if (time >= enemy.nextAttackAt) armAttack(enemy, MELEE_MOVES[enemy.type] ?? 'rat-bite', target, delay);
   }
 
   function catSpeed(enemy) {
@@ -807,14 +865,16 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   }
 
   function pursue(enemy, def) {
-    const { target, intercept, route } = director.decide(enemy);
-    const speed = (enemy === cat ? catSpeed(enemy) : def.speed) * (enemy.slowUntil > time ? .52 : 1);
+    const { target, intercept, route, sprinting } = director.decide(enemy);
+    const pace = sprinting ? huntRules.sprint * (enemy.enraged ? 1.09 : 1) : enemy === cat ? catSpeed(enemy) : def.speed;
+    const speed = pace * (enemy.slowUntil > time ? (enemy === cat ? .78 : .52) : 1);
     const mouse = target && team.has(target.id);
     const building = target && structures.get(cellAt(target.x, target.y)) === target;
     if (chooseSpecial(enemy, mouse ? target : null, building ? target : null)) return;
     if (target) {
       enemy.aiCell = null;
-      if (distanceSquared(enemy, target) <= (def.reach + .21) ** 2) windup(enemy, target);
+      if (enemy === cat && mouse && time < enemy.nextAttackAt) approach(enemy,target,speed,passable);
+      else if (distanceSquared(enemy, target) <= (def.reach + .21) ** 2) windup(enemy, target);
       else approach(enemy, intercept ?? target, speed, passable);
     } else if (route) {
       enemy.aiCell = route.cell;
@@ -853,6 +913,12 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         continue;
       }
       if (enemy.windupUntil) {
+        if (hunt && enemy===cat && enemy.attackKind==='claw') {
+          const prey = team.get(enemy.attackTarget);
+          if (prey?.hp && clearPath(enemy,prey)) {
+            approach(enemy,prey,enemy.slowUntil>time ? 3.8 : 5.35,passable);
+          }
+        }
         if (enemy.windupUntil <= time) contact(enemy);
         continue;
       }

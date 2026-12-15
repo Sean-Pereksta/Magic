@@ -145,7 +145,7 @@ export class FieldMap extends Battlefield {
     collect(state.enemies, 'enemy');
     collect(state.allies, 'ally');
     collect(state.players, 'player');
-    queue.sort((a, b) => a.y - b.y);
+    queue.sort((a, b) => (a.y+(a.unit.climbHeight||0)*this.tileY) - (b.y+(b.unit.climbHeight||0)*this.tileY));
     collect(state.projectiles, 'shot');
     this.effects.drawGround(this, now, settings);
     const z = camera.zoom;
@@ -161,7 +161,8 @@ export class FieldMap extends Battlefield {
         oval(ctx, x, y - 17 * z, z * 4, z * 4, unit.kind === 'web' ? '#b5f8ff' : '#ffe6ad');
       } else {
         if (kind === 'ally' && state.selectedAllies?.includes(unit.id)) this.diamond(p.x, p.y, '#abfcf6', '#56d9ce55');
-        this.pawn(unit, kind, x, y, settings.reduced ? 0 : now);
+        const lift = unit.climbHeight ? Math.min(27,unit.climbHeight*22)*z : 0;
+        this.pawn(unit, kind, x, y-lift, settings.reduced ? 0 : now);
       }
     }
     if (target?.fixed) this.placementMarker(target);
@@ -253,6 +254,18 @@ export class FieldMap extends Battlefield {
     oval(ctx, 0, 0, 15, 7, unit.id === this.localId ? '#ffeb9388' : '#110e1899');
     const pace = unit.vx || unit.vy ? Math.abs(Math.sin(now / 105)) * 3 : 0;
     ctx.translate(0, -pace);
+    if (mouse && now && unit.climbPhase) {
+      const phase = unit.climbProgress * Math.PI;
+      if (unit.climbPhase === 'up') {
+        ctx.rotate(-.32*Math.sin(phase));
+        for (const s of [-1,1]) {
+          const reach = -16 + s*7*Math.sin(4*phase);
+          line(ctx,3,-7,12,reach,color,3);
+          oval(ctx,12,reach,2.4,2.1,'#f5cdad');
+        }
+      } else if (unit.climbPhase === 'down') ctx.rotate(.24*Math.sin(phase));
+      else if (unit.climbPhase === 'land') ctx.scale(1+.1*Math.sin(phase),1-.21*Math.sin(phase));
+    }
     line(ctx, -7, -9, -18, -5 - (cat ? 8 : 0), color, cat ? 4 : 2);
     oval(ctx, -3, -8, 10, 8, color);
     oval(ctx, 4, -13, 10, 9, color);

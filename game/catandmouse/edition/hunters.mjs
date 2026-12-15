@@ -3,11 +3,11 @@ import { distanceSquared as d2, terrainHit } from './navigation.mjs';
 // Perception and tactics run on the simulation clock. Only observations are
 // remembered: no trail, report or destination retains a live entity reference.
 export const HUNT_RULES = {
-  easy:       { hp: 1.08, speed: 1.04, breach: 1.15, hearing: 14, memory: 35000, coordination: 2 },
-  normal:     { hp: 1.35, speed: 1.15, breach: 1.40, hearing: 20, memory: 60000, coordination: 3 },
-  hard:       { hp: 1.50, speed: 1.25, breach: 1.65, hearing: 28, memory: 120000, coordination: 5 },
-  nightmare:  { hp: 1.75, speed: 1.35, breach: 1.90, hearing: 36, memory: 180000, coordination: 7 },
-  apocalypse: { hp: 1.85, speed: 1.41, breach: 2.05, hearing: 42, memory: 210000, coordination: 9 },
+  easy:       { hp: 1.20, speed: 1.06, sprint: 5.2,  power: 1.15, breach: 1.20, hearing: 14, memory: 35000, coordination: 2 },
+  normal:     { hp: 2.00, speed: 1.19, sprint: 7.25, power: 1.45, breach: 1.55, hearing: 22, memory: 75000, coordination: 3 },
+  hard:       { hp: 2.15, speed: 1.27, sprint: 7.7,  power: 1.50, breach: 1.70, hearing: 28, memory: 120000, coordination: 5 },
+  nightmare:  { hp: 2.35, speed: 1.37, sprint: 8.15, power: 1.55, breach: 1.95, hearing: 36, memory: 180000, coordination: 7 },
+  apocalypse: { hp: 2.55, speed: 1.44, sprint: 8.6,  power: 1.60, breach: 2.10, hearing: 42, memory: 210000, coordination: 9 },
 };
 const spot = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
 const economic = new Set(['generator', 'farm', 'storage', 'depot']);
@@ -201,7 +201,7 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     const distance = d2(e, target);
     if (!target.hp || distance > radius ** 2) return false;
     const cover = structures.get(Math.round(target.y) * map.size + Math.round(target.x));
-    if (cover && cover !== target) return false;
+    if (cover && cover !== target && !(target.climbHeight > 0)) return false;
     if (distance > 2.4 ** 2) {
       const forward = Math.cos(e.facing) * (target.x - e.x) + Math.sin(e.facing) * (target.y - e.y);
       if (forward < -.08 * Math.sqrt(distance) && e.type !== 'vulture') return false;
@@ -339,8 +339,9 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
       signal(e, b, structure || mouse);
       if (e.signalUntil) { e.intent = 'signalling'; return; }
     }
-    if (cat && e.hp <= .2 * e.maxHp && !e.enraged) {
+    if (cat && e.hp <= .35 * e.maxHp && !e.enraged) {
       e.enraged = true;
+      b.retreat = null;
       event('enraged', e, { entityId: e.id });
     }
     if (cat && !e.enraged && e.lastHitAt >= t - 700 && !(b.nextRetreat > t)) {
@@ -361,13 +362,22 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
       nextHelp = t + 1000;
       observations.unshift({ ...remember(mouse || structure, 6700, 'reinforcing'), source: spot(e) });
     }
+    // Don't walk against a roof forever trying to touch its occupant. Break
+    // the support, even if there are cheaper targets elsewhere in the room.
+    const support = mouse && structures.get(Math.round(mouse.y)*map.size + Math.round(mouse.x));
     const target = e.role === 'raid' && structure && economic.has(structure.type) ? structure
-      : mouse || (troop && near(e, troop, 3) ? troop : null) || structure || troop;
+      : support || mouse || (troop && near(e, troop, 3) ? troop : null) || structure || troop;
     if (target) {
       if (e.digUntil) e.digUntil = 0;
       b.victim = target;
-      e.intent = target === structure ? 'besieging' : (cat && !near(e, target, 8) ? 'stalking' : 'chasing');
-      if (cat && target === mouse && !near(e, target, 2.8) && rules.coordination >= 4) {
+      e.intent = target === structure || support ? 'besieging' : (cat && !near(e, target, 8) ? 'stalking' : 'chasing');
+      if (cat && target === mouse) {
+        if (b.prey !== mouse.id || t-b.contact > 900) b.sprintAt = t + 450;
+        b.prey = mouse.id;
+        b.contact = t;
+        b.sprinting = t >= b.sprintAt && (t-b.sprintAt)%5000 < 3900;
+      }
+      if (cat && target === mouse && !near(e, target, 2.8) && rules.coordination >= 3) {
         const ahead = { x: mouse.x + mouse.vx * .45, y: mouse.y + mouse.vy * .45 };
         if (clear(e, ahead) && clear(mouse, ahead)) {
           b.intercept = ahead;
@@ -420,7 +430,8 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
       plan(e, b);
       b.planned = true;
     }
-    if (b.victim && clear(e, b.victim)) return { target: b.victim, intercept: b.intercept };
+    if (b.victim && clear(e, b.victim)) return { target: b.victim, intercept: b.intercept,
+      sprinting: !!b.sprinting && team.has(b.victim.id) };
     if (!b.destination) return {};
     const route = nav.step(e, b.destination);
     return { route, target: route?.barrier };

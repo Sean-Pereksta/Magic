@@ -71,6 +71,8 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     const def=TOWERS[s.type], place={x:s.x,y:s.y};
     const op=(type,extra={})=>()=>send({type,...place,...extra});
     const items=[];
+    if(s.type!=='gate' && (Math.round(player.x)!==s.x || Math.round(player.y)!==s.y))
+      items.push(['Climb',op('move'),'Scramble onto the roof. Tap the ground beyond to climb down.']);
     if(!s.branch)for(const [branch,b] of Object.entries(def.upgrades||{}))items.push([b.name+' · '+b.cost,op('upgrade',{branch}),b.description]);
     if(s.type==='barracks')items.push(['Train',()=>{
       const options=Object.entries(TROOPS).filter(([key])=>!['flea','rabbit'].includes(key)).map(([unit,t])=>[
@@ -214,7 +216,8 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     const cat=state.enemies.find(e=>e.type==='cat'),nearby=state.sounds.find(s=>s.type==='cat'&&s.distance<14);
     root.dataset.side=nearby?(nearby.direction<0?'left':nearby.direction>0?'right':'both'):'';
     root.querySelector('.hunt-location b').textContent=(room?.name||'Passage')+'  ·  '+timeLabel(state.time);
-    root.querySelector('.hunt-location small').textContent=(SETTLEMENTS[player.settlementLevel]||'Wilds')+' · '+tag+(cat?' · Cat '+(cat.intent||'in view'):nearby?' · Pawsteps':'');
+    const perch=({up:'Climbing',down:'Dropping',top:'On top'})[player.climbPhase];
+    root.querySelector('.hunt-location small').textContent=(perch||SETTLEMENTS[player.settlementLevel]||'Wilds')+' · '+tag+(cat?' · Cat '+(cat.enraged?'enraged':cat.intent||'in view'):nearby?' · Pawsteps':'');
     act('army').textContent='Troops '+mine().length;
     if(state.catHp){
       const {hp,maxHp}=state.catHp;

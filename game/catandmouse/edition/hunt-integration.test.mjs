@@ -52,16 +52,36 @@ test('survival can be won with a legal build and ends on the last mouse otherwis
     const slot=(u+v)%6===1?6:(u+v)%5===3?4:(u+v)%7===4?3:1;
     plan.push([slot,u,v]);
   }
-  const fort=run(),idle=run();
-  for(let i=0;i<6500;i++){
-    if(i%10===0&&plan.length&&fort.status==='active'){
-      const [slot,u,v]=plan[0];
-      const result=fort.command(id,{type:'build',slot,x:x+u,y:y+v});
-      if(result.ok||result.code!=='not-enough-cheese')plan.shift();
-    }
-    fort.step();idle.step();
-    if(idle.status!=='active'&&fort.status!=='active')break;
+  // The old all-turret layout falls to the new Cat. Extra generation pays
+  // for a second strategy with improved tower range, using normal commands.
+  const industry = plan.slice();
+  const generators = [];
+  for(let v=-4;v<=4;v++)for(let u=-4;u<=4;u++){
+    if(v===-4||u===-4||v===4)generators.push([2,u,v]);
   }
+  industry.splice(13,0,...generators);
+  industry.push(...industry.filter(([slot])=>slot===1).map(([,u,v])=>[-1,u,v]));
+  const fort=run(),idle=run(),oldFort=run();
+  assert.equal(fort.snapshot().catHp.hp,16500);
+  function build(game,orders){
+    if(!orders.length||game.status!=='active')return;
+    const [slot,u,v]=orders[0];
+    const action=slot<0?{type:'upgrade',branch:'marksman'}:{type:'build',slot};
+    const result=game.command(id,{...action,x:x+u,y:y+v});
+    if(result.ok||result.code!=='not-enough-cheese')orders.shift();
+  }
+  let swept=false;
+  for(let i=0;i<6500;i++){
+    if(i%10===0){
+      build(fort,industry);build(oldFort,plan);
+      // Events are a short rolling buffer on a busy battlefield.
+      if(!swept && i>500) swept=oldFort.snapshot().events.some(e=>e.type==='damage'&&e.kind==='tail-sweep'&&e.entityId===id);
+    }
+    fort.step();idle.step();oldFort.step();
+    if([idle,fort,oldFort].every(s=>s.status!=='active'))break;
+  }
+  assert.equal(oldFort.status,'lost');
+  assert.ok(swept);
   assert.equal(fort.status,'won');
   assert.equal(fort.snapshot().catHp.hp,0);
   assert.equal(idle.status,'lost');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHunt, scheduleHorde } from './hunters.mjs';
+import { createHunt, scheduleHorde, HUNT_RULES } from './hunters.mjs';
 import { createSimulation } from './simulation.mjs';
 
 // A controlled arena for exercising perception independently of room layout.
@@ -98,7 +98,7 @@ test('report is delayed, interruptible, and expires if the mouse escapes', () =>
     for (let t = 2; t < 60; t++) step(t);
     assert.equal(director.alerted, !interrupt);
     assert.equal(events.some(e => e.type === 'report'), !interrupt);
-    for (let t = 60; t < 1310; t++) step(t);
+    for (let t = 60; t < 60 + HUNT_RULES.normal.memory / 50; t++) step(t);
     assert.equal(director.alerted, false);
   }
 });
@@ -118,7 +118,7 @@ test('massive maps start with a stronger, mobile boss, bounded squads, and deter
   const sim = createSimulation(options), repeat = createSimulation(options);
   const original = createSimulation({ ...options, mapId:'flour-mill' }).snapshot();
   const start = sim.snapshot();
-  assert.ok(Math.abs(start.enemies[0].maxHp - original.enemies[0].maxHp * 1.35) <= 1);
+  assert.ok(Math.abs(start.enemies[0].maxHp - original.enemies[0].maxHp * 2) <= 1);
   for (let i = 0; i < 1200; i++) { sim.step(); repeat.step(); }
   const end = sim.snapshot();
   assert.deepEqual(end, repeat.snapshot());
@@ -127,4 +127,18 @@ test('massive maps start with a stronger, mobile boss, bounded squads, and deter
   assert.ok(end.enemies.some(e => e.type === 'scout'));
   assert.ok(end.nextWaveAt > end.time);
   assert.equal(end.enemies.filter(e => e.type === 'cat').length, 1);
+});
+
+test('the Cat commits to a sprint on sight and breaks the support under a rooftop mouse', () => {
+  const { step, mouse, structures, hunter, events } = arena();
+  assert.equal(step(1).sprinting,false);
+  assert.equal(step(15).sprinting,true);
+  const building = {id:'perch',type:'turret',x:mouse.x,y:mouse.y,hp:40};
+  structures.set(mouse.y*32+mouse.x,building);
+  mouse.climbHeight=1.22;
+  assert.equal(step(20).target,building);
+  assert.equal(hunter.intent,'besieging');
+  hunter.hp=35;
+  step(25);step(30);
+  assert.equal(events.filter(e=>e.type==='enraged').length,1);
 });
