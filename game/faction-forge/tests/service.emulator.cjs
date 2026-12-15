@@ -8,7 +8,7 @@ const {loadModules}=require('../../../server/faction-forge/simulator.cjs');
   if(!process.env.FIRESTORE_EMULATOR_HOST)throw new Error('FIRESTORE_EMULATOR_HOST is required.');
   const app=admin.initializeApp({projectId:'demo-faction-forge'},'forge-integration');const db=app.firestore();
   const who={uid:'integration-owner',username:'LegacyIntegration'};
-  const auth={verifyIdToken:async()=>({uid:who.uid}),getUser:async uid=>({uid,disabled:false})};
+  const auth={verifyIdToken:async()=>({uid:who.uid,email_verified:true}),getUser:async uid=>({uid,disabled:false,emailVerified:true})};
   let stamp=1000000;
   await db.doc('users/'+who.username).set({username:who.username,crowncouncilElo:1921,otherGameScore:42});
   await migrate({db,auth,...who,now:stamp});

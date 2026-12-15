@@ -13,6 +13,6 @@ export async function getRankedToken(serverURL) {
 
   const auth = getAuth(app);
   await auth.authStateReady();
-  if (!auth.currentUser) throw new Error('Open the Catnmice Game Hub and sign in before joining ranked play.');
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) throw new Error('Open the Catnmice Game Hub and sign in before joining ranked play.');
   return auth.currentUser.getIdToken();
 }

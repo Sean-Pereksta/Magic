@@ -30,7 +30,7 @@ async function open(width,{blockRootSdk=false,user='',android=false}={}){
     ...(android?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36'}:{})});contexts.push(context);
   context.setDefaultTimeout(12000);
   await context.addInitScript(({user})=>{
-    globalThis.__fixture={data:{'users/Tester':{username:'Tester',password:'fixture-password',displayName:'Tester',chatAuthUid:'fixture-auth-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
+    globalThis.__fixture={user,data:{'factionForgeAccounts/fixture-user':{uid:'fixture-user',username:'Tester',verified:true},'users/Tester':{username:'Tester',displayName:'Tester',chatAuthUid:'fixture-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
     localStorage.setItem('gh.lastTab','discover');localStorage.setItem('gh.profilePromptSeen','1');
     if(user)localStorage.setItem('gh.username',user);
   },{user});

@@ -1,8 +1,7 @@
 import {STARTING_ELO} from './rank-tiers.mjs';
 
 const PROJECT_ID = 'bible-game-246c0';
-const RESULT_PATH = 'trashTacticsRankedResults';
-const RATING_PATH = 'gameStats.trashTactics';
+
 const INVALID_TOKEN = new Set([
   'auth/argument-error', 'auth/invalid-id-token', 'auth/id-token-expired',
   'auth/id-token-revoked', 'auth/user-disabled', 'auth/user-not-found'
@@ -20,37 +19,46 @@ function count(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
-function readStats(account) {
-  const saved = account?.gameStats?.trashTactics;
+function readStats(account,game) {
+  const saved = game === 'trashTactics' ? account?.gameStats?.trashTactics : account?.ranked?.[game];
   const wins = count(saved?.wins), losses = count(saved?.losses), draws = count(saved?.draws);
   return {rating: Number.isSafeInteger(saved?.rating) && saved.rating >= 0 ? saved.rating : STARTING_ELO,
     wins, losses, draws, games: wins + losses + draws};
 }
 
-function publicProfile(snapshot) {
+function playerCard(snapshot,game) {
   const data = snapshot.data();
   const displayName = typeof data.displayName === 'string' ? data.displayName.trim().slice(0, 64) : '';
-  return {username: snapshot.id, displayName: displayName || snapshot.id, ...readStats(data)};
+  return {username: snapshot.id, displayName: displayName || snapshot.id, ...readStats(data,game)};
 }
 
-export function createRankings({db, auth}) {
+// Only a trusted match server chooses the ladder, roster, match ID and outcome.
+// Existing Trash Tactics records keep their paths. New ladders use the
+// client-immutable ranked map and separate server-only receipt collections.
+export function createRankings({db, auth, game='trashTactics'}) {
+  if(typeof game!=='string'||!/^[a-z][a-zA-Z0-9]{1,39}$/.test(game)) throw Error('Invalid ladder');
+  const RESULT_PATH = game==='trashTactics' ? 'trashTacticsRankedResults' : 'rankedResults_'+game;
+  const RATING_PATH = game==='trashTactics' ? 'gameStats.trashTactics' : 'ranked.'+game;
+  const publicProfile = snapshot => playerCard(snapshot,game);
   const userRef = username => db.collection('users').doc(username);
   const bindingRef = uid => db.collection('factionForgeAccounts').doc(uid);
   const nameRef = username => db.collection('factionForgeNames').doc(username);
-  const notLinked = () => rankError('ACCOUNT_NOT_LINKED', 'Ranked play requires a verified Catnmice profile. Ask the Catnmice operator to link your Firebase sign-in.', 403);
+  const notLinked = () => rankError('ACCOUNT_NOT_LINKED', 'Ranked play requires a verified Catnmice profile. Verify your email and finish your player profile in the lobby.', 403);
 
   async function identity(token) {
     if (typeof token !== 'string' || token.length === 0 || token.length > 8192) {
       throw rankError('AUTH_REQUIRED', 'Open the Catnmice Game Hub and sign in before joining ranked play.', 401);
     }
 
-    let uid;
+    let verified;
     try {
-      ({uid} = await auth.verifyIdToken(token, true));
+      verified = await auth.verifyIdToken(token, true);
     } catch (error) {
       if (!INVALID_TOKEN.has(error.code)) throw error;
       throw rankError('AUTH_REQUIRED', 'Your Catnmice sign-in expired. Reopen the Game Hub and try again.', 401);
     }
+    if(verified.email_verified!==true || verified.firebase?.sign_in_provider==='anonymous') throw notLinked();
+    const {uid}=verified;
     const binding = (await bindingRef(uid).get()).data();
     if (binding?.verified !== true || !usernameIsValid(binding.username)) throw notLinked();
 
@@ -102,7 +110,7 @@ export function createRankings({db, auth}) {
           name?.verified !== true || name.uid !== player.uid;
       })) throw notLinked();
 
-      const [first, second] = profiles.map(snapshot => readStats(snapshot.data()));
+      const [first, second] = profiles.map(snapshot => readStats(snapshot.data(),game));
       const expected = 1 / (1 + 10 ** ((second.rating - first.rating) / 400));
       const actual = winnerTeam === null ? 0.5 : Number(winnerTeam === 0);
       const delta = Math.min(second.rating, Math.max(-first.rating, Math.round(32 * (actual - expected))));
@@ -111,7 +119,7 @@ export function createRankings({db, auth}) {
         const change = team === 0 ? delta : -delta;
         const rating = stats.rating + change;
         const outcome = winnerTeam === null ? 'draws' : team === winnerTeam ? 'wins' : 'losses';
-        const next = {...stats, rating, [outcome]: stats[outcome] + 1, games: stats.games + 1, lastMatchId: id, lastPlayedAt: completedAt};
+        const next = {...stats, rating, [outcome]: stats[outcome] + 1, games: stats.games + 1, lastMatchId: id, lastPlayedAt: completedAt, lastDelta: change};
         tx.update(refs[team], RATING_PATH, next);
         return {uid, username, before: stats.rating, rating, change, wins: next.wins, losses: next.losses, draws: next.draws, games: next.games};
       })};
