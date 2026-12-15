@@ -1688,6 +1688,38 @@
       "tile": "game-tiles/underwritten.webp",
       "thumb": "game-thumbnails/underwritten.webp",
       "hero": "game-heroes/underwritten.webp"
+    },
+    "stonefall": {
+      "key": "stonefall",
+      "title": "Stonefall",
+      "emoji": "🪨",
+      "imagePath": "/lobby/assets/game-tiles/stonefall.webp",
+      "desc": "Fight through Sunspire Citadel and Tyrian Harbor with stones, slings and clubs. Take on bots or invite friends to four first-person arena modes.",
+      "route": "https://sean-pereksta.github.io/Truth/games/stonefall/",
+      "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/stonefall/?online=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "singleLabel": "Play with bots",
+      "joinLabel": "Private rooms",
+      "onlineStatus": "Player-hosted rooms",
+      "maxPlayers": 8,
+      "badges": [
+        "1–8 players",
+        "Touch and keyboard"
+      ],
+      "featured": false,
+      "tier": "library",
+      "provenance": "original-game-screenshot",
+      "sourceArtwork": "Stonefall • in-engine Sunspire Citadel fighter portrait",
+      "ready": true,
+      "tile": "game-tiles/stonefall.webp",
+      "thumb": "game-thumbnails/stonefall.webp",
+      "hero": "game-heroes/stonefall.webp"
     }
   },
   "files": {
@@ -2855,6 +2887,24 @@
       "height": 720,
       "bytes": 104620,
       "sha256": "a5a2db7215b258962a1ede83699dc6f66486630d91eaeb3f2f2af24d471c32a6"
+    },
+    "game-tiles/stonefall.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 32850,
+      "sha256": "ab03f21b4024bdd4409fd07eb7dedef3d56d85dba06a9f0de3872f009c1ea3eb"
+    },
+    "game-thumbnails/stonefall.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 9098,
+      "sha256": "9db0cc1bac936894eea198767db37080f0ee2b2773e5b9ecbc4dd6940a19c472"
+    },
+    "game-heroes/stonefall.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 70636,
+      "sha256": "05c2819e63bf17b82d52abbea8d9696ff40d1e1210dc1de1ba17bdac8ec53bfb"
     }
   },
   "interfaceFiles": {

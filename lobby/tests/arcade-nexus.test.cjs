@@ -23,8 +23,9 @@ async function catalog() {
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
-  const truthGames = {underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
+    stonefall: {multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}
   };
@@ -41,6 +42,24 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   }
   assert.equal(new Set(games.map(game => game.key)).size, games.length);
   for (const key of ['circuitbound','fantasyfootball','mtgcatalog']) assert.ok(games.some(game => game.key===key));
+});
+
+test('Stonefall opens its arena and private rooms from Truth', async () => {
+  const game = (await catalog()).find(game => game.key === 'stonefall');
+  assert.ok(game);
+  assert.deepEqual(library.getActions(game), [
+    {type:'single', label:'Play with bots'},
+    {type:'online', label:'Private rooms'}
+  ]);
+  assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/stonefall/');
+  assert.equal(game.multiplayerRoute, game.route+'?online=1');
+  assert.equal(game.guestMultiplayer,true);
+  assert.equal(game.maxPlayers,8);
+  assert.equal(game.launchMode,'matchmaking');
+  const art = JSON.parse(read('lobby/assets/game-artwork.json')).games.stonefall;
+  for (const variant of ['tile','thumb','hero']) {
+    assert.ok(fs.statSync(path.join(root,'lobby/assets',art[variant])).size > 1000);
+  }
 });
 
 test('Underwritten opens its single-player career from Truth', async () => {
