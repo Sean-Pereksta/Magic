@@ -41,7 +41,7 @@ export async function createBattleRuntime(reduced=false, {scenarioExtra=""}={}) 
     Audio:class{play(){return Promise.resolve();}pause(){}},console:{warn:(...args)=>warnings.push(args),error:(...args)=>warnings.push(args),log(){}},
     setTimeout:()=>++nextId,clearTimeout(){},setInterval:()=>++nextId,clearInterval(){},requestAnimationFrame:fn=>{const id=++nextId;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),
     crypto:{randomUUID:()=>String(++nextId)},createPatchWriter,stateFieldPatch,eligibleHostCandidate,reconcileKeyedNodes,createSiegeNavigator,createTacticalDirector,findOpenSpawn,stableHash,createCombatPresentation,createStructureQueries,resolveWinAccount,readWinCount,recordWinTransaction,readPendingWins,savePendingWins,
-    initializeApp:()=>({}),getAuth:()=>({currentUser:{uid:'test-player'}}),signInAnonymously:async()=>{},getFirestore:()=>({}),doc:(_db,path)=>({id:path.split('/').pop()}),collection:()=>({}),query:()=>({}),where:()=>({}),limit:()=>({}),
+    gamePlayer:async()=>null,initializeApp:()=>({}),getAuth:()=>({currentUser:{uid:'test-player'}}),signInAnonymously:async()=>{},getFirestore:()=>({}),doc:(_db,path)=>({id:path.split('/').pop()}),collection:()=>({}),query:()=>({}),where:()=>({}),limit:()=>({}),
     getDoc:async()=>({exists:()=>false}),getDocs:async()=>({docs:[]}),setDoc:unexpected,updateDoc:unexpected,deleteDoc:unexpected,writeBatch:unexpected,onSnapshot:()=>()=>{},runTransaction:unexpected,increment:n=>n
   });
   const loader=readFileSync(new URL('../catandmouse.html',import.meta.url),'utf8');let optimized;
