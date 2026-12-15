@@ -50,6 +50,8 @@ Preserve the `hubGameAccounts` match, verified roster helpers and lobby write co
 
 ## Standalone match confirmations
 
+Production uses `https://catnmice-community-959619818996.us-central1.run.app/v1/community`. The Cloud Run service `catnmice-community` in `us-central1` uses request-based billing, 0 minimum and 2 maximum instances, 1 vCPU, 512 MiB and concurrency 16. These settings limit scale. They do not cap spending. The custom runtime role includes `datastore.databases.get`, `datastore.entities.get`, `datastore.entities.create`, `datastore.entities.update` and `firebaseauth.users.get`. Keep authentication and roster validation in the server since privileged database writes bypass client rules.
+
 The player-confirmed ladders can run separately from the seasonal game engines. Run `node server/accounts/bundle-gateway.mjs` to produce a clean directory containing the six application modules and package manifest. Install the dependencies in that directory with `npm install --omit=dev --ignore-scripts`. Run `npm start` behind HTTPS using the dedicated runtime identity and application default credentials. Never package service account keys or environment files. The gateway reads `PORT` and exposes `GET /v1/health` and `POST /v1/community`. A working health check indicates a running process. Verify account binding and an actual vote separately.
 
 Keep the public HTTPS endpoint pinned in `lobby/online-account.mjs`. Do not accept endpoints from query parameters or room owners. Requests require the official site origin, a current verified ID token, and the exact bound account name. The standalone service and the original host use the same Firestore receipts. Only Cat & Mouse and Bannerlands require the separate seasonal service for their standings.

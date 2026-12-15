@@ -30,7 +30,7 @@ test('lobby links have no results or secrets and send the verified token only to
   assert.deepEqual(c.writes,[{path:'hubGameAccounts/Alice/games/grass',value:{
     username:'Alice',uid:'a',game:'grass',kind:'lobby',joinedAt:123}}]);
   const [{url,init}]=requests;
-  assert.equal(url,'https://hub.catnmice.com/v1/community');
+  assert.equal(url,'https://catnmice-community-959619818996.us-central1.run.app/v1/community');
   assert.equal(init.redirect,'error');
   assert.equal(init.headers.Authorization,'Bearer fixture');
   assert.deepEqual(JSON.parse(init.body),{action:'seat',game:'grass',lobbyId:'ABC',username:'Alice'});

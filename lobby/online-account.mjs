@@ -1,5 +1,5 @@
 // Never transfer an ID token to a game URL, player-hosted server or another origin.
-const endpoint='https://hub.catnmice.com/v1/community';
+const endpoint='https://catnmice-community-959619818996.us-central1.run.app/v1/community';
 import {ratingMode} from './rating-modes.mjs';
 
 function verify(auth,username) {
@@ -14,7 +14,9 @@ export async function communityRequest(auth,username,message) {
   const token=await user.getIdToken();
   if(auth.currentUser!==user)throw Error('Your account changed. Reopen your profile.');
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),10000);
+  // The standalone service scales to zero. Leave time for the first request
+  // to start an instance and verify the session before settling any vote.
+  const timer=setTimeout(()=>controller.abort(),25000);
   try{
     const response=await fetch(endpoint,{
       method:'POST',mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
