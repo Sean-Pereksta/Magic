@@ -1,6 +1,23 @@
 import {CATEGORY_KEYS, VARIANTS, ARCHETYPES, ENEMY_ARCHETYPES, ABILITIES, RELICS, CONSUMABLES, MERCHANTS} from './content.mjs';
 
 export const VERSION = 4;
+export const RADIANCE = Object.freeze({required:3, bonus:75, soloShield:18, partyShield:9, shieldCap:60});
+export const wardAmount = s => s.players.length === 1 ? RADIANCE.soloShield : RADIANCE.partyShield;
+
+// Shared by the telegraph and resolution. The displayed power precedes guard,
+// shielding, player relics and status ticks. A matching verse skips it all.
+export function counterPlan(e) {
+  const turn = e.turn + 1, special = turn % 3 === 0, silenced = special && e.silenced;
+  const critical = !silenced && ((e.variant === 'enraged' && special) || (e.variant === 'shadow' && turn % 2 === 0));
+  return {
+    special, silenced, critical,
+    power:e.damage * (critical ? 1.4 : e.variant === 'shadow' ? .85 : 1),
+    effect:e.variant === 'normal' ? ARCHETYPES[e.archetype].effect : VARIANTS[e.variant].effect,
+    pulse:special && !silenced && e.boss ? Math.round(e.damage * .35) : 0,
+    poison:special && !silenced && e.variant === 'corrupted',
+    chill:special && !silenced && e.variant === 'frozen'
+  };
+}
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const normalizeName = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 export function normalizeBook(value) {
@@ -102,7 +119,7 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
       classId:'word-warden',classHistory:['word-warden'],inventory:['healing-draught'],relics:[],
       abilities:['discernment','second-wind','stand-firm'],equipped:['discernment','second-wind','stand-firm'],
       cooldowns:{},upgrades:{},turn:0,shield:0,poison:0,chill:0,guard:false,double:false,inspiration:null,
-      previousBook:'',bookCombo:0,epistleBuff:0,streak:0,mastered:[],battle:{},hint:'',quiz:null,
+      previousBook:'',bookCombo:0,epistleBuff:0,streak:0,radiance:0,sunburst:false,mastered:[],battle:{},hint:'',quiz:null,
       challenge:false,challengeBroken:false,discount:0,shop:null,roomClaimed:false,roomDone:false};
   }
   function createChallenge(s, kind = null, now = 0) {
@@ -198,24 +215,37 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
     log(s, `${p.name} −${value} HP${absorbed ? ` (${absorbed} shield)` : ''}${p.hp <= 0 ? ' • Downed' : ''}`, {target:p.id,effect,amount:-value,critical});
   }
   function retaliate(s, p) {
-    const e = s.enemy; e.turn++;
+    const e = s.enemy, plan = counterPlan(e); e.turn++;
     if (p.poison > 0) { p.poison--; damagePlayer(s,p,3,'poison'); }
     if (p.chill > 0) p.chill--;
-    const special = e.turn % 3 === 0;
-    const silenced = special && e.silenced;
-    if (silenced) { e.silenced = false; log(s,'Silence cancelled the enemy special.'); }
-    const critical = !silenced && ((e.variant === 'enraged' && special) || (e.variant === 'shadow' && e.turn % 2 === 0));
-    const effect = e.variant === 'normal' ? ARCHETYPES[e.archetype].effect : VARIANTS[e.variant].effect;
-    damagePlayer(s,p,e.damage * (critical ? 1.4 : e.variant === 'shadow' ? .85 : 1),effect,critical);
-    if (special && !silenced) {
-      if (e.variant === 'corrupted' && p.hp > 0) p.poison = 2;
-      if (e.variant === 'frozen' && p.hp > 0) p.chill = 2;
-      if (e.boss) {
-        log(s,'Boss pulse — the party braces.');
-        for (const ally of s.players) if (ally.id !== p.id) damagePlayer(s,ally,Math.round(e.damage * .35),effect);
-      }
+    if (plan.silenced) { e.silenced = false; log(s,'Silence cancelled the enemy special.'); }
+    damagePlayer(s,p,plan.power,plan.effect,plan.critical);
+    if (plan.poison && p.hp > 0) p.poison = 2;
+    if (plan.chill && p.hp > 0) p.chill = 2;
+    if (plan.pulse) {
+      log(s,'Boss pulse — the party braces.');
+      for (const ally of s.players) if (ally.id !== p.id) damagePlayer(s,ally,plan.pulse,plan.effect);
     }
     if (s.players.every(ally => ally.hp <= 0)) { s.phase = 'ended'; log(s,'The party has fallen. The run is complete.'); }
+  }
+  function spendRadiance(s,p,choice) {
+    demand(s.phase === 'battle', 'Use Radiance during battle.');
+    demand(p.radiance === RADIANCE.required, 'Match three verses in a row to charge Radiance.');
+    if (choice === 'sunburst') {
+      demand(!p.sunburst, 'Sunburst is already charged.');
+      p.sunburst = true;
+      log(s,`${p.name} readied Sunburst. Next matching verse +${RADIANCE.bonus}%.`,{target:p.id,effect:'sunburst'});
+    } else {
+      demand(choice === 'ward','Choose Sunburst or Sanctuary.');
+      const targets = s.players.filter(ally => ally.hp > 0 && ally.shield < RADIANCE.shieldCap);
+      demand(targets.length, 'Every standing player already has full shield.');
+      for (const ally of targets) {
+        const gained = Math.min(wardAmount(s),RADIANCE.shieldCap - ally.shield);
+        ally.shield += gained;
+        log(s,`${p.name} cast Sanctuary. ${ally.name} +${gained} shield.`,{target:ally.id,effect:'ward',amount:gained});
+      }
+    }
+    p.radiance = 0;
   }
   function weaknessInfo(s, p, verse) {
     const categories = tags(verse), e = s.enemy;
@@ -237,6 +267,13 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
     const {concept,multiplier,categories} = weaknessInfo(s,p,verse), book = normalizeBook(verse.book);
     const correct = s.enemy.weaknesses.some(w => categories.includes(w.concept));
     answerFeedback(s,p,displayRef(verse),correct,action);
+    // A complete charge is banked across misses and rooms. Only accepted
+    // verse attacks affect it. Quiz answers and teammates have their own flow.
+    const sunburst = correct && !!p.sunburst;
+    if ((p.radiance || 0) < RADIANCE.required) {
+      p.radiance = correct ? (p.radiance || 0) + 1 : 0;
+      if (p.radiance === RADIANCE.required) log(s,`${p.name} charged Radiance. Choose Sunburst or Sanctuary.`,{target:p.id,effect:'charged'});
+    }
     let raw = p.baseDamage + Math.min(8,p.streak);
     if (has(p,'first-light') && !p.battle.attacks) raw *= 1.15;
     if (has(p,'faith-spark') && categories.includes('faith') && !p.battle.faithUsed) { raw *= 1.2; p.battle.faithUsed = true; }
@@ -251,17 +288,18 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
     const critical = random(s) < .05 + (has(p,'proverb-eye') && book === 'proverbs' ? .15 : 0);
     let damage = Math.max(1,Math.round(raw * multiplier * (critical ? 1.5 : 1) * (s.enemy.armor ? .75 : 1)));
     if (has(p,'psalm-mastery') && book === 'psalms') { damage += 5; heal(s,p,.03); }
-    if (has(p,'gospel-guard') && isGospel(verse)) p.shield = Math.min(30,p.shield + 3);
+    if (has(p,'gospel-guard') && isGospel(verse) && p.shield < 30) p.shield = Math.min(30,p.shield + 3);
     if (has(p,'epistle-seal') && !oldBooks.has(book) && !isGospel(verse) && !['acts','revelation'].includes(book)) p.epistleBuff = 1;
     if (has(p,'wisdom-lens') && categories.includes('wisdom')) s.enemy.revealed = true;
     if (p.double) { damage += Math.round(damage * .45); p.double = false; }
     p.turn++; p.streak++; p.battle.attacks++;
     if (has(p,'scripture-strike') && p.streak % 3 === 0) damage += 10;
+    if (sunburst) { damage += Math.round(damage * RADIANCE.bonus / 100); p.sunburst = false; }
     const dealt = Math.min(s.enemy.hp,damage); s.enemy.hp -= dealt; s.score += dealt;
     if (!p.mastered.includes(key)) p.mastered.push(key);
     p.mastered = p.mastered.slice(-500);
     if (multiplier > 1) { p.battle.discovered ||= []; if (!p.battle.discovered.includes(concept)) p.battle.discovered.push(concept); }
-    log(s, `${p.name} used ${displayRef(verse)} — ${dealt} damage${multiplier > 1 ? ` • ${concept.toUpperCase()} +${Math.round((multiplier-1)*100)}%` : multiplier < 1 ? ' • resisted' : ''}${critical ? ' • critical' : ''}`, {target:'enemy',effect:concept,amount:dealt,reference:key,playerId:p.id,critical});
+    log(s, `${p.name} used ${displayRef(verse)} — ${dealt} damage${multiplier > 1 ? ` • ${concept.toUpperCase()} +${Math.round((multiplier-1)*100)}%` : multiplier < 1 ? ' • resisted' : ''}${critical ? ' • critical' : ''}${sunburst ? ' • Sunburst' : ''}`, {target:'enemy',effect:concept,amount:dealt,reference:key,playerId:p.id,critical,sunburst});
     if (s.enemy.hp <= 0) finishBattle(s);
     else if (correct) {
       // Knowledge blocks the entire response, including status ticks and boss pulses.
@@ -459,6 +497,7 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
     demand(p,'You are spectating this run.'); demand(s.phase !== 'ended','This run has ended.');
     demand(p.hp > 0,'You are downed. A teammate can revive you, or win the encounter.');
     if (action.type === 'attack') attack(s,p,action);
+    else if (action.type === 'radiance') spendRadiance(s,p,action.choice);
     else if (action.type === 'ability') useAbility(s,p,action);
     else if (action.type === 'item') useItem(s,p,action);
     else if (action.type === 'path') {
@@ -529,3 +568,4 @@ export function createRules({verses, enemies, books, classes, legacyItems = {}, 
   }
   return {create,reduce,upgradeRun,migrateLegacy,parseReference,tags,matches,verseMap,items,relics,classes,classOptions,weaknessInfo};
 }
+

@@ -49,6 +49,8 @@ test('ranked results atomically update only the existing profile ratings and set
   await assert.rejects(rankings.recordResult({...match, winnerTeam: 1}), {code: 'RESULT_CONFLICT'});
   assert.deepEqual(rows.get('users/Alice').gameStats.turncraft, {achievements: []});
   assert.equal(rows.get('users/Alice').password, 'legacy fixture');
+  assert.equal(rows.get('users/Alice').gameStats.trashTactics.bestRating,1016);
+  assert.equal(rows.get('users/Bob').gameStats.trashTactics.bestRating,1000);
   assert.equal((await rankings.profile('Alice')).wins, 1);
   assert.equal((await rankings.profile('Bob')).losses, 1);
   assert.equal(trashTacticsRank(await rankings.profile('Alice')).title, 'Silver');
@@ -56,6 +58,7 @@ test('ranked results atomically update only the existing profile ratings and set
 
   await rankings.recordResult({id: 'match-b', players, winnerTeam: null});
   const [alice, bob] = await Promise.all(['Alice', 'Bob'].map(rankings.profile));
+  assert.equal(rows.get('users/Alice').gameStats.trashTactics.bestRating,1016);
   assert.equal(alice.rating + bob.rating, 2000);
   assert.deepEqual([alice.draws, bob.draws, alice.games, bob.games], [1, 1, 2, 2]);
 });

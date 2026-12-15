@@ -2,6 +2,9 @@
 
 // All paths are static. Game names and other catalog content are escaped by the renderer.
 const paths = {
+  forum: '<path d="M21 11a9 9 0 0 1-12 8l-6 2 2-6A9 9 0 1 1 21 11ZM8 11h.1m3.9 0h.1m3.9 0h.1"/>',
+  spark: '<path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z" fill="currentColor"/>',
+  heart: '<path d="M12 21 4 13a5.8 5.8 0 0 1 8-8 5.8 5.8 0 0 1 8 8Z"/>',
   library: '<path d="M3 4h4v16H3zM10 4h3v16h-3zM15 5l3-1 4 15-3 1z"/>',
   lobbies: '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 5a3 3 0 0 1 0 6m3 2a5 5 0 0 1 3 5v1"/>',
   rankings: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v4m-4 2h8m-6-2h4"/>',
@@ -31,3 +34,4 @@ const paths = {
 function icon(name) {
   return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || '') + '</svg>';
 }
+

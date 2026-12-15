@@ -353,6 +353,9 @@
     #accountModal{display:flex;flex-direction:column;overflow:hidden;max-height:calc(var(--profile-viewport-height,100dvh) - 24px)}
     #accountModal .modal-head{flex:none;background:var(--surface)}
     #accountModal .modal-close{width:44px;height:44px;flex:none;font-size:1.35rem}
+    #accountScroll{flex:none;border:0;border-radius:10px;min-height:44px;min-width:64px;padding:6px 9px;font:inherit;font-size:.86rem;font-weight:700;color:var(--brand);background:var(--brand-soft,var(--surface-2));cursor:pointer}
+    #accountScroll:hover{background:var(--surface-2)}
+    @media(max-width:380px){#accountModalTitle span{display:none}#accountModalTitle{text-transform:capitalize}}
     #accountModal .modal-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:max(20px,env(safe-area-inset-bottom))}
     #accountModal .field{font-size:16px}
     .modal-layer:has(#accountModal:not([hidden])){top:var(--profile-viewport-top,0px);height:var(--profile-viewport-height,100dvh);bottom:auto}
@@ -643,8 +646,12 @@
     </div>
 
     <div id="accountModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" hidden>
-      <div class="modal-head"><div id="accountModalTitle" class="modal-title">Catnmice account</div><button class="modal-close" data-close-modal aria-label="Close profile prompt">×</button></div>
-      <div class="modal-body">
+      <div class="modal-head">
+        <div id="accountModalTitle" class="modal-title"><span>Catnmice </span>account</div>
+        <button id="accountScroll" type="button" aria-controls="accountBody" hidden>More ↓</button>
+        <button class="modal-close" data-close-modal aria-label="Close profile prompt">×</button>
+      </div>
+      <div class="modal-body" id="accountBody" role="region" aria-label="Account options" tabindex="0">
         <div class="player-intro">
           <img src="./assets/catnmice-mark.svg" alt="" width="56" height="56">
           <div><strong>One player. Every device.</strong><p>Keep your favorites, invites and competitive records together.</p></div>
@@ -676,11 +683,11 @@
           <div class="form-row"><label class="label" for="createUsername">Public player name</label><input id="createUsername" class="field" maxlength="24" autocomplete="off" required /><p class="help">Start with a letter. Use 3–24 letters, numbers or underscores. Your player name is permanent. You can edit your display name later.</p></div>
           <button id="claim" class="btn block">Finish my profile</button>
         </form>
+        <div id="accountMessage" class="message" role="status"></div>
         <details class="account-note"><summary>Already had a username?</summary>
           <p>Old passwords have been retired. Create a new email login and verify it. To keep an old name and saves, contact the site operator before choosing a new name. Ownership is checked separately.</p>
           <div id="linkInfo" hidden>Share this player ID privately with the operator. <code id="linkUid"></code><button class="account-link" id="checkLink">Check for my linked profile</button></div>
         </details>
-        <div id="accountMessage" class="message" role="status"></div>
         <button class="btn secondary block" id="accountGuest">Continue as guest</button>
 
       </div>
@@ -935,6 +942,7 @@
       if(min<1)return "just now"; if(min<60)return `${min}m ago`; const hr=Math.floor(min/60); if(hr<24)return `${hr}h ago`; return `${Math.floor(hr/24)}d ago`;
     };
 
+    let nexus=null;
     let authUser=null;
     const initialParams=new URLSearchParams(location.search);
     let username="";
@@ -1021,7 +1029,10 @@
       $("toastStack").appendChild(node);setTimeout(()=>node.remove(),4200);
     }
     function escapeHtml(value){return String(value??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));}
-    function setMessage(id,text,type=""){const el=$(id);el.textContent=text||"";el.className=`message ${type}`;}
+    function setMessage(id,text,type=""){
+      const el=$(id);el.textContent=text||"";el.className=`message ${type}`;
+      if(id==="accountMessage"&&text)revealAccountControl(el);
+    }
     function setBusy(button,busy,label){if(!button)return;button.disabled=busy;if(!button.dataset.original)button.dataset.original=button.textContent;button.textContent=busy?(label||"Working…"):button.dataset.original;}
 
     function valueMs(value){
@@ -1077,6 +1088,7 @@
     async function hydrateAvatar(node,name){
       if(!node||!name)return;
       const profile=await getBaseProfile(name);if(!node.isConnected)return;
+      if(nexus?.decorate(node,profile))return;
       setAvatarNode(node,profile.avatar||"🎮",`${profile.displayName||name} profile icon`);
     }
     function bindProfileLinks(root=document){
@@ -1098,6 +1110,7 @@
         if(request!==publicProfileRequest)return;
         const d=bundle.base||{};setAvatarNode($("publicProfileAvatar"),d.avatar||"🎮",`${name} profile icon`);
         setTrashTacticsProfileBorder($("publicProfileAvatar"),d);
+        nexus?.decorate($("publicProfileAvatar"),d);
         $("publicProfileName").textContent=d.displayName&&d.displayName!==name?d.displayName+" · @"+name:"@"+name;$("publicProfileBio").textContent=d.bio||"Game Hub player";
         $("publicProfileMostPlayed").textContent=mostPlayedLabel(d);renderRankCards($("publicProfileRanks"),bundle);
         $("publicProfileLoading").hidden=true;$("publicProfileContent").hidden=false;
@@ -1109,6 +1122,7 @@
       document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id===`view-${view}`));
       document.querySelectorAll("[data-view]").forEach(btn=>btn.classList.toggle("active",btn.dataset.view===view));
       save(SK.lastView,view);
+      nexus?.navigate(view);
       if(view==="singleplayer"&&libraryDirty)renderSingleLibrary();
       if(view==="profile")renderProfile(true);
       syncLobbyBrowserPolling();
@@ -1133,20 +1147,59 @@
       clearSecrets();
       $("modalLayer").hidden=true;document.querySelectorAll("#modalLayer > .modal").forEach(m=>m.hidden=true);document.body.style.overflow="";
     }
+    const accountBody=$("accountBody"),accountScroll=$("accountScroll");
+    function updateAccountScroll(){
+      const limit=accountBody.scrollHeight-accountBody.clientHeight;
+      const atEnd=accountBody.scrollTop>=limit-1;
+      accountScroll.hidden=limit<=1;
+      if(accountScroll.hidden||accountScroll.dataset.end===String(atEnd))return;
+      accountScroll.dataset.end=String(atEnd);
+      accountScroll.textContent=atEnd?"Top ↑":"More ↓";
+      accountScroll.setAttribute("aria-label",atEnd?"Top of account form":"Show more account options");
+    }
+    accountScroll.onclick=()=>{
+      const end=accountBody.scrollHeight-accountBody.clientHeight;
+      const step=Math.max(48,accountBody.clientHeight-48);
+      accountBody.scrollTo({top:accountBody.scrollTop>=end-1?0:accountBody.scrollTop+step,
+        behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    };
+    accountBody.addEventListener("scroll",updateAccountScroll,{passive:true});
+    // The artwork can occupy half the dialog on desktop. Wheel input there
+    // should move the same form, without intercepting browser zoom gestures.
+    $("accountModal").addEventListener("wheel",event=>{
+      if(event.ctrlKey||!event.deltaY||accountBody.contains(event.target))return;
+      const unit=event.deltaMode===1?16:event.deltaMode===2?accountBody.clientHeight:1;
+      accountBody.scrollTop+=event.deltaY*unit;
+    },{passive:true});
+    const accountSize=new ResizeObserver(updateAccountScroll);
+    accountSize.observe(accountBody);
+    for(const part of accountBody.children)accountSize.observe(part);
+    function revealAccountControl(node){
+      if(!accountBody.contains(node)||!node.getClientRects().length)return;
+      const body=accountBody.getBoundingClientRect(),box=node.getBoundingClientRect();
+      if(box.bottom>body.bottom-10)accountBody.scrollTop+=box.bottom-body.bottom+10;
+      else if(box.top<body.top+10)accountBody.scrollTop+=box.top-body.top-10;
+    }
+    // In the site's same-origin shell only the top viewport sees the on-screen keyboard.
+    const profileFrame=window.frameElement;
+    const profileViewport=profileFrame?window.parent.visualViewport:window.visualViewport;
     function fitProfileViewport(){
-      const viewport=window.visualViewport;
-      document.documentElement.style.setProperty("--profile-viewport-height",`${viewport?.height||window.innerHeight}px`);
-      document.documentElement.style.setProperty("--profile-viewport-top",`${viewport?.offsetTop||0}px`);
+      const offset=(profileViewport?.offsetTop||0)-(profileFrame?.getBoundingClientRect().top||0);
+      const top=Math.max(0,offset);
+      const bottom=Math.min(window.innerHeight,offset+(profileViewport?.height||window.innerHeight));
+      document.documentElement.style.setProperty("--profile-viewport-height",`${Math.max(0,bottom-top)}px`);
+      document.documentElement.style.setProperty("--profile-viewport-top",`${top}px`);
+      if(!$("accountModal").hidden&&document.activeElement.matches("input"))revealAccountControl(document.activeElement);
     }
     fitProfileViewport();
     window.addEventListener("resize",fitProfileViewport);
-    window.visualViewport?.addEventListener("resize",fitProfileViewport);
-    window.visualViewport?.addEventListener("scroll",fitProfileViewport);
+    profileViewport?.addEventListener("resize",fitProfileViewport);
+    profileViewport?.addEventListener("scroll",fitProfileViewport);
     document.addEventListener("keydown",event=>{
       if($("accountModal").hidden)return;
       if(event.key==="Escape")closeModal();
       if(event.key==="Tab"){
-        const controls=[...$("accountModal").querySelectorAll('button,input,select,textarea,a[href]')].filter(node=>!node.disabled&&node.getClientRects().length);
+        const controls=[...$("accountModal").querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex="0"]')].filter(node=>!node.disabled&&node.getClientRects().length);
         const first=controls[0],last=controls[controls.length-1];
         if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
         else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
@@ -1164,9 +1217,14 @@
     $("gateCreate").addEventListener("click",()=>openAccount("create"));
     function openAccount(tab="login",focusClose=false){
       if(username)return showView("profile");
-      openModal("accountModal");showAccountTab(tab);
+      openModal("accountModal");fitProfileViewport();showAccountTab(tab);
       setMessage("accountMessage","");
-      setTimeout(()=>(focusClose?$("accountModal").querySelector(".modal-close"):$(accountStep==="handle"?"createUsername":accountStep==="verify"?"verified":tab==="login"?"loginUsername":"createEmail")).focus(),50);
+      // Avoid opening a phone keyboard until the player taps a field.
+      const target=focusClose||matchMedia("(pointer: coarse)").matches
+        ? $("accountModal").querySelector(".modal-close")
+        : $(accountStep==="handle"?"createUsername":accountStep==="verify"?"verified":tab==="login"?"loginUsername":"createEmail");
+      target.focus({preventScroll:true});
+      if(target.matches("input"))revealAccountControl(target);
     }
     function showFirstVisitProfilePrompt(){
       if(read(SK.profilePromptSeen)||readSession(SK.profilePromptSeen))return;
@@ -1184,6 +1242,7 @@
       for(const step of ["login","create","verify","handle"])$(step+"Pane").hidden=active!==step;
       $("showLoginTab").classList.toggle("active",active==="login");
       $("showCreateTab").classList.toggle("active",active==="create");
+      $("accountBody").scrollTop=0;
       $("linkInfo").hidden=active!=="handle";
       $("linkUid").textContent=active==="handle"?auth.currentUser?.uid||"":"";
       $("verifyAddress").textContent=active==="verify"?auth.currentUser?.email||"":"";
@@ -1378,7 +1437,7 @@
       try{await setDoc(doc(db,"users",player),{favoriteGames:[...favorites]},{merge:true});if(username!==player)return;
         save(SK.favorites,JSON.stringify([...favorites]));if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
       catch(e){if(username!==player)return;favorites.has(key)?favorites.delete(key):favorites.add(key);toast("Could not save that favorite.","bad");}
-      renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();
+      renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();nexus?.favorites();
     }
 
     function gameCard(game,compact=false){
@@ -1859,6 +1918,7 @@
       syncCurrentLobbySafetyPolling({immediate:true});
     }
     function renderCurrentLobby(){
+      nexus?.room();
       const has=!!currentLobbyData&&!!currentLobbyId;$("currentLobbyEmpty").hidden=has;$("currentLobbyContent").hidden=!has;$("currentLobbyPanel").classList.toggle("has-lobby",has);if(!has)return;
       const game=getGame(currentLobbyData.gameType);$("currentLobbyCover").style.background=`linear-gradient(135deg,${gameColor(game.key)},#111827)`;
       renderLargeGameArtwork("currentLobbyArtwork",game);
@@ -2080,14 +2140,14 @@
     function showGameBoard(key){
       if(!ratingCatalog.some(game=>game.key===key))return;
       if(!$("modalLayer").hidden)closeModal();
-      showView("multiplayer");
+      showView(ladderPicker.closest("#view-rankings")?"rankings":"multiplayer");
       const details=ladderPicker.closest("details");
       if(details)details.open=true;
       ladderPicker.value=key;
       void loadLeaderboard();
       requestAnimationFrame(()=>{
         ladderPicker.focus({preventScroll:true});
-        ladderPicker.closest(".section-head").scrollIntoView({block:"start"});
+        (ladderPicker.closest(".section-head")||ladderPicker).scrollIntoView({block:"start"});
       });
     }
     async function loadLeaderboard(){
@@ -2215,6 +2275,7 @@
 
     function renderProfile(refreshRanks=false){
       renderAdminMembersAccess();
+      nexus?.refresh();
       const player=username,root=$("matchConfirmations");
       if(!player)showMatches({root,username:""});
       else if($("view-profile").classList.contains("active")){
@@ -2416,6 +2477,31 @@
       const target=String(event.data.username||"").trim();if(target)viewPublicProfile(target);
     });
     window.logout=logout;
+    // Enhance the working launcher. The fallback stays usable if a module fails.
+    if($("view-rankings") && document.body.classList.contains("arcade-hub")){
+      import("./nexus.mjs?v=2").then(({mount})=>{
+        nexus=mount({
+          db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
+          viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,
+          getMaxPlayers,toggleFavorite,playSingle,joinOnlineGame,openCreateLobby,
+          user:()=>({name:username,profile:currentUserData,admin:adminClaim}),
+          username:()=>username,profile:()=>currentUserData,recent:()=>recentGames,favorites:()=>favorites,
+          currentRoom:()=>currentLobbyData,
+          browse:query=>{
+            $("gameMode").value="all";$("gameStatus").value="all";$("gameSearch").value=query;
+            selectedCategory="All";populateCategoriesOnly();showView("singleplayer");renderSingleLibrary();
+          },
+          onAppearance:(name,appearance)=>{
+            if(name!==username||!currentUserData)return;
+            currentUserData={...currentUserData,nexus:appearance};
+            baseProfileCache.set(normalize(name),Promise.resolve(currentUserData));
+            profileBundleCache.delete(normalize(name));
+            nexus?.refresh();renderCurrentLobby();
+          }
+        });
+        nexus.start(initialParams.has("lobby"));
+      }).catch(error=>console.error("Could not enhance lobby",error));
+    }
   </script>
 </body>
 </html>

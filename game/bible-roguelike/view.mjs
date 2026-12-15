@@ -1,8 +1,16 @@
-import {createRules, refKey, displayRef, normalizeName, VERSION} from './core.mjs';
+import {createRules, refKey, displayRef, normalizeName, VERSION, RADIANCE, wardAmount, counterPlan} from './core.mjs';
 import {ABILITIES, VARIANTS, ROOM_NAMES, ROOM_HINTS} from './content.mjs';
 import {createCoopStore} from './sync.mjs';
 
 const ART = 'https://pub-15a649bcaae84f2ca6c610e6ef0dde51.r2.dev';
+const localArt = id => new URL(`../bible-art/${id}.webp`,import.meta.url).href;
+function sprite(group,id) {
+  const remote = `${ART}/${group}/${id}.png`, hero = group === 'players';
+  const local = hero ? id === 'wordwarden' : [
+    'little-imp','ash-imp','idol-priest','doubter','tempter','scarlet-dragon','dread-wraith','accuser'
+  ].includes(id);
+  return local ? [localArt(id),remote] : [remote,localArt(hero ? 'wordwarden' : 'dread-wraith')];
+}
 const escape = value => String(value ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button = (text,action,disabled = false,extra = '') => `<button type="button" data-act="${action}" ${disabled ? 'disabled' : ''} ${extra}>${escape(text)}</button>`;
 const randomId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -37,7 +45,20 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
       </section>
       <footer class="rq-controls">
         <div id="rqSelected" class="rq-selected">Match an enemy weakness to block all damage. Other verses trigger an attack.</div>
-        <form id="rqAttackForm" class="rq-attack-row"><label class="rq-sr" for="rqReference">Bible reference</label><input id="rqReference" autocomplete="off" placeholder="John 3:16" inputmode="text"><button id="rqAttack" type="submit">Attack</button></form>
+        <form id="rqAttackForm" class="rq-attack-row">
+          <label class="rq-sr" for="rqReference">Bible reference</label>
+          <button type="button" id="rqRadiance" data-act="radiance" aria-label="Radiance" aria-haspopup="dialog" disabled>
+            <svg viewBox="0 0 32 32" width="24" height="24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="16" cy="16" r="10" stroke-opacity=".62"/>
+              <path d="M16 1 19 12 31 16 19 20 16 31 13 20 1 16 13 12Z" fill="currentColor"/>
+              <path d="M5 5 10 10M22 22 27 27M5 27 10 22M22 10 27 5" stroke-width="2"/>
+              <path d="m16 10 3 6-3 6-3-6Z" fill="#182138" stroke="none"/>
+            </svg>
+            <span aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+          <input id="rqReference" autocomplete="off" placeholder="John 3:16" inputmode="text" enterkeyhint="go">
+          <button id="rqAttack" type="submit">Attack</button>
+        </form>
         <div class="rq-actions"><div id="rqHotbar" class="rq-hotbar"></div>${button('🎒','inventory',false,'aria-label="Inventory and relics"')}<button type="button" id="rqTrialButton" data-act="quiz" hidden>Trial</button>${button('↺','history',false,'aria-label="Recent combat history"')}</div>
         <div id="rqNotice" role="status" class="rq-notice"></div><div id="rqRecent" class="rq-recent" aria-live="polite"></div>
       </footer>
@@ -66,7 +87,10 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     if (!running) return;
     if (state?.id === next.id && state.revision > next.revision) return;
     const changedRoom = state?.room?.id !== next.room.id || state?.phase !== next.phase;
-    if (lastRun !== next.id) { lastSeq = next.eventSeq; lastRun = next.id; selected = null; clearEffects(); }
+    if (lastRun !== next.id) {
+      lastSeq = next.eventSeq; lastRun = next.id; selected = null;
+      $('rqReference').value = ''; clearEffects();
+    }
     state = next;
     const p = player();
     if (!p) { notice('You are spectating this run.'); render(); return; }
@@ -75,6 +99,11 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     persist(); render();
     // Render each committed answer exactly once, on its own player actor.
     for (const event of fresh.filter(event=>event.effect)) effect(event);
+    const cue = fresh.filter(event => event.effect === 'answer').at(-1);
+    if (fresh.some(event => event.effect === 'victory')) window.bibleSound?.('win');
+    else if (fresh.length && state.phase === 'ended') window.bibleSound?.('lose');
+    else if (fresh.some(event => event.sunburst || ['ward','charged','sunburst'].includes(event.effect))) window.bibleSound?.('power');
+    else if (cue) window.bibleSound?.(cue.correct ? 'correct' : 'wrong');
     if (state.phase === 'ended' && completedRun !== state.id) {
       completedRun = state.id; onRunEnd?.({id:state.id,score:state.score,floor:state.floor,level:p.level,date:new Date().toISOString(),coop});
     }
@@ -94,7 +123,7 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     }
     else if (changedRoom && panel === 'room') closePanel();
     else if (dialog.open) {
-      if (panel === 'quiz' && !p.quiz) closePanel();
+      if ((panel === 'quiz' && !p.quiz) || (panel === 'radiance' && state.phase !== 'battle')) closePanel();
       else renderPanel();
     }
   }
@@ -112,24 +141,67 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
   function renderBusy() {
     const p = player(), canAttack = !!p && p.hp > 0 && state.phase === 'battle' && !busy && (!coop || connected);
     $('rqAttack').disabled = !canAttack;
+    $('rqRadiance').disabled = !canAttack;
     $('rqAttack').textContent = busy ? '…' : p?.hp <= 0 ? 'Downed' : 'Attack';
     root.classList.toggle('rq-pending',busy || (coop && !connected));
     $('rqHotbar').querySelectorAll('button').forEach(b => { b.disabled = !canAttack || b.dataset.available !== 'yes'; });
     $('rqConnection').textContent = coop ? connected ? '● Co-op' : '↻ Reconnecting' : 'Solo';
   }
-  function image(el,src,alt,fallback) {
+  function image(el,[src,fallback],alt) {
     if (el.dataset.src === src) return;
     el.dataset.src = src; el.alt = alt; el.style.visibility = '';
-    el.onerror = () => { if (el.dataset.fallback !== src && fallback) { el.dataset.fallback = src; el.src = fallback; } else { el.onerror = null; el.style.visibility = 'hidden'; } };
+    el.parentElement.classList.remove('rq-no-art');
+    el.onerror = () => {
+      if (fallback && el.src !== fallback) { el.src = fallback; return; }
+      el.onerror = null; el.style.visibility = 'hidden'; el.parentElement.classList.add('rq-no-art');
+    };
     el.src = src;
   }
   function weaknessesVisible(p) { return state.enemy.revealed || (state.enemy.variant !== 'deceiver' && !p.relics.includes('testing-faith')); }
+  function forecast(e) {
+    const plan = counterPlan(e), partyBoss = e.boss && state.players.length > 1;
+    const warnings = [];
+    if (plan.critical) warnings.push('Critical');
+    if (plan.poison) warnings.push('Poison');
+    if (plan.chill) warnings.push('Chill');
+    if (partyBoss && plan.pulse) warnings.push(`Pulse ${plan.pulse} to allies`);
+    $('rqArena').dataset.threat = warnings.length ? 'high' : 'normal';
+    if (e.silenced) warnings.push('Special silenced');
+    else if (partyBoss && !plan.special) warnings.push(`Pulse in ${3 - e.turn % 3} turns`);
+    if (!warnings.length) warnings.push(e.armor ? 'Armored' : plan.special ? 'Extra weakness damage' : e.archetype);
+    $('rqEnemyType').textContent = [`On miss · ${Math.round(plan.power)} power`,...warnings].join(' · ');
+    $('rqEnemyType').title = 'Attack power before defenses, poison and relics. Match a weakness to block all damage.';
+  }
+  function renderRadiance(p) {
+    const charge = p.radiance || 0, button = $('rqRadiance');
+    button.dataset.state = p.sunburst ? 'armed' : charge === RADIANCE.required ? 'ready' : 'charging';
+    button.querySelectorAll('i').forEach((pip,index) => pip.classList.toggle('lit',index < charge));
+    button.title = p.sunburst ? 'Sunburst armed' : charge === RADIANCE.required
+      ? 'Radiance ready · Choose a power' : `Radiance · ${charge} of ${RADIANCE.required} matches`;
+    button.setAttribute('aria-label',button.title);
+  }
+  function renderSelection(p) {
+    if (!p) return;
+    const context = [];
+    if (p.sunburst) context.push(`Sunburst armed · Next match +${RADIANCE.bonus}%`);
+    else if (p.radiance === RADIANCE.required) context.push('Radiance ready · Tap the star to choose a power');
+    else if (p.radiance) context.push(`Radiance ${p.radiance}/${RADIANCE.required} · Keep matching to charge the star`);
+    if (p.inspiration) context.push(`${conceptLabel(p.inspiration.category)} +30% (${p.inspiration.turns} verses)`);
+    if (p.challenge) context.push(p.challengeBroken ? 'Challenge lost · Healing received' : 'Challenge · No healing for +40% gold');
+    const info = $('rqSelected');
+    if (p.hp <= 0) info.textContent = 'Downed · Wait for a revival or victory.';
+    else if (selected) info.textContent = `${displayRef(selected)} — ${selected.text}`;
+    else info.textContent = context.join(' · ') || 'Match a weakness to block all damage and charge the star.';
+    info.title = [selected?.text,...context].filter(Boolean).join('\n');
+  }
   function render() {
     if (!state) return;
     const p = player(), e = state.enemy, battle = state.phase === 'battle'; if (!p) return;
     $('rqFloor').textContent = `Floor ${state.floor}${e?.boss && battle ? ' · Boss' : e?.elite && battle ? ' · Elite' : ''}`;
     $('rqGold').textContent = `◉ ${p.gold}`;
-    $('rqZone').textContent = ['THE WILDERNESS','THE KINGDOM ROADS',"THE PROPHETS’ WATCH",'THE GOSPEL WAY','THE EARLY CHURCH','THE LAST THINGS'][Math.min(5,Math.floor((state.floor-1)/5))];
+    const zone = Math.min(5,Math.floor((state.floor-1)/5));
+    $('rqArena').dataset.zone = zone;
+    $('rqZone').textContent = ['THE WILDERNESS','THE KINGDOM ROADS',"THE PROPHETS’ WATCH",'THE GOSPEL WAY','THE EARLY CHURCH','THE LAST THINGS'][zone];
     const party = $('rqParty'), signature = state.players.map(ally=>`${ally.id}:${ally.name}`).join('|');
     party.style.setProperty('--party-count',state.players.length);
     if (party.dataset.roster !== signature) {
@@ -147,7 +219,8 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     $('rqEnemyName').textContent = `${VARIANTS[e.variant].name} ${e.name}`.trim();
     $('rqEnemyHP').textContent = `${e.hp} / ${e.maxHp}`;
     $('rqEnemyBar').style.width = `${Math.max(0,100*e.hp/e.maxHp)}%`;
-    $('rqEnemyType').textContent = `${e.archetype} · ${e.armor ? 'Armored · ' : ''}${e.silenced ? 'Special silenced · ' : ''}${e.turn % 3 === 2 ? 'Vulnerable: bonus damage now' : 'Correct verse = 0 damage'}`;
+    forecast(e);
+    renderRadiance(p);
     $('rqWeaknesses').innerHTML = (weaknessesVisible(p) ? e.weaknesses : e.weaknesses.filter(w => p.battle.discovered?.includes(w.concept))).slice(0,6).map(w => `<span>${escape(conceptLabel(w.concept))} ×${w.multiplier.toFixed(2)}</span>`).join('') || '<span>Weaknesses hidden · use Discernment</span>';
     $('rqEnemyFigure').style.setProperty('--variant',VARIANTS[e.variant].color);
     $('rqEnemyFigure').dataset.variant = e.variant;
@@ -163,19 +236,14 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
       const actor = actors.querySelector(`[data-actor="${ally.id}"]`);
       actor.classList.toggle('rq-downed',ally.hp <= 0);
       actor.querySelector('figcaption').textContent = state.players.length > 1 ? ally.name : classes[ally.classId]?.name || 'Word Warden';
-      image(actor.querySelector('img'),`${ART}/players/${classes[ally.classId]?.art || 'wordwarden'}.png`,`${ally.name} · ${classes[ally.classId]?.name || 'Word Warden'}`,`${ART}/players/wordwarden.png`);
+      image(actor.querySelector('img'),sprite('players',classes[ally.classId]?.art || 'wordwarden'),`${ally.name} · ${classes[ally.classId]?.name || 'Word Warden'}`);
     }
-    image($('rqEnemyArt'),`${ART}/enemies/${e.art || e.id}.png`,e.name,`${ART}/enemies/dread-wraith.png`);
+    image($('rqEnemyArt'),sprite('enemies',e.art || e.id),e.name);
     $('rqArena').classList.toggle('rq-between',!battle);
     $('rqRoomPrompt').hidden = battle || state.events.some(e => e.effect === 'answer' && e.expiresAt > Date.now());
     $('rqRoomTitle').textContent = state.phase === 'path' ? 'The road divides' : state.phase === 'ended' ? 'The run is complete' : ROOM_NAMES[state.phase];
     $('rqRoomHint').textContent = state.phase === 'path' ? 'Choose your next destination.' : state.phase === 'ended' ? `Score ${state.score} · ${state.bosses} bosses defeated` : p.roomDone ? 'Ready. Open the room to continue when teammates finish.' : ROOM_HINTS[state.phase];
-    const context = [];
-    if (p.inspiration) context.push(`${conceptLabel(p.inspiration.category)} +30% (${p.inspiration.turns} verses)`);
-    if (p.challenge) context.push(p.challengeBroken ? 'Challenge lost: healing received' : 'Challenge: no healing · +40% gold');
-    if (selected && !rules.verseMap.has(refKey(selected))) selected = null;
-    $('rqSelected').textContent = selected ? `${displayRef(selected)} — ${selected.text}` : context.join(' · ') || (p.hp <= 0 ? 'Downed — wait for a teammate’s revival or victory.' : 'Match a weakness: correct = protected; wrong = enemy attack.');
-    $('rqSelected').title = [selected?.text,...context].filter(Boolean).join('\n');
+    renderSelection(p);
     $('rqHotbar').innerHTML = p.equipped.map((id,index) => {
       const a = ABILITIES[id], remaining = Math.max(0,(p.cooldowns[id] || 0) - p.turn);
       const spent = id === 'recall' ? p.battle.recallUsed : id === 'discernment' ? p.battle.discernmentUsed : id === 'challenge' ? p.challenge || p.battle.attacks > 0 : false;
@@ -191,11 +259,22 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     const body = $('rqDialogBody'), scroll = body.scrollTop;
     const focused = document.activeElement, focusedId = body.contains(focused) && focused.id;
     const draft = $('rqChallengeRef')?.value;
-    const titles = {menu:'Your journey',inventory:'Inventory & relics',abilities:'Three active slots',modifiers:'Run modifiers',history:'Recent combat history',room:'Choose your path',quiz:'Scripture trial',target:'Choose a target',class:'Choose your calling',scores:'Highscores',mastery:'Mastery library'};
+    dialog.dataset.panel = panel;
+    const titles = {menu:'Your journey',radiance:'Radiance',inventory:'Inventory & relics',abilities:'Three active slots',modifiers:'Run modifiers',history:'Recent combat history',room:'Choose your path',quiz:'Scripture trial',target:'Choose a target',class:'Choose your calling',scores:'Highscores',mastery:'Mastery library'};
     $('rqDialogTitle').textContent = titles[panel] || 'Scripture Quest';
     let html = '';
     if (panel === 'menu') {
       html = `<p>Level ${p.level} · ${p.xp}/${24+(p.level-1)*13} XP · Score ${state.score} · ${p.mastered.length} verses</p><div class="rq-card-grid">${button('Inventory & relics','inventory')}${button('Active abilities','abilities')}${button('Run modifiers','modifiers')}${button('Combat history','history')}${button('Highscores','scores')}${button('Mastery library','mastery')}${!coop ? button('Start a fresh solo run','restart') : ''}${button('Calling & character','class')}${button('Room / path','room',state.phase === 'battle')}${coop ? button('Reconnect','reconnect') : ''}${button('Return to lobby','exit')}</div><p class="rq-help">${coop ? 'The shared run saves after each committed action. Reopen this lobby to reconnect. A disconnected player does not block room progression after 60 seconds.' : 'Your run saves automatically on this device, including rooms and shops.'}</p><details><summary>How to play</summary><p>Choose a verse → submit. A verse matching any enemy weakness is correct and blocks the entire enemy response, including poison and boss attacks. Unmatched or resisted verses trigger the normal enemy response. Each verse is shared once per encounter. Weaknesses add damage; resisted verses still hit. Active abilities recharge through your successful verse attacks. Defeating an enemy revives downed teammates. If everyone falls, the run ends.</p><p>Any living teammate may choose the next path. Shops and rewards belong to each player. Choose Continue when finished. Use keys 1–3 for abilities outside text fields.</p></details><label class="rq-toggle"><input type="checkbox" id="rqReduceMotion" ${read(`${prefix}reduceMotion`,false) ? 'checked' : ''}> Reduce combat motion</label>`;
+    } else if (panel === 'radiance') {
+      const ready = p.radiance === RADIANCE.required, locked = busy || !ready || p.hp <= 0 || state.phase !== 'battle' || (coop && !connected);
+      const full = state.players.every(ally => ally.hp <= 0 || ally.shield >= RADIANCE.shieldCap);
+      const amount = wardAmount(state);
+      html = `<p><strong>${p.radiance || 0} / ${RADIANCE.required} matches</strong> · ${p.sunburst ? 'Sunburst is armed.' : ready ? 'Choose a power or save your charge for later.' : 'Match three verses in a row. A miss resets a partial charge.'}</p>
+        <div class="rq-card-grid">
+          ${card('Sunburst',`Your next matching verse deals ${RADIANCE.bonus}% more damage. A miss keeps it armed.`,button(p.sunburst ? 'Armed' : 'Arm Sunburst','spend',locked || p.sunburst,'data-choice="sunburst"'))}
+          ${card('Sanctuary',`Give ${amount} shield to ${state.players.length > 1 ? 'each standing party member' : 'yourself'}, up to ${RADIANCE.shieldCap}.`,button(full ? 'Shields full' : 'Cast Sanctuary','spend',locked || full,'data-choice="ward"'))}
+        </div>
+        <p class="rq-help">Your charge carries between rooms. Once full, it stays ready until you spend it. Using a power costs no turn.</p>`;
     } else if (panel === 'inventory') {
       const counts = new Map(); p.inventory.forEach(id => counts.set(id,(counts.get(id) || 0) + 1));
       html = `<p>◉ ${p.gold} gold · ${p.shield} shield</p><div class="rq-card-grid">${[...counts].map(([id,count]) => card(`${rules.items[id].icon} ${rules.items[id].name} ×${count}`,rules.items[id].desc,button('Use','item',busy || p.hp <= 0,`data-id="${id}"`))).join('') || '<p>No consumables yet. Battles and merchants provide more.</p>'}</div><h3>Relics</h3><div class="rq-card-grid">${p.relics.map(id => card(`${rules.relics[id].icon} ${rules.relics[id].name}`,rules.relics[id].desc,id === 'verse-insight' ? button('Gain 12 shield','insight',state.phase !== 'battle' || p.battle.insightUsed) : '')).join('') || '<p>No relics yet. Elite victories guarantee one.</p>'}</div>${p.quiz ? button('Take knowledge trial','quiz') : ''}`;
@@ -228,7 +307,11 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     $('rqDialogTitle').textContent = phase === 'path' ? 'Choose your path' : phase === 'ended' ? 'Your journey ends here' : ROOM_NAMES[phase] || 'Battle in progress';
     if (phase === 'battle') return '<p>Finish this encounter to open the next room.</p>';
     if (phase === 'ended') {
-      const examples = verses.filter(v => state.enemy.weaknesses.some(w => rules.tags(v).includes(w.concept))).slice(0,6);
+      const examples = [];
+      for (const verse of verses) {
+        if (state.enemy.weaknesses.some(w => rules.tags(verse).includes(w.concept))) examples.push(verse);
+        if (examples.length === 6) break;
+      }
       return `<p>Floor ${state.floor} · Score ${state.score} · ${state.bosses} bosses defeated</p>${button('Begin a new run','restart',busy)}${button('Return to lobby','exit')}<h3>Verses to remember</h3>${examples.map(v => card(displayRef(v),v.text)).join('')}`;
     }
     if (phase === 'path') return `<p>${coop ? 'Any living teammate may choose. The party travels together.' : 'Choose where your journey leads.'}</p><div class="rq-card-grid">${state.paths.map(path => card(ROOM_NAMES[path],ROOM_HINTS[path],button('Take this path','path',busy || p.hp <= 0,`data-path="${path}"`))).join('')}</div>${rules.classOptions(p).length ? button('New calling available','class') : ''}`;
@@ -267,6 +350,7 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     for (const timer of effectTimers) clearTimeout(timer);
     effectTimers.clear();
     $('rqEffects')?.replaceChildren();
+    root.querySelectorAll('.rq-struck').forEach(actor => actor.classList.remove('rq-struck'));
     root.querySelectorAll('.rq-answer-slot').forEach(slot => slot.replaceChildren());
   }
   function answerEffect(event) {
@@ -285,25 +369,84 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     fx.style.animationDuration = `${remaining}ms`;
     later(() => fx.remove(),remaining);
   }
+  const colors = {
+    faith:'#ffdf82', holy:'#fff4be', truth:'#d9fbff', wisdom:'#72dfff', courage:'#ffbb62', healing:'#8cf2b9',
+    poison:'#b5eb6c', fire:'#ff875e', fear:'#caadff', frost:'#a4e8ff', love:'#ffacc5', peace:'#8ce7fa',
+    victory:'#ffda75', sunburst:'#ffcf68', ward:'#7bdfff', charged:'#ffeeaa'
+  };
+  function impactPoint(figure,area) {
+    const box = figure.querySelector('img').getBoundingClientRect();
+    // object-fit: contain keeps small co-op sprites near the bottom of their lane.
+    return {x:box.left + box.width / 2 - area.left, y:box.bottom - Math.min(box.height,box.width * 1.6) / 2 - area.top};
+  }
   function effect(event) {
     if (!event.effect || !running) return;
     if (event.effect === 'answer') { answerEffect(event); return; }
-    const colors = {faith:'#ffe29a',holy:'#ffe29a',truth:'#ffffff',wisdom:'#78c7ff',courage:'#ffbb62',healing:'#8cf2b9',poison:'#9be165',fire:'#ff8557',fear:'#bf9ee8',frost:'#a4e8ff',victory:'#ffda75'};
-    const color = colors[event.effect] || '#ffe29a', layer = $('rqEffects');
-    if (layer.children.length >= 10) layer.firstElementChild.remove();
+    const enemy = event.target === 'enemy', victory = event.effect === 'victory', hit = event.amount != null && (enemy || event.amount <= 0);
+    const critical = event.critical || event.sunburst;
+    const hero = id => state.players.some(p => p.id === id) && root.querySelector(`[data-actor="${id}"]`);
+    const figure = enemy ? $('rqEnemyFigure') : hero(event.target);
+    if (!figure) return;
+    const layer = $('rqEffects'), area = layer.getBoundingClientRect();
+    const {x,y} = impactPoint(figure,area);
     const fx = document.createElement('div');
-    fx.className = `rq-fx ${event.target === 'enemy' ? 'rq-on-enemy' : 'rq-on-player'} ${event.effect === 'healing' ? 'rq-heal-fx' : event.effect === 'truth' ? 'rq-truth-fx' : event.effect === 'fear' ? 'rq-fear-fx' : event.effect === 'fire' ? 'rq-fire-fx' : event.effect === 'poison' ? 'rq-poison-fx' : 'rq-ring-fx'}`;
-    fx.style.setProperty('--fx',color);
-    fx.textContent = event.amount != null ? event.target === 'enemy' ? `${event.amount}` : `${event.amount > 0 ? '+' : ''}${event.amount}` : event.effect === 'victory' ? 'VICTORY' : '✦';
-    const figure = event.target === 'enemy' ? $('rqEnemyFigure') : root.querySelector(`[data-actor="${event.target}"]`);
-    if (figure) {
-      const area = layer.getBoundingClientRect(), actor = figure.querySelector('img').getBoundingClientRect();
-      fx.style.left = `${actor.left + actor.width / 2 - area.left}px`;
-      fx.style.top = `${actor.top + actor.height / 2 - area.top}px`;
+    fx.className = 'rq-impact-fx';
+    fx.dataset.target = event.target;
+    fx.dataset.kind = victory ? 'victory' : critical ? 'critical' : hit ? 'hit' : 'boon';
+    const tint = event.sunburst ? colors.sunburst : colors[event.effect] || (enemy ? '#ffe09b' : '#ff917e');
+    fx.style.setProperty('--tint',tint);
+    fx.style.left = `${victory ? area.width / 2 : x}px`;
+    fx.style.top = `${victory ? area.height / 2 : y}px`;
+    const reduced = root.classList.contains('rq-reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const siblings = Array.from(layer.children).filter(el => el.dataset.target === event.target && el.dataset.kind !== 'victory');
+    const delay = reduced ? 0 : victory ? 530 : (enemy ? 145 : hit ? 275 : 0) + Math.min(3,siblings.length) * 95;
+    fx.style.setProperty('--wait',`${delay}ms`);
+    fx.style.setProperty('--offset',`${!victory && siblings.length % 2 ? 23 : 0}px`);
+    // Only effects for committed attacks can draw a path. No animation changes
+    // game state or delays the next action, even when several allies act at once.
+    if (!reduced) {
+      const caster = enemy && hit && hero(event.playerId);
+      if (caster) {
+        const from = impactPoint(caster,area), beam = document.createElement('div');
+        beam.className = 'rq-beam';
+        beam.style.width = `${Math.hypot(x - from.x,y - from.y)}px`;
+        beam.style.setProperty('--angle',`${Math.atan2(y - from.y,x - from.x)}rad`);
+        fx.append(beam);
+      }
+      const burst = document.createElement('div');
+      burst.className = 'rq-burst';
+      const count = critical || victory ? 14 : 7;
+      for (let i=0; i<count; i++) {
+        const ray = document.createElement('i');
+        ray.style.setProperty('--angle',`${i * 360 / count + event.seq % 25}deg`);
+        ray.style.setProperty('--radius',`${(critical || victory ? 74 : 40) + (i % 3) * 10}px`);
+        burst.append(ray);
+      }
+      fx.append(burst);
     }
-    layer.appendChild(fx); later(() => fx.remove(),1000);
-    if (figure) { figure.classList.remove('rq-hit'); void figure.offsetWidth; figure.classList.add('rq-hit'); }
-    if (event.critical) { $('rqArena').classList.remove('rq-critical'); void $('rqArena').offsetWidth; $('rqArena').classList.add('rq-critical'); }
+    const label = document.createElement('strong');
+    const names = {victory:'Victory',charged:'✦',sunburst:'✦',ward:`+${event.amount}`};
+    const value = event.amount == null ? '✦' : event.amount === 0 ? 'Blocked' : enemy ? `−${event.amount}` : event.amount > 0 ? `+${event.amount}` : String(event.amount);
+    label.textContent = names[event.effect] || value;
+    if (event.sunburst || event.critical || event.effect === 'ward') {
+      const tag = document.createElement('small');
+      tag.textContent = event.sunburst ? 'Sunburst' : event.critical ? 'Critical' : 'Shield';
+      label.prepend(tag);
+    }
+    fx.append(label);
+    while (layer.childElementCount >= 12) layer.firstElementChild.remove();
+    layer.append(fx);
+    later(() => fx.remove(),delay + (victory ? 1780 : 1140));
+    if (!reduced && hit) {
+      const room = state.room.id;
+      later(() => {
+        if (room !== state.room.id || !figure.isConnected) return;
+        figure.classList.remove('rq-struck');
+        void figure.offsetWidth;
+        figure.classList.add('rq-struck');
+        later(() => figure.classList.remove('rq-struck'),330);
+      },delay);
+    }
   }
   async function activate(type,id) {
     if (type === 'ability') {
@@ -321,7 +464,11 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     const el = event.target.closest('[data-act]'); if (!el || el.disabled) return;
     const act = el.dataset.act;
     if (act === 'close') { closePanel(); return; }
-    if (['menu','inventory','abilities','modifiers','history','room','quiz','class','scores','mastery'].includes(act)) { openPanel(act); return; }
+    if (['menu','radiance','inventory','abilities','modifiers','history','room','quiz','class','scores','mastery'].includes(act)) { openPanel(act); return; }
+    if (act === 'spend') {
+      if (await send('radiance',{choice:el.dataset.choice}) && panel === 'radiance') closePanel();
+      return;
+    }
     if (act === 'select-verse') {
       selected = rules.verseMap.get(el.dataset.key); if (!selected || state.used[refKey(selected)]) return;
       $('rqReference').value = displayRef(selected);
@@ -351,7 +498,7 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
   });
   root.addEventListener('input',event => {
     const id = event.target.id;
-    if (id === 'rqReference') { selected = rules.parseReference(event.target.value); render(); return; }
+    if (id === 'rqReference') { selected = rules.parseReference(event.target.value); renderSelection(player()); return; }
     if (id === 'rqReduceMotion') { saveValue(`${prefix}reduceMotion`,event.target.checked); root.classList.toggle('rq-reduce-motion',event.target.checked); }
   });
   root.addEventListener('submit',async event => {
@@ -359,7 +506,9 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     event.preventDefault();
     if (event.target.id === 'rqChallengeForm') { await send(event.target.dataset.type,{answer:$('rqChallengeRef').value}); return; }
     const reference = $('rqReference').value;
-    if (await send('attack',{reference})) { selected = null; $('rqReference').value = ''; render(); }
+    if (await send('attack',{reference}) && $('rqReference').value === reference) {
+      selected = null; $('rqReference').value = ''; renderSelection(player());
+    }
   });
   root.addEventListener('keydown',event => {
     if (event.key === 'Escape' && dialog.open) { event.preventDefault(); closePanel(); return; }
@@ -406,7 +555,9 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
     accept(next || rules.create({...newRun(),names:[username]}));
   }
   function stop() {
-    persist(); startGeneration++; running = false; store?.close(); store = null; clearEffects();
+    // accept() has saved every committed turn. Writing again on exit could
+    // replace a newer solo save from another tab with this page's old state.
+    startGeneration++; running = false; store?.close(); store = null; clearEffects();
     if (dialog.open) closePanel();
     root.classList.remove('rq-view'); root.classList.add('hidden');
   }
@@ -414,3 +565,4 @@ export function installRoguelike({root,verses,enemies,books,classes,legacyItems,
   window.addEventListener('online',() => { if (running && coop && !connected) notice('Connection restored. Waiting for the shared run…'); });
   return {start,stop,rules,get state() { return state; }};
 }
+

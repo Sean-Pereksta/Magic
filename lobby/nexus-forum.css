@@ -1,0 +1,147 @@
+/* Community is scoped because game views share a document. */
+.nf{
+  --fg:var(--nx-text,#f7f7fb);--muted:var(--nx-sub,#adb0c1);--lime:var(--nx-lime,#c0fb62);
+  --panel:var(--nx-card,#191b23);--stroke:var(--nx-line,#30323e);
+  color:var(--fg);min-width:0;font-size:16px;line-height:1.5;overflow-wrap:anywhere;
+}
+.nf :is(h1,h2,h3,p){margin:0}
+.nf h1{font-size:clamp(1.8rem,3vw,2.5rem);letter-spacing:-.045em;line-height:1.13;font-weight:760}
+.nf h2{font-size:1.4rem;font-weight:720;letter-spacing:-.025em}
+.nf h3{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:12px 12px 18px}
+.nf small,.nf-sub{font-size:.94rem;color:var(--muted)}
+.nf svg{flex:none}
+.nf button{cursor:pointer;font:inherit;border:0;box-shadow:none;min-width:0;padding:0;background:none;color:inherit}
+.nf button:disabled{cursor:progress;opacity:.62}
+.nf :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.nf .nf-btn,.nf .nf-tools label{
+  display:inline-flex;justify-content:center;align-items:center;gap:10px;background:var(--panel);
+  padding:0 18px;min-height:48px;min-width:0;border:1px solid var(--stroke);border-radius:12px;
+  color:var(--fg);font-size:.96rem;font-weight:650;transition:background .2s ease,transform .2s ease;
+}
+.nf .nf-btn:hover,.nf .nf-item:hover{background:#ffffff09}
+.nf .nf-btn:active{transform:scale(.98)}
+.nf .nf-btn.nf-primary{background:var(--lime);color:#10170a;font-weight:730;border:0}
+.nf .nf-primary:hover{background:#d5ff94}
+.nf .nf-btn.chosen,.nf .nf-btn.nf-loved{color:var(--lime);background:#c0fb621a}
+.nf .nf-loved svg{fill:currentColor}
+.nf .nf-link.nf-btn{color:var(--lime);background:none;border:0;padding:0;flex-direction:row-reverse}
+.nf .nf-panel{background:var(--panel);border:1px solid var(--stroke);border-radius:18px}
+.nf .nf-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:164px;
+  padding:22px 36px;background:radial-gradient(circle at 65% 62%,#8852c83b,transparent 26%),linear-gradient(112deg,#282045,#22283f,#10393a);
+  border-radius:21px;border:1px solid #ffffff26;overflow:hidden;
+}
+.nf-banner p{font-size:1.1rem;color:#dbd8eb;margin-top:14px}
+.nf .nf-art{display:flex;justify-content:space-around;align-items:center;width:52%;gap:2%;flex:none}
+.nf .nf-hero-face{
+  display:block;width:15%;flex:none;aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 2px #141720,0 0 0 5px var(--ring),0 8px 25px #14131f93;
+  background:var(--sheet) var(--x) var(--y) / var(--cols) var(--rows) no-repeat;
+  position:relative;animation:nf-drift 6s infinite ease-in-out alternate;
+}
+.nf .nf-hero-face:nth-child(odd){animation-delay:-4s;width:12%}
+.nf .nf-hero-face:nth-child(3){width:17%;animation-delay:-2s}
+.nf .nf-hero-face:after{content:"";position:absolute;bottom:-10px;left:calc(50% - 7px);height:14px;width:14px;transform:rotate(45deg);background:var(--ring);border:3px solid var(--panel);box-shadow:0 0 0 2px var(--ring)}
+@keyframes nf-drift{from{transform:translateY(-7px)}to{transform:translateY(7px)}}
+.nf .nf-grid,.nf .nf-thread{display:grid;gap:28px;grid-template-columns:272px minmax(0,1fr);align-items:start;margin-top:30px}
+.nf .nf-menu{padding:16px 13px}
+.nf-menu>div+div{border-top:1px solid var(--stroke);padding-top:14px;margin-top:16px}
+.nf .nf-menu .nf-btn{width:100%;justify-content:start;padding:5px 12px;background:none;border:0;gap:14px;text-align:left;min-height:45px;font-weight:600}
+.nf .nf-menu .nf-btn:hover{background:#ffffff0b}
+.nf .nf-menu .chosen{background:#c0fb621a;color:var(--lime)}
+.nf .nf-menu .nf-link{justify-content:end}
+.nf .nf-menu .nf-sub{color:var(--muted)}
+.nf-menu img{width:42px;height:30px;border-radius:7px;object-fit:cover;object-position:right}
+.nf .nf-tools{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 30px}
+.nf .nf-tools label:first-child{flex:1 1 210px;max-width:432px;margin-right:auto}
+.nf :is(select,input,textarea){border:0;background:none;color:inherit;font:inherit;min-width:0;border-radius:6px;display:block;padding:4px 2px}
+.nf option{background:#191b23;color:var(--fg)}
+.nf .nf-tools input{width:100%;font-weight:450}
+.nf .nf-item{display:grid;align-items:center;gap:22px;padding:16px 18px;min-height:98px;
+  grid-template-columns:54px minmax(0,1fr) 70px 84px;border-top:1px solid #ffffff15;transition:background .2s}
+.nf .nf-item:last-child{border-bottom:1px solid #ffffff15}
+.nf .nf-item>small{text-align:right}
+.nf .nf-summary{display:flex;align-items:start;flex-direction:column;gap:5px;text-align:left;width:100%;height:100%;justify-content:center}
+.nf .nf-summary strong{font-size:1.12rem;line-height:1.32;font-weight:700;letter-spacing:-.012em}
+.nf .nf-summary strong svg,.nf .nf-summary em{color:var(--lime);margin-right:8px}
+.nf .nf-summary em{font-size:.8rem;font-style:normal}
+.nf .nf-summary b{color:#6de8cd;font-weight:600}
+.nf .nf-item:nth-child(4n+2) b{color:#ffcf70}
+.nf .nf-item:nth-child(4n+3) b{color:#c2a5ff}
+.nf .nf-item:nth-child(4n) b{color:#ffa980}
+.nf .nf-count{display:flex;align-items:center;gap:12px}
+.nf .nf-count svg,.nf .nf-dot svg,.nf .nf-tools label svg{color:var(--muted)}
+.nf .nf-avatar{display:grid;place-items:center;width:var(--avatar);height:var(--avatar);flex:none}
+.nf .nf-status{padding:28px 18px;color:var(--muted);border-radius:14px;background:var(--panel);margin-bottom:16px}
+.nf .nf-more{margin:12px auto;display:flex}
+.nf .nf-back,.nf .nf-post .nf-btn{padding:0;min-height:34px;background:none;border:0;color:var(--muted)}
+.nf .nf-topic{display:flex;align-items:center;gap:12px;margin:22px 0;flex-wrap:wrap}
+.nf .nf-topic h1{flex:1 1 540px;font-size:clamp(1.5rem,2.4vw,2.2rem)}
+.nf .nf-thread{grid-template-columns:minmax(0,1fr) minmax(240px,26%);gap:26px}
+.nf .nf-post{display:grid;grid-template-columns:62px minmax(0,1fr);gap:18px;align-items:start;margin-bottom:14px;padding:16px 28px}
+.nf .nf-post .nf-avatar{margin-top:10px}
+.nf .nf-post header,.nf-post footer,.nf-composer,.nf-popup header{display:flex;gap:15px;align-items:center}
+.nf .nf-post header{flex-wrap:wrap;gap:6px 14px}
+.nf .nf-post .nf-name{color:var(--fg);font-size:1.1rem;font-weight:750}
+.nf .nf-post .nf-dot,.nf-popup header button{margin-left:auto;display:grid;place-items:center;width:36px;height:36px}
+.nf .nf-post p{white-space:pre-wrap;line-height:1.6;margin:12px 0;font-size:1.04rem;color:#e5e6ef}
+.nf .nf-post footer{gap:26px}
+.nf .nf-post footer .nf-btn{min-width:45px}
+.nf .nf-post .nf-btn:hover,.nf .nf-link:hover{color:var(--lime)}
+.nf .nf-composer{padding:16px 27px;gap:22px}
+.nf .nf-composer textarea{flex:1;resize:vertical}
+.nf .nf-game{padding:12px 14px 24px;margin-bottom:38px}
+.nf .nf-cover{width:100%;aspect-ratio:2.15;border-radius:13px;object-fit:cover;object-position:right}
+.nf .nf-thread aside p{margin:12px 0}
+.nf .nf-game h2,.nf .nf-game p{margin:12px}
+.nf .nf-game .nf-primary{display:flex;margin:26px auto 0;width:calc(100% - 24px)}
+.nf.nf-popup{background:#1c1d26;color:var(--fg);border-radius:20px;border:1px solid #3c3d49;padding:26px;max-height:90dvh;width:min(540px,94vw);box-shadow:0 20px 80px #03040b66}
+.nf.nf-popup::backdrop{background:#03050cbf;backdrop-filter:blur(4px)}
+.nf-popup :is(label,form,.nf-actions){display:grid;gap:8px}
+.nf-popup :is(form,p,.nf-actions){margin-top:20px;gap:16px}
+.nf-popup :is(input,select,textarea){border-radius:10px;padding:10px;background:#111219;border:1px solid var(--stroke);width:100%;resize:vertical}
+@media(max-width:1080px){
+ .nf .nf-grid{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:18px}
+ .nf .nf-menu{padding:6px 8px;min-width:0}
+ .nf .nf-menu h3{display:none}
+ .nf-menu div{display:flex;align-items:center;overflow-x:auto;gap:6px}
+ .nf .nf-menu .nf-btn{width:auto;flex:none;gap:8px;font-size:.9rem}
+ .nf-menu>div+div{margin:4px 0 0;padding-top:4px}
+ .nf .nf-banner{min-height:135px;padding:18px 24px}
+ .nf .nf-thread{grid-template-columns:minmax(0,1fr)}
+ .nf .nf-thread aside .nf-game{display:flex;align-items:center;justify-content:space-between;padding:16px;gap:10px;flex-wrap:wrap}
+ .nf .nf-cover{width:110px}
+ .nf .nf-game .nf-primary{width:auto;margin:0}
+}
+@media(max-width:720px){
+ .nf .nf-banner{display:grid;gap:16px;padding:21px}
+ .nf .nf-art{width:min(98%,420px);margin:6px 0 14px}
+ .nf-banner p{font-size:.96rem;margin-top:8px}
+ .nf .nf-grid{gap:18px}
+ .nf .nf-tools{gap:8px;margin-bottom:18px}
+ .nf .nf-tools label:first-child{flex:1 0 100%;max-width:100%}
+ .nf .nf-tools :is(label,.nf-btn){flex:1;gap:6px;padding:0 8px;font-size:.85rem}
+ .nf .nf-tools select{font-size:.86rem}
+ .nf .nf-tools input{font-size:1rem}
+ .nf .nf-item{grid-template-columns:44px 1fr auto;gap:8px 13px;padding:14px 4px}
+ .nf .nf-item .nf-avatar{transform:scale(.8)}
+ .nf .nf-item .nf-summary{grid-column:2/-1}
+ .nf .nf-summary strong{font-size:1rem}
+ .nf .nf-item small{font-size:.8rem}
+ .nf .nf-count{font-size:.83rem;gap:6px;grid-column:2}
+ .nf .nf-topic{gap:8px;margin:16px 0}
+ .nf .nf-topic h1{margin-bottom:10px}
+ .nf .nf-thread{margin-top:12px}
+ .nf .nf-post{padding:14px 15px;display:block;position:relative}
+ .nf .nf-post .nf-avatar{position:absolute;top:6px;left:5px;margin:0;transform:scale(.68)}
+ .nf .nf-post header{padding-left:48px;min-height:42px;gap:4px 10px}
+ .nf .nf-post header small{font-size:.77rem}
+ .nf .nf-post p{font-size:1rem}
+ .nf .nf-composer{padding:12px;gap:10px;flex-wrap:wrap}
+ .nf .nf-composer textarea{flex-basis:100%}
+ .nf .nf-composer .nf-avatar{display:none}
+ .nf .nf-composer .nf-btn{margin-left:auto}
+ .nf .nf-post .nf-btn{min-height:40px}
+ .nf .nf-menu .nf-sub{display:inline-flex}
+}
+@media(prefers-reduced-motion:reduce){.nf *{transition:none!important;animation:none!important}}
+

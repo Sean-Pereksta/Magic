@@ -2,6 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAPS,TOWERS,ENEMIES,isCompleteLoadout } from './battlefield.mjs';
 import { choices, regionCards, displayCase, history, huntRecord, recap, presetMenu } from './menu.mjs';
+import { buildingCells, buildingIcon, cabinet } from './menu.mjs';
+import { readFileSync } from 'node:fs';
+
+test('all buildings have a unique icon in the Armory, fallback model and loadout',()=>{
+  assert.deepEqual([...buildingCells].sort(),Object.keys(TOWERS).sort());
+  const catalog=cabinet('building','wall');
+  const cells=new Set();
+  for(const [i,id] of buildingCells.entries()){
+    const art=buildingIcon(id);
+    const pos=art.match(/style="([^"]+)"/)[1];
+    assert.equal(pos,'--tile-x:'+i%8*100/7+'%;--tile-y:'+Math.floor(i/8)*100/3+'%');
+    assert.ok(catalog.includes(art)&&displayCase('building',id).includes(art),id);
+    cells.add(pos);
+  }
+  assert.equal(cells.size,32);
+  assert.equal(buildingIcon('unknown'),'');
+  const asset=readFileSync(new URL('./art/building-icons.webp',import.meta.url));
+  assert.equal(asset.toString('ascii',8,12),'WEBP');
+  assert.ok(asset.length>10000);
+});
 
 test('six strategies plus starter each equip a complete kit and classic excludes new buildings',()=>{
   const all=choices([],false);

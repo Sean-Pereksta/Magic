@@ -63,11 +63,21 @@ test('managed games use their own pack, port, settings and join endpoint', async
     assert.equal(manager.diagnostics(game).diagnosticsState, 'starting');
     const maxPlayers = id === 'mobamania' ? 6 : 4;
     children.get(id).emit('message', { type:'game-host-diagnostics', diagnostics: {
-      playerCount: 3, maxPlayers, tunnelRttMs: 121.4, directoryStatus: 'listed',
+      playerCount: 3, maxPlayers, tunnelRttMs: 121.4, directoryStatus: 'listed', joinable: true,
+      players:[{name:'Host',host:true,connected:true,ready:true,token:'private',id:'private-id'},
+        {name:'Guest',host:false,connected:false,ready:false},
+        {name:'Guest 2',host:'yes',ready:1}],
     } });
     assert.equal(manager.diagnostics(game).diagnosticsState, 'live');
     assert.equal(manager.diagnostics(game).metrics.playerCount, 3);
     assert.equal(manager.diagnostics(game).metrics.maxPlayers, maxPlayers);
+    assert.equal(manager.diagnostics(game).metrics.joinable, true);
+    assert.deepEqual(manager.diagnostics(game).metrics.players, [
+      {name:'Host',host:true,connected:true,ready:true},
+      {name:'Guest',host:false,connected:false,ready:false},
+      {name:'Guest 2'}
+    ]);
+    assert.equal(manager.status(game).players, undefined);
     assert.equal(manager.diagnostics(game).metrics.tunnelRttMs, 121.4);
     assert.equal(manager.diagnostics(game).metrics.directoryStatus, 'listed');
     children.get(id).emit('message', { type:'game-host-status', status:'starting', resetDiagnostics:true });

@@ -78,6 +78,7 @@ export function createTrashTacticsServer({
   return {
     server,
     getStatus:multiplayer.managedStatus,
+    getRoster:multiplayer.managedRoster,
     setPublicUrl(value) {
       const origin=community ? quickTunnelOrigin(value) : null;
       if (!origin) return false;

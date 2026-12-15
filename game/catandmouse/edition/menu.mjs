@@ -1,4 +1,4 @@
-import { TOWERS, MAPS, ENEMIES, DIFFICULTIES, isCompleteLoadout, STARTER_LOADOUT } from './battlefield.mjs';
+import { TOWERS, MAPS, ENEMIES, DIFFICULTIES, hasEightBuildings, normalizeLoadout, SOLID_WALLS, wallCount, STARTER_LOADOUT } from './battlefield.mjs';
 import { generateWorld } from './worlds.mjs';
 import { HUNT_RULES } from './hunters.mjs';
 
@@ -16,22 +16,24 @@ const glyphs = {
   paw:'M7 20q-4-1 0-6l3-3q2-2 4 0l3 3q4 5 0 6L12 19zM4 8q-3 0-1 3t1-3M20 8q3 0 1 3t-1-3M8 3q-2 0-1 4t1-4M16 3q2 0 1 4t-1-4',
   tools:'M3 6h11M19 6h2M3 12h3M11 12h10M3 18h9M17 18h4M14 4h5v4h-5zM6 10h5v4H6zM12 16h5v4h-5z',
   arrow:'M4 12h16M14 6l6 6-6 6',
-  gate:'M3 21V10Q4 2 12 2t9 8v11H3ZM7 21V10q0-4 5-4t5 4v11M12 6v15M7 13h10',
-  watchtower:'M5 8l7-6 7 6H5ZM7 8v6h10V8M9 14L6 22M15 14l3 8M8 18h8M12 10v2',
-  alarm:'M3 18q3-2 3-8a6 6 0 1 1 12 0q0 6 3 8H3ZM10 20q2 3 4 0M12 2v2',
-  diffuser:'M6 21v-7l2-3h8l2 3v7H6ZM9 11V8h6v3M7 5q2-3 5-1t6-2M9 17h6',
-  decoy:'M2 9h6l6-5v16l-6-5H2zM17 9q3 3 0 6M20 6q5 6 0 12',
-  storage:'M3 20h18V10q0-4-5-4H8q-5 0-5 4zM3 12h7v3h4v-3h7M8 6v6M16 6v6',
-  tunnel:'M2 20V10a10 8 0 0 1 20 0v10zM6 20v-9a6 5 0 0 1 12 0v9M12 2v4M2 11h4M18 11h4M9 20l2-6M15 20l-2-6',
-  barracks:'M2 19l10-16 10 16H2ZM9 19l3-7 3 7M9 3l3 4 3-4',
-  medical:'M8 3h8v5h5v8h-5v5H8v-5H3V8h5z',
-  command:'M6 22V2q5-1 8 1t7 0v10q-3 1-7 0t-8 0',
-  workshop:'M4 20l8-8a6 6 0 0 1 6-9l-4 4 3 3 4-4a6 6 0 0 1-7 9l-7 7z',
-  canopy:'M2 18q5-4 13-12M6 15Q2 5 20 3q0 18-13 14M13 10h5M10 10V6',
-  lookout:'M2 12q10-15 20 0-10 15-20 0zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
-  depot:'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9M8 5l9 5v4',
-  burrow:'M2 18h20Q12-7 2 18ZM8 18q4-10 8 0M12 6V3M18 8l3-3M6 8L3 5',
 };
+
+// Explicit coordinates keep the artwork stable if the catalog is reordered.
+export const buildingCells = Object.freeze([
+  'wall','turret','generator','rocket','repair','acorn','web','rabbit',
+  'flea','barricade','ultra-wall','tesla','laser','shield','slime','drum',
+  'farm','gate','watchtower','alarm','diffuser','decoy','storage','tunnel',
+  'barracks','medical','command','workshop','canopy','lookout','depot','burrow',
+]);
+export function buildingIcon(id) {
+  const cell = buildingCells.indexOf(id);
+  if (cell<0) return '';
+  const tier = SOLID_WALLS.indexOf(id)+1;
+  return `<span class="kit-art" aria-hidden="true" data-building="${id}" data-role="${TOWERS[id].role}" style="--tile-x:${cell%8*100/7}%;--tile-y:${Math.floor(cell/8)*100/3}%">${tier?`<i>${['','I','II','III'][tier]}</i>`:''}</span>`;
+}
+export function wallSummary(kit) {
+  return `<div class="wall-summary"><b>${wallCount(kit)} wall types</b><span>Keep at least two. Gates are extra.</span></div>`;
+}
 export const icon = id => `<svg class="hunt-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${glyphs[id] || glyphs.tower}"/></svg>`;
 const uiButton = (action,id,label,style='') => `<button type="button" class="secondary ${style}" data-action="${action}">${icon(id)}<span>${label}</span></button>`;
 export const home = () => `<canvas id="title-scene" aria-hidden="true" hidden></canvas>
@@ -54,15 +56,16 @@ export const home = () => `<canvas id="title-scene" aria-hidden="true" hidden></
 
 export const presets = {
   'Starter': [...STARTER_LOADOUT],
-  'The Fortress': ['wall','gate','turret','barricade','generator','repair','shield','rocket'],
-  'The Ghost': ['wall','turret','generator','canopy','diffuser','decoy','alarm','burrow'],
-  'The Commander': ['gate','rabbit','flea','barracks','generator','command','medical','drum'],
-  'The Industrialist': ['turret','wall','generator','farm','storage','workshop','depot','repair'],
-  'The Trapper': ['wall','web','generator','slime','turret','tesla','acorn','decoy'],
-  'The Hunter': ['turret','generator','gate','laser','rocket','drum','web','repair'],
+  'The Fortress': ['wall','gate','turret','ultra-wall','generator','repair','shield','rocket'],
+  'The Ghost': ['wall','turret','generator','canopy','diffuser','decoy','barricade','burrow'],
+  'The Commander': ['gate','rabbit','wall','barracks','generator','command','medical','barricade'],
+  'The Industrialist': ['turret','wall','generator','farm','storage','workshop','depot','barricade'],
+  'The Trapper': ['wall','web','generator','slime','turret','barricade','acorn','decoy'],
+  'The Hunter': ['turret','generator','wall','laser','rocket','ultra-wall','web','repair'],
 };
 export function choices(saved,classic) {
-  return [...Object.entries(presets),...saved.map(s=>[s.name,s.kit])].filter(([,kit])=>isCompleteLoadout(kit)&&!(classic&&kit.some(id=>TOWERS[id].hunt)));
+  const custom=saved.filter(s=>hasEightBuildings(s?.kit)).map(s=>[s.name,normalizeLoadout(s.kit)]);
+  return [...Object.entries(presets),...custom].filter(([,kit])=>!classic||!kit.some(id=>TOWERS[id].hunt));
 }
 export function presetMenu(saved,classic) {
   return `<label class="preset-line">Load a preset<select id="kit-preset"><option value="">Choose a kit…</option>${choices(saved,classic).map(([name],i)=>`<option value="${i}">${html(name)}</option>`).join('')}</select></label>`;
@@ -117,7 +120,7 @@ export function displayCase(category, id) {
       [(def.hp*DIFFICULTIES.normal.catHpMultiplier*HUNT_RULES.normal.hp).toLocaleString('en-US'),'Normal HP'],
       [HUNT_RULES.normal.sprint,'Sprint'],[Math.ceil(def.damage*HUNT_RULES.normal.power),'Claw'],
     ] : [[def.hp,'Base health'],[def.speed,'Speed'],[def.damage,'Damage']];
-  return `<div class="specimen"><div class="turntable"><canvas id="specimen"></canvas><span>${icon(building?id:'paw')}</span></div>
+  return `<div class="specimen"><div class="turntable"><canvas id="specimen"></canvas><span class="static-model">${building?buildingIcon(id):icon('paw')}</span></div>
     <div><span class="eyebrow">${html(def.role||'FIELD NOTES')}</span>
     <h2>${html(building?def.name:foeName(id))}</h2>
     <p>${html(building?def.description:enemies[id]?.[1])}</p>
@@ -126,8 +129,9 @@ export function displayCase(category, id) {
 }
 export function cabinet(category, id) {
   const building=category==='building';
-  return `<div class="cabinet"><div class="book-list" role="group" aria-label="${building?'Buildings':'Enemies'}">
-    ${Object.entries(building?TOWERS:ENEMIES).map(([key,def])=>`<button type="button" data-spec="${key}" class="secondary" aria-pressed="${id===key}">${icon(building?key:'paw')}${html(def.name||foeName(key))}</button>`).join('')}
+  const entries=building ? [...SOLID_WALLS,'gate',...buildingCells.filter(k=>!SOLID_WALLS.includes(k)&&k!=='gate')] : Object.keys(ENEMIES);
+  return `<div class="cabinet${building?' buildings':''}"><div class="book-list" role="group" aria-label="${building?'Buildings':'Enemies'}">
+    ${entries.map(key=>`<button type="button" data-spec="${key}" class="secondary" aria-pressed="${id===key}">${building?buildingIcon(key):icon('paw')}<span>${html(building?TOWERS[key].name:foeName(key))}</span></button>`).join('')}
     </div><div id="specimen-wrap">${displayCase(category,id)}</div></div>`;
 }
 

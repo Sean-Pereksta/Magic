@@ -230,6 +230,13 @@ export function createRoom({
     if (stage === 'playing') runMatch(at);
   }
 
+  // Match the gateway occupancy definition. Spectators and queued members
+  // have no reserved seat and are counted separately.
+  function getRoster(at = clock()) {
+    return [...participants.values()].filter(member => member.seatId && connected(member, at))
+      .map(member => ({ name: member.name, host: member.token === leader, connected: true, transport: 'poll' }));
+  }
+
   function getStatus(at = clock()) {
     const players = [...participants.values()].filter(member => member.seatId && connected(member, at)).length;
     return {
@@ -412,5 +419,5 @@ export function createRoom({
     participants.clear();
   }
 
-  return { advance, authenticate, snapshot, join, command, getStatus, subscribe, close };
+  return { advance, authenticate, snapshot, join, command, getStatus, getRoster, subscribe, close };
 }

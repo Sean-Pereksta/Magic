@@ -163,6 +163,22 @@
           <a href="/hub/download.html" target="_top">Download Game Hub <span>Windows x64 ↓</span></a>
         </aside>`;
         html=html.replace(main,main+desktopDownload).replace('</head>','<link rel="stylesheet" href="/hub/download-panel.css"></head>');
+        if(html.includes('catnmice-arcade:v1')){
+          html=html.replace('</head>',`
+            <link rel="preload" as="image" href="./assets/nexus/chase.webp">
+            <link rel="modulepreload" href="./nexus.mjs?v=2">
+            <link rel="stylesheet" href="./nexus.css?v=2">
+            <link rel="stylesheet" href="./nexus-identity.css?v=2">
+            <link rel="stylesheet" href="./nexus-forum.css?v=1">
+            <link rel="icon" href="./assets/nexus/logo.svg"></head>`)
+            .replace('</main>',`<section class="view" id="view-rankings" aria-label="Rankings"></section>
+              <section class="view" id="view-forum" aria-label="Community forum"></section></main>`)
+            .replace('<div id="accountGateModal"',`<div id="nxGame" class="modal" hidden>
+              <div class="modal-head"><div class="modal-title">Choose how to play</div><button class="modal-close" data-close-modal>×</button></div>
+              <div class="modal-body"></div></div><div id="accountGateModal"`)
+            .replace('srcset="./assets/arcade-hub/arcade-universe-mobile.webp"','srcset="./assets/nexus/chase.webp"')
+            .replace(/src="\.\/assets\/arcade-hub\/arcade-universe.webp" srcset="[^"]+"/,'src="./assets/nexus/chase.webp"');
+        }
         const patch=html.includes('catnmice-arcade:v1')?'':'<script src="./lobby-catalog-organization.js?v=6" defer><\/script>';
         html=html.includes("</body>")?html.replace("</body>",patch+"</body>"):html+patch;
         document.open();

@@ -68,7 +68,7 @@ function start({root,bundled,data,ready,startupFailed}){
   // games, a stale static download must never hide the new bundled edition.
   const installed=g=>usesLocalHost(g.id)||supportsServerManager(g.id)||g.id==='lastsignal'
     ? !!localPack(g.id) : !!validPack(g.id,packSpec(g.id),installedDir(g.id));
-  const publicProfile=({id,name,guest,avatar,username})=>({id,name,guest,avatar,username});
+  const publicProfile=({id,name,guest,avatar,username,portrait,border})=>({id,name,guest,avatar,username,portrait,border});
   let lib,open,model,clientFactory,online=false,updateCheck=null;
   const notify=()=>{if(lib && !lib.isDestroyed())lib.webContents.send('changed');};
   const snapshots=new Map(),openingSessions=new Map(),activities=new Map(),inFlight=new Map(),launching=new Set(),touched=new Set();
@@ -82,7 +82,7 @@ function start({root,bundled,data,ready,startupFailed}){
     return busy(id)||manager.busy(id)||(id?localGames.has(id):localGames.size>0)||Array.from(nativeGames.values()).some(entry=>!id||entry.id===id);
   }
   function profileChanged(p,s){
-    p.username=s.username;p.name=s.name||s.username;p.guest=false;p.avatar=s.avatar;
+    p.username=s.username;p.name=s.name||s.username;p.guest=false;p.avatar=s.avatar;p.portrait=s.portrait;p.border=s.border;
     if(Array.isArray(s.favorites))p.favorites=s.favorites.filter(id=>catalog.games.some(g=>g.id===id));
     const ids=(s.recent||[]).map(x=>typeof x==='string'?x:x.key).filter(Boolean);
     p.recent=[...new Set([...(p.recent||[]),...ids])].slice(0,12);
@@ -370,7 +370,7 @@ function start({root,bundled,data,ready,startupFailed}){
     }catch(e){closeLocal();throw e;}finally{launching.delete(id);}
   }
   function profileChangedIfNeeded(p,s){
-    if(p.name!==s.name || p.avatar!==s.avatar || JSON.stringify(p.favorites)!==JSON.stringify(s.favorites) || s.recent?.some(r=>!p.recent.includes(typeof r==='string'?r:r.key)))profileChanged(p,s);
+    if(p.name!==s.name || p.avatar!==s.avatar || p.portrait!==s.portrait || p.border!==s.border || JSON.stringify(p.favorites)!==JSON.stringify(s.favorites) || s.recent?.some(r=>!p.recent.includes(typeof r==='string'?r:r.key)))profileChanged(p,s);
   }
   function saveSignedIn(pending,s){
     let p=state.profiles.find(p=>!p.guest&&p.username===s.username);
@@ -470,13 +470,15 @@ function start({root,bundled,data,ready,startupFailed}){
       }
       case 'community':{
         let url=LOBBY,initial;
-        if(d.section==='profile')initial='(()=>{const el=document.querySelector(\'[data-view="profile"]\');if(!el)return false;el.click();return true})()';
+        if(['profile','forum','rankings'].includes(d.section) && !d.id)url=LOBBY+'#'+d.section;
         else if(d.section==='ranked' && ['bannerlands','cat','catandmouse'].includes(d.id))url=SITE+'/hub/ranked.html?game='+(d.id==='cat'?'catandmouse':d.id);
         else if(['ranked','rankings'].includes(d.section) && d.id==='trashtactics')return playWeb(known(d.id),profile(),'online','web');
         else if(d.section==='lobbies'&&d.id)return playWeb(known(d.id),profile(),undefined,'web');
         else if(d.section==='lobbies')url=LOBBY+'#live-lobbies';
         else if(d.section!=='rankings')throw Error('Unknown community destination.');
-        await open({title:'Catnmice · '+d.section,url,initial,player:profile(),session:session.fromPartition(profile().partition)});return;
+        const player=profile();
+        await open({title:'Catnmice · '+d.section,url,initial,player,session:session.fromPartition(player.partition),
+          onProfile:s=>{if(s.username===player.username)profileChangedIfNeeded(player,s);}});return;
       }
       case 'linkGuest':{
         const p=profile();if(p.guest)throw Error('Sign in first.');
@@ -531,3 +533,4 @@ function start({root,bundled,data,ready,startupFailed}){
   }).catch(e=>{if(startupFailed?.(e))return;dialog.showErrorBox('Catnmice Game Hub',e.message);app.exit(1);});
 }
 module.exports={start};
+

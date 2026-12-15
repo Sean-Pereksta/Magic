@@ -119,15 +119,17 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     if(electric){ring(a,'#8deaff',pixels,at+50,420);particles(a,'#b5f4ff',8,{at:at+30,radius:pixels});}
     audio.play('explosion',{delay:Math.max(0,at-now())/1000,power:rank===3?1.15:1});
   }
-  function lightning(a,b,{at=now(),color='#a1e7ff',rank=1}={}){
-    spawn('lightning',a,b,{start:at,duration:260,color,rank,priority:3});
+  function lightning(a,b,{at=now(),color='#a1e7ff',rank=1,overhead=null}={}){
+    spawn('lightning',a,b,{start:at,duration:260,color,rank,priority:3,overhead});
     spawn('hit',b,b,{start:at,duration:250,color,radius:cell*.45,priority:2});
     particles(b,color,7,{at,radius:cell*.6});audio.play('lightning',{delay:Math.max(0,at-now())/1000});
   }
   function storm(a,targets,{radius=1,at=now(),rank=1}={}){
     const cloud={x:a.x,y:Math.max(cell*.25,a.y-cell*1.25)},pixels=Math.max(cell*.7,radius*stride);
-    spawn('cloud',cloud,cloud,{start:at,duration:1100,radius:pixels,rank,priority:3});
-    lightning(cloud,a,{at:at+65,rank});
+    // Sprite art offsets the cloud up the screen. Keep the actual ground
+    // anchor for 3D so rotating the board never shifts the strike sideways.
+    spawn('cloud',cloud,cloud,{start:at,duration:1100,radius:pixels,rank,priority:3,overhead:a});
+    lightning(cloud,a,{at:at+65,rank,overhead:a});
     // Arcs connect only simulation-provided damaged targets.
     let previous=a;for(const target of targets.slice(0,6)){lightning(previous,target,{at:at+85,rank});previous=target;}
   }
@@ -324,14 +326,21 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
   function syncFields(battle,wallTime=Date.now(),time=now()){
     const live=new Set(),units=battle?.units||[],aliveSources=new Set(units.filter(u=>u.hp>0).map(u=>u.id));
     const fieldStyle=kind=>kind==='lightning-field'?{family:kind,color:'#80dfff'}:kind==='blood-field'?{family:kind,color:'#b94d65'}:kind==='rupture'?{family:kind,color:'#ac906b'}:{family:'toxic',color:'#91ca64'};
-    const entries=[...(battle?.temporalFields||[]).map(f=>({...f,family:'temporal',color:'#b6a3f1'})),...(battle?.toxic||[]).map(f=>({...f,family:'toxic',color:'#91ca64'})),...(battle?.acid||[]).map(f=>({...f,family:'toxic',color:'#b2d874'})),...(battle?.wards||[]).map(f=>({...f,family:'ward',color:'#8cceff'})),...(battle?.comboFields||[]).map(f=>({...f,...fieldStyle(f.kind),requiresSource:false}))];
+    const entries=[
+      ...(battle?.poison||[]).map(f=>({...f,family:'toxic',color:'#5bec92'})),
+      ...(battle?.temporalFields||[]).map(f=>({...f,family:'temporal',color:'#b6a3f1'})),
+      ...(battle?.toxic||[]).map(f=>({...f,family:'toxic',color:'#91ca64'})),
+      ...(battle?.acid||[]).map(f=>({...f,family:'toxic',color:'#b2d874'})),
+      ...(battle?.wards||[]).map(f=>({...f,family:'ward',color:'#8cceff'})),
+      ...(battle?.comboFields||[]).map(f=>({...f,...fieldStyle(f.kind),requiresSource:false}))
+    ];
     for(const field of entries.slice(-32)){
       if(field.until&&field.until<=wallTime||field.hp!=null&&field.hp<=0||field.requiresSource!==false&&field.sourceId&&!aliveSources.has(field.sourceId))continue;
       const key=field.id||[field.family,field.x,field.y,field.p,field.sourceId].join(':');live.add(key);
       const position=point(field.x,field.y),radius=Math.max(.35,finite(field.radius,.5))*stride;
       let item=persistent.get(key);
       if(!item){item={family:field.family,...position,x2:position.x,y2:position.y,start:time,duration:100000,radius,color:field.color,depth:'ground',seed:hash(key),priority:2,rank:field.fracture?3:1,field:true};persistent.set(key,item);}
-      item.radius=radius;
+      item.radius=radius;item.color=field.color;
     }
     // Buffs and debuffs belong to their recipients, never an aura-sized disc on
     // the caster. They follow the unit's presentation position while it moves.
@@ -352,7 +361,7 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     }
     for(const key of persistent.keys())if(!live.has(key))persistent.delete(key);
   }
-  function step(time=now()){
+  function step(time=now(),drawCanvas=true){
     if(destroyed)return;
     // A death may precede its attack event in the same authoritative batch.
     // Resolve these cues after the complete batch establishes flight deadlines.
@@ -374,6 +383,7 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     lastMeasured=time;pool.prune(time);
     for(const item of persistent.values())if(item.attached){const location=positionFor(item.sourceId);if(location&&Number.isFinite(location.x)&&Number.isFinite(location.y)){const position=point(location.x,location.y,item.size);Object.assign(item,position,{x2:position.x,y2:position.y});}}
     for(const [id,deadline] of deadlines)if(time>deadline+1200)deadlines.delete(id);
+    if(!drawCanvas)return;
     if(quality()==='low'&&lastFrame&&time-lastFrame<30)return;
     lastFrame=time;resize();
     for(const surface of surfaces){
@@ -386,7 +396,11 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
   function clear(){pool.clear();seen.clear();deadlines.clear();persistent.clear();deferred.clear();audio.clear();for(const s of surfaces)s.context?.clearRect(0,0,width,height);}
   function destroy(){clear();destroyed=true;audio.destroy();for(const s of surfaces)s.canvas.remove();surfaces.length=0;}
   resize();
-  return {event,step,configure,syncFields,clear,destroy,unlockAudio:()=>audio.unlock(),impactDeadline:id=>deadlines.get(id)||0,get projectiles(){return pool.active.filter(e=>['bullet','missile','emp','acid','orb'].includes(e.family)).map(e=>({...e}));},get attachments(){return [...persistent.values()].filter(e=>e.attached).map(e=>({...e}));},get quality(){return quality();},get settings(){return {...settings};},get stats(){return {active:pool.active.length,free:pool.free.length,dropped:pool.dropped,persistent:persistent.size,seen:seen.size,voices:audio.activeVoices,quality:quality()};},pool};
+  function* visibleEffects(time){
+    for(const effect of persistent.values())if(time>=effect.start)yield effect;
+    for(const effect of pool.active)if(time>=effect.start)yield effect;
+  }
+  return {event,step,visibleEffects,configure,syncFields,clear,destroy,unlockAudio:()=>audio.unlock(),impactDeadline:id=>deadlines.get(id)||0,get projectiles(){return pool.active.filter(e=>['bullet','missile','emp','acid','orb'].includes(e.family)).map(e=>({...e}));},get attachments(){return [...persistent.values()].filter(e=>e.attached).map(e=>({...e}));},get quality(){return quality();},get settings(){return {...settings};},get stats(){return {active:pool.active.length,free:pool.free.length,dropped:pool.dropped,persistent:persistent.size,seen:seen.size,voices:audio.activeVoices,quality:quality()};},pool};
 }
 
 function circle(ctx,x,y,r,fill,stroke){ctx.beginPath();ctx.arc(x,y,Math.max(.1,r),0,TAU);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}

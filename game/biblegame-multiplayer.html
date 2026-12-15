@@ -1,52 +1,420 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>📖 Bible Game — Multiplayer</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta charset="utf-8">
+<title>Bible Game · Multiplayer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081120">
 <style>
-  :root{--bg:#fffaf5;--ink:#0f172a;--muted:#64748b;--panel:#fff;--br:#eadfce;--accent:#7c3aed;--accent2:#5b21b6;--good:#16a34a;--bad:#ef4444;--warn:#f59e0b;--shadow:0 10px 30px rgba(2,6,23,.09);--radius:14px}
-  *{box-sizing:border-box}body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:radial-gradient(circle at top,#fef9c3,#fffaf5);color:var(--ink)}button,input,select{font:inherit}.hidden{display:none!important}.wrap{max-width:930px;margin:0 auto;padding:10px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px}.brand{display:flex;align-items:center;gap:8px;min-width:0}.logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:#ede9fe;border:1px solid #ddd6fe;font-size:20px;box-shadow:0 4px 10px rgba(79,70,229,.18)}.title{font-weight:950;font-size:1rem}.muted{color:var(--muted)}.sm{font-size:.88rem}.subtitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58vw}.panel{background:linear-gradient(145deg,#fff,#fff7ed);border:1px solid var(--br);border-radius:var(--radius);box-shadow:var(--shadow);padding:11px;margin-bottom:10px}.pill,.badge{display:inline-flex;gap:6px;align-items:center;padding:6px 9px;border-radius:999px;border:1px solid var(--br);background:#fff;font-weight:800}.badge{border-color:#ddd6fe;background:#f5f3ff;color:#3730a3}.pill.good{color:#166534;border-color:#bbf7d0;background:#f0fdf4}.pill.warn{color:#92400e;border-color:#fde68a;background:#fffbeb}.pill.bad{color:#991b1b;border-color:#fecaca;background:#fff1f2}.btn,.ghost{appearance:none;cursor:pointer;border-radius:11px;padding:9px 12px;min-height:40px;font-weight:900}.btn{border:0;background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(124,58,237,.28)}.btn:hover:not(:disabled){background:var(--accent2)}.ghost{background:#fff;border:1px solid var(--br);color:var(--ink)}.btn:disabled,.ghost:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}.small{padding:7px 10px;min-height:34px}.scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:8px}.score-card{--rank:#7c3aed;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:center;border:1px solid color-mix(in srgb,var(--rank) 32%,#e5e7eb);border-radius:14px;padding:10px;background:linear-gradient(135deg,#fff,color-mix(in srgb,var(--rank) 7%,#fff));box-shadow:0 5px 14px rgba(15,23,42,.08)}.score-card.me{outline:3px solid color-mix(in srgb,var(--rank) 18%,transparent)}.place{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#fff;border:1px solid #e2e8f0;font-weight:1000}.player-name{font-weight:950;color:var(--rank);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rank-text{font-size:.73rem;color:#475569;font-weight:800}.score-value{text-align:right}.score-value b{display:block;font-size:1.5rem}.score-value span{font-size:.65rem;text-transform:uppercase;color:var(--muted);font-weight:900}.vote-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}.vote-card{border:1px solid var(--br);border-radius:12px;padding:10px;background:#fff;display:flex;gap:8px;justify-content:space-between;align-items:center;text-align:left;cursor:pointer;box-shadow:0 3px 9px rgba(148,163,184,.13)}.vote-card .left{display:grid;gap:2px}.vote-card.mine{border-color:#7c3aed;background:#faf5ff;box-shadow:0 0 0 3px rgba(124,58,237,.12)}.vote-card.leader{border-color:#a78bfa}.book-setup{margin-top:12px;padding-top:11px;border-top:1px solid var(--br)}.book-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}.book-mode-card{border:1px solid var(--br);border-radius:11px;padding:9px;background:#fff;display:grid;gap:3px;text-align:left;cursor:pointer}.book-mode-card.active{border-color:#7c3aed;background:#faf5ff}.book-choice{margin-top:8px;padding:9px;border:1px solid #ddd6fe;border-radius:11px;background:#faf5ff}.book-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:7px}.book-controls select[multiple]{min-height:170px}.book-status{display:grid;gap:5px;margin-top:8px}.book-status-row{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:9px;background:#fff;font-size:.82rem}.verse-box{padding:13px;border:1px solid var(--br);border-radius:12px;background:#fff;box-shadow:0 4px 10px rgba(148,163,184,.14)}.verse-text{font-size:1.04rem;line-height:1.52}.inputs{display:grid;grid-template-columns:1.2fr .5fr .5fr auto;gap:6px;margin-top:8px}select,input[type="number"],input[type="text"]{width:100%;padding:9px;border:1px solid var(--br);border-radius:10px;font-size:16px;outline:none;background:#fff;color:var(--ink)}select:focus,input:focus{border-color:#c4b5fd;box-shadow:0 0 0 3px rgba(124,58,237,.13)}.category-box{margin-top:8px;padding:15px;border:1px solid #c4b5fd;border-radius:14px;background:radial-gradient(circle at 50% 0,rgba(124,58,237,.12),transparent 60%),#faf5ff;text-align:center}.category-label{font-size:clamp(1.55rem,5vw,2.7rem);font-weight:1000;color:#5b21b6;letter-spacing:-.035em;text-transform:uppercase}.category-hint{margin:6px auto 12px;max-width:700px;color:#6b7280;line-height:1.42}.category-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;max-width:650px;margin:0 auto}.category-match{margin-top:7px;font-size:.78rem;color:#166534;font-weight:850}.teams-bar{display:flex;justify-content:space-between;gap:8px;align-items:center}.stage{margin:8px 0;padding:9px 10px;border-radius:11px;border:1px solid #ddd6fe;background:#faf5ff;font-weight:850}.stage.reading{border-color:#bae6fd;background:#f0f9ff;color:#075985}.stage.discuss{border-color:#fde68a;background:#fffbeb;color:#92400e}.stage.final{border-color:#fecaca;background:#fff1f2;color:#991b1b}.chat{margin-top:8px;border:1px solid var(--br);border-radius:12px;background:#fff;padding:8px}.chatlog{display:grid;gap:5px;max-height:170px;overflow:auto;margin:7px 0}.bubble{padding:7px 9px;border-radius:9px;background:#f8fafc;border:1px solid #eef2f7;font-size:.88rem}.bubble.mine{background:#faf5ff;border-color:#ddd6fe}.bubble small{display:block;color:var(--muted);margin-bottom:2px}.mc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:8px}.mc-btn{border:1px solid var(--br);background:#fff;border-radius:10px;padding:10px;cursor:pointer;text-align:left}.mc-btn.selected{outline:3px solid #c4b5fd;background:#faf5ff}.notice{margin-top:7px;font-weight:800;padding:8px 10px;border-radius:10px;display:none}.notice.ok{display:block;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0}.notice.bad{display:block;color:#991b1b;background:#fff1f2;border:1px solid #fecaca}.notice.info{display:block;color:#3730a3;background:#f5f3ff;border:1px solid #ddd6fe}.history{display:grid;gap:4px;margin-top:5px}.history-row{font-size:.82rem;padding:5px 8px;border:1px solid #e5e7eb;border-radius:9px;background:#fff;display:flex;justify-content:space-between;gap:8px}.history-row.good{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.history-row.bad{border-color:#fecaca;background:#fef2f2;color:#b91c1c}.end-summary{padding:12px;border-radius:12px;border:1px solid #ddd6fe;background:#faf5ff;font-weight:900;margin-top:8px}.rating-list{display:grid;gap:6px;margin-top:8px}.rating-row{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid #e5e7eb;border-radius:10px;background:#fff}.reveal{position:fixed;left:50%;top:15%;transform:translateX(-50%);z-index:1000;padding:10px 14px;border-radius:12px;background:#fff;box-shadow:0 18px 44px rgba(0,0,0,.2);font-weight:900;border:1px solid #ddd6fe;max-width:92vw;text-align:center}.reveal.good{color:#166534;border-color:#bbf7d0;background:#f0fdf4}.reveal.bad{color:#991b1b;border-color:#fecaca;background:#fff1f2}.rank-guide{margin-top:8px;border-top:1px solid var(--br);padding-top:7px}.rank-guide summary{cursor:pointer;font-weight:900;color:#475569}.rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:7px}.rank-item{padding:6px 8px;border-radius:9px;border:1px solid #e5e7eb;background:#fff;font-size:.8rem;font-weight:800}.timer{font-weight:1000}
-  button{touch-action:manipulation;transition:background .12s,transform .08s}button:active:not(:disabled){transform:translateY(1px)}button:focus-visible{outline:3px solid #a78bfa;outline-offset:2px}.btn,.ghost,.mc-btn{min-height:44px}
-  @media(max-width:640px){.scores,.vote-grid,.mc-grid,.book-mode-grid,.rank-grid{grid-template-columns:1fr}.inputs{grid-template-columns:1fr 1fr 1fr}.inputs .btn{grid-column:1/-1}.book-controls,.category-input{grid-template-columns:1fr}.subtitle{max-width:48vw}}
+:root {
+  color-scheme:dark;
+  --ink:#f0f6ff; --muted:#adbed6; --accent:#70efdc; --gold:#ffdc91;
+  --red:#ff9a9f; --line:#bcd4ff29; --wash:#bdd7ff0d; --panel:#101f36;
+  --serif:Georgia,"Times New Roman",serif;
+  --art:url("./bible-art/summit.webp");
+  font:16px/1.4 "Segoe UI Variable",system-ui,-apple-system,sans-serif;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:#070f1e; min-height:100vh; overflow-wrap:anywhere }
+body::before {
+  content:""; position:fixed; inset:0; z-index:-1;
+  background:linear-gradient(#081833b5,#070e1cdd 55%,#070f1e),var(--art) center/cover,radial-gradient(ellipse at 60% 5%,#207e88,#141c44 68%);
+}
+button,select,input { font:inherit; color:inherit; min-height:46px; min-width:0; border-radius:12px }
+button { cursor:pointer; border:1px solid var(--line); background:var(--wash); padding:10px 16px; touch-action:manipulation; font-weight:650; transition:background .16s,border-color .16s,transform .16s }
+button:disabled { cursor:default }
+.btn { color:#06232e; background:linear-gradient(120deg,#92f0cf,#60dce6); box-shadow:0 4px 22px #34dac526,inset 0 1px #fff5; font-weight:800 }
+.btn:disabled,.ghost:disabled { color:#b5c7df; background:#263952; box-shadow:none }
+@media(hover:hover){
+  button:hover:enabled { border-color:#93e5ef99; background-color:#aad4ff1a; transform:translateY(-1px) }
+  .btn:enabled:hover { filter:brightness(1.08) }
+}
+button:active:enabled { transform:scale(.98) }
+:focus-visible { outline:3px solid var(--gold); outline-offset:3px }
+input,select { background:#09182c; border:1px solid #b0d0ff44; width:100%; padding:10px 12px }
+::placeholder { color:#9dadc5; opacity:1 }
+select[multiple] { padding:4px }
+option { padding:5px }
+input[type=number] { appearance:textfield }
+input::-webkit-inner-spin-button { appearance:none }
+h1,h2,h3,p { margin:0 }
+h1,h2 { font-family:var(--serif); font-weight:500; line-height:1.1; letter-spacing:-.035em }
+h1 { font-size:clamp(1.35rem,3vw,1.85rem) }
+h2 { font-size:clamp(1.65rem,3vw,2.4rem); color:#fff9e6; margin-top:8px }
+h3 { font-size:1.05rem; font-weight:650; letter-spacing:-.02em }
+p,.muted,small { color:var(--muted) }
+p,.sm { font-size:.86rem }
+p { margin-top:6px }
+small { display:block; margin-top:3px; font-size:.81rem; font-weight:450 }
+.hidden { display:none!important }
+.row,header,.brand,.hud,.dial,.teams-bar,.rating-row,.history-row,.book-status-row,.score,.ornament { display:flex; align-items:center; gap:10px }
+.row { flex-wrap:wrap }
+.between,header,.hud,.teams-bar,.rating-row,.history-row,.book-status-row { justify-content:space-between }
+.accent,.good { color:var(--accent) }
+.bad { color:var(--red) }
+.eyebrow { font-size:.72rem; color:var(--gold); font-weight:750; letter-spacing:.13em; text-transform:uppercase }
+.wrap { max-width:1180px; margin:auto; padding:16px clamp(14px,3vw,32px) max(26px,env(safe-area-inset-bottom)) }
+header { margin-bottom:18px; flex-wrap:wrap }
+.brand { min-width:0; flex:1 }
+.brand>div { min-width:0 }
+.logo { width:43px; flex:none; filter:drop-shadow(0 0 14px #9efbd659) }
+.subtitle { font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56vw }
+.status { font-size:.8rem; font-weight:650 }
+.warn { color:var(--gold) }
+.icon,.crest { width:22px; height:22px; display:block; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.7 }
+#fsBtn,#scoresBtn { display:grid; place-items:center; padding:9px; width:46px }
+.hud,.panel { border:1px solid var(--line); border-radius:22px; box-shadow:inset 0 1px #c1f7ff0b,0 16px 48px #01041530; background:linear-gradient(155deg,#172c48f5,#0d192dfc 75%) }
+.hud {
+  position:sticky; top:max(5px,env(safe-area-inset-top)); z-index:3; margin-bottom:16px;
+  padding:14px 22px; border-radius:16px; gap:22px;
+  background:linear-gradient(115deg,#103948,#101e35 62%); --signal:var(--accent)
+}
+.hud.urgent { --signal:var(--red); background:linear-gradient(115deg,#411e35,#181e3a 60%) }
+.dial,.score,.score-value b,.votes b,.rating-row,.history-row { font-variant-numeric:tabular-nums }
+.dial { color:var(--signal); font-size:1.55rem; font-weight:650; letter-spacing:-.04em }
+.dial .icon { width:26px; height:26px }
+.clock { flex:1; min-width:0 }
+.clock>.row { font-size:.86rem; margin-bottom:6px }
+#cue { color:var(--signal); font-weight:650 }
+.track { height:5px; border-radius:10px; background:#bfdfff20 }
+.track div { height:100%; border-radius:inherit; transition:width .35s linear }
+#timeFill { background:var(--signal); box-shadow:0 0 12px color-mix(in srgb,var(--signal) 50%,transparent) }
+.score { gap:12px; font-size:.97rem; font-weight:750; color:var(--gold) }
+#livesPill { color:var(--red) }
+#scoresBtn,#closeScores,.score:not(:has(span:not(.hidden))) { display:none }
+.arena { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,29%); align-items:start; gap:16px }
+.panel { --pad:clamp(16px,2vw,25px); padding:var(--pad); min-width:0 }
+main .panel { animation:enter .38s ease-out }
+.scene {
+  position:relative; overflow:hidden; margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 18px;
+  padding:clamp(23px,3vw,35px) var(--pad); border-radius:21px 21px 0 0; border-bottom:1px solid var(--line);
+  background:linear-gradient(90deg,#0c203afc,#10213cdb 42%,#0f223728),var(--art) 65% 46%/cover,#17767d;
+}
+.scene p { color:#d5e3f7; max-width:68%; text-shadow:0 1px 5px #071322 }
+#phase-waiting .scene { margin-bottom:calc(-1 * var(--pad)); padding-block:64px; border-radius:21px; border:0 }
+.shimmer { position:absolute; bottom:0; left:0; width:40%; height:3px; background:linear-gradient(90deg,transparent,var(--gold),transparent); animation:glide 2.5s infinite linear }
+.vote-grid,.mc-grid,.book-mode-grid,.inputs,.book-controls,.category-input { display:grid; gap:10px }
+.vote-grid,.mc-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.vote-card {
+  --tone:#ffdc91; display:grid; grid-template-columns:auto 1fr auto; gap:12px;
+  color:var(--ink); align-items:center; text-align:left; padding:14px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--tone) 9%,transparent),#bfdcff06);
+  border-radius:16px;
+}
+.vote-card[data-mode=speed] { --tone:#8adffd }
+.vote-card[data-mode=category] { --tone:#c9a7ff }
+.vote-card[data-mode=teams] { --tone:#ffa98f }
+.vote-card[data-mode=coop] { --tone:var(--accent); grid-column:1/-1 }
+.crest { width:44px; height:44px; padding:7px; color:var(--tone); background:#0614277d; border-radius:14px; border:1px solid color-mix(in srgb,var(--tone) 23%,transparent) }
+.votes { font-size:.71rem; color:var(--muted); text-align:center; font-weight:500 }
+.votes b { display:block; color:var(--tone); font-size:1.08rem }
+.vote-card.leader { border-color:color-mix(in srgb,var(--tone) 55%,transparent) }
+.vote-card.mine,.book-mode-card.active,.mc-btn.selected,.mc-btn.correct {
+  border-color:var(--accent); background:#113d49; box-shadow:0 0 0 1px #5afcde3d,inset 0 0 26px #52fbda0a;
+}
+.vote-card.mine .crest { color:#0b2531; background:var(--accent) }
+.book-setup,.chat,.history,.rank-guide { margin-top:20px; padding-top:18px; border-top:1px solid var(--line) }
+.book-mode-grid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:13px }
+.book-mode-card { padding:12px 8px; font-size:.9rem }
+.book-mode-card.active { color:var(--accent) }
+.book-choice,.book-status { margin-top:14px }
+.book-status-row { color:var(--muted); font-size:.85rem; line-height:1.8 }
+.book-controls,.category-input { grid-template-columns:minmax(0,1fr) auto; align-items:end; margin-top:9px }
+#standings { --pad:18px }
+#standings p { font-size:.8rem }
+.scores { display:grid; gap:7px; margin-top:14px }
+.score-card {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px;
+  border:1px solid transparent; background:#d0edff08; padding:12px 9px; border-radius:13px;
+}
+.score-card.me { border-color:#77f6dc59; background:linear-gradient(100deg,#33d8bf20,#14a5d407) }
+.place { width:27px; height:32px; background:#182a44; display:grid; place-items:center; font-weight:800; clip-path:polygon(50% 0,100% 16%,97% 75%,50% 100%,3% 75%,0 16%); font-size:.89rem }
+.score-card:nth-child(-n+3) .place { color:#10203c; background:linear-gradient(150deg,#fff6c4,#d69b40) }
+.score-card:nth-child(2) .place { background:linear-gradient(150deg,#e7f8ff,#8ca2c2) }
+.score-card:nth-child(3) .place { background:linear-gradient(150deg,#ffe0b8,#bf7b54) }
+.player-name { font-size:.93rem; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.presence { display:inline-block; width:7px; height:7px; border-radius:100%; background:var(--muted); vertical-align:middle; margin-right:5px }
+.presence.live { background:var(--accent); box-shadow:0 0 8px #91ffdc4d }
+.rank-text { color:var(--muted); font-size:.73rem; margin-top:2px }
+.score-value { text-align:center; min-width:30px; font-size:.7rem; color:var(--muted) }
+.score-value b { display:block; font-size:1.25rem; line-height:1; color:var(--ink) }
+.score-value.gained b { animation:gain .75s ease-out }
+#myRankPill { display:block; margin:7px 0 9px; font-size:.94rem }
+#rankFill { background:linear-gradient(90deg,#e59753,var(--gold)) }
+details { font-size:.85rem; margin-top:12px }
+summary { font-weight:650; cursor:pointer; padding:8px 0 }
+.rank-item { padding:5px 0; color:var(--muted) }
+.verse-box,.category-box { text-align:center; padding:12px 2% 18px; background:radial-gradient(ellipse at top,#368d9719,transparent 70%) }
+.verse-text { font:clamp(1.3rem,2.4vw,1.8rem)/1.47 var(--serif); color:#fff9eb; margin:19px auto; max-width:42ch; text-wrap:pretty }
+.ornament { justify-content:center; color:var(--gold); width:min(190px,52%); margin:auto }
+.ornament::before,.ornament::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,transparent,#efc57b99) }
+.ornament::after { transform:rotate(180deg) }
+#inputsWrap>.row { font-size:.94rem; margin-bottom:10px }
+#entryToggle { color:var(--accent); background:none; padding:8px 11px; font-size:.84rem; min-height:40px }
+.inputs { grid-template-columns:minmax(0,1.8fr) minmax(96px,.75fr) minmax(76px,.72fr) auto }
+.inputs.quick { grid-template-columns:1fr auto }
+#playHelp { margin-top:10px }
+#categoryHint { max-width:55ch; margin:12px auto 20px }
+#categoryMatch:not(:empty) { margin-top:12px }
+.teams-bar { color:#9adcff; font-size:.95rem }
+.teams-bar b:last-child { color:#ffc283 }
+#myTeamPill { color:var(--ink); font-weight:650 }
+.stage,.notice,.reveal { padding:12px 16px; font-size:.92rem; font-weight:600; border-radius:12px; margin-top:12px; color:#bce6ff; background:#244265; border:1px solid #87c3ff38 }
+.stage { text-align:center; margin-bottom:14px }
+.stage.discuss { color:var(--gold); background:#edb25e13; border-color:#edb25e33 }
+.stage.final,.notice.ok,.reveal.good { color:var(--accent); border-color:#73fcde54; background:#104348 }
+.notice.bad,.reveal.bad { color:#ffbdc2; background:#4c2234; border-color:#ff9a9f55 }
+.notice:empty { display:none }
+.reveal { position:fixed; left:50%; bottom:max(16px,env(safe-area-inset-bottom)); transform:translateX(-50%); pointer-events:none; box-shadow:0 14px 45px #02071699; text-align:center; width:max-content; max-width:92vw; z-index:6; animation:pop .18s ease-out }
+.mc-btn { display:flex; align-items:center; gap:10px; text-align:left; padding:12px }
+.mc-btn span { padding:5px; min-width:28px; text-align:center; border-radius:7px; font-size:.77rem; color:#bce5ff; background:#06132888 }
+.mc-btn.selected span,.mc-btn.correct span { background:var(--accent); color:#08283b }
+.mc-btn.wrong { color:var(--red); background:#4c2234; border-color:#ff9a9f55 }
+#mcSubmitBtn { display:block; width:100%; margin-top:12px }
+.chatlog { display:grid; gap:6px; max-height:185px; overflow:auto; margin:10px 0 }
+.bubble { background:#cce4ff0d; padding:8px 13px; font-size:.92rem; border-radius:12px; justify-self:start; max-width:93% }
+.bubble.mine { background:#13515e; justify-self:end }
+.bubble small { margin:0 0 2px; font-weight:700; color:#c2f7ff }
+#chatInput { flex:1 }
+.history { font-size:.88rem }
+.history-row,.rating-row { border-bottom:1px solid var(--line); padding:12px 0 }
+.history-row:last-child,.rating-row:last-child { border:0 }
+.history-row.neutral { color:var(--muted) }
+.rating-list { margin-bottom:20px }
+.rating-row>b { font-size:1.16rem }
+@keyframes glide { from { transform:translateX(-100%) } to { transform:translateX(250%) } }
+@keyframes pop { from { opacity:0; transform:translate(-50%,10px) } }
+@keyframes gain { 25% { transform:scale(1.22); color:var(--accent) } }
+@keyframes enter { from { opacity:0; transform:translateY(5px) } }
+@media(max-width:1030px){
+  .vote-card { padding:11px; gap:9px }
+  .crest { width:37px; height:37px; padding:5px }
+  .inputs:not(.quick) { grid-template-columns:minmax(0,1.5fr) minmax(96px,1fr) minmax(80px,1fr) }
+  .inputs:not(.quick) .btn { grid-column:1/-1 }
+}
+@media(max-width:890px){
+  .arena { display:block }
+  #scoresBtn,#closeScores { display:grid }
+  #standings { display:none; position:fixed; z-index:5; top:12px; right:12px; width:min(355px,100% - 24px); max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; background:var(--panel); box-shadow:0 0 0 100vw #01071799 }
+  #standings.open { display:block; animation:enter .18s ease-out }
+  .hud { gap:14px; padding:10px 14px }
+}
+@media(max-width:640px){
+  .wrap { padding-inline:10px; padding-top:10px }
+  .brand { gap:8px }
+  .logo { width:34px }
+  header { position:relative; padding-bottom:22px; margin-bottom:7px }
+  header .row { gap:6px }
+  .status { position:absolute; bottom:0; left:42px; font-size:.74rem }
+  .subtitle { font-size:.75rem; max-width:44vw }
+  .panel { --pad:14px; border-radius:17px }
+  .scene { border-radius:16px 16px 0 0; padding-block:16px; margin-bottom:12px }
+  .scene p { max-width:88%; font-size:.8rem }
+  .hud { padding:8px 10px; gap:11px; margin-bottom:10px }
+  .dial { font-size:1.24rem; gap:4px }
+  .dial .icon { width:18px; height:18px }
+  .clock>.row { display:block; line-height:1.25; font-size:.83rem }
+  #cue { display:block; font-size:.73rem }
+  .score { font-size:.84rem; flex-direction:column; gap:2px }
+  #scoresBtn { width:42px; min-height:42px }
+  .vote-grid { grid-template-columns:1fr; gap:7px }
+  .vote-card { font-size:.94rem; padding:9px 13px; gap:12px }
+  .vote-card small { font-size:.78rem; margin-top:1px }
+  .book-mode-grid,.inputs,.category-input,.mc-grid { gap:7px }
+  .book-mode-card { padding:10px 5px; font-size:.8rem }
+  .book-mode-card small { font-size:.73rem }
+  .inputs:not(.quick) { grid-template-columns:minmax(0,1fr) 83px 68px }
+  select,input { padding:9px 7px }
+  .inputs.quick,.category-input,.book-controls { grid-template-columns:1fr }
+  .verse-box { padding:5px 0 12px }
+  .verse-text { margin:12px auto; font-size:1.24rem }
+  .mc-btn { padding:9px 8px; font-size:.9rem; gap:7px }
+  .mc-btn span { min-width:22px; padding:3px }
+  .teams-bar { gap:5px; font-size:.84rem }
+  .stage { padding:9px; font-size:.83rem; margin:8px 0 }
+  .history,.chat,.book-setup { margin-top:15px; padding-top:13px }
+  #inputsWrap>.row { font-size:.86rem; gap:6px }
+  #entryToggle { padding:7px; font-size:.79rem }
+}
+@media(max-width:375px){
+  .dial .icon,.mc-btn span { display:none }
+  .wrap { padding-inline:7px }
+  .hud { gap:7px }
+  .book-mode-grid { grid-template-columns:1fr }
+  .book-mode-card { display:flex; justify-content:space-between; align-items:center; padding:8px }
+  .book-mode-card small { margin-top:0 }
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after { animation:none!important; transition:none!important }
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header><div class="brand"><div class="logo">📖</div><div style="min-width:0"><div class="title">Bible Game</div><div class="muted sm subtitle" id="subtitle">Connecting…</div></div></div><div class="row"><button class="ghost small" id="fsBtn">⛶</button><button class="ghost small" id="leaveBtn">Leave</button></div></header>
-
-<section class="panel"><div class="row between"><span class="badge"><span id="modeLabel">Connecting</span> • <span class="timer" id="timer">--:--</span></span><div class="row"><span class="pill" id="connectionPill">● Connecting</span><span class="pill">Players: <b id="playerCount">0</b></span><span class="pill" id="myRankPill">🌱 Mustard Seed • 0</span><span class="pill">Host: <b id="hostName">—</b></span><span class="pill hidden" id="livesPill">♥ <b id="livesCount">3</b></span><span class="pill hidden" id="coopGoalPill">✨ <b id="coopGoalCount">0/12</b></span></div></div><div class="scores" id="scoreboard"></div><details class="rank-guide"><summary>View Bible Game rank ladder</summary><div class="rank-grid" id="rankGuide"></div></details></section>
-
-<section class="panel" id="phase-waiting"><div class="title">Waiting for the host…</div><div class="muted sm" style="margin-top:5px">The multiplayer session will appear here when the lobby host opens Bible Game.</div></section>
-
-<section class="panel hidden" id="phase-vote"><div class="row between"><div><div class="title">Vote for the game type</div><div class="muted sm">Category Verses now accepts synonym families and phrases across translations.</div></div><div class="pill">Your vote: <strong id="myVote">—</strong></div></div>
-  <div class="vote-grid">
-    <button class="vote-card" data-mode="traditional"><div class="left"><b>🕰️ Traditional</b><span class="sm muted">6 shared rounds • identify references</span></div><span class="pill">Votes: <b id="v-traditional">0</b></span></button>
-    <button class="vote-card" data-mode="speed"><div class="left"><b>⚡ Speed</b><span class="sm muted">90 seconds • private reference questions</span></div><span class="pill">Votes: <b id="v-speed">0</b></span></button>
-    <button class="vote-card" data-mode="category"><div class="left"><b>🧩 Category Verses</b><span class="sm muted">90 seconds • play verses matching a concept</span></div><span class="pill">Votes: <b id="v-category">0</b></span></button>
-    <button class="vote-card" data-mode="teams"><div class="left"><b>👥 Teams</b><span class="sm muted">Read • discuss • final answer</span></div><span class="pill">Votes: <b id="v-teams">0</b></span></button>
-    <button class="vote-card" data-mode="coop"><div class="left"><b>🤝 Co-Op Survival</b><span class="sm muted">Shared lives • group challenge</span></div><span class="pill">Votes: <b id="v-coop">0</b></span></button>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 52 52" class="logo" aria-hidden="true">
+        <path fill="#fbd88c" d="m26 0 2.5 10L34 12l-5.5 2L26 23l-2.5-9L18 12l5.5-2Z"/>
+        <path stroke="#fbd88c" stroke-width="1.8" d="m10 6 5 6m26-6-5 6M8 0l1 2m34-2-1 2"/>
+        <path fill="#bdfcf1" d="M7 16q11 0 17.5 9v18Q17 35 7 35Z"/>
+        <path fill="#55d9cd" d="M45 16q-11 0-17.5 9v18Q35 35 45 35Z"/>
+        <path stroke="#fbd88c" fill="none" stroke-width="2.4" d="M2 21v19q17 0 24 9 7-9 24-9V21"/>
+      </svg>
+      <div><h1>Bible Game</h1><div class="subtitle muted" id="subtitle">Connecting…</div></div>
+    </div>
+    <div class="row"><span class="status" id="connectionPill" role="status">Connecting</span>
+      <button class="ghost" id="fsBtn" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg class="icon" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></svg></button>
+      <button class="ghost" id="leaveBtn">Leave</button>
+    </div>
+  </header>
+  <div class="hud" id="hud">
+    <div class="dial">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5"/><path d="M9.5 1.5h5M12 5V2m0 11 3-4"/></svg>
+      <span id="timer" role="timer">–:––</span>
+    </div>
+    <div class="clock">
+      <div class="row between"><strong id="modeLabel">Connecting</strong><span id="cue"></span></div>
+      <div class="track" aria-hidden="true"><div id="timeFill"></div></div>
+    </div>
+    <div class="score">
+      <span id="livesPill" class="hidden" title="Shared lives">♥ <b id="livesCount">3</b></span>
+      <span id="coopGoalPill" class="hidden" title="Correct answers">✦ <b id="coopGoalCount">0/12</b></span>
+      <span id="personalScore" class="hidden">0 pts</span>
+    </div>
+    <button class="ghost" id="scoresBtn" aria-controls="standings" aria-expanded="false" aria-label="Show standings">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20v-9h6v9m0 0V4h6v16m0 0v-6h6v6M1 20h22"/></svg>
+    </button>
   </div>
-  <div class="book-setup"><div class="row between"><div><div class="title">Choose the book pool</div><div class="muted sm" id="bookPoolHelp">The host chooses how books enter this session.</div></div><div class="pill">Pool: <strong id="bookPoolModeLabel">All Books</strong></div></div><div class="book-mode-grid"><button class="book-mode-card active" data-book-mode="all"><b>📚 All Books</b><span class="sm muted">Complete Bible.</span></button><button class="book-mode-card" data-book-mode="draft"><b>📝 Draft Together</b><span class="sm muted">Merge player selections.</span></button><button class="book-mode-card" data-book-mode="ban"><b>🚫 Ban One Each</b><span class="sm muted">Each player removes a book.</span></button></div>
-    <div id="bookDraftSetup" class="book-choice hidden"><b>Select your drafted books</b><div class="book-controls"><select id="draftBooksInput" multiple size="8"></select><button class="btn small" id="saveDraftBtn">Save My Draft</button></div></div>
-    <div id="bookBanSetup" class="book-choice hidden"><b>Ban one book</b><div class="book-controls"><select id="banBookInput"></select><button class="btn small" id="saveBanBtn">Lock My Ban</button></div></div><div class="book-status" id="bookChoiceStatus"></div>
+  <div class="arena">
+    <main>
+      <section class="panel" id="phase-waiting">
+        <div class="scene">
+          <span class="eyebrow">Multiplayer</span>
+          <h2 id="waitTitle">Gathering players</h2>
+          <p id="waitBody">The match will start when your host opens Bible Game.</p>
+          <div class="shimmer" aria-hidden="true"></div>
+        </div>
+      </section>
+      <section class="panel hidden" id="phase-vote">
+        <div class="scene">
+          <span class="eyebrow">Your vote · <strong id="myVote">Undecided</strong></span>
+          <h2>Choose a challenge</h2>
+          <p>You can change your vote until time runs out.</p>
+        </div>
+        <div class="vote-grid">
+          <button class="vote-card" data-mode="traditional">
+            <svg class="crest" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 10Q9 4 3 7v18q6-3 13 2 7-5 13-2V7q-6-3-13 3v17M7 12l5 1.7M7 17l5 1.7M25 12l-5 1.7M25 17l-5 1.7"/></svg>
+            <span><b>Traditional</b><small>Identify six verse references.</small></span><span class="votes"><b id="v-traditional">0</b> votes</span>
+          </button>
+          <button class="vote-card" data-mode="speed">
+            <svg class="crest" viewBox="0 0 32 32" aria-hidden="true"><path d="M19 2 6 18h9l-2 12 13-17h-9Z"/><path d="M6 6h5M2 10h6m13 13h7m-10 4h5"/></svg>
+            <span><b>Speed</b><small>Race your own 90-second quiz.</small></span><span class="votes"><b id="v-speed">0</b> votes</span>
+          </button>
+          <button class="vote-card" data-mode="category">
+            <svg class="crest" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 2 10l14 7 14-7ZM3 16l13 7 13-7M3 22l13 7 13-7"/></svg>
+            <span><b>Category Verses</b><small>Recall verses on a theme in 90s.</small></span><span class="votes"><b id="v-category">0</b> votes</span>
+          </button>
+          <button class="vote-card" data-mode="teams">
+            <svg class="crest" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="10" r="5"/><path d="M3 26v-2a9 7 0 0 1 18 0v2ZM21 5a5 5 0 0 1 0 10m2 3q7 1 6 8h-4"/></svg>
+            <span><b>Teams</b><small>Discuss, then lock one answer.</small></span><span class="votes"><b id="v-teams">0</b> votes</span>
+          </button>
+          <button class="vote-card" data-mode="coop">
+            <svg class="crest" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8q0 9 12 15 12-6 12-15V7ZM16 12c-5-6-10 2 0 8 10-6 5-14 0-8Z"/></svg>
+            <span><b>Co-Op Survival</b><small>Share three lives. Get twelve right together.</small></span><span class="votes"><b id="v-coop">0</b> votes</span>
+          </button>
+        </div>
+        <div class="book-setup">
+          <div class="row between"><h3>Book pool</h3><strong class="accent" id="bookPoolModeLabel">All Books</strong></div>
+          <p id="bookPoolHelp">The host chooses which books to include.</p>
+          <div class="book-mode-grid">
+            <button class="book-mode-card active" data-book-mode="all"><b>All books</b><small>Full Bible</small></button>
+            <button class="book-mode-card" data-book-mode="draft"><b>Draft together</b><small>Combine lists</small></button>
+            <button class="book-mode-card" data-book-mode="ban"><b>Ban one each</b><small>Remove books</small></button>
+          </div>
+          <div id="bookDraftSetup" class="book-choice hidden">
+            <label for="draftBooksInput">Choose one or more books</label>
+            <div class="book-controls"><select id="draftBooksInput" multiple size="6"></select><button class="btn" id="saveDraftBtn">Save draft</button></div>
+          </div>
+          <div id="bookBanSetup" class="book-choice hidden">
+            <label for="banBookInput">Ban one book</label>
+            <div class="book-controls"><select id="banBookInput"></select><button class="btn" id="saveBanBtn">Lock ban</button></div>
+          </div>
+          <div class="book-status" id="bookChoiceStatus"></div>
+        </div>
+      </section>
+
+      <section class="panel hidden" id="phase-play">
+        <div id="teamsBar" class="teams-bar hidden"><b>Team A · <span id="teamAScore">0</span></b><span id="myTeamPill">Your team</span><b>Team B · <span id="teamBScore">0</span></b></div>
+        <div id="teamStage" class="stage hidden"></div>
+        <div id="standardQuestion">
+          <div class="verse-box">
+            <div class="eyebrow" id="verseHeader">Verse</div>
+            <div class="verse-text" id="verseText" aria-live="polite">Loading…</div>
+            <div class="ornament" aria-hidden="true">✦</div>
+          </div>
+        </div>
+        <div id="categoryWrap" class="category-box hidden">
+          <div class="eyebrow">Play a verse about</div>
+          <h2 id="categoryLabel"></h2>
+          <p id="categoryHint"></p>
+          <div class="category-input">
+            <input id="categoryRefInput" type="text" autocomplete="off" aria-label="Verse reference" placeholder="e.g. 1 Corinthians 12:27">
+            <button class="btn" id="categorySubmitBtn">Play verse</button>
+          </div>
+          <div class="accent" id="categoryMatch"></div>
+        </div>
+        <div id="mcWrap" class="hidden">
+          <div id="coopDiscussHint" class="stage discuss">Discuss before locking an answer.</div>
+          <div class="mc-grid" id="mcGrid"></div>
+          <button class="btn" id="mcSubmitBtn">Lock choice</button>
+        </div>
+        <div id="inputsWrap">
+          <div class="row between">
+            <strong>Where is this verse?</strong>
+            <button id="entryToggle" class="ghost" aria-pressed="false">Type reference</button>
+          </div>
+          <div class="inputs" id="entryGrid">
+            <select id="bookInput" aria-label="Book"></select>
+            <input id="chapInput" aria-label="Chapter" type="number" min="1" inputmode="numeric" placeholder="Chapter">
+            <input id="verseInput" aria-label="Verse" type="number" min="1" inputmode="numeric" placeholder="Verse">
+            <input id="quickRef" aria-label="Book chapter and verse" class="hidden" type="text" autocomplete="off" placeholder="e.g. John 3:16">
+            <button class="btn" id="submitBtn">Submit</button>
+          </div>
+        </div>
+        <p id="playHelp"></p>
+        <div id="accessNotice" role="status" class="notice info"></div>
+        <div id="submitNotice" role="status" aria-live="polite" class="notice"></div>
+        <div id="chatWrap" class="chat hidden">
+          <div class="row between"><b id="chatLabel">Chat</b><span class="muted sm">Latest 30 messages</span></div>
+          <div class="chatlog" id="chatLog" role="log"></div>
+          <div class="row"><input id="chatInput" type="text" maxlength="240" aria-label="Chat message" placeholder="Share an idea…"><button class="btn" id="sendChat">Send</button></div>
+        </div>
+        <div class="history hidden" id="history">
+          <div class="row between"><h3>Recent answers</h3><strong class="accent" id="streak"></strong></div>
+          <div id="historyList"></div>
+        </div>
+      </section>
+      <section class="panel hidden" id="phase-end">
+        <div class="scene"><span class="eyebrow">Final standings</span><h2 id="outcome">Match complete</h2><p id="endSummary">Finalizing results…</p></div>
+        <div class="rating-list" id="ratingResults"></div>
+        <div class="row"><button class="btn" id="playAgainBtn">Play again</button><button class="ghost" id="toLobbyBtn">Back to lobby</button></div>
+        <div id="recap" class="history hidden"><h3>Answer review</h3><div id="review"></div></div>
+      </section>
+    </main>
+    <aside id="standings" class="panel">
+      <div class="row between"><h3>Standings</h3><span class="muted sm"><b id="playerCount">0</b> online</span><button class="ghost" id="closeScores">Close</button></div>
+      <p>Host · <b id="hostName">—</b></p>
+      <div class="scores" id="scoreboard"></div>
+      <div class="rank-guide">
+        <span class="eyebrow">Your rank</span>
+        <strong id="myRankPill"></strong>
+        <div class="track"><div id="rankFill"></div></div>
+        <p id="rankGap"></p>
+        <details><summary>Rank ladder</summary><div id="rankGuide"></div></details>
+      </div>
+    </aside>
   </div>
-</section>
-
-<section class="panel hidden" id="phase-play">
-  <div id="teamsBar" class="teams-bar hidden"><b>Team A: <span id="teamAScore">0</span></b><span class="pill" id="myTeamPill">Your team: —</span><b>Team B: <span id="teamBScore">0</span></b></div><div id="teamStage" class="stage hidden"></div>
-  <div id="standardQuestion"><div class="verse-box"><div class="muted sm" id="verseHeader">Verse</div><div class="verse-text" id="verseText">Loading…</div></div></div>
-  <div id="categoryWrap" class="category-box hidden"><div class="muted sm">PLAY A VERSE ABOUT</div><div class="category-label" id="categoryLabel">UNITY / BODY OF CHRIST</div><div class="category-hint" id="categoryHint"></div><div class="category-input"><input id="categoryRefInput" type="text" autocomplete="off" placeholder="Enter one reference, e.g. 1 Corinthians 12:27"/><button class="btn" id="categorySubmitBtn">Play Verse</button></div><div class="category-match" id="categoryMatch"></div></div>
-  <div id="mcWrap" class="hidden"><div id="coopDiscussHint" class="stage discuss">Discuss before locking an answer.</div><div class="mc-grid" id="mcGrid"></div><div class="row" style="justify-content:flex-end;margin-top:7px"><button class="btn" id="mcSubmitBtn">Submit</button></div></div>
-  <div id="inputsWrap" class="inputs"><select id="bookInput"></select><input id="chapInput" type="number" min="1" placeholder="Chapter"/><input id="verseInput" type="number" min="1" placeholder="Verse"/><button class="btn" id="submitBtn">Submit</button></div>
-  <div id="playHelp" class="muted sm" style="margin-top:7px"></div><div id="submitNotice" role="status" aria-live="polite" class="notice"></div>
-  <div id="chatWrap" class="chat hidden"><div class="row between"><b id="chatLabel">Chat</b><span class="muted sm">newest 30</span></div><div class="chatlog" id="chatLog"></div><div class="row"><input id="chatInput" type="text" maxlength="240" placeholder="Share an idea…" style="flex:1"/><button class="btn small" id="sendChat">Send</button></div></div>
-  <div class="sm" style="margin-top:8px"><div class="muted">Your recent answers:</div><div class="history" id="historyList"></div></div>
-</section>
-
-<section class="panel hidden" id="phase-end"><div class="title">Game Over</div><div class="muted sm">Wins and Bible Game ELO are saved once for this session.</div><div class="end-summary" id="endSummary">Finalizing results…</div><div class="rating-list" id="ratingResults"></div><div class="row" style="margin-top:10px"><button class="btn" id="playAgainBtn">Play Again</button><button class="ghost" id="toLobbyBtn">Back to Lobby</button></div></section>
 </div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getFirestore,doc,getDoc,setDoc,updateDoc,onSnapshot,collection,addDoc,serverTimestamp,query,where,orderBy,limit,getDocs,runTransaction,deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -90,13 +458,140 @@ function scoreAnswer(g,c,mode){const b=normalizedBookKey(g.book)===normalizedBoo
 function viableCategory(allowedNames){const allowed=new Set(validBooks(allowedNames).map(normalizedBookKey));const keys=MULTIPLAYER_CATEGORY_KEYS.filter(key=>{let count=0;for(const v of verses){if(allowed.size&&!allowed.has(normalizedBookKey(v.book)))continue;if(matchVerseConcept(v.text,key)&&++count>=7)return true}return false});return keys[Math.floor(Math.random()*keys.length)]||'faith'}
 function lobbyPlayerNames(data){return (Array.isArray(data?.players)?data.players:[]).map(p=>typeof p==='string'?p:(p?.username||p?.name||p?.displayName||'')).filter(Boolean)}function lobbyMember(data,name){const wanted=normalizeName(name);return lobbyPlayerNames(data).some(n=>normalizeName(n)===wanted)}function lobbyHost(data){const h=data?.host;if(typeof h==='string')return safeName(h);if(h&&typeof h==='object')return safeName(h.username||h.name||h.displayName);return safeName(lobbyPlayerNames(data)[0]||username)}
 function isFresh(p){if(!p||p.online===false)return false;const t=p.lastSeenAt?.toMillis?.()||nowServer();return nowServer()-t<PRESENCE_STALE_MS}function activePlayers(){const m=new Map();for(const p of Array.from(PLAYERS.values()).filter(isFresh)){const k=normalizeName(p.profileKey||p.username||p.uid),old=m.get(k);if(!old||(p.lastSeenAt?.toMillis?.()||0)>=(old.lastSeenAt?.toMillis?.()||0))m.set(k,p)}return Array.from(m.values()).sort((a,b)=>(a.joinedAt?.toMillis?.()||0)-(b.joinedAt?.toMillis?.()||0))}function participant(s=SESSION,uid=playerUid){const ids=Array.isArray(s?.participantUids)?s.participantUids:[];return !s||s.status==='voting'||!ids.length||ids.includes(uid)}function canControl(){const me=PLAYERS.get(playerUid);return !!me&&me.connectionId===connectionId}function canParticipate(s=SESSION){return !!playerUid&&canUseSyncedSession()&&canControl()&&participant(s)}function driver(){if(!SESSION||!canUseSyncedSession()||!canControl()||!participant())return false;const host=PLAYERS.get(SESSION.hostUid);if(host&&isFresh(host)&&participant(SESSION,host.uid))return host.uid===playerUid;const list=activePlayers().filter(p=>participant(SESSION,p.uid));return list[0]?.uid===playerUid}
-function setConnection(kind,text){const p=$('connectionPill');p.className=`pill ${kind||''}`;p.textContent=`● ${text}`}function showNotice(text,kind='info'){const e=$('submitNotice');e.className=`notice ${kind}`;e.textContent=text}function clearNotice(){$('submitNotice').className='notice';$('submitNotice').textContent=''}function reveal(text,kind=''){const e=document.createElement('div');e.className=`reveal ${kind}`;e.textContent=text;document.body.appendChild(e);setTimeout(()=>e.remove(),2200)}function addHistory(ref,ok,points=0,detail=''){myHistory.unshift({ref,ok,points,detail});if(myHistory.length>7)myHistory.pop();$('historyList').innerHTML=myHistory.map(x=>`<div class="history-row ${x.ok?'good':'bad'}"><span>${x.ok?'✓':'✗'} ${escapeHtml(x.ref)}${x.detail?` • ${escapeHtml(x.detail)}`:''}</span><b>${x.points>0?'+'+x.points:x.points||''}</b></div>`).join('')}
+const modeNames = { traditional:'Traditional', speed:'Speed', category:'Category Verses', teams:'Teams', coop:'Co-Op Survival' };
+let latestReveal=null, previousScores=new Map(), quickEntry=false;
+let roundReview=null, streak=0;
+function setConnection(kind,text){
+  const p=$('connectionPill');
+  p.className=`status ${kind||''}`;
+  p.textContent=`● ${text}`;
+}
+function showNotice(text,kind='info'){
+  const e=$('submitNotice');
+  e.className=`notice ${kind}`;
+  e.textContent=text;
+}
+function clearNotice(){ $('submitNotice').className='notice'; $('submitNotice').textContent=''; }
+function reveal(text,kind=''){
+  latestReveal?.remove();
+  const e=document.createElement('div');
+  e.className=`reveal ${kind}`;
+  e.setAttribute('role','status');
+  e.textContent=text;
+  document.body.appendChild(e);
+  latestReveal=e;
+  setTimeout(()=>e.remove(),2200);
+}
+function referenceOf(v){return `${v.book} ${v.chapter}:${v.verse}`}
+function addHistory(ref,ok,points=null,detail=''){
+  if(ok!==null)streak=ok?streak+1:0;
+  myHistory.unshift({ref,ok,points,detail});
+  if(myHistory.length>14)myHistory.pop();
+  const rows=myHistory.map(x=>{
+    const tone=x.ok===null?'neutral':x.ok?'good':'bad';
+    const icon=x.ok===null?'·':x.ok?'✓':'×';
+    const score=x.points==null?'':x.points>0?'+'+x.points:String(x.points);
+    return `<div class="history-row ${tone}"><span>${icon} ${escapeHtml(x.ref)}${x.detail?`<small>${escapeHtml(x.detail)}</small>`:''}</span><b>${score}</b></div>`;
+  });
+  $('history').classList.remove('hidden');
+  $('recap').classList.remove('hidden');
+  $('historyList').innerHTML=rows.slice(0,5).join('');
+  $('review').innerHTML=rows.join('');
+  $('streak').textContent=streak>=2?`${streak} in a row`:'';
+}
+function archiveReference(record){
+  const attempt=record.attempt;
+  const note=attempt?'You chose '+referenceOf(attempt.guess):'Correct reference';
+  addHistory(referenceOf(record.question),attempt?.result.full??null,attempt?.result.points??null,'Round '+record.round+' · '+note);
+}
+function showSavedAnswer(expected,guess,result,team=''){
+  if(SESSION?.roundKey!==expected.roundKey)return;
+  if(roundReview?.key===expected.roundKey)roundReview.attempt={guess,result};
+  const hit=result.full?'Exact reference':result.points===3?'Book and chapter right':result.points===1?'Book right':'No match';
+  clearGuess();
+  showNotice((team?'Team '+team+' answer':'Answer')+' saved · '+hit+' · +'+result.points,'ok');
+}
+// Keep shared answers private until every player is locked or the next round arrives.
+function reviewRounds(s){
+  if(!['traditional','teams','coop'].includes(s.mode))return;
+  const previous=roundReview;
+  if(previous && previous.key!==s.roundKey && !previous.shown){
+    archiveReference(previous);
+    previous.shown=true;
+  }
+  if(!s.currentQuestion)return;
+  if(!previous || previous.key!==s.roundKey){
+    roundReview={key:s.roundKey,round:s.round,question:s.currentQuestion,shown:false};
+  }
+  const locked=s.mode==='coop'?s.coopLocked:s.mode==='teams'&&s.teamLocks?.A&&s.teamLocks?.B;
+  if(!roundReview.shown && (locked || s.status==='ended')){
+    if(s.mode==='coop')addHistory(referenceOf(s.currentQuestion),s.coopWasRight,null,
+      `${s.coopAnsweredByName||'Your group'} · ${s.coopWasRight?'Correct':'One life lost'}`);
+    else archiveReference(roundReview);
+    roundReview.shown=true;
+  }
+}
+function standings(show){
+  $('standings').classList.toggle('open',show);
+  $('scoresBtn').setAttribute('aria-expanded',String(show));
+  if(show)$('closeScores').focus();else $('scoresBtn').focus();
+}
+$('scoresBtn').onclick=()=>standings(true);
+$('closeScores').onclick=()=>standings(false);
+document.addEventListener('click',e=>{
+  if($('standings').classList.contains('open')&&!$('standings').contains(e.target)&&!$('scoresBtn').contains(e.target))standings(false);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('standings').classList.contains('open'))standings(false);
+  if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||['SELECT','INPUT','TEXTAREA'].includes(e.target?.tagName))return;
+  if(SESSION?.mode==='coop' && coopCanAnswer() && /^[1-4]$/.test(e.key)){
+    const choice=document.querySelectorAll('.mc-btn')[Number(e.key)-1];
+    if(choice){e.preventDefault();choice.click();choice.focus()}
+  }
+});
 function getTeam(s=SESSION){if((s?.teamA||[]).includes(playerUid))return'A';if((s?.teamB||[]).includes(playerUid))return'B';return null}function teamStage(s=SESSION){if(!phaseStartMs(s))return'reading';const elapsed=elapsedMs(s),remaining=remainingMs(s);if(elapsed<TEAM_READING_MS)return'reading';if(remaining>TEAM_FINAL_MS)return'discuss';return remaining>0?'final':'closed'}function coopCanAnswer(){return SESSION?.status==='playing'&&SESSION?.mode==='coop'&&!SESSION.coopLocked&&!submitBusy&&canParticipate()&&elapsedMs(SESSION)>=COOP_READING_MS&&Number(SESSION.sharedLives||0)>0}
 function renderRanks(){if($('rankGuide').children.length)return;$('rankGuide').innerHTML=RANKS.map(r=>`<div class="rank-item">${r.emoji} ${r.title} • ${r.min}+ ELO</div>`).join('')}
-function renderScores(){const ids=new Set(SESSION?.participantUids||[]),list=Array.from(PLAYERS.values()).filter(p=>!ids.size||ids.has(p.uid)).sort((a,b)=>Number(b.score||0)-Number(a.score||0)||safeName(a.username).localeCompare(safeName(b.username))),icons=['🥇','🥈','🥉'];$('scoreboard').innerHTML=list.map((p,i)=>{const r=rankForElo(p.elo),result=SESSION?.ratingResults?.[p.uid],color=result?.rankColor||p.rankColor||r.color;return `<div class="score-card ${p.uid===playerUid?'me':''}" style="--rank:${color}"><div class="place">${icons[i]||i+1}</div><div><div class="player-name">${isFresh(p)?'●':'○'} ${escapeHtml(safeName(p.username))}${p.uid===SESSION?.hostUid?' ⭐':''}</div><div class="rank-text">${escapeHtml(result?.rankEmoji||p.rankEmoji||r.emoji)} ${escapeHtml(result?.rankTitle||p.rankTitle||r.title)} • ${Number(result?.newElo??p.elo??0)} ELO${SESSION?.mode==='teams'?(SESSION.teamA||[]).includes(p.uid)?' • Team A':(SESSION.teamB||[]).includes(p.uid)?' • Team B':'':''}</div></div><div class="score-value"><b>${Number(p.score||0)}</b><span>points</span>${result?`<div class="sm" style="font-weight:950;color:${Number(result.change||0)>=0?'#15803d':'#b91c1c'}">${Number(result.change||0)>0?'+':''}${Number(result.change||0)} ELO</div>`:''}</div></div>`}).join('')}
-function renderVotes(){const counts={traditional:0,speed:0,category:0,teams:0,coop:0},active=new Set(activePlayers().map(p=>p.uid));for(const[uid,v]of VOTES.entries())if(active.has(uid)&&v.mode in counts)counts[v.mode]++;for(const[k,n]of Object.entries(counts))$(`v-${k}`).textContent=n;const max=Math.max(...Object.values(counts));document.querySelectorAll('.vote-card').forEach(b=>{b.classList.toggle('leader',counts[b.dataset.mode]===max);b.classList.toggle('mine',b.dataset.mode===myVote);b.disabled=!canUseSyncedSession()||!canControl()})}
+function renderScores(){
+  const ids=new Set(SESSION?.participantUids||[]);
+  const list=Array.from(PLAYERS.values()).filter(p=>!ids.size||ids.has(p.uid))
+    .sort((a,b)=>Number(b.score||0)-Number(a.score||0)||safeName(a.username).localeCompare(safeName(b.username)));
+  $('scoreboard').innerHTML=list.map((p,i)=>{
+    const result=SESSION?.ratingResults?.[p.uid],rank=rankForElo(result?.newElo??p.elo);
+    const score=Number(p.score||0),mine=p.uid===playerUid;
+    const gained=previousScores.has(p.uid)&&score>previousScores.get(p.uid);
+    const side=SESSION?.mode==='teams'?(SESSION.teamA||[]).includes(p.uid)?' · A':(SESSION.teamB||[]).includes(p.uid)?' · B':'':'';
+    return `<div class="score-card ${mine?'me':''}">
+      <div class="place">${i+1}</div>
+      <div><div class="player-name"><span class="presence ${isFresh(p)?'live':''}"></span>${escapeHtml(safeName(p.username))}${mine?' · You':''}${side}</div>
+      <div class="rank-text">${rank.title} · ${rank.elo} Elo</div></div>
+      <div class="score-value ${gained?'gained':''}"><b>${score}</b>pts</div>
+    </div>`;
+  }).join('');
+  previousScores=new Map(list.map(p=>[p.uid,Number(p.score||0)]));
+  const personal=PLAYERS.get(playerUid)||MY_PROFILE||{};
+  const rank=rankForElo(SESSION?.ratingResults?.[playerUid]?.newElo??personal.elo),next=RANKS.find(r=>r.min>rank.elo);
+  $('myRankPill').textContent=`${rank.emoji} ${rank.title} · ${rank.elo} Elo`;
+  $('rankFill').style.width=`${next?100*(rank.elo-rank.min)/(next.min-rank.min):100}%`;
+  $('rankGap').textContent=next?`${next.min-rank.elo} Elo to ${next.title}`:'Highest rank reached';
+  $('personalScore').classList.toggle('hidden',SESSION?.status!=='playing'||SESSION?.mode==='coop');
+  $('personalScore').textContent=participant()?`${Number(personal.score||0)} pts`:'Watching';
+}
+function renderVotes(){
+  const counts={traditional:0,speed:0,category:0,teams:0,coop:0},active=new Set(activePlayers().map(p=>p.uid));
+  for(const[uid,v]of VOTES.entries())if(active.has(uid)&&Object.hasOwn(counts,v.mode))counts[v.mode]++;
+  for(const[k,n]of Object.entries(counts))$(`v-${k}`).textContent=n;
+  $('myVote').textContent=modeNames[myVote]||'Undecided';
+  const max=Math.max(...Object.values(counts));
+  document.querySelectorAll('.vote-card').forEach(b=>{
+    b.classList.toggle('leader',max>0&&counts[b.dataset.mode]===max);
+    b.classList.toggle('mine',b.dataset.mode===myVote);
+    b.setAttribute('aria-pressed',String(b.dataset.mode===myVote));
+    b.disabled=!canUseSyncedSession()||!canControl();
+  });
+}
+
 function canControlBookMode(){if(!SESSION||SESSION.status!=='voting'||!canControl())return false;if(playerUid===SESSION.hostUid)return true;const h=PLAYERS.get(SESSION.hostUid);return(!h||!isFresh(h))&&driver()}function bookModeLabel(m){return m==='draft'?'Draft Together':m==='ban'?'Ban One Each':'All Books'}function buildBookPool(mode,uids,choices=BOOK_CHOICES){const relevant=Array.from(choices.values()).filter(c=>uids.includes(c.uid));if(mode==='draft'){const drafted=validBooks(relevant.flatMap(c=>c.draftBooks||[]));return{allowedBooks:drafted.length?drafted:books.slice(),bannedBooks:[],summary:drafted.length?`${drafted.length} drafted books combined`:'No drafts saved; all books available'}}if(mode==='ban'){const banned=validBooks(relevant.map(c=>c.bannedBook).filter(Boolean)),set=new Set(banned.map(normalizedBookKey)),allowed=books.filter(b=>!set.has(normalizedBookKey(b)));return{allowedBooks:allowed.length?allowed:books.slice(),bannedBooks:banned,summary:banned.length?`${banned.length} unique books banned`:'No bans saved; all books available'}}return{allowedBooks:books.slice(),bannedBooks:[],summary:`All ${books.length} books available`}}
-function renderBookSetup(){if(!SESSION)return;const m=['draft','ban'].includes(SESSION.bookPoolMode)?SESSION.bookPoolMode:'all';$('bookPoolModeLabel').textContent=bookModeLabel(m);$('bookPoolHelp').textContent=canControlBookMode()?'Choose the shared book-pool rule before voting ends.':'The host controls the rule; save your selection below.';document.querySelectorAll('[data-book-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.bookMode===m);b.disabled=!canControlBookMode()});$('bookDraftSetup').classList.toggle('hidden',m!=='draft');$('bookBanSetup').classList.toggle('hidden',m!=='ban');const mine=BOOK_CHOICES.get(playerUid)||{},drafted=new Set(validBooks(mine.draftBooks||[]).map(normalizedBookKey));const choiceKey=JSON.stringify([currentSessionId,m,mine.draftBooks||[],mine.bannedBook||'']);if(choiceKey!==renderedBookChoiceKey){for(const o of $('draftBooksInput').options)o.selected=drafted.has(normalizedBookKey(o.value));$('banBookInput').value=validBooks([mine.bannedBook])[0]||'';renderedBookChoiceKey=choiceKey;}const players=activePlayers();$('bookChoiceStatus').innerHTML=m==='all'?`<div class="book-status-row"><span>Complete pool</span><b>${books.length} books</b></div>`:players.map(p=>{const c=BOOK_CHOICES.get(p.uid)||{};let result='Not saved';if(m==='draft'){const n=validBooks(c.draftBooks||[]).length;if(n)result=`${n} drafted`}else{const b=validBooks([c.bannedBook])[0];if(b)result=`Banned ${b}`}return `<div class="book-status-row"><span>${escapeHtml(safeName(p.username))}</span><b>${escapeHtml(result)}</b></div>`}).join('')}
+function renderBookSetup(){if(!SESSION)return;const m=['draft','ban'].includes(SESSION.bookPoolMode)?SESSION.bookPoolMode:'all';$('bookPoolModeLabel').textContent=bookModeLabel(m);$('bookPoolHelp').textContent=canControlBookMode()?'Choose the shared book-pool rule before voting ends.':'The host sets the rule. Draft or ban a book when invited.';document.querySelectorAll('[data-book-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.bookMode===m);b.setAttribute('aria-pressed',String(b.dataset.bookMode===m));b.disabled=!canControlBookMode()});$('bookDraftSetup').classList.toggle('hidden',m!=='draft');$('bookBanSetup').classList.toggle('hidden',m!=='ban');const mine=BOOK_CHOICES.get(playerUid)||{},drafted=new Set(validBooks(mine.draftBooks||[]).map(normalizedBookKey));const choiceKey=JSON.stringify([currentSessionId,m,mine.draftBooks||[],mine.bannedBook||'']);if(choiceKey!==renderedBookChoiceKey){for(const o of $('draftBooksInput').options)o.selected=drafted.has(normalizedBookKey(o.value));$('banBookInput').value=validBooks([mine.bannedBook])[0]||'';renderedBookChoiceKey=choiceKey;}const players=activePlayers();$('bookChoiceStatus').innerHTML=m==='all'?`<div class="book-status-row"><span>Complete pool</span><b>${books.length} books</b></div>`:players.map(p=>{const c=BOOK_CHOICES.get(p.uid)||{};let result='Not saved';if(m==='draft'){const n=validBooks(c.draftBooks||[]).length;if(n)result=`${n} drafted`}else{const b=validBooks([c.bannedBook])[0];if(b)result=`Banned ${b}`}return `<div class="book-status-row"><span>${escapeHtml(safeName(p.username))}</span><b>${escapeHtml(result)}</b></div>`}).join('')}
 function fillActiveBookDropdown(){
   const pool=effectiveBooks(),key=JSON.stringify(pool);
   if(key===renderedBookPoolKey)return;
@@ -106,15 +601,143 @@ function fillActiveBookDropdown(){
   renderedBookPoolKey=key;
 }
 
-function renderCategory(){const key=SESSION?.categoryKey||'faith';$('categoryLabel').textContent=conceptLabel(key);$('categoryHint').textContent=`Accepted translation-family wording includes: ${conceptHint(key,8)}. You get credit for the concept, not only one exact English word.`;$('categorySubmitBtn').disabled=submitBusy||!canParticipate()||remainingMs(SESSION)<=0}
-function renderCoop(){const key=`${SESSION.roundKey}_${SESSION.currentQuestion?.id||0}`;if(key!==mcQuestionKey){mcQuestionKey=key;mcSelectedId=null;$('mcGrid').innerHTML=(SESSION.options||[]).map(o=>`<button class="mc-btn" data-id="${o.id}">${escapeHtml(`${o.book} ${o.chapter}:${o.verse}`)}</button>`).join('');document.querySelectorAll('.mc-btn').forEach(b=>b.onclick=()=>{if(!coopCanAnswer())return;mcSelectedId=Number(b.dataset.id);document.querySelectorAll('.mc-btn').forEach(x=>x.classList.toggle('selected',x===b));renderCoop()})}const wait=Math.max(0,COOP_READING_MS-elapsedMs(SESSION));$('coopDiscussHint').textContent=wait>0?`Read and discuss — answers unlock in ${Math.ceil(wait/1000)}s.`:'Answers unlocked. First accepted answer locks the question.';document.querySelectorAll('.mc-btn').forEach(b=>b.disabled=!coopCanAnswer());$('mcSubmitBtn').disabled=!coopCanAnswer()||!mcSelectedId}
-function render(){const has=!!SESSION;$('phase-waiting').classList.toggle('hidden',has);if(!has){$('modeLabel').textContent='Waiting';return}const phase=SESSION.status||'voting';$('phase-vote').classList.toggle('hidden',phase!=='voting');$('phase-play').classList.toggle('hidden',phase!=='playing');$('phase-end').classList.toggle('hidden',phase!=='ended');$('hostName').textContent=SESSION.hostName||CONTROL?.hostName||lobbyHost(LOBBY);$('playerCount').textContent=activePlayers().filter(p=>participant(SESSION,p.uid)).length;$('modeLabel').textContent=phase==='voting'?'Vote':SESSION.mode==='category'?'Category Verses':SESSION.mode?SESSION.mode[0].toUpperCase()+SESSION.mode.slice(1):'Game';const me=PLAYERS.get(playerUid)||MY_PROFILE||{},rank=rankForElo(me.elo);$('myRankPill').textContent=`${rank.emoji} ${rank.title} • ${rank.elo}`;renderScores();renderVotes();renderBookSetup();updateTimer();if(phase==='ended'){$('livesPill').classList.add('hidden');$('coopGoalPill').classList.add('hidden');$('playAgainBtn').disabled=!canStartAgain();renderResults();return}if(phase!=='playing')return;fillActiveBookDropdown();const mode=SESSION.mode,isTeams=mode==='teams',isCategory=mode==='category',isCoop=mode==='coop';$('livesPill').classList.toggle('hidden',!isCoop);$('coopGoalPill').classList.toggle('hidden',!isCoop);if(isCoop){$('livesCount').textContent=SESSION.sharedLives??3;$('coopGoalCount').textContent=`${Number(SESSION.coopCorrectCount||0)}/${Number(SESSION.coopGoal||COOP_WIN_GOAL)}`}$('teamsBar').classList.toggle('hidden',!isTeams);$('teamStage').classList.toggle('hidden',!isTeams);$('standardQuestion').classList.toggle('hidden',isCategory);$('categoryWrap').classList.toggle('hidden',!isCategory);$('mcWrap').classList.toggle('hidden',!isCoop);$('inputsWrap').classList.toggle('hidden',isCoop||isCategory);$('chatWrap').classList.toggle('hidden',!(isTeams||isCoop));if(!participant())showNotice('This match was already underway when you joined. You are spectating until the next game.','info');else if(!canControl())showNotice('This account is active in another tab or device.','bad');if(isTeams){const team=getTeam(),stage=teamStage();$('teamAScore').textContent=SESSION.teamTotals?.A||0;$('teamBScore').textContent=SESSION.teamTotals?.B||0;$('myTeamPill').textContent=`Your team: ${team||'Spectator'}`;$('teamStage').className=`stage ${stage}`;$('teamStage').textContent=stage==='reading'?'Reading phase — controls unlock after everyone has time to read.':stage==='discuss'?'Discussion phase — share ideas in team chat.':'Final-answer phase — your team may lock one answer.';$('submitBtn').textContent=stage==='final'?'Lock Team Answer':'Submit';$('submitBtn').disabled=!canParticipate()||!team||stage!=='final'||!!SESSION.teamLocks?.[team]}else{$('submitBtn').textContent='Submit';$('submitBtn').disabled=!canParticipate()}if(isCategory){renderCategory();$('playHelp').textContent=`One verse at a time • each verse scores once per player • synonyms and multi-word phrases count • ${SESSION.bookPoolSummary||''}`;return}const question=mode==='speed'?PLAYERS.get(playerUid)?.currentQuestion:SESSION.currentQuestion;$('verseHeader').textContent=mode==='traditional'?`Round ${SESSION.round||1} of 6 • ${testamentForBook(question?.book)==='old'?'Old Testament':'New Testament'}`:mode==='teams'?`Round ${SESSION.round||1} of 6 • Team challenge`:mode==='coop'?`Co-Op survival • Question ${SESSION.round||1}`:'Your private speed question';$('verseText').textContent=question?.text||'Loading question…';$('playHelp').textContent=mode==='traditional'?'Scoring: 1 book, 3 book + chapter, 5 exact reference.':mode==='speed'?'Answer as many private questions as you can in 90 seconds.':mode==='teams'?'60s team rounds: 8s reading • 32s discussion • 20s final lock.':`Reach ${SESSION.coopGoal||COOP_WIN_GOAL} correct before shared lives reach zero.`;if(isCoop)renderCoop();syncQuestionInputs();updateAnswerControls()}
-function updateTimer(){
-  if(!SESSION){$('timer').textContent='--:--';return}
-  $('timer').textContent=SESSION.status==='playing'&&SESSION.mode==='coop'?fmt(elapsedMs(SESSION)):fmt(remainingMs(SESSION));
-  updateAnswerControls();
-  if(SESSION.status==='playing'&&SESSION.mode==='coop')renderCoop();
+function renderCategory(){
+  const key=SESSION?.categoryKey||'faith';
+  $('categoryLabel').textContent=conceptLabel(key);
+  $('categoryHint').textContent=`Related words and phrases count, including ${conceptHint(key,8)}.`;
 }
+function renderCoop(){
+  const key=`${SESSION.roundKey}_${SESSION.currentQuestion?.id||0}`;
+  if(key!==mcQuestionKey){
+    mcQuestionKey=key;
+    mcSelectedId=null;
+    $('mcGrid').innerHTML=(SESSION.options||[]).map((o,i)=>
+      `<button class="mc-btn" data-id="${Number(o.id)}"><span>${i+1}</span>${escapeHtml(referenceOf(o))}</button>`
+    ).join('');
+    document.querySelectorAll('.mc-btn').forEach(b=>b.onclick=()=>{
+      if(!coopCanAnswer())return;
+      mcSelectedId=Number(b.dataset.id);
+      renderCoop();
+    });
+  }
+  const wait=Math.max(0,COOP_READING_MS-elapsedMs(SESSION)),locked=SESSION.coopLocked;
+  const hint=locked?`${SESSION.coopAnsweredByName||'Your group'} · ${SESSION.coopWasRight?'Correct':'One life lost'} · ${referenceOf(SESSION.currentQuestion)}`
+    :wait>0?`Discuss together. Choices unlock in ${Math.ceil(wait/1000)}s.`
+    :'Pick a reference. The first player to lock decides for everyone.';
+  if($('coopDiscussHint').textContent!==hint)$('coopDiscussHint').textContent=hint;
+  $('coopDiscussHint').className=`stage ${locked||wait?'discuss':'final'}`;
+  const enabled=coopCanAnswer();
+  document.querySelectorAll('.mc-btn').forEach(b=>{
+    b.disabled=!enabled;
+    const chosen=mcSelectedId===Number(b.dataset.id),answer=Number(b.dataset.id)===Number(SESSION.currentQuestion?.id);
+    b.classList.toggle('selected',chosen&&!locked);
+    b.classList.toggle('correct',!!locked&&answer);
+    b.classList.toggle('wrong',!!locked&&chosen&&!answer);
+    b.setAttribute('aria-pressed',String(chosen));
+  });
+  $('mcSubmitBtn').disabled=!enabled||!mcSelectedId;
+  $('mcSubmitBtn').textContent=locked?'Answer locked':submitBusy?'Saving…':'Lock choice';
+}
+function render(){
+  const phase=SESSION?.status||'waiting',mode=SESSION?.mode;
+  for(const [id,status] of [['waiting','waiting'],['vote','voting'],['play','playing'],['end','ended']]){
+    $('phase-'+id).classList.toggle('hidden',status!==phase);
+  }
+  const coop=phase==='playing'&&mode==='coop';
+  $('livesPill').classList.toggle('hidden',!coop);
+  $('coopGoalPill').classList.toggle('hidden',!coop);
+  if(!SESSION){$('modeLabel').textContent='Waiting';updateTimer();return}
+  if(phase==='playing'||phase==='ended')reviewRounds(SESSION);
+  $('hostName').textContent=SESSION.hostName||CONTROL?.hostName||lobbyHost(LOBBY);
+  $('playerCount').textContent=activePlayers().filter(p=>participant(SESSION,p.uid)).length;
+  $('modeLabel').textContent=phase==='voting'?'Mode vote':modeNames[mode]||'Game';
+  renderScores();
+  updateTimer();
+  if(phase==='voting'){renderVotes();renderBookSetup();return}
+  if(phase==='ended'){
+    $('playAgainBtn').disabled=!canStartAgain();
+    renderResults();
+    return;
+  }
+  if(phase!=='playing')return;
+  fillActiveBookDropdown();
+  const teams=mode==='teams',category=mode==='category';
+  if(coop){
+    $('livesCount').textContent=SESSION.sharedLives??3;
+    $('coopGoalCount').textContent=`${Number(SESSION.coopCorrectCount||0)}/${Number(SESSION.coopGoal||COOP_WIN_GOAL)}`;
+  }
+  $('teamsBar').classList.toggle('hidden',!teams);
+  $('teamStage').classList.toggle('hidden',!teams);
+  $('standardQuestion').classList.toggle('hidden',category);
+  $('categoryWrap').classList.toggle('hidden',!category);
+  $('mcWrap').classList.toggle('hidden',!coop);
+  $('inputsWrap').classList.toggle('hidden',coop||category);
+  $('chatWrap').classList.toggle('hidden',!(teams||coop));
+  syncQuestionInputs();
+  const access=!participant()?'You joined mid-match. You can play in the next game.'
+    :canUseSyncedSession()&&PLAYERS.has(playerUid)&&!canControl()?'This account is active in another tab or device.':'';
+  if($('accessNotice').textContent!==access)$('accessNotice').textContent=access;
+  if(teams){
+    const team=getTeam();
+    $('teamAScore').textContent=SESSION.teamTotals?.A||0;
+    $('teamBScore').textContent=SESSION.teamTotals?.B||0;
+    $('myTeamPill').textContent=team?`You · ${team}`:'Spectator';
+  }
+  if(category){
+    renderCategory();
+    $('playHelp').textContent=`Score 1 point for each unique match. ${SESSION.bookPoolSummary||''}`;
+    return;
+  }
+  const question=mode==='speed'?PLAYERS.get(playerUid)?.currentQuestion:SESSION.currentQuestion;
+  $('verseHeader').textContent=mode==='traditional'?`Round ${SESSION.round||1} of 6 · ${testamentForBook(question?.book)==='old'?'Old Testament':'New Testament'}`
+    :teams?`Round ${SESSION.round||1} of 6 · Team challenge`
+    :coop?`Co-Op survival · Question ${SESSION.round||1}`:'Your private speed question';
+  const verse=question?.text||(participant()?'Loading question…':'Each player has a private question.');
+  if($('verseText').textContent!==verse){
+    $('verseText').textContent=verse;
+    if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+      $('verseText').animate?.([{opacity:.5,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:230});
+    }
+  }
+  $('playHelp').textContent=mode==='traditional'?'Book only +1 · Book and chapter +3 · Exact reference +5'
+    :mode==='speed'?'Book +1 · Book and chapter +3 · Exact +5 · All three wrong −1'
+    :teams?'Read for 8s, discuss for 32s, then lock in the last 20s.'
+    :`Reach ${SESSION.coopGoal||COOP_WIN_GOAL} correct together. Use keys 1–4 or tap to select.`;
+}
+function updateTimer(){
+  const s=SESSION,playing=s?.status==='playing',coop=playing&&s.mode==='coop',ended=s?.status==='ended';
+  const ms=remainingMs(s),remaining=phaseStartMs(s)>0?ms:0;
+  const read=coop?Math.max(0,COOP_READING_MS-elapsedMs(s)):0;
+  let cue='',fraction=0,clock=ended?'End':'–:––';
+  if(ended){cue='Final scores';fraction=1}
+  else if(phaseStartMs(s)){
+    clock=fmt(coop?(read||elapsedMs(s)):remaining);
+    fraction=coop?(read?1-read/COOP_READING_MS:Number(s.coopCorrectCount||0)/Number(s.coopGoal||COOP_WIN_GOAL)):remaining/Number(s.durationMs||1);
+    if(!playing)cue='Voting';
+    else if(!participant())cue='Watching';
+    else if(!canUseSyncedSession())cue='Syncing';
+    else if(coop)cue=s.coopLocked?'Locked':read?'Reading':'Elapsed';
+    else if(!ms)cue='Time up';
+    else if(submitBusy)cue='Saving';
+    else if(s.mode==='teams')cue=s.teamLocks?.[getTeam()]?'Locked':({reading:'Read',discuss:'Discuss',final:'Lock now'})[teamStage(s)]||'Time up';
+    else if(s.mode==='traditional'&&Number(PLAYERS.get(playerUid)?.lastAnsweredRoundKey)===Number(s.roundKey))cue='Locked';
+    else cue=remaining<=10000?'Last seconds':'Answer now';
+  }
+  $('timer').textContent=clock;
+  $('timeFill').style.width=`${Math.min(1,Math.max(0,fraction))*100}%`;
+  $('hud').classList.toggle('urgent',playing&&!coop&&remaining>0&&remaining<=10000&&cue!=='Locked');
+  if($('cue').textContent!==cue)$('cue').textContent=cue;
+  updateAnswerControls();
+  if(coop)renderCoop();
+}
+
+
+
+
+
+
+
+
 function syncQuestionInputs(){
   const key=`${currentSessionId}:${SESSION?.mode}:${SESSION?.roundKey}:${SESSION?.mode==='speed'?PLAYERS.get(playerUid)?.questionKey:''}`;
   if(key===renderedQuestionKey)return;
@@ -129,7 +752,7 @@ function updateAnswerControls(){
     const team=getTeam(),stage=teamStage(),locked=!!SESSION.teamLocks?.[team];
     $('teamStage').className=`stage ${stage}`;
     $('teamStage').textContent=stage==='reading'?`Read the verse — discussion opens in ${Math.ceil(Math.max(0,TEAM_READING_MS-elapsedMs(SESSION))/1000)}s.`:stage==='discuss'?`Discuss in team chat — final answers open in ${Math.ceil(Math.max(0,remainingMs(SESSION)-TEAM_FINAL_MS)/1000)}s.`:stage==='final'?'Final answer — any teammate may lock your team’s answer.':'Round closed — syncing the next question…';
-    $('submitBtn').textContent=submitBusy?'Saving…':locked?'Team Answer Locked':stage==='final'?'Lock Team Answer':'Final Answer Opens Soon';
+    $('submitBtn').textContent=submitBusy?'Saving…':locked?'Team Answer Locked':stage==='final'?'Lock Team Answer':'Wait to lock';
     $('submitBtn').disabled=!available||!team||stage!=='final'||locked||!open;
   }else{
     const answered=mode==='traditional'&&Number(PLAYERS.get(playerUid)?.lastAnsweredRoundKey)===Number(SESSION.roundKey);
@@ -170,7 +793,22 @@ function answerRejected(reason='changed'){
   showNotice(reason==='already'?'This answer is already saved.':reason==='expired'?'Time is up. Waiting for the next round.':'The question or connection changed. Check the current question and try again.','info');
 }
 
-function renderResults(){if(!SESSION?.ratingsApplied){$('endSummary').textContent='Finalizing wins and ELO…';$('ratingResults').innerHTML='';return}$('endSummary').textContent=SESSION.resultSummary||'Results saved.';$('ratingResults').innerHTML=Object.values(SESSION.ratingResults||{}).sort((a,b)=>Number(b.score)-Number(a.score)).map(r=>`<div class="rating-row"><div><b>${escapeHtml(r.rankEmoji)} ${escapeHtml(r.username)} • ${escapeHtml(r.rankTitle)}</b><div class="muted sm">${escapeHtml(r.outcomeLabel)} • ${r.oldElo} → ${r.newElo} ELO</div></div><b style="color:${Number(r.change)>=0?'#15803d':'#b91c1c'}">${Number(r.change)>0?'+':''}${r.change}</b></div>`).join('')}
+function renderResults(){
+  const mine=SESSION?.ratingResults?.[playerUid];
+  $('outcome').textContent=mine?.outcomeLabel||'Match complete';
+  if(!SESSION?.ratingsApplied){
+    $('endSummary').textContent='Finalizing wins and Elo…';
+    $('ratingResults').innerHTML='';
+    return;
+  }
+  $('endSummary').textContent=SESSION.resultSummary||'Results saved.';
+  $('ratingResults').innerHTML=Object.values(SESSION.ratingResults||{}).sort((a,b)=>Number(b.score)-Number(a.score)).map(r=>{
+    const change=Number(r.newElo)-Number(r.oldElo);
+    return `<div class="rating-row"><div><b>${escapeHtml(r.username)} · ${Number(r.score)} pts</b>
+      <small>${escapeHtml(r.outcomeLabel)} · ${escapeHtml(r.rankTitle)} · ${Number(r.oldElo)} → ${Number(r.newElo)} Elo</small></div>
+      <b class="${change>=0?'good':'bad'}">${change>0?'+':''}${change}</b></div>`;
+  }).join('');
+}
 async function setBookMode(mode){if(!['all','draft','ban'].includes(mode)||!canControlBookMode())return;await updateDoc(sessionRef,{bookPoolMode:mode,updatedAt:serverTimestamp()})}async function saveDraft(){const list=validBooks(Array.from($('draftBooksInput').selectedOptions).map(o=>o.value));if(!list.length){reveal('Select at least one book.','bad');return}await setDoc(doc(bookChoicesCol,playerUid),{uid:playerUid,connectionId,username:safeName(username),draftBooks:list,updatedAt:serverTimestamp()},{merge:true});reveal('Draft saved.','good')}async function saveBan(){const b=validBooks([$('banBookInput').value])[0];if(!b){reveal('Choose a book.','bad');return}await setDoc(doc(bookChoicesCol,playerUid),{uid:playerUid,connectionId,username:safeName(username),bannedBook:b,updatedAt:serverTimestamp()},{merge:true});reveal(`${b} banned.`, 'good')}
 function makeSessionId(){return `bible_${Date.now()}_${(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)).slice(0,10)}`}
 // New lifecycle state and helpers. Keep these outside the replacement functions.
@@ -261,6 +899,8 @@ let sessionUnsub=null,playersUnsub=null,votesUnsub=null,bookChoicesUnsub=null;fu
   currentSessionId='';sessionRef=playersCol=votesCol=bookChoicesCol=submissionsCol=null;
   sessionJoined=false;sessionSyncReady=playerSyncReady=false;sessionFromCache=playerFromCache=true;lastClockProbeKey='';serverClockOffsetMs=0;transitionBusy=false;
   myVote='';mcSelectedId=null;mcQuestionKey='';myHistory.length=0;renderedQuestionKey=renderedBookPoolKey=renderedBookChoiceKey='';
+  roundReview=null;streak=0;previousScores.clear();latestReveal?.remove();$('review').innerHTML='';
+  $('recap').classList.add('hidden');$('history').classList.add('hidden');$('streak').textContent='';
   $('historyList').innerHTML='';$('chatLog').innerHTML='';$('myVote').textContent='No vote yet';clearGuess();clearNotice();
 }
 
@@ -302,7 +942,7 @@ async function attachSession(sid){
   await joinSession(ctx);
 }
 
-async function submitVote(mode){if(SESSION?.status!=='voting'||!canControl())return;myVote=mode;$('myVote').textContent=mode==='category'?'Category Verses':mode[0].toUpperCase()+mode.slice(1);await setDoc(doc(votesCol,playerUid),{uid:playerUid,connectionId,username:safeName(username),mode,updatedAt:serverTimestamp()})}
+async function submitVote(mode){if(SESSION?.status!=='voting'||!canControl())return;myVote=mode;$('myVote').textContent=modeNames[mode];await setDoc(doc(votesCol,playerUid),{uid:playerUid,connectionId,username:safeName(username),mode,updatedAt:serverTimestamp()})}
 async function finishVoting(){
   const ctx=captureSessionContext(),expectedRoundKey=Number(SESSION?.roundKey||0);
   const candidates=Array.from(new Set([...activePlayers().map(p=>p.uid),playerUid].filter(Boolean)));
@@ -407,11 +1047,44 @@ async function advanceCoop(){
   });
 }
 
-function readGuess(){const book=$('bookInput').value,chapter=Number($('chapInput').value),verse=Number($('verseInput').value);return book&&chapter&&verse?{book,chapter,verse}:null}function clearGuess(){$('bookInput').value='';$('chapInput').value='';$('verseInput').value=''}
+// Convert the same book/chapter/verse fields without changing scoring or consulting the answer.
+function parseQuickGuess(){
+  const match=$('quickRef').value.trim().match(/^(.+?)\s+(\d+)\s*:\s*(\d+)$/);
+  if(!match)return null;
+  const book=effectiveBooks().find(b=>normalizedBookKey(b)===normalizedBookKey(match[1]));
+  const chapter=Number(match[2]),verse=Number(match[3]);
+  return book&&chapter&&verse?{book,chapter,verse}:null;
+}
+function readGuess(){
+  if(quickEntry)return parseQuickGuess();
+  const book=$('bookInput').value,chapter=Number($('chapInput').value),verse=Number($('verseInput').value);
+  return book&&chapter&&verse?{book,chapter,verse}:null;
+}
+function clearGuess(){
+  for(const id of ['bookInput','chapInput','verseInput','quickRef'])$(id).value='';
+}
+$('entryToggle').onclick=()=>{
+  const guess=readGuess();
+  quickEntry=!quickEntry;
+  $('entryToggle').textContent=quickEntry?'Use fields':'Type reference';
+  $('entryToggle').setAttribute('aria-pressed',String(quickEntry));
+  $('entryGrid').classList.toggle('quick',quickEntry);
+  for(const id of ['bookInput','chapInput','verseInput'])$(id).classList.toggle('hidden',quickEntry);
+  $('quickRef').classList.toggle('hidden',!quickEntry);
+  if(guess){
+    if(quickEntry)$('quickRef').value=referenceOf(guess);
+    else{
+      $('bookInput').value=guess.book;
+      $('chapInput').value=guess.chapter;
+      $('verseInput').value=guess.verse;
+    }
+  }
+  $(quickEntry?'quickRef':'bookInput').focus();
+};
 async function submitStandard(){
   if(!canParticipate()||SESSION?.status!=='playing')return;
   const guess=readGuess();
-  if(!guess){showNotice('Choose a book, chapter, and verse.','bad');return}
+  if(!guess){showNotice(quickEntry?'Use a book from this match and a reference like John 3:16.':'Choose a book, chapter, and verse.','bad');return}
   return submitAction(()=>SESSION.mode==='traditional'?submitTraditional(guess):SESSION.mode==='speed'?submitSpeed(guess):SESSION.mode==='teams'?submitTeam(guess):undefined);
 }
 
@@ -430,7 +1103,7 @@ async function submitTraditional(guess){
   });
   if(!sessionContextCurrent(expected))return;
   if(!r.ok){answerRejected(r.reason);return}
-  clearGuess();showNotice(`Answer saved • ${r.result.points} point${r.result.points===1?'':'s'}.`,'ok');
+  showSavedAnswer(expected,guess,r.result);
 }
 
 async function submitSpeed(guess){
@@ -448,7 +1121,8 @@ async function submitSpeed(guess){
   if(!r.ok){answerRejected();return}
   clearGuess();const ref=`${r.current.book} ${r.current.chapter}:${r.current.verse}`;
   reveal(`${r.result.full?'✓ Correct':'Answer'} • ${ref} • ${r.result.points>0?'+':''}${r.result.points}`,r.result.full?'good':'bad');
-  addHistory(ref,r.result.full,r.result.points);
+  addHistory(ref,r.result.full,r.result.points,'Your guess · '+referenceOf(guess));
+  if(quickEntry && SESSION?.status==='playing')$('quickRef').focus();
 }
 
 async function submitTeam(guess){
@@ -470,7 +1144,7 @@ async function submitTeam(guess){
   });
   if(!sessionContextCurrent(expected))return;
   if(!r.ok){answerRejected(r.reason);return}
-  clearGuess();showNotice(`Team ${team} answer saved • ${r.result.points} points.`,'ok');
+  showSavedAnswer(expected,guess,r.result,team);
 }
 
 async function submitCategory(){
@@ -608,7 +1282,7 @@ $('saveBanBtn').onclick=()=>uiAction('ban',saveBan,'saveBanBtn');
 $('submitBtn').onclick=()=>uiAction('answer',submitStandard);
 $('categorySubmitBtn').onclick=()=>uiAction('answer',submitCategory);
 $('mcSubmitBtn').onclick=()=>uiAction('answer',submitCoop);
-for(const id of ['bookInput','chapInput','verseInput'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();uiAction('answer',submitStandard)}});
+for(const id of ['bookInput','chapInput','verseInput','quickRef'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&!$('submitBtn').disabled){e.preventDefault();uiAction('answer',submitStandard)}});
 $('categoryRefInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();uiAction('answer',submitCategory)}});
 $('sendChat').onclick=()=>uiAction('chat',sendChat,'sendChat');
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();uiAction('chat',sendChat,'sendChat')}});
@@ -619,7 +1293,8 @@ window.addEventListener('beforeunload',markOffline);
 window.addEventListener('offline',()=>{setConnection('warn','Offline — reconnecting');updateAnswerControls()});
 window.addEventListener('online',()=>{setConnection('warn','Reconnecting…');updateAnswerControls()});
 
-let authStarted=false;onAuthStateChanged(auth,user=>{if(!authStarted){authStarted=true;if(!user){signInAnonymously(auth).catch(e=>setConnection('bad','Authentication failed'));return}}if(user&&!window.__bibleMultiStarted){window.__bibleMultiStarted=true;currentUser=user;setConnection('warn','Loading Bible data');main().catch(err=>{$('subtitle').textContent=err.message||'Startup failed.';setConnection('bad','Startup failed');console.error(err)})}});
+let authStarted=false;onAuthStateChanged(auth,user=>{if(!authStarted){authStarted=true;if(!user){signInAnonymously(auth).catch(e=>setConnection('bad','Authentication failed'));return}}if(user&&!window.__bibleMultiStarted){window.__bibleMultiStarted=true;currentUser=user;setConnection('warn','Loading Bible data');main().catch(err=>{$('subtitle').textContent=err.message||'Startup failed.';setConnection('bad','Startup failed');$('waitTitle').textContent='Unable to connect';$('waitBody').textContent=err.message||'Return to the lobby to try again.';console.error(err)})}});
 </script>
 </body>
 </html>
+

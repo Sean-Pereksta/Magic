@@ -41,7 +41,7 @@ async function peer(match) {
 test('hunt server synchronizes maze and stance without transmitting concealed hunters', {timeout: 22000}, async t=>{
   const match=await createMatchServer({...options,capacity:2,map:'manor-224',difficulty:'hard'});
   t.after(()=>match.close());
-  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','exploration.mjs','models.mjs','climbing.mjs','climb-heights.mjs']){
+  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','exploration.mjs','models.mjs','climbing.mjs','climb-heights.mjs','art/building-icons.webp']){
     const res=await fetch(new URL('/'+name,match.url));
     assert.equal(res.status,200,name);await res.arrayBuffer();
   }
@@ -49,6 +49,9 @@ test('hunt server synchronizes maze and stance without transmitting concealed hu
   host.join({hostToken:match.hostToken});
   const seat=await host.next('joined');
   guest.join();await guest.next('joined');
+  const onlyGate=STARTER_LOADOUT.map(t=>t==='barricade'?'gate':t);
+  guest.send('ready',{ready:true,loadout:onlyGate});
+  await guest.next('error',m=>m.code==='loadout' && m.message.includes('two wall types'));
   for(const member of [host,guest])member.send('ready',{ready:true,loadout:[...STARTER_LOADOUT.slice(0,7),'gate']});
   await host.next('lobby',m=>m.lobby.canStart);
   host.send('start');

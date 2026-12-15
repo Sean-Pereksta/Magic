@@ -319,7 +319,7 @@ export async function createMatchServer(options, { onLobbyChange = () => {}, des
       case 'ready':
         if (phase !== 'waiting') break;
         if (message.ready && !isCompleteLoadout(message.loadout)) {
-          fail(socket, 'loadout', 'Choose eight different build options before marking ready.');
+          fail(socket, 'loadout', 'Choose eight different buildings including at least two wall types. Gates do not count.');
           break;
         }
         player.loadout = normalizeLoadout(message.loadout);

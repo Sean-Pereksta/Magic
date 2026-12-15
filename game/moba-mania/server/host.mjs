@@ -118,6 +118,13 @@ export function createMobaServer({ packRoot = resolve(runtimeRoot, '..'), name }
     return { phase, players: connected, capacity, queued: 0, joinable: phase !== 'finished' && connected < capacity };
   }
 
+  function getRoster() {
+    return seats.flat().filter(Boolean).map(player => ({
+      name: player.name, connected: player.peer?.readyState === 1,
+      host: player === leader, transport: 'websocket'
+    }));
+  }
+
   function lobby() {
     const teams = seats.map((teamSeats, team) => teamSeats.map((player, slot) => {
       if (player) return { playerId: player.playerId, name: player.name, team, slot, hero: player.hero, connected: true, bot: false };
@@ -329,7 +336,7 @@ export function createMobaServer({ packRoot = resolve(runtimeRoot, '..'), name }
       }
     }, 15_000);
   });
-  return { server, getStatus, joinPath: () => joinPath, close };
+  return { server, getStatus, getRoster, joinPath: () => joinPath, close };
 }
 
 export async function startMobaHost({ packRoot, name, signal, onFailure, port = 0 } = {}) {
@@ -352,7 +359,7 @@ export async function startMobaHost({ packRoot, name, signal, onFailure, port = 
     signal?.addEventListener('abort', aborted, { once: true });
     server.on('error', error => { if (!closing) onFailure?.(error); });
     server.once('close', () => { if (!closing) onFailure?.(new Error('MOBA Mania host stopped.')); });
-    return { origin: `http://127.0.0.1:${server.address().port}`, getStatus: room.getStatus, joinPath: room.joinPath, close };
+    return { origin: `http://127.0.0.1:${server.address().port}`, getStatus: room.getStatus, getRoster: room.getRoster, joinPath: room.joinPath, close };
   } catch (error) {
     await close();
     throw error;

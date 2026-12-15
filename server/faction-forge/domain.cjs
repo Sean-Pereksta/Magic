@@ -160,6 +160,14 @@ function settle(profile,session,side,{now=Date.now(),opponentUid=null}={}) {
     fail(decision&&Array.isArray(decision.delta),'RATING_UNVERIFIED','Ranked transfer needs the authoritative pair decision.',409);
     receipt.mmrDelta=decision.delta[side];receipt.ratingReason=decision.reason;
     next.crowncouncilElo=Math.max(0,next.crowncouncilElo+receipt.mmrDelta);
+    // These public counts cover verified, counted PvP results only, starting
+    // with this release. Existing campaign and bot totals stay separate.
+    const prior = profile.crowncouncilRanked || {};
+    next.crowncouncilRanked = {
+      bestRating: Math.max(prior.bestRating || 0, profile.crowncouncilElo, next.crowncouncilElo),
+      games: (prior.games || 0) + Number(!!decision.counted),
+      wins: (prior.wins || 0) + Number(!!decision.counted && won)
+    };
     if(decision.counted){const key='rated_opponent_'+session.participants[1-side];ledger[key]=(ledger[key]||0)+1;next.rewardDays[day]=ledger;}
   }
   return {profile:next,receipt};

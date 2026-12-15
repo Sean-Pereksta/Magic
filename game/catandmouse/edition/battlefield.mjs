@@ -135,12 +135,33 @@ export const TOWERS = Object.freeze(Object.fromEntries(Object.entries(towerDefin
   return [id, Object.freeze({ ...def, id, upgrades })];
 })));
 
-export const STARTER_LOADOUT = Object.freeze(['wall', 'turret', 'generator', 'rocket', 'repair', 'acorn', 'web', 'rabbit']);
+// Gates connect to a wall but cannot take the place of a solid wall tier.
+export const SOLID_WALLS = Object.freeze(['wall', 'barricade', 'ultra-wall']);
+export const MIN_WALL_TYPES = 2;
+export const STARTER_LOADOUT = Object.freeze(['wall', 'turret', 'generator', 'rocket', 'repair', 'barricade', 'web', 'rabbit']);
 
-export function isCompleteLoadout(loadout) {
+export function wallCount(kit) {
+  return SOLID_WALLS.filter(id => kit.includes(id)).length;
+}
+
+// Pre-wall-rule presets are still valid saved data. Adapt them when selected,
+// leaving the original slots in device storage until the owner saves changes.
+export function hasEightBuildings(loadout) {
   return Array.isArray(loadout) && loadout.length === STARTER_LOADOUT.length
     && new Set(loadout).size === STARTER_LOADOUT.length
     && Array.from(loadout).every(id => typeof id === 'string' && Object.hasOwn(TOWERS, id));
+}
+
+export function isCompleteLoadout(loadout) {
+  return hasEightBuildings(loadout) && wallCount(loadout) >= MIN_WALL_TYPES;
+}
+
+export function equipSlot(kit,index,type) {
+  if (!Number.isInteger(index) || index < 0 || index >= STARTER_LOADOUT.length || !Array.isArray(kit)) return null;
+  const next=kit.slice(), previous=next.indexOf(type);
+  if(previous>=0) next[previous]=next[index];
+  next[index]=type;
+  return isCompleteLoadout(next) ? next : null;
 }
 
 export function normalizeLoadout(loadout) {
@@ -155,7 +176,21 @@ export function normalizeLoadout(loadout) {
   const available = [...STARTER_LOADOUT, ...Object.keys(TOWERS)].filter((id, index, all) =>
     !used.has(id) && all.indexOf(id) === index,
   );
-  return slots.map(id => id ?? available.shift());
+  const kit = slots.map(id => id ?? available.shift());
+  for (const wall of SOLID_WALLS) {
+    if (wallCount(kit) >= MIN_WALL_TYPES) break;
+    if (kit.includes(wall)) continue;
+    // Fill gaps first. In a full legacy kit prefer a duplicate role,
+    // keeping the generator, gate, and the first of each role when possible.
+    const eligible = id => !SOLID_WALLS.includes(id);
+    const spare = (id,i) => eligible(id) && id !== 'gate' && id !== 'generator'
+      && kit.some((other,j) => j<i && TOWERS[other].role===TOWERS[id].role);
+    let slot = kit.findLastIndex((id,i)=>!slots[i] && eligible(id));
+    if (slot<0) slot = kit.findLastIndex(spare);
+    if (slot<0) slot = kit.findLastIndex(id=>eligible(id) && id!=='generator' && id!=='gate');
+    kit[slot]=wall;
+  }
+  return kit;
 }
 
 export const ENEMIES = Object.freeze({

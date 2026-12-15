@@ -48,9 +48,28 @@ export function unitEffectLabels(unit,time=Date.now()){
   return labels;
 }
 
-export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>performance.now(),troops={},fallbackPath=()=>"",reducedMotion=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches || false,...effectOptions}={}){
+export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()=>performance.now(),troops={},fallbackPath=()=>"",reducedMotion=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches || false,...effectOptions}={}){
   const records=new Map(),reactions=new Map();let running=0;
   const clock=now;
+  let table=null,loading=false,unavailable=false,classic=false,disposed=false,field=null,themeName;
+  function fallback(error){
+    unavailable=true;
+    table?.dispose();table=null;
+    console.warn("Faction Forge is using the classic board.",error);
+  }
+  // Optional graphics must never gate sign-in, a choice, or a match tick.
+  function prepare(){
+    if(!viewport||table||classic||disposed||unavailable||loading)return;
+    loading=true;
+    import('./tabletop.js').then(({createTabletop})=>{
+      if(!disposed&&!classic)table=createTabletop(viewport,troops,cell,gap,fallback);
+    }).catch(fallback).finally(()=>{loading=false;});
+  }
+  function configure(settings={}){
+    if('board' in settings)classic=settings.board==='classic';
+    if(classic)table?.hide();else prepare();
+    return effects.configure(settings);
+  }
   const effects=createBattleEffects({layer,cell,gap,now,reducedMotion,...effectOptions,sizeFor:id=>records.get(id)?.unit.size||troops[records.get(id)?.unit.type]?.size||1,positionFor:id=>{const entry=records.get(id);return entry?.node?entry.motion.sample(clock()):entry?.unit;},artFor:id=>{const entry=records.get(id);return entry?.sheet?{...entry.sheet,frame:animationFrame(entry.sheet.spec,entry.state,clock()-entry.stateAt),flip:entry.motion.facing<0}:null;}});
   function record(unit,time){
     let entry=records.get(unit.id);
@@ -85,10 +104,12 @@ export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>perform
     host.classList.toggle("ff-illusion",!!unit.illusion);host.classList.toggle("ff-marked",(unit.markedUntil||0)>Date.now());
     host.classList.toggle("ff-bound",(unit.bindUntil||0)>Date.now());host.classList.toggle("ff-shocked",(unit.statusShockUntil||unit.shockUntil||0)>Date.now());
     host.classList.toggle("ff-suppressed",(unit.suppressedUntil||unit.suppressUntil||0)>Date.now());
-    if(!assets?.enabled())return false;
     if(entry.type!==unit.type || entry.tier!==unitArtTier(unit)){const previousSheet=entry.type===unit.type?entry.sheet:null;entry.type=unit.type;entry.tier=unitArtTier(unit);entry.sheet=previousSheet;entry.frame=null;entry.pending=false;entry.loadAttempted=false;entry.loadVersion++;}
     const waitingForImpact=time<effects.impactDeadline(unit.id),currentHp=unit.targetHp??unit.hp;
     if(!waitingForImpact){if(currentHp<entry.lastHp)entry.hitUntil=Date.now()+200;entry.lastHp=currentHp;}
+    entry.moving=options.moving;
+    if(!assets?.enabled())return false;
+    if(table?.visible&&!classic)return true;
     if(!entry.loadAttempted)load(entry);
     if(!entry.sheet)return false;
     let art=host.querySelector(".troop-art");
@@ -138,7 +159,12 @@ export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>perform
     for(const entry of records.values())if(!live.has(entry.id) && !entry.removingAt){entry.removingAt=time;entry.unit.removing=true;}
   }
   function step(time){
-    effects.step(time);
+    effects.step(time,!table?.visible||classic);
+    if(field&&table&&!classic){
+      try{table.draw(field,themeName,records,reactions,effects,time);}
+      catch(error){fallback(error);}
+    }
+    field=null;
     for(const [id,reaction] of reactions)if(time>Math.max(reaction.attackUntil||0,reaction.castUntil||0,reaction.hitUntil||0,reaction.swellingUntil||0,reaction.burrowUntil||0)+1000)reactions.delete(id);
     for(const [id,entry] of records){
       // Existing game nodes already receive renderUnit from their visual loop.
@@ -156,6 +182,8 @@ export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>perform
     const time=clock();
     if(ev.sourceId!=null){
       const reaction=reactions.get(ev.sourceId)||{};
+      const dx=(ev.x2??ev.targetX)-(ev.x1??ev.x),dy=(ev.y2??ev.targetY)-(ev.y1??ev.y);
+      if(Math.hypot(dx,dy)>.01){reaction.dx=dx;reaction.dy=dy;reaction.faceUntil=time+800;}
       if(['attack','rocket','rail-shot','rail-overload','evolution-echo','precision-hit'].includes(ev.kind)){reaction.attackUntil=time+480;reaction.castUntil=0;if(ev.unitType==='blood')reaction.swellingUntil=time+180;}
       else if(!['death','hit','rail-impact','ward-break','rocket-explosion','shockwave','shield-hit'].includes(ev.kind)){reaction.castUntil=time+500;}
       if(ev.kind==='burrow'||ev.kind==='ambush')reaction.burrowUntil=time+400;
@@ -166,6 +194,7 @@ export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>perform
   }
   function deathDuration(key,tier=1){const entries=[...records.values()],entry=entries.find(e=>e.type===key&&e.tier===tier)||entries.find(e=>e.type===key);return entry?.sheet?animationDefinition(entry.sheet.spec,"death").duration:700;}
   async function paintTerrain(cells,viewport,theme="contested-forge"){
+    themeName=theme;
     if(!assets?.enabled())return false;
     const [terrain,background]=await Promise.all([assets.asset("terrain",theme),assets.asset("backgrounds",theme)]);
     if(background && viewport){viewport.style.backgroundImage=`linear-gradient(#070c1590,#070c15a0),url("${background.url}")`;viewport.style.backgroundSize="cover";viewport.style.backgroundPosition="center";}
@@ -175,9 +204,10 @@ export function createBattleRenderer({layer,assets,cell=64,gap=4,now=()=>perform
     return true;
   }
   function paintFields(battle,time=Date.now()){
+    field=battle;prepare();
     effects.syncFields(battle,time,clock());
   }
-  function clear(){for(const entry of records.values())entry.node?.remove();records.clear();reactions.clear();effects.clear();}
-  function destroy(){if(running)cancelAnimationFrame(running);running=0;clear();effects.destroy();}
-  return {renderUnit,sync,step,start,event,clear,destroy,deathDuration,paintTerrain,paintFields,configure:effects.configure,unlockAudio:effects.unlockAudio,impactDeadline:effects.impactDeadline,createMotionTrack:(x,y,time=clock())=>new MotionTrack(x,y,time),forget:id=>{records.delete(id);reactions.delete(id);},get projectiles(){return effects.projectiles;},get attachments(){return effects.attachments;},get quality(){return effects.quality;},get settings(){return effects.settings;},get stats(){return effects.stats;},get size(){return records.size;}};
+  function clear(){field=null;table?.hide();for(const entry of records.values())entry.node?.remove();records.clear();reactions.clear();effects.clear();}
+  function destroy(){disposed=true;if(running)cancelAnimationFrame(running);running=0;clear();table?.dispose();table=null;effects.destroy();}
+  return {renderUnit,sync,step,start,event,clear,destroy,deathDuration,paintTerrain,paintFields,configure,unlockAudio:effects.unlockAudio,impactDeadline:effects.impactDeadline,createMotionTrack:(x,y,time=clock())=>new MotionTrack(x,y,time),forget:id=>{records.delete(id);reactions.delete(id);},get projectiles(){return effects.projectiles;},get attachments(){return effects.attachments;},get quality(){return effects.quality;},get settings(){return effects.settings;},get stats(){return effects.stats;},get size(){return records.size;}};
 }

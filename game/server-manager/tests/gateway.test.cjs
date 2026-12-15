@@ -176,6 +176,8 @@ test('the supervisor monitors the right game instance, publishes a private code 
     adapterModule:{ async start(opts) {
       assert.equal(opts.name,config.name);
       return {origin:'http://127.0.0.1:4567',getStatus:()=>({phase:'waiting',players:1,capacity:4}),
+        getRoster:()=>[{name:'  A\u0001lex  ',host:true,ready:true,connected:true,transport:'websocket',
+          invite:'private-link',token:'secret',id:'private-id',identity:{email:'invalid'}}],
         joinPath:()=>'/play',close:async()=>{closed++;}};
     }},
     tunnelFactory(opts) {
@@ -191,6 +193,8 @@ test('the supervisor monitors the right game instance, publishes a private code 
       assert.equal(opts.listingCollection,'managedGameDirectories/trashtactics/lobbies');
       assert.equal(opts.joinPath,'/__catnmice/join');
       return {async reserve(record) {
+        assert.ok(!JSON.stringify(record).includes('Alex'));
+        assert.equal(record.roster, undefined);
         assert.equal(record.players,1); assert.equal(record.joinable,true); assert.equal(record.game,config.gameId);
         assert.equal(opts.listingExtras(record).hostId.stringValue,record.hostId); return leased;
       }, async release(value) { assert.equal(value, leased); removed++; }};
@@ -207,6 +211,13 @@ test('the supervisor monitors the right game instance, publishes a private code 
   assert.deepEqual(statuses,['starting','online']);
   assert.equal(samples[0].phase, 'waiting');
   assert.equal(samples[0].playerCount, 1);
+  assert.equal(samples[0].joinable, true);
+  assert.deepEqual(samples[0].players, [
+    {name:'Alex',host:true,ready:true,connected:true,transport:'websocket'}
+  ]);
+  assert.equal(samples[0].connectedPlayers, 1);
+  assert.equal(samples[0].expectedPlayers, 1);
+  assert.equal(samples[0].readyPlayers, 1);
   assert.equal(samples[0].maxPlayers, 4);
   assert.equal(samples[0].localStatus, 'ready');
   assert.equal(samples[0].tunnelRttMs, 129);

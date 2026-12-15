@@ -2,7 +2,8 @@ import {animationDefinition,frameRectangle,drawSpriteFrame} from "./assets.js";
 import {draftCardPresentation,relevantComboStates} from "./drafting.js";
 import {FORGE_PACKS,packEligibility,randomPackPool,ROUND_WIN_CARDS} from "./packs.js";
 import {mountDeckLibrary,sameDeckOwner} from "./deck-ui.js";
-import {normalizeDecks} from "./decks.js";
+import {normalizeDecks,FACTION_TROOPS} from "./decks.js";
+import {decorateMenu,openGallery} from "./war-room.js";
 
 const ROMAN=["","I","II","III"], TIER_NAMES=["","Recruit","Veteran","Elite"];
 const DEFAULT_COSTS={1:{cards:10,dust:100},2:{cards:30,dust:350}};
@@ -23,6 +24,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
   shell.className="ff-expansion";shell.hidden=true;shell.setAttribute("aria-label","Faction Forge");host.appendChild(shell);
   fab.className="ff-forge-fab";fab.type="button";fab.setAttribute("aria-label","Open The Forge");fab.innerHTML='<span class="ff-forge-fab-icon" aria-hidden="true">⚒</span><span class="ff-upgrade-count" hidden></span>';fab.onclick=()=>showForge();host.appendChild(fab);
   let currentView="",filter="All",selectedTroop=null,previewTier=1,matchmakingState={},previousFocus=null,generation=0;
+  let closeGallery=null,portraitSheet=null;
   let forgeTab="collection",packBusy=false,lastPackPurchase=null,deckUI=null;
   const portraitTimers=new Set(), artFrames=new Set(), lazyPortraits=new Map();
   const observer=typeof globalThis.IntersectionObserver==="function"?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const start=lazyPortraits.get(entry.target);if(start){lazyPortraits.delete(entry.target);observer.unobserve(entry.target);start();}}},{rootMargin:"180px"}):null;
@@ -31,7 +33,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
   const profile=()=>getProfile() || {forgeDust:0,troops:{},campaign:{missions:{}}};
   const matchActive=()=>isActiveMatch() || !!profile().activeSessionId;
   const countComplete=()=>Object.values(profile().campaign?.missions || {}).filter(m=>m.completed).length;
-  function stopPortraits(){for(const timer of portraitTimers)clearInterval(timer);portraitTimers.clear();for(const id of artFrames)cancelAnimationFrame(id);artFrames.clear();observer?.disconnect();lazyPortraits.clear();}
+  function stopPortraits(){closeGallery?.();closeGallery=null;for(const timer of portraitTimers)clearInterval(timer);portraitTimers.clear();for(const id of artFrames)cancelAnimationFrame(id);artFrames.clear();observer?.disconnect();lazyPortraits.clear();}
   async function illustration(parent,key,{className="ff-illustration",group="ui",frame:chosenFrame=0,animate=key==="reward-chest"}={}){
     if(!assets?.enabled())return false;
     try{
@@ -55,6 +57,17 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     node.setAttribute("role","img");node.setAttribute("aria-label",`${troop.name||key}, ${TIER_NAMES[tier]}`);
     const fallback=fallbackPath(key);
     if(fallback){const image=element("img","ff-portrait-fallback");image.src=fallback;image.alt="";image.decoding="async";image.onerror=()=>{image.remove();node.prepend(element("span","ff-portrait-symbol",troop.emoji||"◆"));};node.appendChild(image);}else node.appendChild(element("span","ff-portrait-symbol",troop.emoji||"◆"));
+    const index=Object.values(FACTION_TROOPS).flat().indexOf(key);
+    if(index>=0){
+      const miniature=element('span','ff-painted');
+      const row=Math.floor(index/8)+4*(Math.max(1,Math.min(3,tier))-1);
+      miniature.style.backgroundPosition=(index%8)*100/7+'% '+row*100/11+'%';
+      miniature.setAttribute('aria-hidden','true');node.append(miniature);
+      if(!portraitSheet){
+        portraitSheet=element('img');portraitSheet.onload=()=>document.documentElement.classList.add('ff-painted-ready');
+        portraitSheet.src=new URL('./miniatures.webp',import.meta.url).href;
+      }
+    }
     node.appendChild(badge(tier));
     if(locked)node.appendChild(element("span","ff-lock-icon","🔒"));
     const loadPortrait=()=> (async()=>{for(let artTier=Math.max(1,Math.min(3,Number(tier)||1));artTier>=1;artTier--){try{const sheet=await assets.unit(key,artTier);if(sheet)return sheet;}catch{}}return null;})().then(sheet=>{
@@ -75,11 +88,11 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     return stage;
   }
   function open(view,title){
-    deckUI?.destroy();deckUI=null;stopPortraits();generation++;if(shell.hidden)previousFocus=document.activeElement;shell.hidden=false;shell.replaceChildren();currentView=view;fab.hidden=view==="decks"||view==="menu";
+    deckUI?.destroy();deckUI=null;stopPortraits();generation++;if(shell.hidden)previousFocus=document.activeElement;shell.hidden=false;shell.replaceChildren();shell.scrollTop=0;currentView=view;fab.hidden=view==="decks"||view==="menu";
     const panel=element("section","ff-panel ff-view-"+view),header=element("header","ff-header"),titleNode=element("h1","ff-title",title);
     header.appendChild(titleNode);if(view!=="menu")header.appendChild(button("← Menu",()=>showMenu(),"ff-button ff-back"));
     if(matchActive())header.appendChild(button("Return to match",async()=>{if(onResume){const status=shell.querySelector(".ff-status");await invoke(onResume,[profile().activeSessionId],status,{hideOnSuccess:true});}else hide();},"ff-button ff-back"));
-    panel.appendChild(header);shell.appendChild(panel);panelArt(panel,view==="campaign"?"campaign-map":view==="forge"?"forge-panel":"menu-panel");
+    panel.appendChild(header);shell.appendChild(panel);if(view!=="menu")panelArt(panel,view==="campaign"?"campaign-map":view==="forge"?"forge-panel":"menu-panel");
     const connection=getConnectionStatus();if(connection)panel.appendChild(element("p","ff-connection",connection));
     const status=element("p","ff-status");status.setAttribute("role","status");status.setAttribute("aria-live","polite");panel.appendChild(status);
     queueMicrotask(()=>shell.querySelector("button")?.focus());return {panel,status};
@@ -100,7 +113,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     strip.append(heading,portraits,button("Change deck",()=>showDecks(),"ff-button ff-secondary ff-menu-change-deck"));if(previous)previous.replaceWith(strip);else parent.appendChild(strip);
   }
   function showMenu(){
-    const {panel,status}=open("menu","FACTION FORGE");panelArt(shell,"menu-background");panel.appendChild(element("p","ff-subtitle","The War for the Forge"));playerSummary(panel);
+    const {panel,status}=open("menu","FACTION FORGE");panel.appendChild(element("p","ff-subtitle","The War for the Forge"));playerSummary(panel);
     if(onSignIn && canSignIn())panel.appendChild(button("Sign in to a saved profile",()=>showSignIn(),"ff-button ff-secondary"));
     if(onRetryConnection && canRetryConnection())panel.appendChild(button("Retry profile connection",()=>invoke(onRetryConnection,[],status),"ff-button ff-secondary"));
     if(matchActive()){
@@ -111,15 +124,22 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     selectedDeckSummary(panel);const actions=element("div","ff-menu-actions"),collectionActions=element("div","ff-menu-collection-actions");
     const next=missionDefinitions.find(m=>!profile().campaign?.missions?.[m.id]?.completed);
     for(const [title,detail,icon,click] of [
-      ["Campaign",next?`Continue: ${next.title}`:"The Last Crucible conquered","campaign-map",()=>showCampaign()],
-      ["Play Online","Choose a deck and find an opposing commander","matchmaking",()=>chooseDeck(deck=>{if(onFindMatch)return invoke(onFindMatch,[deck],shell.querySelector(".ff-status")||status);showMatchmaking({status:"Open the CatnMice multiplayer browser to find a match."});})],
+      ["Campaign",next?`${countComplete()?"Continue":"Begin"} · ${next.title}`:"The Last Crucible conquered","campaign-map",()=>showCampaign()],
+      ["Play Online","Find an opposing commander","matchmaking",()=>chooseDeck(deck=>{if(onFindMatch)return invoke(onFindMatch,[deck],shell.querySelector(".ff-status")||status);showMatchmaking({status:"Open the CatnMice multiplayer browser to find a match."});})],
       ["Your Decks",`${normalizeDecks(profile().decks).length} teams · Build, customize and prepare for battle`,"how-to-play",()=>showDecks()],
       ["The Forge",`${upgradeCount(profile(),costs)} upgrades ready · Your troop collection`,`forge-button`,()=>showForge()],
       ["How to Play","Draft, position, counter and conquer","how-to-play",()=>showHowToPlay()]
-    ]){const primary=["Campaign","Play Online"].includes(title),item=button("",click,"ff-menu-action"+(primary?" ff-menu-primary":" ff-menu-collection-action"));if(matchActive() && primary)item.disabled=true;item.append(element("strong","",title),element("span","",detail));illustration(item,icon,{className:"ff-menu-action-art"});(primary?actions:collectionActions).appendChild(item);}
+    ]){const primary=["Campaign","Play Online"].includes(title),item=button("",click,"ff-menu-action"+(primary?" ff-menu-primary":" ff-menu-collection-action"));if(matchActive() && primary)item.disabled=true;item.append(element("strong","",title),element("span","",detail));(primary?actions:collectionActions).appendChild(item);}
     panel.append(actions,collectionActions);
     const factionDetails=element("details","ff-menu-factions"),factionShowcase=element("div","ff-faction-showcase");factionDetails.appendChild(element("summary","","Explore the factions"));for(const faction of ["Vanir","Aesir","Helions"]){const card=element("div","ff-faction-banner");card.append(factionArtwork(faction,{animate:true}),element("strong","ff-faction-name",faction));factionShowcase.appendChild(card);}factionDetails.appendChild(factionShowcase);panel.appendChild(factionDetails);
-    if(onPractice){const practice=button("Practice against AI",()=>chooseFaction(f=>invoke(onPractice,[f],shell.querySelector(".ff-status")||status,{hideOnSuccess:true})),"ff-button ff-secondary");practice.disabled=matchActive();panel.appendChild(practice);}
+    let practice;
+    if(onPractice){practice=button("Practice against AI",()=>chooseFaction(f=>invoke(onPractice,[f],shell.querySelector(".ff-status")||status,{hideOnSuccess:true})),"ff-button ff-secondary");practice.disabled=matchActive();panel.appendChild(practice);}
+    const explore=button("Troop gallery",()=>showGallery(),"ff-button ff-explore");
+    decorateMenu(panel,practice,explore);
+  }
+  function showGallery(initial){
+    const {panel}=open("gallery","Troop gallery");
+    closeGallery=openGallery({panel,troops,initial,button,element,portrait});
   }
   function showSignIn(){
     const {panel,status}=open("sign-in","Cloud progression sign-in"),form=element("form","ff-sign-in");
@@ -164,7 +184,9 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     const body=element("div","ff-forge-body"),grid=element("div","ff-collection"),keys=Object.keys(troops).filter(k=>filter==="All" || troops[k].faction===filter);
     if(!keys.includes(key))key=keys[0];selectedTroop=key;
     for(const troopKey of keys){const data=profile().troops?.[troopKey],tier=data?.forgeTier||1,locked=!data?.unlocked,node=button("",()=>{selectedTroop=troopKey;previewTier=profile().troops?.[troopKey]?.forgeTier||1;showForge(troopKey);},"ff-collection-card"+(troopKey===key?" ff-selected":"")+(locked?" ff-locked-card":""));frame(node,troops[troopKey].faction);if(locked)illustration(node,"locked-card",{className:"ff-locked-card-art"});node.appendChild(portrait(troopKey,tier,{locked}));node.append(element("strong","ff-troop-name",troops[troopKey].name),element("span","ff-troop-role",troops[troopKey].roleLabel||troops[troopKey].role));node.appendChild(element("span","ff-copy-count",locked?unlockText(troopKey):`${data?.cards||0} matching cards`));if(forgeEligibility(profile(),troopKey,{costs}).available)node.appendChild(element("span","ff-ready-tag","Upgrade ready"));grid.appendChild(node);}body.appendChild(grid);
-    if(key){const detail=element("section","ff-forge-detail"),data=profile().troops?.[key],eligibility=forgeEligibility(profile(),key,{active:isActiveMatch(),costs}),preview=Math.max(1,Math.min(3,previewTier || data?.forgeTier||1));frame(detail,troops[key].faction);detail.appendChild(portrait(key,preview,{locked:!data?.unlocked,animate:true}));detail.appendChild(element("h2","",troops[key].name));const tiers=element("div","ff-tier-preview");for(let t=1;t<=3;t++){const tab=button(`${ROMAN[t]} · ${TIER_NAMES[t]}`,()=>{previewTier=t;showForge(key);},"ff-button ff-tier-tab"+(t===preview?" ff-selected":""));tab.setAttribute("aria-pressed",String(t===preview));tiers.appendChild(tab);}detail.appendChild(tiers);detail.appendChild(element("p","",troops[key].description||troops[key].counterTip||"Draft this troop where its role can safely support your army."));detail.appendChild(element("p","ff-permanent-note",`Permanent tier: ${TIER_NAMES[data?.forgeTier||1]}. Battle ranks I–III are earned separately during each match.`));
+    if(key){const detail=element("section","ff-forge-detail"),data=profile().troops?.[key],eligibility=forgeEligibility(profile(),key,{active:isActiveMatch(),costs}),preview=Math.max(1,Math.min(3,previewTier || data?.forgeTier||1));frame(detail,troops[key].faction);detail.appendChild(portrait(key,preview,{locked:!data?.unlocked,animate:true}));detail.appendChild(element("h2","",troops[key].name));const tiers=element("div","ff-tier-preview");for(let t=1;t<=3;t++){const tab=button(`${ROMAN[t]} · ${TIER_NAMES[t]}`,()=>{previewTier=t;showForge(key);},"ff-button ff-tier-tab"+(t===preview?" ff-selected":""));tab.setAttribute("aria-pressed",String(t===preview));tiers.appendChild(tab);}detail.appendChild(tiers);
+      detail.appendChild(button("Inspect in 3D",()=>showGallery(key),"ff-button ff-inspect"));
+      detail.appendChild(element("p","",troops[key].description||troops[key].counterTip||"Draft this troop where its role can safely support your army."));detail.appendChild(element("p","ff-permanent-note",`Permanent tier: ${TIER_NAMES[data?.forgeTier||1]}. Battle ranks I–III are earned separately during each match.`));
       detail.appendChild(troopDetails(key));
       if(!data?.unlocked)detail.appendChild(element("p","ff-unlock-condition",unlockText(key)));
       if(eligibility.cost){const progress=element("div","ff-upgrade-progress"),cards=element("progress",""),dust=element("progress","");cards.max=eligibility.cost.cards;cards.value=Math.min(cards.max,data?.cards||0);cards.setAttribute("aria-label","Matching card progress");dust.max=eligibility.cost.dust;dust.value=Math.min(dust.max,profile().forgeDust||0);dust.setAttribute("aria-label","Forge Dust progress");progress.append(element("span","",`${data?.cards||0}/${eligibility.cost.cards} cards`),cards,element("span","",`${profile().forgeDust||0}/${eligibility.cost.dust} Forge Dust`),dust);detail.appendChild(progress);}
@@ -252,7 +274,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     let tracker=target.querySelector(":scope > .ff-combo-tracker");
     const combos=relevantComboStates(roster,faction,{availableTypes,comboEnhancements});
     if(!combos.length){tracker?.remove();return;}
-    if(!tracker){tracker=element("details","ff-combo-tracker");tracker.open=!globalThis.matchMedia?.("(max-width: 600px)")?.matches;tracker.setAttribute("aria-label","Your unit combinations");for(const eventName of ["pointerdown","mousedown","touchstart","wheel"])tracker.addEventListener(eventName,event=>event.stopPropagation());target.appendChild(tracker);}
+    if(!tracker){tracker=element("details","ff-combo-tracker");tracker.open=target.id!=="viewport"&&!globalThis.matchMedia?.("(max-width: 600px)")?.matches;tracker.setAttribute("aria-label","Your unit combinations");for(const eventName of ["pointerdown","mousedown","touchstart","wheel"])tracker.addEventListener(eventName,event=>event.stopPropagation());target.appendChild(tracker);}
     const signature=JSON.stringify(combos.map(combo=>[combo.id,combo.level,combo.missing]));
     if(tracker.dataset.signature===signature)return;
     tracker.dataset.signature=signature;tracker.replaceChildren();

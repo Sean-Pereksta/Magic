@@ -710,6 +710,15 @@
     body[data-shell-mode="hub"] .chat-sheet{top:calc(86px + env(safe-area-inset-top));height:min(620px,calc(100dvh - 106px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
     @media(max-width:1050px){body[data-shell-mode="hub"] .chat-sheet{top:calc(78px + env(safe-area-inset-top));height:calc(100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
     @media(max-width:600px){body[data-shell-mode="hub"] .chat-sheet{top:calc(74px + env(safe-area-inset-top));height:calc(100dvh - 158px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
+    :root{--bg:#0d0e13;--surface:#191b23;--surface-2:#20222b;--brand:#c0fb62;--brand-soft:#28331f;--line:#30323e;--muted:#a5a8b8}
+    .appbar,.chat-sheet,.chat-header,.chat-compose{background:#101116f7;border-color:#30323e}
+    .chat-sheet{transition:opacity .2s ease,transform .2s ease}
+    .brand-logo img{content:url('/lobby/assets/nexus/logo.svg')}
+    .brand-title{font-family:"Franklin Gothic Heavy","Segoe UI",sans-serif;font-style:italic;font-weight:900;letter-spacing:-.03em}
+    .send,.join-ad-btn,.send:hover,.join-ad-btn:hover{background:var(--brand);color:#131714;border-color:transparent}
+    .chat-sheet :is(.msg.mine,.chat-login-note,.share-lobby-btn){background:#232e1f;border-color:#435238;color:#e4f3cf}
+    .header-btn:hover,.chat-input input:focus{border-color:#a5ce76;box-shadow:0 0 0 3px #bdf06618}
+    .chat-compose-help strong{color:var(--brand)}
   </style>
 <script type="module" src="/hub/shell-activity.mjs"></script>
 </head>
@@ -1269,7 +1278,7 @@
       if(nextOpen)setUnreadCount(0);
       else setUnreadCount(unreadMessages);
       syncLobbyUsername();
-      if(nextOpen)setTimeout(()=>{if(chatContainer.classList.contains("open"))(currentUsername?msgInput:closeChat).focus();},120);
+      if(nextOpen)setTimeout(()=>{if(chatContainer.classList.contains("open"))(currentUsername&&!msgInput.disabled?msgInput:closeChat).focus();});
       else if(restoreFocus)(chatFocusReturn?.isConnected?chatFocusReturn:toggleChat).focus();
     }
 
@@ -1650,4 +1659,3 @@
   </script>
 </body>
 </html>
-

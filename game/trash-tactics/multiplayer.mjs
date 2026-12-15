@@ -303,6 +303,14 @@ export function attachMultiplayer(server, {rankings=null,community=false,managed
   return {
     openRooms,
     managedStatus,
+    managedRoster() {
+      if (!managed) return;
+      const room = currentMatch();
+      return room?.seats.filter(Boolean).map(player => ({
+        name:player.name, connected:Boolean(player.ws), host:player.team===0,
+        ready:player.ready, transport:'websocket'
+      })) || [];
+    },
     setPublicOrigin(origin) { tunnelOrigin=origin; for (const room of rooms.values()) roomView(room); },
     stop() {
       clearInterval(timer);

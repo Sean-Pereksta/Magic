@@ -15,6 +15,9 @@ export async function start({ packRoot, name }) {
       const phase = lobby.phase === 'waiting' || lobby.phase === 'finished' ? lobby.phase : 'playing';
       return { phase, players: lobby.players.length, capacity: lobby.capacity, queued: 0 };
     },
+    getRoster: () => match.getLobby().players.map(({ name, isHost, connected, ready }) => ({
+      name, host: isHost, connected, ready, transport: 'websocket'
+    })),
     joinPath: () => '/#room=' + match.id + '&managed=1',
     close: () => match.close()
   };

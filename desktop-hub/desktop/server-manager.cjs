@@ -79,7 +79,7 @@ const hostMetrics = {
   playerCount: 8, connectedPlayers: 8, readyPlayers: 8, expectedPlayers: 8, maxPlayers: 8,
   queuedPlayers: 1_000, uptimeSeconds: 1_000_000_000,
 };
-const genericHostMetrics = { ...hostMetrics, playerCount: 256, maxPlayers: 256 };
+const genericHostMetrics = { ...hostMetrics, playerCount: 256, maxPlayers: 256, connectedPlayers: 256, readyPlayers: 256, expectedPlayers: 256 };
 // The host normally sends a sample every three seconds. Allow brief scheduling
 // delays, but do not present a stalled stream as live or wait forever on old packs.
 const DIAGNOSTICS_STALE_MS = 12_000;
@@ -109,15 +109,18 @@ function readHostDiagnostics(data, sampledAt, gameId) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const result = readMetrics(data, gameId === 'acornrally' ? hostMetrics : genericHostMetrics);
   readLabels(data, ['phase', 'localStatus', 'tunnelStatus', 'directoryStatus'], result);
+  if (typeof data.joinable === 'boolean') result.joinable = data.joinable;
   if (Array.isArray(data.players)) {
-    result.players = data.players.slice(0, 8)
+    result.players = data.players.slice(0, gameId === 'acornrally' ? 8 : 256)
       .filter(player => player && typeof player === 'object' && !Array.isArray(player))
       .map(player => {
         const row = readMetrics(player, playerMetrics);
         if (typeof player.name === 'string') row.name = player.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
         readLabels(player, ['loadState'], row);
         if (['websocket', 'poll', 'events'].includes(player.transport)) row.transport = player.transport;
-        if (typeof player.connected === 'boolean') row.connected = player.connected;
+        for (const key of ['connected', 'ready', 'host']) {
+          if (typeof player[key] === 'boolean') row[key] = player[key];
+        }
         return row;
       });
   }

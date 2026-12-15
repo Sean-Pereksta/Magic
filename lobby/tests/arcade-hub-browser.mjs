@@ -15,6 +15,7 @@ const snap=ref=>({ref,metadata:{hasPendingWrites:false},id:ref.path.split('/').a
 const matches=(data,f)=>{if(f.kind!=='where')return true;const value=data[f.field];if(f.operator==='==')return value===f.value;if(f.operator==='array-contains')return(value||[]).includes(f.value);return true;};
 const list=ref=>{const docs=Object.keys(fixture.data).filter(key=>key.startsWith(ref.path+'/')&&key.split('/').length===ref.path.split('/').length+1).map(key=>snap({path:key})).filter(doc=>(ref.filters||[]).every(f=>matches(doc.data(),f)));return{docs,empty:!docs.length,size:docs.length,forEach:fn=>docs.forEach(fn),docChanges:()=>[]};};
 const emit=()=>{for(const item of fixture.listeners)queueMicrotask(()=>item.fn(item.ref.kind==='doc'?snap(item.ref):list(item.ref)));};
+export const documentId=()=>'__name__',startAfter=()=>({}),endBefore=()=>({}),limitToLast=()=>({});
 export const initializeApp=()=>({}),getFirestore=()=>({});
 const auth={currentUser:{uid:'fixture-user',isAnonymous:!fixture.user,emailVerified:!!fixture.user,getIdTokenResult:async()=>({claims:{}})}};
 const unused=async()=>{throw Error('Unexpected account operation')};
@@ -101,10 +102,18 @@ async function open({width=1440,user='',saved='discover',recent=[],favorites=[],
   await page.goto(origin+'/lobby/lobby.html'+query);
   if(missingFirebase)await page.locator('#live-lobbies').waitFor();
   else await page.locator('#cnmFlagshipGrid .game-card').nth(3).waitFor({state:'attached'});
+  if(!missingFirebase&&!failedArcadeUpgrade)await page.locator('.nx-hero').waitFor({state:'attached',timeout:5000});
   if(user)await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='Tester');
   return page;
 }
-async function nav(page,view){const selector=await page.locator('.main-nav').isVisible()?'.main-nav':'.mobile-nav';await page.locator(`${selector} [data-view="${view}"]`).click();await page.locator(`#view-${view}.active`).waitFor();}
+async function nav(page,view){
+  const selector=await page.locator('.main-nav').isVisible()?'.main-nav':'.mobile-nav';
+  if(await page.locator('.nx-more [data-view="'+view+'"]').count()){
+    await page.locator('.nx-menu').click();
+    await page.locator('.nx-more [data-view="'+view+'"]').click();
+  }else await page.locator(selector+' [data-view="'+view+'"]').click();
+  await page.locator('#view-'+view+'.active').waitFor();
+}
 async function keys(page){return page.locator('#singleGameGrid .game-card').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey));}
 async function checkHostRoute(page, link, destination){
   const url=new URL(destination,origin).href;
@@ -117,7 +126,63 @@ async function checkHostRoute(page, link, destination){
   await page.goBack();
 }
 try{
-  let page=await open({saved:'singleplayer'});
+  let page=await open();
+  check('New spotlight uses Cat & Mouse and the current registry',await page.locator('.nx-hero[data-scene="cat"]').isVisible()&&await page.locator('.nx-tile').count()===4);
+  await page.locator('#cnmCreateProfile').click();await page.locator('#createPane').waitFor();
+  await page.keyboard.press('Escape');await page.locator('.nx-x').click();
+  check('Guest invitation is dismissible',!await page.locator('#cnmProfileOffer').isVisible());
+  await page.locator('.nx-controls button').last().click();
+  check('Next spotlight changes the visible game',await page.locator('.nx-hero[data-scene="bannerlands"]').isVisible());
+  await page.locator('.nx-tile-action').first().click();
+  check('Featured actions keep the catalog host link',await page.locator('#nxGame [data-game-key="bannerlands"] a[href*="host=1"]').count()===1);
+  await page.keyboard.press('Escape');
+  await nav(page,'rankings');await page.locator('#view-rankings button').first().waitFor({state:'attached'});
+  await nav(page,'forum');await page.locator('#view-forum button').first().waitFor({state:'attached'});
+  await page.context().close();
+
+  for(const [width,height] of [[360,440],[1280,470]]){
+    page=await open({width,reduced:true});
+    await page.setViewportSize({width,height});
+    await page.locator('#cnmCreateProfile').click();
+    const jump=page.locator('#accountScroll');
+    await jump.click();
+    await page.locator('#accountScroll[data-end="true"]').waitFor();
+    await jump.click();
+    await page.waitForFunction(()=>document.getElementById('accountBody').scrollTop===0);
+    check(`${width}x${height} More and Top work without a scroll wheel`);
+    await page.locator('#createEmail').hover();
+    // Playwright clicks auto-scroll even overflow:hidden containers. Test real
+    // scrolling and hit-test both ends of each button before clicking it.
+    const scrollToActions=async selectors=>{
+      await page.mouse.wheel(0,1200);
+      await page.waitForFunction(ids=>ids.every(id=>{
+        const button=document.querySelector(id);
+        const {left,right,top,bottom}=button.getBoundingClientRect();
+        return [top+3,bottom-3].every(y=>button.contains(document.elementFromPoint((left+right)/2,y)));
+      }),selectors);
+    };
+    await scrollToActions(['#createSubmit','#accountGuest','#accountModal .modal-close']);
+    check(`${width}×${height} can scroll to signup and guest actions`);
+    await page.locator('#createConfirm').focus();
+    await page.keyboard.press('Tab');
+    check(`${width}×${height} keyboard reaches signup after password confirmation`,await page.locator('#createSubmit:focus').count()===1);
+    await page.locator('#createEmail').fill('signup@example.test');
+    await page.locator('#createPassword').fill('different from confirmation');
+    await page.locator('#createConfirm').fill('mismatched fixture');
+    await page.locator('#createSubmit').click();
+    check(`${width}x${height} password mismatch is visible`,await page.locator('#accountMessage.error').evaluate(node=>{
+      const box=node.getBoundingClientRect(),body=node.closest('.modal-body').getBoundingClientRect();
+      return node.textContent.length>0&&box.top>=body.top&&box.bottom<=body.bottom;
+    }));
+    await page.locator('#accountModal .account-note summary').click();
+    await scrollToActions(['#accountGuest']);
+    await page.locator('#accountGuest').click();
+    await page.locator('#accountModal').waitFor({state:'hidden'});
+    check(`${width}×${height} guest exit remains reachable after expanding account help`);
+    await page.context().close();
+  }
+
+  page=await open({saved:'singleplayer'});
   await page.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
   check('every registered catalog entry remains available',(await keys(page)).length===expectedGameCount);
   const full=await keys(page);
@@ -346,7 +411,7 @@ try{
 
   for(const width of [360,768,1440]){
     page=await open({width,reduced:true,missingArt:true});
-    for(const view of ['discover','singleplayer','mygames','multiplayer','profile']){
+    for(const view of ['discover','singleplayer','mygames','multiplayer','profile','rankings','forum']){
       if(view!=='discover')await nav(page,view);
       check(`${width}px ${view} fits viewport`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     }
@@ -360,3 +425,4 @@ try{
   console.log(JSON.stringify({passed:checks.length,checks},null,2));
 }catch(error){console.error(JSON.stringify({passed:checks.length,last:checks.at(-1),errors},null,2));throw error;}
 finally{await Promise.allSettled(contexts.map(context=>context.close()));await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+
