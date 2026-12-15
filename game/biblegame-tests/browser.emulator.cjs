@@ -66,7 +66,10 @@ let server,browser,debugPages=[],debugSessionPath='';
   browser=await playwright.chromium.launch({headless:true,...(fs.existsSync(chrome)?{executablePath:chrome}:{})});
   const contexts=await Promise.all(names.map(()=>browser.newContext())),pages=await Promise.all(contexts.map(context=>context.newPage()));debugPages=pages;
   for(const page of pages){page.on('pageerror',error=>browserErrors.push(error.message));page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text())});page.on('response',async response=>{if(response.status()>=400&&response.url().includes(emulator)){if(response.status()===403)deniedRequests.push(response.request().postData());try{badResponses.push({http:response.status(),body:await response.json()})}catch{}}})}
-  await Promise.all(pages.map((page,index)=>page.goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[index]}`)));
+  // Establish the host session before connecting the second independent client.
+  await pages[0].goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[0]}`);
+  await eventually(async()=>!!(await state(pages[0]))?.session,'host initialized',30000);
+  await pages[1].goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[1]}`);
   await eventually(async()=>{const states=await Promise.all(pages.map(state));return states.every(item=>item?.synced&&item.players.length===2&&item.session?.status==='voting')},'two browsers joined',30000);
   const initial=(await state(pages[0])).session,sessionPath=`lobbies/${gameId}/bibleSessions/${initial.sessionId}`;debugSessionPath=sessionPath;
   console.log('PASS two browsers create/join the same live Firestore session');

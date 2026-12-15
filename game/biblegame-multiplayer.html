@@ -69,10 +69,10 @@ async function ensureProfile(){
   const ref=profileRefForName(username);
   const profile=await runTransaction(db,async tx=>{
     const snap=await tx.get(ref),data=snap.exists()?snap.data():{};
-    if(data.chatAuthUid&&data.chatAuthUid!==currentUser.uid)throw new Error('This Game Hub account is not authenticated in this browser. Return to Game Hub and rejoin.');
+    if(!snap.exists()||data.username!==username||data.chatAuthUid!==currentUser.uid)throw new Error('This Game Hub account is not authenticated in this browser. Return to Game Hub and rejoin.');
     const p=profileFrom(data);
     // Preserve existing ratings; a reconnect must not overwrite a completed result.
-    tx.set(ref,{username:safeName(username),chatAuthUid:currentUser.uid,...(!data.bibleGame?{bibleGame:p,bibleGameElo:p.elo,bibleGameWins:p.wins}:{})},{merge:true});
+    if(!data.bibleGame)tx.update(ref,{bibleGame:p,bibleGameElo:p.elo,bibleGameWins:p.wins});
     return p;
   });
   MY_PROFILE=profile;return profile;

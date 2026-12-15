@@ -277,7 +277,7 @@ service cloud.firestore {
       let after=raw < 0 ? 0 : raw;
       let uid=turncraftParticipant(lobby,username);
       return isAuthed() && lobby.gameType == 'turncraft' && lobby.turncraftVersion == 1 && lobby.status == 'finished'
-        && uid != '' && lobby.members[uid] == username
+        && uid == request.auth.uid && lobby.members[uid] == username
         && lobby.turncraftPlayers[uid].name == username
         && (!ranked || lobby.turncraftSeats.size() == 2 && lobby.turncraftResult.players.size() == 2
           && lobby.settings.maxPlayers == 2 && lobby.settings.get('fillAi',false) == false)
@@ -311,19 +311,20 @@ service cloud.firestore {
             && next.get('highestMMR',1000) == old.get('highestMMR',1000)
             && next.get('provisionalMatchesRemaining',10) == old.get('provisionalMatchesRemaining',10));
     }
-    function turncraftMatchProfileUpdate(username,old,next) {
+    function turncraftMatchProfileUpdate(username,next) {
       let id=next.get('lastMatchId','');
       let path=/databases/$(database)/documents/users/$(username)/turncraftHistory/$(id);
-      let receipt=getAfter(path).data;
-      return id is string && id.size() >= 1 && id.size() <= 100 && !exists(path)
-        && turncraftReceipt(username,id,receipt) && turncraftStatsDelta(old,next,receipt);
+      // A fresh receipt must be created in this same atomic write. Its only
+      // create rule validates the match and the exact before/after stats.
+      // Repeating both expensive validations here exceeds the rules budget.
+      return id is string && id.size() >= 1 && id.size() <= 100 && !exists(path) && existsAfter(path);
     }
     function turncraftProfileUpdate(username) {
       let old = resource.data.get('gameStats', {}).get('turncraft', {});
       let next = request.resource.data.get('gameStats', {}).get('turncraft', {});
       return next is map && old is map
         && (next == old || (next.diff(old).affectedKeys().hasOnly(['campaign','survival','achievements'])
-          && turncraftPersonalProgress(next)) || turncraftMatchProfileUpdate(username,old,next));
+          && turncraftPersonalProgress(next)) || turncraftMatchProfileUpdate(username,next));
     }
 
     function isGridboundPersistentCreate() {

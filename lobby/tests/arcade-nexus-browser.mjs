@@ -278,7 +278,7 @@ try{
     page=await open({user:'Tester'});await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');check('War Realms host cannot start with only one player',await page.locator('#startGameBtn').isDisabled());await page.context().close();
 
-    page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-auth-user',players:['Tester'],members:{'fixture-auth-user':'Tester'},visibility:'private',createdAt:Date.now()}}});
+    page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-user',players:['Tester'],members:{'fixture-user':'Tester'},visibility:'private',createdAt:Date.now()}}});
     await page.locator('[data-resume-iron="saved-campaign"]').waitFor();check('member saved Iron Thrones campaign remains available');
     check('saved campaign does not launch automatically',page.url().includes('/lobby/lobby.html'));
     await page.locator('[data-resume-iron="saved-campaign"]').click();await page.waitForURL('**/game/iron-throne/index.html?*');
