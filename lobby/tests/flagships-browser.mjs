@@ -32,10 +32,12 @@ if(name){
   stored.set('users/'+name,{username:name,chatAuthUid:'layout'});
 }
 export const getAuth=()=>({currentUser:user});
-export const onAuthStateChanged=(_,fn)=>{queueMicrotask(()=>fn(user));return ()=>{}};
+let notify;
+export const onAuthStateChanged=(_,fn)=>{notify=fn;queueMicrotask(()=>fn(user));return ()=>{}};
+export const signOut=async auth=>{auth.currentUser=null;notify(null)};
 const unsupported=()=>{throw Error('unexpected auth call')};
-export const writeBatch=unsupported,signInWithEmailAndPassword=unsupported,createUserWithEmailAndPassword=unsupported,sendEmailVerification=unsupported,sendPasswordResetEmail=unsupported,signOut=unsupported,EmailAuthProvider={},reauthenticateWithCredential=unsupported;
-export const signInAnonymously=async()=>{throw new Error('Offline test fixture');};
+export const writeBatch=unsupported,signInWithEmailAndPassword=unsupported,createUserWithEmailAndPassword=unsupported,sendEmailVerification=unsupported,sendPasswordResetEmail=unsupported,EmailAuthProvider={},reauthenticateWithCredential=unsupported;
+export const signInAnonymously=async auth=>{auth.currentUser={uid:'new-guest',isAnonymous:true};notify(auth.currentUser);return {user:auth.currentUser}};
 export const collection=(db,...p)=>({path:p.join('/')});
 export const doc=(db,...p)=>({path:p.join('/')});
 const snap=ref=>({id:ref.path.split('/').at(-1),exists:()=>stored.has(ref.path),data:()=>stored.get(ref.path)});

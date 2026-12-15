@@ -1392,13 +1392,14 @@
       ]);
     }
     async function addRecentGame(game){
-      const entry={key:game.key,playedAt:Date.now()};
+      const player=username,entry={key:game.key,playedAt:Date.now()};
       recentGames=[entry,...recentGames.filter(x=>(typeof x==="string"?x:x.key)!==game.key)].slice(0,12);
       save(SK.recent,JSON.stringify(recentGames));
       if(username){
         try{
           const counts={...((currentUserData?.gamePlayCounts&&typeof currentUserData.gamePlayCounts==="object")?currentUserData.gamePlayCounts:{})};counts[game.key]=Number(counts[game.key]||0)+1;
           await setDoc(doc(db,"users",username),{recentlyPlayed:recentGames,gamePlayCounts:counts},{merge:true});
+          if(player!==username)return;
           currentUserData={...(currentUserData||{}),recentlyPlayed:recentGames,gamePlayCounts:counts};
           baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));
         }catch{}
@@ -1408,9 +1409,11 @@
 
     async function toggleFavorite(key){
       if(!username){pendingAction={type:"profile"};return openModal("accountGateModal");}
+      const player=username;
       favorites.has(key)?favorites.delete(key):favorites.add(key);
-      try{await setDoc(doc(db,"users",username),{favoriteGames:[...favorites]},{merge:true});if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
-      catch(e){toast("Could not save that favorite.","bad");}
+      try{await setDoc(doc(db,"users",player),{favoriteGames:[...favorites]},{merge:true});if(username!==player)return;
+        save(SK.favorites,JSON.stringify([...favorites]));if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
+      catch(e){if(username!==player)return;favorites.has(key)?favorites.delete(key):favorites.add(key);toast("Could not save that favorite.","bad");}
       renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();
     }
 
@@ -2177,7 +2180,7 @@
     });
     $("saveProfileSubmit").addEventListener("click",async()=>{
       if(!username)return;const patch={displayName:$("profileDisplayNameInput").value.trim()||username,avatar:normalizedAvatar($("profileAvatarInput").value),bio:$("profileBioInput").value.trim(),favoriteCategory:$("profileCategoryInput").value};
-      setBusy($("saveProfileSubmit"),true,"Saving…");try{await setDoc(doc(db,"users",username),patch,{merge:true});currentUserData={...(currentUserData||{}),...patch};baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));renderProfile();renderCurrentLobby();loadMembers();closeModal();toast("Profile saved.","good");}catch(e){setMessage("profileMessage",e.message||"Could not save profile.","error");}finally{setBusy($("saveProfileSubmit"),false);}
+      const player=username;setBusy($("saveProfileSubmit"),true,"Saving…");try{await setDoc(doc(db,"users",player),patch,{merge:true});if(username!==player)return;currentUserData={...(currentUserData||{}),...patch};baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));renderProfile();renderCurrentLobby();loadMembers();closeModal();toast("Profile saved.","good");}catch(e){setMessage("profileMessage",e.message||"Could not save profile.","error");}finally{setBusy($("saveProfileSubmit"),false);}
     });
 
     async function handleStartupLobbyState(){

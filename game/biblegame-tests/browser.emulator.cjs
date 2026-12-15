@@ -32,6 +32,11 @@ let server,browser,debugPages=[],debugSessionPath='';
 (async()=>{
   await restDoc(`lobbies/${gameId}`,{host:names[0],players:names,gameType:'biblegame'});
   for(let i=0;i<names.length;i++)await restDoc(`users/${names[i]}`,{username:names[i],chatAuthUid:authIds[i],bibleGame:{elo:0,wins:0,losses:0,draws:0,gamesPlayed:0}});
+  for(let i=0;i<names.length;i++){
+    const account={uid:authIds[i],username:names[i],verified:true};
+    await restDoc(`factionForgeAccounts/${authIds[i]}`,account);
+    await restDoc(`factionForgeNames/${names[i]}`,account);
+  }
   server=http.createServer((request,response)=>{
     const url=new URL(request.url,'http://localhost');
     if(url.pathname==='/favicon.ico'){response.statusCode=204;response.end();return}
@@ -48,7 +53,7 @@ let server,browser,debugPages=[],debugSessionPath='';
         source=source.replace('getFirestore,doc','connectFirestoreEmulator,getFirestore,doc')
           .replace(/"https:\/\/www\.gstatic\.com\/firebasejs\/[^\"]+\/firebase-auth\.js"/,'"/test-auth.js"')
           .replace('projectId:"bible-game-246c0"',`projectId:${JSON.stringify(project)}`)
-          .replace('const MODE_DURATION=',`connectFirestoreEmulator(db,${JSON.stringify(emulatorHost)},${Number(emulatorPort)},{mockUserToken:{sub:currentMockUid()}});function currentMockUid(){return ${JSON.stringify(authIds)}[${JSON.stringify(names)}.indexOf(username)]}\nconst MODE_DURATION=`)
+          .replace('const MODE_DURATION=',`connectFirestoreEmulator(db,${JSON.stringify(emulatorHost)},${Number(emulatorPort)},{mockUserToken:{sub:currentMockUid(),email_verified:true,firebase:{sign_in_provider:'password'}}});function currentMockUid(){return ${JSON.stringify(authIds)}[${JSON.stringify(names)}.indexOf(username)]}\nconst MODE_DURATION=`)
           .replace('https://raw.githubusercontent.com/Sean-Pereksta/Bible-Data/refs/heads/main/web.csv','/bible.csv')
           .replace('</script>',`window.__bibleTest={state:()=>({session:SESSION,players:Array.from(PLAYERS.values()),uid:playerUid,connectionId,synced:canUseSyncedSession(),clockOffset:serverClockOffsetMs})};\n</script>`);
       }

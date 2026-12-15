@@ -823,7 +823,7 @@
       const unavailable=()=>Promise.reject(new Error("Chat is temporarily unavailable. Check your connection and reload to reconnect."));
       const reference=(_db,...parts)=>({path:parts.join("/")});
       return {initializeApp:()=>({}),getFirestore:()=>({}),getAuth:()=>({currentUser:null}),
-        signInAnonymously:unavailable,onAuthStateChanged:()=>{},collection:reference,doc:reference,
+        signInAnonymously:unavailable,onAuthStateChanged:(_,fn)=>queueMicrotask(()=>fn(null)),collection:reference,doc:reference,
         query:ref=>ref,orderBy:()=>({}),limit:()=>({}),where:()=>({}),serverTimestamp:()=>null,
         addDoc:unavailable,getDoc:unavailable,getDocs:unavailable,
         onSnapshot:(_ref,_success,fail)=>{queueMicrotask(()=>fail?.(error));return ()=>{};},
@@ -1634,7 +1634,10 @@
     onAuthStateChanged(auth,user=>{
       stopAccountWatch?.();stopAccountWatch=null;stopPublicChat?.();stopPublicChat=null;
       chatIdentity="";syncLobbyUsername();loadPrivateMessages();
-      if(!user)return;
+      if(!user){
+        chatMessages.textContent="Chat is temporarily unavailable. Waiting for a verified connection.";
+        return;
+      }
       loadMessages();void cleanExpiredChat();
       if(user.isAnonymous)return;
       stopAccountWatch=onSnapshot(doc(db,"factionForgeAccounts",user.uid),{includeMetadataChanges:true},snapshot=>{

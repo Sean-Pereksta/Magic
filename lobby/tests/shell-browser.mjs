@@ -124,9 +124,8 @@ try{
   await hub.locator('#shellChatRelay').click();await offline.locator('#chatContainer.open').waitFor();
   await offline.waitForTimeout(150);
   check('blocked SDK still opens chat and explains service unavailability',/temporarily unavailable/i.test(await offline.locator('#chatMessages').innerText()));
-  await offline.locator('#chatMessage').fill('Never sent to production');await offline.locator('#sendBtn').click();
-  await offline.locator('#toast.show').waitFor();
-  check('blocked SDK rejects a send visibly',/temporarily unavailable/i.test(await offline.locator('#toast').innerText()));
+  check('an unavailable identity provider blocks sending even with a remembered player name',
+    await offline.locator('#chatMessage').isDisabled()&&await offline.locator('#sendBtn').isDisabled());
   await offline.locator('#closeChat').click();
   await hub.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="single"]').click();await hub.locator('#launched').waitFor();
   await offline.locator('#reloadLobby').click();await hub.locator('#launched').waitFor();
