@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 const START = 1000;
 const K = 32;
 const VERSION = 1;
-const reserved = new Set(['trashtactics', 'crowncouncil', 'factionforge', 'constructor', 'prototype']);
+const reserved = new Set(['trashtactics', 'cat', 'bannerlands', 'factionforge', 'constructor', 'prototype']);
 
 function reject(code, message) {
   throw Object.assign(new Error(message), {code});
@@ -158,6 +158,7 @@ function sameResult(saved, {game, id, source, completedAt, players}) {
  */
 export async function settleMatch({db, game, id, players, completedAt, source = 'server'}) {
   if (typeof game !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(game) || reserved.has(game) ||
+      (game==='crowncouncil' && (source!=='confirmed' || players?.length!==2)) ||
       !documentKey(id, 160) || !['server', 'confirmed'].includes(source) ||
       !Number.isSafeInteger(completedAt) || completedAt < 1 || completedAt > Date.now() + 60_000) {
     reject('INVALID_RESULT', 'Invalid ladder, match ID, result source or completion time.');

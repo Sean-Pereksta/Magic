@@ -153,15 +153,22 @@ test('a user Play action navigates directly to every Truth game URL', async () =
 test('Acorn Rally opens multiplayer in-game and offers the Windows host download', async () => {
   const html = await load();
   const game = registry(html).find(item => item.key === 'acornrally');
-  const launches = [];
+  const launches = [], linked = [];
   const sandbox = vm.createContext({
-    launchingGame: false, logGamePlay: async () => {}, save() {}, SK: {lastGame: 'lastGame'}, console,
+    username: '', launchingGame: false, logGamePlay: async () => {}, save() {}, SK: {lastGame: 'lastGame'}, console,
+    async linkOnline(game) {linked.push(game.key);},
     launchGameUrl(url, reason) {launches.push({url, reason});},
     toast(message) {assert.fail(message);}
   });
   vm.runInContext(core.match(/    async function joinOnlineGame\([^]*?\n    \}/)[0], sandbox);
   await sandbox.joinOnlineGame(game, true);
   assert.deepEqual(launches, [{url: 'https://sean-pereksta.github.io/Truth/games/acorn-rally/?room=join', reason: 'matchmaking-join'}]);
+  assert.deepEqual(linked, [], 'guest launches must not attach a profile');
+  sandbox.username = 'Racer';
+  await sandbox.joinOnlineGame(game, true);
+  assert.deepEqual(linked, ['acornrally']);
+  assert.equal(launches.length, 2);
+  assert.deepEqual(launches[1], launches[0], 'the external URL must not expose account details');
   assert.equal(game.category, 'Racing');
   assert.equal(game.joinLabel, 'Multiplayer');
   assert.equal(game.localEditionRoute, 'https://sean-pereksta.github.io/Truth/games/acorn-rally/?download=pc');

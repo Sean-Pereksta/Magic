@@ -66,6 +66,27 @@ test('external codes link only eligible games, block extra seats and close when 
   assert((await ratings(game)).every(row => !row));
 });
 
+test('Forge counts only explicit ranked rooms with both UID seats and preserves historic Elo', async () => {
+  const {users:[a,b], names, call, list, lobby, ratings, profile}=await fixture();
+  const game='crowncouncil';
+  await profile(a).update({crowncouncilElo:1789});
+  for(const flags of [{forgeRanked:false},{}]){
+    const casual=await lobby(game,flags);
+    await casual.seat(a); await casual.seat(b);
+    assert.deepEqual(await list(a),[]);
+  }
+  const legacy=await lobby(game,{forgeRanked:true,hostUid:null,members:{}});
+  await assert.rejects(legacy.seat(a),{status:403});
+  const ranked=await lobby(game,{forgeRanked:true});
+  await ranked.seat(a); await ranked.seat(b);
+  const [{id}]=await list(a);
+  const result={id,players:names,places:[1,2]};
+  await call(a,{...result,action:'propose'});
+  await call(b,{...result,action:'approve'});
+  assert.deepEqual((await ratings(game)).map(row=>row.rating),[1016,984]);
+  assert.equal((await profile(a).get()).data().crowncouncilElo,1789);
+});
+
 test('expiry prevents joining and approving an abandoned match', async () => {
   const {users: [a,b,c], call, list, expire, ratings} = await fixture(3);
   const game = 'stonefall';

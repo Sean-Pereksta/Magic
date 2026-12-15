@@ -68,7 +68,10 @@ test('an empty presence snapshot cannot replace another player’s live controll
 });
 
 test('a controller reconnect reinstalls its command listener even when it remains the controller', async () => {
-  const run = simulation();
+  const run = simulation('frontier', {profileApi: {
+    onlineCommander: async () => ({uid:'host', username:'Host', displayName:'Host', linked:true})
+  }});
+  run.context.firebaseError = (await connection()).firebaseError;
   run.context.restoreFirebaseUser = async auth => auth.currentUser;
   run.context.onAuthStateChanged = () => () => {};
   run.context.signInAnonymously = async () => {};

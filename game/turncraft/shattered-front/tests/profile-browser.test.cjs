@@ -131,7 +131,7 @@ test('a fresh browser with the same verified UID settles cloud-pending history u
  const {browser,page,errors}=await setup();try{
   await page.waitForFunction(()=>profileEvents.at(-1)?.identity?.linked);
   await page.evaluate(async()=>{
-    sdk.auth.currentUser={uid:'replacement-auth-uid'};
+    sdk.auth.currentUser={uid:'existing-auth-uid',emailVerified:true};
     sdk.accounts['lobbies/recovered-duel']={gameType:'turncraft',turncraftVersion:1,status:'finished',ranked:true,finishedAt:500,players:['AccountA','Opponent'],members:{'existing-auth-uid':'AccountA',peer:'Opponent'},turncraftSeats:['existing-auth-uid','peer'],turncraftPlayers:{'existing-auth-uid':{name:'AccountA',factionId:'frontier'},peer:{name:'Opponent',factionId:'brood'}},settings:{maxPlayers:2,fillAi:false,mapId:'classic',gameMode:'annihilation'},turncraftResult:{winnerIdx:0,players:[{name:'AccountA',factionId:'frontier'},{name:'Opponent',factionId:'brood'}],durationSeconds:100}};
     sdk.accounts['users/AccountA/turncraftPending/recovered-duel']={lobbyId:'recovered-duel',username:'AccountA',createdAt:100};
     localStorage.removeItem('turncraft.pendingMatches.AccountA');

@@ -25,8 +25,8 @@ The roster policy lives in `lobby/rating-modes.mjs`. Use the final lobby catalog
 
 | Mode | Result policy |
 | --- | --- |
-| Official | Trash Tactics and Faction Forge retain their dedicated rankings. Cat & Mouse and Bannerlands use verified seasonal results from the official hub service. |
-| Hosted | Joining a competitive lobby registers the caller's own seat. Open Match confirmations on the personal profile after playing. Everyone must approve the exact same roster, places and optional teams. TurnCraft and Quip Clash also check the recorded final result. |
+| Official | Trash Tactics retains its dedicated ranking. Cat & Mouse and Bannerlands use verified seasonal results from the official hub service. |
+| Hosted | Joining a competitive lobby registers the caller's own seat. Open Match confirmations on the personal profile after playing. Everyone must approve the exact same roster, places and optional teams. TurnCraft and Quip Clash also check the recorded final result. Faction Forge only accepts two verified human seats in an explicitly ranked lobby. Its historic Elo remains a separate game record. |
 | Match code | For standalone rooms, start one shared code in the personal profile and have every human participant join it before play. The same confirmation rules apply. The code does not sign anyone in to another site. |
 | Activity | Cooperative games and persistent worlds without a competitive outcome record activity only. |
 

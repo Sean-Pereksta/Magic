@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const library = require('../lobby-library.js');
+const {occupant} = require('../online-account.mjs');
 const core = fs.readFileSync(path.join(__dirname, '../lobby-core.html'), 'utf8').replace(/\r\n/g, '\n');
 const registry = vm.runInNewContext(core.match(/const GAMES = (\[[\s\S]*?\n\s*\]);/)[1]);
 const quip = registry.find(game => game.key === 'quipclash');
@@ -15,12 +16,14 @@ function functionSource(name) {
 }
 
 function harness({username = 'Laugh & Lines', lobby = {gameType: 'quipclash', status: 'waiting'}, currentLobbyId = null} = {}) {
-  const launches = [], modals = [], mutations = [], controls = new Map(), saved = new Map();
+  const launches = [], modals = [], mutations = [], seats = [], controls = new Map(), saved = new Map();
   let left = 0;
   const snapshot = {id: 'AB12CD', exists: () => Boolean(lobby), data: () => lobby};
   const unexpectedMutation = type => () => {mutations.push(type); throw new Error(`unexpected ${type}`);};
   const context = vm.createContext({
     username, currentLobbyId, currentLobbyData: null, pendingAction: null, launchingGame: false,
+    occupant, profileBundleCache: new Map(), normalize: value => value.toLowerCase(),
+    async attachLobby({auth, username, game, lobbyId}) {seats.push({uid:auth.currentUser.uid, username, game, lobbyId});},
     startingLobbyGame: false, isHost: true, selectedVisibility: 'private', linkedLobbyId: null, db: {},
     auth: {currentUser: {uid: 'own-uid'}}, SK: {lastGame: 'lastGame', lastLobby: 'lastLobby'},
     MULTIPLAYER_LAUNCH_MODES: {LOBBY: 'lobby', REALM: 'realm', MATCHMAKING: 'matchmaking'},
@@ -38,10 +41,10 @@ function harness({username = 'Laugh & Lines', lobby = {gameType: 'quipclash', st
     $: id => {if (!controls.has(id)) controls.set(id, {value: ''});return controls.get(id);},
     URLSearchParams, encodeURIComponent
   });
-  for (const name of ['requireUser','requestJoinLobby','joinOnlineGame','joinLobby','openCreateLobby','createLobby','startGame','redirectStartedGame','showLinkedLobbyPrompt']) {
+  for (const name of ['requireUser','requestJoinLobby','joinOnlineGame','joinLobby','openCreateLobby','createLobby','startGame','recordSeat','redirectStartedGame','showLinkedLobbyPrompt']) {
     vm.runInContext(functionSource(name), context);
   }
-  return {context, launches, modals, mutations, controls, saved, left: () => left};
+  return {context, launches, modals, mutations, seats, controls, saved, left: () => left};
 }
 
 test('Quip Clash is an account-only hosted party game with its dedicated room page', () => {
@@ -160,11 +163,15 @@ test('hub host Start action delegates setup and scoring to Quip Clash instead of
 
 test('started-lobby navigation preserves the game lobby id and existing membership guards', () => {
   const h = harness({currentLobbyId: 'AB12CD'});
-  const data = {gameType: 'quipclash', status: 'started', players: ['Laugh & Lines']};
+  const data = {gameType: 'quipclash', status: 'started', players: ['Laugh & Lines'],
+    hostUid: 'own-uid', members: {'own-uid': 'Laugh & Lines'}};
   h.context.redirectStartedGame('other-room', data);
   h.context.redirectStartedGame('AB12CD', {...data, players: ['Other']});
+  h.context.redirectStartedGame('AB12CD', {...data, members: {other: 'Laugh & Lines'}});
   assert.deepEqual(h.launches, []);
+  assert.deepEqual(h.seats, []);
   h.context.redirectStartedGame('AB12CD', data);
+  assert.deepEqual(h.seats, [{uid:'own-uid', username:'Laugh & Lines', game:'quipclash', lobbyId:'AB12CD'}]);
   assert.deepEqual(h.launches, [{url: '/game/quip-clash.html?lobbyId=AB12CD&username=Laugh%20%26%20Lines', reason: 'lobby-started'}]);
   assert.equal(h.saved.get('lastLobby'), 'AB12CD');
 });

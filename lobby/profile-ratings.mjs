@@ -27,7 +27,6 @@ export function onlineCatalog(games) {
 
 export function ladderField(key) {
   if (!isKey(key) || seasons.has(key)) throw Error('Unknown Firestore board');
-  if (key === 'crowncouncil') return 'crowncouncilElo';
   if (key === 'trashtactics') return 'gameStats.trashTactics.rating';
   if (key === 'wins') return 'wins';
   return 'ranked.' + key + '.rating';
@@ -47,17 +46,13 @@ function ratingFor(key,profile,season) {
     if (!hasResults(result) || season.verified !== true || season.username !== profile.username || !season.season || result.season !== season.season) return null;
     return {...result,source:'Season',title:result.placementsRemaining > 0 ? 'Placements' : result.tier};
   }
-  if (key === 'crowncouncil') {
-    const rating = profile.crowncouncilElo, lastPlayedAt = time(profile.crowncouncilLastMatchAt);
-    return isCount(rating) && lastPlayedAt ? {rating,lastPlayedAt,lastDelta:profile.crowncouncilLastDelta,
-      title:forgeTier(rating),source:'Server-rated'} : null;
-  }
   if (key === 'trashtactics') {
     const result = profile.gameStats?.trashTactics;
     return hasResults(result) && result.lastMatchId && time(result.lastPlayedAt)
       ? {...result,title:trashTacticsRank(result).title,source:'Server-rated'} : null;
   }
   const result = profile.ranked?.[key];
+  if (key === 'crowncouncil' && result?.source !== 'confirmed') return null;
   if (!hasResults(result) || result.version !== 1 || result.uid !== profile.chatAuthUid ||
       !['confirmed','server'].includes(result.source)) return null;
   return {...result,source:result.source === 'confirmed' ? 'Player-confirmed' : 'Server-rated'};
@@ -98,7 +93,7 @@ export function ratingRows(catalog, bundle, season) {
     const rating = owner ? ratingFor(game.key,base,season) : null;
     const link = verifiedLinks.get(game.key);
     const joinedAt = time(link?.joinedAt);
-    const record = rating && ['crowncouncil','trashtactics'].includes(game.key) ? '' : gameRecord(game.key,bundle);
+    const record = rating && game.key==='trashtactics' ? '' : gameRecord(game.key,bundle);
     const state = rating ? 'Rated' : link?.kind === 'external' ? 'Launched' : link ? 'Linked' : 'Unranked';
     const activity = time(rating?.lastPlayedAt) || joinedAt;
     const priority = rating ? 0 : link ? 1 : record ? 2 : 3;

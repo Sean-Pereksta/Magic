@@ -34,10 +34,12 @@ test('lobby links have no results or secrets and send the verified token only to
   assert.equal(init.redirect,'error');
   assert.equal(init.headers.Authorization,'Bearer fixture');
   assert.deepEqual(JSON.parse(init.body),{action:'seat',game:'grass',lobbyId:'ABC',username:'Alice'});
-  for(const game of ['trashtactics','cat','bannerlands','crowncouncil','estate'])await attachLobby({...c,game});
+  for(const game of ['trashtactics','cat','bannerlands','estate'])await attachLobby({...c,game});
   assert.equal(requests.length,1);
   await communityRequest(c.auth,'Alice',{username:'Mallory',action:'list'});
   assert.equal(JSON.parse(requests[1].init.body).username,'Alice');
+  await attachLobby({...c,game:'crowncouncil'});
+  assert.equal(JSON.parse(requests[2].init.body).game,'crowncouncil');
 });
 
 test('a guest, unverified email, or changed session cannot register results',async t=>{
@@ -68,7 +70,7 @@ test('the complete injected registry accepts isolated activity records and assig
     await attachOnline({...c,game:game.key,kind:launchKind(game)});
     assert.equal(c.writes.at(-1).value.game,game.key);
   }
-  assert.equal(tally.official,4);
+  assert.equal(tally.official,3);
   assert.equal(tally.lobby,Object.keys(hostedLimits).length);
   assert.equal(tally.code,Object.keys(codeLimits).length);
   assert.equal(new Set(c.writes.map(w=>w.path)).size,online.length);

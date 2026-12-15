@@ -1,6 +1,7 @@
 import {newSoloProfile} from './firebase-progress.js';
 import {ProgressionError} from './progression.js';
 import {FORGE_PACKS} from './packs.js';
+import {playerSession} from '../../lobby/player-account.mjs';
 
 const cleanName=value=>typeof value==='string'?value.trim().slice(0,80):'';
 const placeholder=name=>!name||/^(Commander|Guest)$/i.test(name);
@@ -14,7 +15,7 @@ function queuedReceipts(storage,key,troops){
   return [...records.values()];
 }
 
-/** A solo launch belongs to the currently selected hub account, even from an old link. */
+/** Legacy display hint only. Never use this value to select a save or a seat. */
 export function resolveForgeUsername({params,storage}={}){
   let stored='',linked='';
   try{if(storage===undefined)storage=globalThis.localStorage;}catch{}
@@ -23,7 +24,20 @@ export function resolveForgeUsername({params,storage}={}){
   return stored||linked||'Guest';
 }
 
-/** Hub profiles own durable saves. Firebase Auth only supplies the connection. */
+export async function resolveForgeAccount({auth, db, api, multiplayer = false}) {
+  const user = auth.currentUser;
+  if (!user?.uid) throw new ProgressionError('UNAUTHENTICATED', 'Open the Game Hub to restore your account.');
+  const session = await playerSession(user, async (...path) => {
+    const snap = await api.getDocFromServer(api.doc(db, ...path));
+    return snap.exists() ? snap.data() : null;
+  });
+  if (auth.currentUser?.uid !== user.uid) throw new ProgressionError('ACCOUNT_CHANGED', 'Your account changed. Reopen Faction Forge.');
+  if (session.step === 'ready') return {username: session.name, useHubProfile: true};
+  if (multiplayer) throw new ProgressionError('ACCOUNT_NOT_LINKED', 'Sign in and verify your Game Hub account to join multiplayer.');
+  return {username: 'Guest', useHubProfile: false};
+}
+
+/** Call after resolving the active Firebase account and its verified handle. */
 export async function selectSoloAccount({auth,db,api,username,troops,storage,useHubProfile=true}={}){
   try{if(storage===undefined)storage=globalThis.localStorage;}catch{}
   const uid=auth.currentUser?.uid,name=cleanName(username)||'Guest';

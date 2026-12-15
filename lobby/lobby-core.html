@@ -1775,7 +1775,7 @@
     function updateCreateGameInfo(){
       const game=getGame($("newLobbyGame").value||"chesswarlord"),cap=getMaxPlayers(game.key);
       $("createLobbyGameInfo").innerHTML=`<div style="display:flex;gap:12px;align-items:center"><div class="game-mark" style="--game:${gameColor(game.key)}">${gameVisual(game,"mark")}</div><div><strong>${escapeHtml(gameTitle(game.key,true))}</strong><div class="help">${escapeHtml(game.desc)} • ${Number.isFinite(cap)?cap:"Flexible"} players max • Launches only after the host presses Start Game</div></div></div>`;
-      if(game.key==="crowncouncil")$("createLobbyGameInfo").insertAdjacentHTML("beforeend",'<label class="help" style="display:block;margin-top:12px"><input id="forgeRankedLobby" type="checkbox" checked> Ranked match · uncheck for casual Forge tier bonuses</label>');
+      if(game.key==="crowncouncil")$("createLobbyGameInfo").insertAdjacentHTML("beforeend",'<label class="help" style="display:block;margin-top:12px"><input id="forgeRankedLobby" type="checkbox" checked> Ranked match · both players confirm the result on their profiles. Uncheck for casual play.</label>');
       $("createLobbySubmit").textContent="Create Lobby";
     }
     async function createLobby(){
@@ -1867,10 +1867,10 @@
         const row=document.createElement("div");row.className="player-row";row.innerHTML=`<button class="player-profile" data-profile-name="${escapeHtml(player)}"><span class="avatar-mini" data-avatar-for="${escapeHtml(player)}" style="margin:0">${initials(player)}</span><span>${escapeHtml(player)}</span> ${player===currentLobbyData.host?'<span class="host-tag">HOST</span>':''}</button>`;$("currentLobbyPlayers").appendChild(row);
       });
       bindProfileLinks($("currentLobbyPlayers"));
-      const scoring=ratingMode(game.key);
+      const scoring=game.key==="crowncouncil"&&currentLobbyData.forgeRanked!==true?"activity":ratingMode(game.key);
       $("currentLobbyScoring").textContent=scoring==="lobby"
         ?"After the match, open your profile to confirm the standings. Everyone must agree for Elo to count."
-        :scoring==="official"&&currentLobbyData.forgeRanked!==false
+        :scoring==="official"
           ?"Only matches on the official ranked service count toward Elo."
           :"This lobby plays without Elo changes.";
       $("currentLobbyRole").textContent=isHost?"Host":"Player";$("waitingForHost").hidden=isHost;

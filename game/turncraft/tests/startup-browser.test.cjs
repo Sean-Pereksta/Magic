@@ -18,7 +18,7 @@ const missingGraphic = {
 // Only the external services and asset completion timing are controlled here.
 const firebase = `
 const initializeApp=()=>({}),getFirestore=()=>({});
-const authFixture={currentUser:{uid:'test-user'}};
+const authFixture=window.startupAuth={currentUser:{uid:'test-user',isAnonymous:true}};
 const getAuth=()=>authFixture;
 const signInAnonymously=async()=>{window.firebaseCalls.push({type:'signIn'});return{user:authFixture.currentUser}};
 const onAuthStateChanged=(auth,callback)=>{window.firebaseCalls.push({type:'auth'});queueMicrotask(()=>callback(auth.currentUser));return()=>{}};
@@ -67,6 +67,8 @@ window.TurncraftPreload={
 };
 `;
 const profileMock = `
+export async function firebase(){return {auth:window.startupAuth}}
+export async function onlineCommander(){return {uid:window.startupAuth.currentUser.uid,username:null,displayName:'Guest Commander',linked:false}}
 export function rankFor(){return 'Unranked'}
 export function watchProfile(callback){callback({identity:{uid:'test-user',displayName:'Test Commander'},profile:{}});return()=>{}}
 export async function saveLobbyResult(){return {}}
@@ -102,7 +104,7 @@ async function setup({query = '', failLobby = false, width = 1280, height = 800,
       return decode.apply(this,args);
     };
     window.lobbyFixture = {
-      turncraftVersion:1,status:'started',host:'Host Commander',
+      gameType:'turncraft',turncraftVersion:1,status:'started',host:'Host Commander',
       members:{'host-user':'Host Commander','test-user':'Guest Commander'},
       turncraftSeats:['host-user','test-user'],
       turncraftPlayers:{'host-user':{name:'Host Commander',factionId:'frontier'},'test-user':{name:'Guest Commander',factionId:'ascendant'}},

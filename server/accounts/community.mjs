@@ -39,6 +39,10 @@ function frozen(room){
   return {...room,players:Object.values(room.hubMembers)};
 }
 function checkGameResult(m,room,places,teams){
+  if(m.game==='crowncouncil'){
+    check(room.forgeRanked===true && room.hostUid && room.members && m.seats.length===2 &&
+      m.seats.every(s=>room.members[s.uid]===s.username),'Only two verified players in a ranked Forge room can confirm a result.');
+  }
   if(m.game==='turncraft'){
     const result=room.turncraftResult, seats=room.turncraftSeats;
     check(room.turncraftVersion===1&&room.ranked===true&&room.status==='finished'&&
@@ -124,6 +128,10 @@ export function createCommunity({db,now=Date.now}){
       const room=frozen(lobby?.data());
       if(auto){
         if(q.game==='turncraft'&&room?.gameType==='turncraft'&&!room.ranked)return {linked:true};
+        if(q.game==='crowncouncil'&&room?.gameType==='crowncouncil'){
+          if(room.forgeRanked!==true)return {linked:true};
+          check(room.hostUid && room.members?.[p.uid]===p.username,'Join a verified Forge room first.',403);
+        }
         liveRoster(room,q.game);
         check(validSeat(room,p),'Your verified seat is missing.',403);
       }

@@ -60,9 +60,14 @@ test('profile and leaderboard use the same verified results and reject stale, ma
 test('dedicated ladders retain their original fields. Legacy scores remain separate game records',async()=>{
   const {ratingRows,leaderboardRow,ladderField}=await ratings;
   const base={...player,crowncouncilElo:1700,crowncouncilLastMatchAt:3000,gameStats:{trashTactics:result,turncraft:{mmr:1450,rankedMatches:1}}};
-  assert.equal(ladderField('crowncouncil'),'crowncouncilElo');
+  assert.equal(ladderField('crowncouncil'),'ranked.crowncouncil.rating');
   assert.equal(ladderField('trashtactics'),'gameStats.trashTactics.rating');
-  assert.equal(leaderboardRow('crowncouncil','Pip',base).score,1700);
+  assert.equal(leaderboardRow('crowncouncil','Pip',base),null);
+  const confirmed={...base,ranked:{crowncouncil:rated}};
+  assert.equal(leaderboardRow('crowncouncil','Pip',confirmed).score,1032);
+  const [forge]=ratingRows([{key:'crowncouncil',title:'Faction Forge'}],{name:'Pip',base:confirmed});
+  assert.match(forge.record,/1700 Elo/);
+  assert.equal(forge.rating.source,'Player-confirmed');
   assert.equal(leaderboardRow('trashtactics','Pip',base).score,1032);
   const titles=['biblegame','chesswarlord','turncraft'].map(key=>({key,title:key}));
   const rows=ratingRows(titles,{name:'Pip',base,bible:{bibleGame:{elo:300}},chess:{chessWarlord:{elo:200}}});
