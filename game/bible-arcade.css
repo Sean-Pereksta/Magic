@@ -1,0 +1,157 @@
+/* Bible Game · the campaign and the short challenges */
+:root{color-scheme:dark;--night:#070f1d;--ink:#fffaf1;--gold:#ffd78e;--muted:#b1bfd1;--teal:#78e6cb;--br:#ffffff25;--serif:Georgia,"Times New Roman",serif}
+*{box-sizing:border-box}
+[hidden],.hidden{display:none!important}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 26% 0,#1b3046,transparent 55%),radial-gradient(ellipse at 100% 65%,#141934,transparent 48%),var(--night);font:16px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation;border:none;background:none;padding:0}button:disabled{cursor:default}
+:focus-visible{outline:3px solid #91e3ff;outline-offset:3px}
+.ic{width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+.shell{max-width:1320px;margin:auto;padding:env(safe-area-inset-top) max(4vw,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
+@media(min-width:1420px){.shell{padding-inline:55px}}
+.mast,.brand,.actions,.hero-ctas,.join-banner,.section-title,footer,.daily,.daily-cta,.duration,.card-play,.trail,.stones,.quiz-nav,.scoreline,.quiz-meter,.answer-footer,.badge,.record{display:flex;align-items:center}
+.mast,.join-banner,footer,.quiz-nav,.scoreline,.answer-footer,.record{justify-content:space-between;gap:12px}
+.mast{min-height:84px}
+.brand{font:700 29px/1 var(--serif);letter-spacing:-1px;gap:12px;white-space:nowrap}
+.brand .ic{color:var(--gold);width:43px;height:43px;stroke-width:2.4;filter:drop-shadow(0 0 12px #e0a64c44)}
+.actions{gap:10px}
+.ghost,.iconbtn,.btn,.guide{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border-radius:12px;padding:0 17px;font-size:14px;font-weight:650;transition:background .2s,box-shadow .2s,transform .2s}
+.ghost,.iconbtn{background:#9cc8ff0a;border:1px solid var(--br);color:#eef6ff}
+.iconbtn{padding:0;width:44px;flex:none}
+#multiplayerBtn{border-color:#f9cb7e55;background:#fbc4710e;color:var(--gold)}
+.pill{font-size:13px;color:var(--muted);margin-right:10px}.pill.good::first-letter{color:var(--teal)}
+.join-banner{padding:10px 15px;margin-bottom:12px;background:#173555;border-radius:12px}
+.hero,.mode,.daily,.trial-box,#info{isolation:isolate;position:relative;overflow:hidden;border:1px solid var(--br);box-shadow:0 12px 24px #02081336}
+.hero{border-radius:25px;display:flex;align-items:center;min-height:clamp(350px,31vw,438px);background:#0a1a2c url("./bible-art/summit.webp") center 39%/cover no-repeat;border-color:#ffd39856}
+.hero::before,.mode::after,.daily::before,.trial-box::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.hero::before{background:linear-gradient(90deg,#061222ec,#0613228f 32%,transparent 57%),linear-gradient(transparent 60%,#07101f60)}
+.hero-copy{padding:36px 4.5%;position:relative}
+.eyebrow,.duration,.badge,.card-play{font-size:11px;font-weight:750;text-transform:uppercase;line-height:1.3;letter-spacing:2.3px;color:var(--gold)}
+.trail{gap:10px}.trail:after{content:"";width:70px;height:1px;background:linear-gradient(90deg,#ffc16aad,transparent)}
+.hero h1{font:normal clamp(67px,6.5vw,96px)/.92 var(--serif);margin:17px 0;letter-spacing:-.05em;text-shadow:0 2px 16px #030d20aa}
+.hero h1 em{display:block;color:var(--gold);letter-spacing:-.055em}
+.hero p{font-size:clamp(15px,1.15vw,17px);line-height:1.48;color:#ebeff5;max-width:360px;margin:0 0 24px;text-shadow:0 1px 4px #091321}
+.hero-ctas{gap:12px}
+.btn{background:linear-gradient(#ffe6ab,#f4b956);color:#302113;box-shadow:inset 0 1px 1px #fffaca,0 5px 22px #d79a391e;min-height:50px;padding:0 24px;font-size:16px;font-weight:750}
+.btn .ic{width:17px}.guide{color:#fbeed8;background:#101e2f94;border:1px solid #ffedc641;backdrop-filter:blur(8px);min-height:50px}
+.embers{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.embers i{position:absolute;background:#fff2a7;width:3px;height:3px;border-radius:50%;box-shadow:0 0 6px 1px #ffb235;animation:float-ember 8s linear infinite}
+@keyframes float-ember{0%{opacity:0;transform:translate(-20px,30px)}25%,65%{opacity:.85}100%{opacity:0;transform:translate(55px,-170px)}}
+.section-title{gap:14px;margin:24px 0 15px}
+.section-title h2{margin:0;font:normal 28px var(--serif);letter-spacing:-.4px}
+.section-title span{height:1px;flex:1;background:linear-gradient(90deg,#bea37750,#9aabce20)}
+.section-title .ic{width:13px;color:#dbb577}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.word{--tint:#ffc07d;--base:#371a18;--spot:0%}
+.reference{--tint:#7be7d4;--base:#062b36;--spot:50%}
+.book,.mixed{--tint:#d6baff;--base:#281844;--spot:100%}
+.mode,.daily{border-radius:18px;text-align:left;transition:transform .25s,border-color .25s,box-shadow .25s}
+.mode{padding:22px 6%;min-height:185px;color:#fff;background:var(--base);border-color:color-mix(in srgb,var(--tint) 38%,transparent);display:flex;flex-direction:column;align-items:flex-start}
+.art{position:absolute;z-index:-2;right:0;top:0;bottom:0;aspect-ratio:1;background:url('./bible-art/relics.webp') var(--spot) center/300% 100% no-repeat;transition:transform .45s}
+.mode::after{background:linear-gradient(90deg,var(--base) 0%,var(--base) 42%,transparent 78%),linear-gradient(0deg,#04091e6b,transparent 60%)}
+.duration,.card-play{gap:6px;color:var(--tint);letter-spacing:1.5px}
+.duration .ic{width:15px;height:15px}
+.mode strong,.d-copy strong{margin:14px 0 6px;font:normal clamp(21px,2.05vw,30px)/1.08 var(--serif);letter-spacing:-.6px;text-shadow:0 1px 8px #000}
+.desc,.d-copy>span{color:#e3e8f5;font-size:14px;line-height:1.4}
+.desc{max-width:55%;margin-bottom:14px}
+.card-play{margin-top:auto}.card-play .ic{stroke-width:2.8;width:12px}
+.daily{margin-top:20px;width:100%;padding:17px 26px;gap:20px;background:linear-gradient(112deg,#1c2d47,#151d32 75%,#242a41);border-color:#b3c7ed37}
+.daily::before{background:radial-gradient(circle at 6% 90%,#fca34925,transparent 14%),repeating-radial-gradient(circle at 5% 64%,transparent 0 16px,#ffcd6e0a 17px 18px,transparent 19px 30px);mask-image:linear-gradient(90deg,#000,transparent 40%)}
+.sun{display:grid;place-items:center;flex:none;width:50px;height:50px;color:var(--gold);border:1px solid #eabb6e7a;transform:rotate(45deg);border-radius:14px;background:#ffd26a14}
+.sun .ic{width:32px;height:32px;transform:rotate(-45deg);filter:drop-shadow(0 0 7px #ffbc4080)}
+.d-copy{display:grid;gap:5px}.d-copy strong{font-size:24px;margin:0}
+.stones{gap:14px;margin-left:auto;padding:0 14px}
+.stones i{display:inline-block;width:12px;height:12px;border:1px solid #8193aa;transform:rotate(45deg);border-radius:2px;background:#0e192a}
+.stones .lit{background:var(--gold);border-color:#ffe4b2;box-shadow:0 0 12px #ffd88859}
+.daily-cta{color:var(--gold);font-size:15px;font-weight:650;gap:8px}
+footer{padding:18px 2px 0;font-size:12px;color:#97a6bb}
+@media(hover:hover){
+ .mode:hover,.daily:hover{transform:translateY(-3px);border-color:var(--tint,var(--gold));box-shadow:0 10px 24px #0003}
+ .mode:hover .art{transform:scale(1.075)}
+ .btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 3px 26px #ffd06655}
+ .ghost:hover,.iconbtn:hover,.guide:hover,#multiplayerBtn:hover{background:#ffffff20}
+}
+#info{background:linear-gradient(145deg,#1c3046,#0c1425);padding:32px;width:min(92vw,490px);border-radius:20px;color:var(--ink);overflow:auto;max-height:88dvh}
+#info::backdrop{background:#030712b0;backdrop-filter:blur(6px)}
+#info form{float:right;margin:-10px -10px 0 0}
+#info h2,.trial-box h2{font:normal 33px/1.12 var(--serif);margin:8px 0 20px}
+#info p,.record{color:#ced7e5;font-size:15px}#info b{color:var(--gold)}
+.record{padding:12px 0;border-top:1px solid var(--br)}
+@media(max-width:1030px){
+ .modes{gap:12px}.mode{padding:18px 14px}.mode::after{background:linear-gradient(90deg,var(--base) 15%,color-mix(in srgb,var(--base) 92%,transparent) 47%,transparent 96%)}.mode .art{right:-8%}
+ .pill{display:none}.hero p{max-width:300px}.hero{background-position:46% 38%}
+ .hero::before{background:linear-gradient(90deg,#061222ed,#061322a8 38%,transparent 68%)}
+}
+@media(max-width:760px){
+ .shell{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+ .mast{min-height:68px}.brand{font-size:23px;gap:7px}.brand .ic{width:32px;height:32px}.actions{gap:6px}
+ .actions .ghost,.actions .iconbtn{padding:0;min-height:40px;width:40px}.actions .ghost span{display:none}
+ .hero{align-items:end;min-height:355px;border-radius:18px;background-position:69% 45%;background-size:auto 85%}
+ .hero{background-position:70% top}
+ .hero::before{background:linear-gradient(0deg,#081425 13%,#081425ed 23%,#08142526 70%,transparent),linear-gradient(90deg,#051422a6,transparent 72%)}
+ .hero-copy{padding:100px 20px 22px}.hero h1{font-size:56px;margin:10px 0 14px}.hero p{font-size:14px;margin-bottom:16px;max-width:330px}
+ .hero-ctas{gap:8px}.hero-ctas button{padding:0 14px;gap:7px;min-height:46px;font-size:14px}
+ .section-title{margin:20px 0 12px}.section-title h2{font-size:24px}
+ .modes{grid-template-columns:1fr;gap:10px}.mode{min-height:117px;padding:15px 18px;border-radius:15px}
+ .mode .art{right:0;aspect-ratio:1}.mode::after{background:linear-gradient(90deg,var(--base) 0%,var(--base) 60%,transparent 83%)}
+ .mode strong{font-size:24px;margin:7px 0 3px}.desc{margin:0;max-width:64%;font-size:13px}.card-play,.daily .stones{display:none}
+ .duration,.eyebrow{font-size:10px}.daily{padding:17px 14px 17px 20px;gap:14px;margin-top:12px}
+ .sun{width:37px;height:37px;border-radius:10px}.sun .ic{width:25px}.d-copy strong{font-size:21px}.d-copy>span{font-size:13px}.daily-cta{margin-left:auto}.daily-cta span{display:none}
+ footer{flex-wrap:wrap;gap:6px}#info{padding:23px}
+}
+@media(max-width:380px){
+ .brand{font-size:20px}.hero-copy{padding:94px 14px 18px}.hero-ctas button{padding:0 10px;font-size:13px;gap:4px}.hero h1{font-size:50px}.hero{background-position:68% top}
+ .mode{padding-inline:13px}.mode strong{font-size:22px}.mode::after{background:linear-gradient(90deg,var(--base) 50%,transparent 87%)}.desc{max-width:60%}
+}
+@media(prefers-reduced-motion:reduce){
+ .hero i{animation:none}.mode,.mode .art,.btn,.daily{transition:none}
+}
+/* Short challenges */
+#arcadeView{max-width:810px;margin:2vh auto 3rem}
+.quiz-nav{margin:0 0 18px;font:normal 25px var(--serif)}
+.quiz-nav button{font-family:"Segoe UI",sans-serif}
+.trial-box{padding:28px clamp(25px,5vw,55px);border-radius:24px;background:linear-gradient(150deg,var(--base),#0d192d 60%,#0b1526);margin:14px 0;text-align:center}
+.trial-box:before{background:linear-gradient(90deg,var(--base),transparent),url(./bible-art/relics.webp) var(--spot) center / 300% 100%;aspect-ratio:1;inset:0 0 auto auto;width:68%;opacity:.14;mask-image:linear-gradient(0deg,transparent,#000)}
+.scoreline{font-variant-numeric:tabular-nums}
+.badge{gap:6px;letter-spacing:1.3px;color:var(--tint);font-size:12px}
+.badge b,.quiz-meter{font:700 23px var(--serif);color:#fff}
+.quiz-meter.urgent,.miss{color:#ffa29b}
+.rail{height:5px;border-radius:10px;background:#ffffff18;overflow:hidden;margin:17px 0 36px}
+.rail>div{height:100%;background:var(--tint);transition:width .15s linear}
+.challenge .eyebrow{color:var(--tint)}
+.challenge h2{font-size:clamp(38px,6vw,74px);margin:22px 0 10px}
+.challenge p{margin:10px 0 30px;color:#ebedf5}
+.challenge blockquote{font:normal clamp(24px,2.1vw,33px)/1.35 var(--serif);letter-spacing:-.3px;text-wrap:balance;margin:25px 0 34px;overflow-wrap:anywhere}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.answer{padding:14px;min-height:61px;border:1px solid #fff3;background:#b4d3ff0c;border-radius:14px;display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;font-weight:600;line-height:1.2}
+.answer kbd{border-radius:7px;background:#10182a9e;border:1px solid var(--br);display:grid;place-items:center;min-width:29px;height:29px;color:var(--tint);font:15px "Segoe UI",sans-serif}
+.answer:enabled:hover{background:#acbdf322;border-color:var(--tint)}
+.answer.right{border-color:var(--teal);background:#23d79c2b}.answer.miss{border-color:#ee8a84;background:#fd817924}
+.right,#accepted b{color:var(--teal)}
+#feedback{min-height:42px;padding:14px 0 0;font-weight:650}
+#feedback:not(:empty){animation:answer-in .18s ease-out}
+@keyframes answer-in{from{opacity:.4;transform:translateY(4px)}}
+.answer-footer{font-size:14px;color:#c2d1e1;margin-top:12px;padding-top:16px;border-top:1px solid var(--br);text-align:left}
+.answer-footer button{flex:none}
+.deck-type{display:flex;gap:8px;align-items:center;flex:none}
+#deck{background:#111e33;color:#e1f6fe;padding:9px;border-radius:10px;border:1px solid #fff3}
+.mode .art{mask-image:linear-gradient(90deg,transparent,#000 24%)}
+@media(max-width:600px){.answer-footer:has(#deck){flex-wrap:wrap;justify-content:center}}
+.challenge h2{overflow-wrap:anywhere}
+#entry,.replay{display:flex;gap:10px;justify-content:center}
+#entry input{background:#050e1dc9;min-width:0;flex:1;border:1px solid #788aa5;border-radius:12px;padding:12px 14px;font-size:17px}
+#entry input::placeholder{color:#aebed2}
+#skip{padding:8px 0;color:#c9d8ed;margin:4px auto 0;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#accepted article{background:#101c30;border:1px solid var(--br);border-radius:15px;padding:18px 22px;margin:10px 0;color:#e8f0ff;line-height:1.6}
+#accepted b{display:block;margin-bottom:4px}
+.final-score{font:normal 72px/1 var(--serif);color:var(--tint)}
+.replay{flex-wrap:wrap;margin:24px 0 4px}
+.summary{padding-block:38px}
+@media(max-width:600px){
+ #arcadeView{margin-top:6px}.quiz-nav{font-size:22px;margin-bottom:10px}.trial-box{margin-top:6px;padding:20px 15px;border-radius:18px}
+ .rail{margin:14px 0 26px}.badge{font-size:10px;gap:4px;letter-spacing:.6px}.badge b,.quiz-meter{font-size:19px}
+ .challenge blockquote{font-size:22px;margin:18px 0 24px}.answer{padding:10px;min-height:54px;font-size:15px;overflow-wrap:anywhere;justify-content:center;text-align:center}.answer kbd{display:none}.answers{gap:9px}
+ #entry{flex-direction:column}.answer-footer{font-size:13px}.answer-footer button{padding:0 10px}
+ .challenge p{font-size:14px}.replay button{min-height:46px;padding:0 12px;font-size:14px}
+}
+@media(max-width:350px){.badge .ic{display:none}.answers{grid-template-columns:1fr}.scoreline{gap:4px}}
+@media(prefers-reduced-motion:reduce){#feedback:not(:empty){animation:none}.rail>div{transition:none}}

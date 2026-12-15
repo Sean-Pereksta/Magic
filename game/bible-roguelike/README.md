@@ -10,6 +10,18 @@ The existing Bible Game's Scripture Quest now uses one deterministic rules engin
 
 ## Gameplay
 
+Three consecutive matching verse attacks charge Radiance for the submitting player. Invalid and duplicate submissions have no effect. An unmatched attack clears a partial charge. A full charge stays banked until spent. Sunburst amplifies the next matching verse by 75%. Sanctuary grants 18 shield in solo or 9 to every standing party member in co-op, up to 60 per player. Both powers use the same reducer and transaction as other combat actions. Existing v4 players start uncharged.
+
+The battle screen shows the next counterattack and the player's charge. The background, starter character and early enemies load from the game directory. The later cast still uses the existing art host with local fallbacks.
+
+## Quick play and Daily Trial
+
+The hub offers three timed games plus a seven-question daily deck. Each local calendar day has the same seeded trial for everyone using the same verse dataset. A win requires five correct answers. Replays improve the best score and count toward the win streak only once a day. Missed questions can be practiced without a clock or changes to records.
+
+Reference Hunt has familiar and full Bible decks with separate personal records. Book Sprint and Reference Hunt add three seconds for every third consecutive correct answer. Verse Rush preserves one point per distinct matching verse. Records and the sound preference are local to the player and browser, with existing profile writes retained for Verse Rush and solo Quest. The competitive page keeps the existing lobby and rating logic.
+
+## Combat rules
+
 Every valid verse deals damage. A verse matching any enemy weakness is a **correct answer** (including a ×1 category): it blocks the entire enemy response, including poison ticks, critical attacks, and boss pulses. It does not consume shield, guard, or Second Chance. Unmatched or resisted verses are incorrect and trigger the normal enemy response if the enemy survives. Invalid and duplicate references are input errors and have no combat cost. Battle knowledge trials also protect correct answers and retaliate on wrong answers; noncombat Scripture rooms retain their reward-only rules.
 
 Each verse is shared once per encounter. Recall is the explicit exception: one reference may be released for the party, once per reference per encounter. Used references remain in combat history and the recall selector. A new encounter clears the pool.
@@ -45,6 +57,8 @@ Optional browser integration (requires Playwright and Chromium):
 
 ```sh
 node game/bible-roguelike/browser-check.mjs
+node game/bible-arcade-check.mjs
 ```
 
 Set `BIBLE_TEST_CSV` to a local copy of the production `web.csv` to test all 31,098 verses. `BIBLE_TEST_CHROMIUM` optionally selects a browser executable. The browser harness uses isolated sessions and a mocked transactional Firebase adapter; it never writes to a production lobby. It checks solo resume, Finder removal, correct/wrong damage, per-player synchronized answer feedback, expiry, viewport bounds, co-op races and reconnects. Asset requests use placeholders, so this is not a visual validation of remote artwork or a live Firebase deployment test.
+

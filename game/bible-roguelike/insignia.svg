@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke="#ffdc91" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+  <style>g{display:none}g:target{display:inline}</style>
+  <defs>
+    <linearGradient id="gold" x2=".45" y2="1">
+      <stop stop-color="#fff2b0"/><stop offset="1" stop-color="#d99441"/>
+    </linearGradient>
+    <linearGradient id="teal" x2=".15" y2="1">
+      <stop stop-color="#2caba1"/><stop offset="1" stop-color="#125069"/>
+    </linearGradient>
+  </defs>
+  <g id="crest">
+    <path fill="url(#teal)" d="M4 20l28 14 28-14v27L32 60 4 47z"/>
+    <path fill="#142c43" d="M32 54c-5-7-12-10-22-11V17q14 1 22 12 8-11 22-12v26c-10 1-17 4-22 11z"/>
+    <path d="M32 29v25M16 27l9 5m-9 1 9 5m23-11-9 5m9 1-9 5"/>
+    <path fill="url(#gold)" stroke="#142c43" d="M32 0l4 12 10 3-10 4-4 13-4-13-10-4 10-3z"/>
+  </g>
+  <g id="bag">
+    <path d="M22 16Q20 5 32 5t10 11"/>
+    <path d="M11 28q-1-14 11-14h20q12 0 11 14l4 23q0 8-12 8H19Q7 59 7 51z" fill="#153849"/>
+    <path d="M10 22q0-8 10-8h24q10 0 10 8l-3 10-19 6-19-6z" fill="url(#teal)"/>
+    <path d="M27 32h10v12H27z" fill="url(#gold)"/>
+    <path d="M17 42v6q0 3 4 3h22q4 0 4-3v-6"/>
+  </g>
+  <g id="history">
+    <path stroke-width="4" d="M8 14v14h13M8 28A24 24 0 1 1 14 48M32 17v17l10 7"/>
+  </g>
+  <g id="trial">
+    <path fill="#2a2348" d="M32 4q10 11 24 11v16Q55 50 32 61 9 50 8 31V15Q22 15 32 4z"/>
+    <path fill="url(#teal)" d="M32 13q9 8 17 8v10Q46 46 32 53 17 46 15 31V21q8 0 17-8z"/>
+    <path fill="url(#gold)" d="M32 19l3 10 9 3-9 3-3 11-3-11-9-3 9-3z"/>
+  </g>
+  <g id="tent">
+    <path d="M5 54h54M24 16l10 9M40 16l-10 9"/>
+    <path fill="url(#teal)" d="M5 54l27-31 27 31z"/>
+    <path fill="#0a2639" d="M20 54l12-27 12 27z"/>
+    <path fill="url(#gold)" d="M45 6q7 10 16 11Q45 29 45 6z"/>
+    <path d="M10 12v11m-5-6h10"/>
+  </g>
+  <g id="chest">
+    <path fill="#633e45" d="M6 30h52v26H6z"/>
+    <path fill="url(#teal)" d="M6 31v-9q0-7 8-7h36q8 0 8 7v9z"/>
+    <path d="M4 31h56M15 15v40m34 0V15"/>
+    <path fill="url(#gold)" d="M25 28h14v15H25z"/>
+    <path stroke="#67392c" d="M32 33v5"/>
+    <path d="M31 4v5M12 3l5 5m35-5-5 5"/>
+  </g>
+  <g id="gift">
+    <path fill="url(#teal)" d="M10 26h44v31H10zM6 18h52v11H6z"/>
+    <path fill="url(#gold)" d="M29 18h6v39h-6z"/>
+    <path d="M32 18C1 17 20-8 32 18c12-26 31-1 0 0z"/>
+  </g>
+  <g id="crown">
+    <path fill="url(#gold)" d="M6 16l14 13L32 8l12 21 14-13-6 30H12z"/>
+    <path fill="#124252" stroke="#753723" d="M32 21l6 11-6 10-6-10z"/>
+    <path d="M13 53h38M8 6v3m48-3v3"/>
+  </g>
+</svg>

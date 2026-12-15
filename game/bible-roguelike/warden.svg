@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" width="320" height="420">
+  <title>Word Warden</title>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#0c1a37"/><stop offset=".36" stop-color="#0c4560"/><stop offset=".7" stop-color="#128484"/><stop offset="1" stop-color="#66ebbf"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".94" y2=".4">
+      <stop stop-color="#10213f"/><stop offset=".6" stop-color="#086269"/><stop offset="1" stop-color="#27bf9d"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".7" y2=".96">
+      <stop stop-color="#ffef97"/><stop offset=".24" stop-color="#d28734"/><stop offset=".53" stop-color="#fff1a0"/><stop offset=".85" stop-color="#eca341"/><stop offset="1" stop-color="#99533a"/>
+    </linearGradient>
+    <linearGradient id="linen" x2="1" y2=".18">
+      <stop stop-color="#28324e"/><stop offset=".43" stop-color="#7f8886"/><stop offset=".73" stop-color="#e8c98c"/><stop offset="1" stop-color="#fff8c4"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#481f33"/><stop offset=".58" stop-color="#ba613f"/><stop offset="1" stop-color="#ffcf7b"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffcd2"/><stop offset=".24" stop-color="#ffc841" stop-opacity=".88"/><stop offset=".6" stop-color="#ffa930" stop-opacity=".28"/><stop offset="1" stop-color="#ffb923" stop-opacity="0"/>
+    </radialGradient>
+    <path id="point" d="M0-12 2-2 7 0 2 2 0 12-2 2-7 0-2-2Z"/>
+    <path id="halo" d="M141 2l5 19-5 9-5-9Zm0 26v11m8-17 2-7m6 10 5-12"/>
+  </defs>
+
+  <g fill="none" stroke="#ffda74">
+    <circle cx="141" cy="86" r="69" stroke-width="2"/>
+    <circle cx="141" cy="86" r="66" stroke-dasharray=".7 3"/>
+    <g fill="#ffd478" stroke-width="1">
+      <use href="#halo"/><use href="#halo" transform="rotate(30 141 86)"/>
+      <use href="#halo" transform="rotate(60 141 86)"/><use href="#halo" transform="rotate(-30 141 86)"/>
+      <use href="#halo" transform="rotate(-60 141 86)"/><use href="#halo" transform="rotate(-90 141 86)"/>
+      <use href="#halo" transform="rotate(-120 141 86)"/>
+    </g>
+  </g>
+
+  <g stroke="#09152e" stroke-width="3" stroke-linejoin="round">
+    <!-- Windward hem and the folds behind the walker. -->
+    <path fill="url(#sea)" d="M148 114C76 128 102 186 38 216L6 237q27 0 39-7C12 265 32 283 9 321q23-7 37-37c-5 45-27 47-40 68q25 1 44-20c-2 24-26 38-32 53q25-24 61-16l76-22 10-178Z"/>
+    <path fill="#09304c" stroke="none" d="M103 151c-19 55-29 88-63 106l19-23-17 8Q89 216 103 151M104 198q-28 69-64 83 41-2 64-83"/>
+    <path fill="none" stroke="url(#gold)" stroke-width="2" d="M98 161q-15 53-79 72l37-7-19 23m71-45q-50 44-77 122l-15 23q38-7 59-72"/>
+    <path fill="#091b39" d="M98 234Q82 334 37 368q43-17 93 19l107-23q-37-50-39-132Z"/>
+    <path fill="#522e36" d="M91 325l39 16-17 44 10 12q11 3 10 11H64l5-13 9-7Zm102 8 28-9 10 54 15 13 25 9q5 3 2 10h-77l-4-18 5-9Z"/>
+    <path fill="#bb733c" stroke="none" d="m91 344 25 8-7 18-12-5 9 12-9 13-13-3Zm113 8 16-10 4 20-14 6 16 2 3 11-22 5Z"/>
+    <path fill="none" stroke="url(#gold)" d="m79 383 34 5m86-6 32-6m-18 14 23-6m-34 15 66 5m-197-1 52 1"/>
+    <path fill="url(#linen)" d="m135 218 62-4q-1 41 24 77l25 65-24 3-15 16-26-6-27 17-27-9-20 4-47-17q44-58 75-146Z"/>
+    <path fill="#3d4057" stroke="none" d="m160 243-12 106-19 28-25-9Zm10 129 17-82 20 75-26-6Zm38-78 20 48 2-14 14 26-22 3Z"/>
+    <path fill="#ffdf9e" stroke="none" d="m163 375 6-107 11 23-3 29Zm32-97 1 27 17 44-12-68Z"/>
+    <path fill="none" stroke="#b77442" stroke-width="2" d="m108 364 23 6 24 7 26-16 24 6 15-14 23-4"/>
+    <path fill="url(#sea)" d="M120 138q26-26 54-17l21 26-6 27q-5 26 9 49l-40 26-45-22Z"/>
+    <path fill="url(#linen)" d="m158 148 28-10 9 18-5 21 8 44-31 14 6-60Z"/>
+    <path fill="url(#jade)" d="m115 189 37 35-24 88-28 55-29 6-36 16q48-67 53-107Z"/>
+    <path fill="none" stroke="url(#gold)" d="m142 232-29 93-19 34-23 4-20 12"/>
+    <path fill="#102047" stroke="none" d="M102 225q2 65-46 147l34-30 15-47 19-35-2-27Z"/>
+    <path fill="#753739" d="m129 210 64 3 9 18-64 15-15-17Z"/>
+    <path fill="url(#gold)" d="m176 222 11-12 12 8-5 15-15 3Z"/>
+    <path fill="#168580" stroke-width="1.5" d="m181 223 7-7 6 5-3 8-8 2Z"/>
+    <path fill="#b94a35" d="M153 232q-20 64-97 69l-43 23 32-35q83-12 89-67Z"/>
+    <path fill="#ffd269" stroke="none" d="M145 238q-25 61-96 56l-19 16 16-20q73-3 99-52"/>
+
+    <!-- Hood, face and gilded cowl. -->
+    <path fill="url(#sea)" d="M93 141q12-24 5-41C80 42 147 17 184 52l17 23-14 2-13 59-65 17Z"/>
+    <path fill="#09203c" d="M119 115c3-31 20-60 54-56l19 14-16 68-32 3Z"/>
+    <path fill="url(#skin)" d="m155 69 30 2 7 8-1 7 10 11-8 3 1 5-3 3 1 10-15 6-9 18-25-21 1-30Z"/>
+    <path fill="#652f36" stroke="none" d="m161 73 25 10-4 11-16 6 16-1-1 13-15 3-7-21-9-2Z"/>
+    <path fill="#fcac5b" stroke="none" d="m176 95 13-5 3 7-9 1Z"/>
+    <path fill="#ffe2a0" stroke-width="2" d="m175 85 14-2-5 6h-4Z"/>
+    <path fill="none" stroke-width="3" d="m172 79 15 3 4-2"/>
+    <path fill="#1a2035" d="M147 91q8-12 12-1l6 13q9 5 18-1l12 2-3 3-7-1-5 3 12 2c3 12-3 15-12 26l-1-6-8 11-1-8-19-9-6-17Z"/>
+    <path fill="#95563b" stroke="none" d="m157 95 9 16 9 7-13-4 11 15-13-11Zm18 13 9-5 8 2-8 1Zm3 21 7-14 5-1Z"/>
+    <path fill="#196f77" d="M178 55c-26-17-55 6-69 58l-14 18 31 1 25-42q11-22 45-13Z"/>
+    <path fill="url(#gold)" stroke-width="2" d="M200 75q-28-13-51 8l-34 54h13l27-47q14-20 45-12Z"/>
+    <path fill="#7fe8b9" stroke="none" d="M104 100c0-47 34-71 68-55q-39-3-60 41Zm10 16q11-41 35-55l-19 29Z"/>
+    <path fill="url(#sea)" d="M109 112q21 29 55 27l-4 18q-46 3-64-16Zm-8 2Q52 113 40 81l23 11-6-13q33 31 51 21Z"/>
+    <path fill="url(#gold)" d="M92 126q22 26 72 24l-7 11q-50 4-67-24Z"/>
+    <path fill="#186579" d="m120 136 13-6 13 14-9 16-18-8Z"/>
+    <path fill="#ffe477" stroke="none" d="m131 134 6 9 4 2-5 3-1 8-5-9-7-3 6-2Z"/>
+
+    <!-- The near sleeve supports a two-page illuminated manuscript. -->
+    <path fill="url(#sea)" d="M117 148q20 3 32 29l14 19 33-13 19 31-62 31-23-2-32-18 6-17q-8-42 13-60Z"/>
+    <path fill="#0d3452" stroke="none" d="m111 164 7 38 24 31 30-14-4 10-23 12-28-9-12-14Z"/>
+    <path fill="#30c7a8" stroke="none" d="m124 155 31 44 35-11 1 7-41 13-14-19 6 18-16-14Z"/>
+    <path fill="url(#gold)" d="m179 187 17-7 20 37-20 10Z"/>
+    <path fill="#24516a" stroke="none" d="m185 189 8-4 17 30-11 6Z"/>
+    <path fill="url(#skin)" d="m198 185 25-11 12 3 24-10 11 11-12 18-24 2-23 12Z"/>
+    <path fill="#ffe08a" stroke="none" d="m217 196 20-14 20 5-24 8Z"/>
+    <path fill="#492a37" d="m187 139 55 12 43-25 26 43-53 28-58-15Z"/>
+    <path fill="url(#gold)" stroke-width="2" d="m187 139 56 12 44-24 26 40-55 27-60-15Z"/>
+    <path fill="#fff7c6" stroke="#bc6739" stroke-width="2" d="M191 131q28-3 50 14 13-19 41-23l23 42q-28 5-46 23-21-15-55-15Z"/>
+    <path fill="#f7be52" stroke="none" d="m241 145 18 41q-1-27-18-41m-42 4 6 19q30-1 48 13-17-20-43-19Z"/>
+    <path fill="none" stroke="#cf803a" stroke-width="1.8" d="M205 141q17 0 29 9m-26-3 22 7m-19-1 29 10m14-16q10-10 25-12m-24 18 19-10m-17 15 28-12m-25 19 18-9"/>
+    <path fill="url(#skin)" stroke-width="2" d="M226 195q-6-10 4-16l11 4q-2 5-9 5l16 4 9-4 7-8q7-1 3 6l-10 11-20 2Zm63-24q3-6 11-5l8 3-1 9-14 5-7-3 9-5Z"/>
+  </g>
+  <circle fill="url(#light)" cx="244" cy="131" r="73"/>
+  <g fill="#fffbd5">
+    <use href="#point" transform="translate(249 95) scale(1.7)"/>
+    <use href="#point" transform="translate(220 116) scale(.6)"/>
+    <use href="#point" transform="translate(283 93) scale(.5)"/>
+    <use href="#point" transform="translate(237 63) scale(.35)"/>
+    <path d="m252 139 20-46-12 37Zm-17-6-12-54 18 52Zm5-29-7-12 2-6Zm30-26 6-20 3 9Z"/>
+  </g>
+</svg>

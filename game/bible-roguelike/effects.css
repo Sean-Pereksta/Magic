@@ -1,0 +1,139 @@
+/* Radiance has a reserved tap target beside the reference. Its charge is
+   displayed with three individual pips as well as an accessible name. */
+.rq-view #rqAttackForm {grid-template-columns:auto minmax(0,1fr) auto}
+.rq-view #rqRadiance {
+  display:grid; place-content:center; justify-items:center; gap:2px;
+  padding:2px 6px; min-width:48px; color:#ffd895;
+  background:radial-gradient(ellipse at 50% 38%,#61462f,#1f2330 85%);
+  border:1px solid #a47c50; border-radius:12px;
+}
+#rqRadiance svg {height:22px; width:22px; display:block}
+#rqRadiance span {display:flex; gap:3px}
+#rqRadiance i {
+  width:8px; height:4px; display:block; background:#0c1724;
+  border:1px solid #967953; border-radius:2px;
+}
+#rqRadiance i.lit {background:#fff5ae; border-color:#ffe3a1; box-shadow:0 0 5px #ffd272c9}
+.rq-view #rqRadiance[data-state=ready] {
+  color:#fffbd0; background:radial-gradient(ellipse,#d68337,#743818);
+  border-color:#fddb89; box-shadow:inset 0 0 10px #ffce6533,0 0 12px #ffbb4840;
+}
+#rqRadiance[data-state=ready] svg {animation:rq-starlight 2.4s ease-in-out infinite}
+.rq-view #rqRadiance[data-state=armed] {
+  background:radial-gradient(ellipse,#0894ad,#134d71); color:#efffff; border-color:#9aefff;
+}
+@keyframes rq-starlight {
+  0%,55%,100% {transform:rotate(0)}
+  80% {transform:rotate(90deg) scale(1.22);filter:drop-shadow(0 0 3px #fff)}
+  100% {transform:rotate(90deg)}
+}
+#rqDialog[data-panel=radiance] .rq-card {
+  background:radial-gradient(ellipse at top right,#aa6b3340,transparent 72%),#131f32;
+  border-color:#b58b54aa;
+}
+#rqDialog[data-panel=radiance] .rq-card + .rq-card {
+  background:radial-gradient(ellipse at top right,#55c2ff36,transparent 72%),#102239;
+  border-color:#69bde597;
+}
+#rqDialog[data-panel=radiance] strong {color:#ffdb93}
+#rqDialog[data-panel=radiance] .rq-card + .rq-card strong {color:#9edfff}
+#rqArena[data-threat=high] #rqEnemyType {color:#ffb5a3;font-weight:750}
+#rqArena[data-threat=high] .rq-enemy-hud {border-color:#fc8c64;box-shadow:0 0 22px #eb653838}
+
+/* The beam begins at the caster and arrives before the contact flash.
+   Everything on this composited layer is inert, short lived and bounded. */
+#rqEffects {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:8}
+.rq-impact-fx {position:absolute;width:0;height:0;color:var(--tint)}
+.rq-impact-fx .rq-beam {
+  position:absolute;right:0;top:-2px;height:4px;
+  background:linear-gradient(90deg,transparent,var(--tint) 54%,white 96%);
+  border-radius:100%; transform-origin:100% 50%;
+  box-shadow:0 0 6px var(--tint),0 0 20px var(--tint);
+  animation:rq-trace .26s cubic-bezier(.2,.75,.34,1) calc(var(--wait) - 145ms) both;
+}
+.rq-impact-fx .rq-beam::after {
+  content:"";height:12px;width:12px;position:absolute;top:-4px;right:-3px;
+  border-radius:50%;background:#fff;box-shadow:0 0 12px 5px var(--tint);
+}
+@keyframes rq-trace {
+  0% {opacity:0;transform:rotate(var(--angle)) translateX(-100%) scaleX(.05)}
+  30% {opacity:1}
+  57% {transform:rotate(var(--angle)) translateX(0) scaleX(.85);opacity:.95}
+  100% {transform:rotate(var(--angle)) scaleX(.04);opacity:0}
+}
+.rq-impact-fx .rq-burst {position:absolute;inset:0}
+.rq-impact-fx .rq-burst::before,.rq-impact-fx .rq-burst::after {
+  position:absolute;content:"";width:78px;height:78px;left:-39px;top:-39px;border-radius:50%;
+  animation:rq-shock .5s cubic-bezier(.1,.68,.3,1) var(--wait) both;
+}
+.rq-impact-fx .rq-burst::before {
+  background:radial-gradient(circle,#fff 4%,var(--tint) 20%,transparent 68%);
+}
+.rq-impact-fx .rq-burst::after {
+  border:1.5px solid var(--tint);box-shadow:0 0 12px var(--tint),inset 0 0 7px var(--tint);
+  animation-duration:.68s;
+}
+.rq-impact-fx .rq-burst i {
+  position:absolute;left:0;top:-1px;width:13px;height:2px;
+  border-radius:100%;background:white;box-shadow:0 0 4px 1px var(--tint);
+  transform-origin:0 50%;animation:rq-spark .56s cubic-bezier(.15,.66,.26,1) var(--wait) both;
+}
+.rq-impact-fx .rq-burst i:nth-child(even) {height:4px;width:5px;animation-duration:.82s}
+.rq-impact-fx[data-kind=boon] .rq-burst::after {border-style:dashed;animation-duration:.92s}
+.rq-impact-fx[data-kind=critical] .rq-burst {transform:scale(1.35)}
+@keyframes rq-shock {
+  0% {opacity:0;transform:scale(.2)}
+  10% {opacity:.9}
+  100% {opacity:0;transform:scale(1.7)}
+}
+@keyframes rq-spark {
+  0% {opacity:0;transform:rotate(var(--angle)) translateX(0) scaleX(.4)}
+  12% {opacity:1}
+  100% {opacity:0;transform:rotate(var(--angle)) translateX(var(--radius)) scaleX(.25)}
+}
+.rq-impact-fx > strong {
+  position:absolute;left:0;top:var(--offset);display:block;
+  font:900 clamp(21px,3vw,42px)/1.1 system-ui,sans-serif;letter-spacing:-.04em;
+  text-align:center;white-space:nowrap;color:var(--tint);
+  text-shadow:0 2px 2px #050e23,0 1px 5px #050e23,0 0 18px #050e23;
+  animation:rq-damage 1.08s ease-out var(--wait) both;
+}
+.rq-impact-fx > strong small {
+  display:block;font-size:clamp(9px,1.1vw,13px);font-weight:900;letter-spacing:.08em;
+  text-transform:uppercase;color:#fff8de;
+}
+.rq-impact-fx[data-kind=critical] > strong {color:#fff7c7}
+.rq-impact-fx[data-kind=victory] > strong {
+  font:700 clamp(30px,6vw,72px)/1.08 Georgia,serif;letter-spacing:.08em;
+  padding:.25em .8em;
+  background:linear-gradient(90deg,transparent,#081120dd 25% 75%,transparent);
+  animation:rq-triumph 1.76s ease-out var(--wait) both;
+}
+@keyframes rq-damage {
+  0% {opacity:0;transform:translate(-50%,-10%) scale(.55)}
+  15% {opacity:1;transform:translate(-50%,-75%) scale(1.14)}
+  30%,68% {opacity:1;transform:translate(-50%,-105%)}
+  100% {opacity:0;transform:translate(-50%,-160%)}
+}
+@keyframes rq-triumph {
+  0% {opacity:0;transform:translate(-50%,-50%) scale(.84)}
+  18%,82% {opacity:1;transform:translate(-50%,-50%)}
+  100% {opacity:0;transform:translate(-50%,-50%) scale(1.06)}
+}
+.rq-actors .rq-struck img {animation:rq-flinch .32s ease-out}
+@keyframes rq-flinch {27% {translate:5px 0;filter:brightness(1.8)} 58% {translate:-2px 0}}
+@media(max-width:600px) {
+  #rqAttackForm #rqRadiance {min-width:42px;padding-inline:4px}
+  .rq-coop-arena .rq-impact-fx:not([data-target=enemy]) > strong {font-size:17px}
+  .rq-coop-arena .rq-impact-fx:not([data-target=enemy]) .rq-burst {transform:scale(.65)}
+}
+@media(max-height:450px) {
+  #rqAttackForm #rqRadiance {min-width:38px}
+  #rqRadiance svg {width:18px;height:18px}
+}
+.rq-reduce-motion .rq-impact-fx > strong {transform:translate(-50%,-50%);animation:none!important}
+.rq-reduce-motion .rq-impact-fx .rq-beam,.rq-reduce-motion .rq-impact-fx .rq-burst {display:none}
+@media(prefers-reduced-motion:reduce) {
+  .rq-impact-fx > strong {transform:translate(-50%,-50%);animation:none!important}
+  .rq-impact-fx .rq-beam,.rq-impact-fx .rq-burst {display:none}
+}
