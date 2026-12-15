@@ -129,7 +129,7 @@ input[type=checkbox] { accent-color: var(--gold); }
 .build-bar small { color: var(--gold); }
 .build-bar .unaffordable small { color: #f7a593; }
 .build-bar button[aria-pressed=true] { border-color: var(--gold); background: #493820; }
-#build-toggle, .build-aim-actions { display: none; }
+#move-wheel, .build-aim-actions { display: none; }
 .touch-aim .build-aim-actions { display: flex; justify-content: flex-end; gap: .35rem; margin-bottom: .35rem; }
 .touch-aim .build-aim-actions button { min-height: 44px; touch-action: manipulation; }
 .network-status { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); max-width: 90%; }
@@ -200,76 +200,44 @@ dialog::backdrop { background: #061110ba; }
     touch-action: manipulation;
   }
   .battle-menu { inset: var(--hud-top) var(--hud-right) auto auto; }
+  .battle { --wheel: clamp(88px, 24vw, 112px); }
+  #move-wheel:not([hidden]) {
+    position: absolute; z-index: 4; bottom: var(--hud-bottom); left: var(--hud-left);
+    width: var(--wheel); height: var(--wheel); border-radius: 50%;
+    display: grid; place-items: center; touch-action: none; user-select: none;
+    border: 2px solid #ffda8ab0; box-shadow: inset 0 0 18px #0007, 0 3px 10px #0005;
+    background: repeating-conic-gradient(from -2deg,#ffda8a88 0deg 4deg,transparent 4deg 45deg), #102023b8;
+  }
+  #move-wheel span {
+    width: 39%; height: 39%; border-radius: 50%; border: 2px solid #ffe6ac;
+    background: radial-gradient(circle at 35% 25%, #ffecb5, #bc833c 78%); box-shadow: 0 3px 8px #0009;
+  }
   .hud-bottom {
-    inset: auto var(--hud-right) var(--hud-bottom) var(--hud-left);
-    transform: none;
-    display: grid;
-    justify-items: end;
-    width: auto;
-    max-width: 34rem;
-    margin-left: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    pointer-events: none;
+    inset: auto var(--hud-right) var(--hud-bottom) calc(var(--hud-left) + var(--wheel) + 8px);
+    transform: none; max-width: 36rem; margin-left: auto; width: auto;
+    padding: 0; border: 0; background: none; pointer-events: none;
   }
-  #build-toggle, #build-tray, #build-aim { pointer-events: auto; }
-  #build-toggle {
-    display: inline-flex;
-    justify-content: center;
-    min-width: 5.25rem;
-    min-height: 48px;
-    touch-action: manipulation;
+  #build-tray { pointer-events: auto; }
+  #build-aim {
+    display: none; position: absolute; bottom: calc(100% + 4px); right: 0;
+    background: #111e1bf5; border-radius: 9px; max-width: 100%; align-items: center;
   }
-  #build-tray, #build-aim {
-    width: 100%;
-    padding: .45rem;
-    background: #111e1bf5;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-  }
-  #build-tray {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + .35rem);
-  }
-  #build-toggle[aria-expanded=false] ~ #build-tray,
-  #build-aim,
-  .touch-aim #build-toggle,
-  .touch-aim #build-tray { display: none; }
-  .touch-aim #build-aim {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .4rem;
-  }
-  .action-status #build-aim {
-    display: block;
-    position: absolute;
-    bottom: calc(100% + .35rem);
-    right: 0;
-    width: auto;
-    max-width: 100%;
-    pointer-events: none;
-  }
+  :is(.touch-aim, .action-status) #build-aim { display: flex; }
   .touch-aim .build-aim-actions { margin: 0; }
-  .build-aim-actions button { justify-content: center; padding: .4rem .6rem; }
-  #build-info { margin: 0; text-align: left; }
-  .build-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
-  .build-bar button {
-    min-width: 0;
-    min-height: 60px;
-    padding: .3rem .15rem;
-    font-size: .68rem;
-    overflow-wrap: anywhere;
-    touch-action: manipulation;
+  #build-cancel { pointer-events: auto; width: 46px; padding: 0; font-size: 24px; justify-content: center; }
+  #build-info { margin: 6px 9px; text-align: left; }
+  .build-bar {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr);
+    gap: 4px; padding: 4px; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: thin; touch-action: pan-x;
   }
+  .build-bar button {
+    min-width: 0; min-height: 62px; padding: 2px; font-size: .65rem; touch-action: pan-x;
+  }
+  .build-bar b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .build-bar .hotkey { display: none; }
   .build-bar .kit-art { width: clamp(30px,9vw,39px); height: clamp(30px,9vw,39px); }
   .build-bar small { font-size: .63rem; }
-}
-@media (pointer: coarse) and (min-width: 600px) and (orientation: landscape) {
-  .build-bar { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 /* The Great Hunt. Keep the painted title as the fallback for browsers without WebGL. */
