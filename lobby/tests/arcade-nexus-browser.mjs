@@ -37,22 +37,29 @@ export const initializeApp=()=>({});
 export const getFirestore=()=>({});
 const member=(name,verified=true)=>({
   uid:name?'fixture-user':'guest',email:name?name+'@example.test':null,isAnonymous:!name,emailVerified:!!name&&verified,
-  getIdTokenResult:async()=>({claims:{admin:name==='Sean'}}),
+  async getIdTokenResult(){return {claims:{admin:name==='Sean',email_verified:this.emailVerified,firebase:{sign_in_provider:this.isAnonymous?'anonymous':'password'}}};},
   getIdToken:async()=>'fixture',async reload(){this.emailVerified=true;}
 });
-const auth={currentUser:fixture.authFailure?null:member(fixture.user)};
+const auth={currentUser:fixture.authFailure||fixture.holdGuest?null:member(fixture.user)};
 let notify;
 const change=user=>{auth.currentUser=user;notify(user);return {user}};
 export const getAuth=()=>auth;
-export const signInAnonymously=async()=>{if(fixture.authFailure)throw new Error('Fixture authentication unavailable');return change(member(''));};
+export const signInAnonymously=async()=>{
+  if(fixture.authFailure)throw new Error('Fixture authentication unavailable');
+  if(fixture.holdGuest)await new Promise(resolve=>{fixture.releaseGuest=resolve;});
+  return change(member(''));
+};
 export const onAuthStateChanged=(_auth,callback)=>{notify=callback;queueMicrotask(()=>callback(auth.currentUser));return ()=>{};};
 export const signOut=async()=>change(null);
 export const signInWithEmailAndPassword=async(_auth,email,password)=>{
   if(email!=='tester@example.test'||password!=='fixture-password')throw Error('Wrong fixture login');
   return change(member('Tester'));
 };
-export const createUserWithEmailAndPassword=async()=>change({...member('New',false),uid:'new-uid'});
-export const sendEmailVerification=async()=>{},sendPasswordResetEmail=async()=>{};
+export const createUserWithEmailAndPassword=async(_auth,email,password)=>{
+  if(!email||password.length<12)throw Error('Missing signup fields');
+  return change({...member('New',false),uid:'new-uid',email});
+};
+export const sendEmailVerification=async()=>{fixture.verificationSent=true;},sendPasswordResetEmail=async()=>{};
 export const EmailAuthProvider={credential:(email,password)=>password};
 export const reauthenticateWithCredential=async(user,password)=>{
   if(password!=='fixture-password')throw Error('Wrong password');

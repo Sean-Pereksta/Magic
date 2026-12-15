@@ -668,8 +668,8 @@
         </form>
         <form id="createPane" hidden>
           <div class="form-row"><label class="label" for="createEmail">Private email address</label><input id="createEmail" type="email" class="field" autocomplete="username" required /></div>
-          <div class="form-row"><label class="label" for="createPassword">New password</label><input id="createPassword" class="field" type="password" minlength="12" autocomplete="new-password" required /><div class="help">Use at least 12 characters. Choose a new password you’ve never used elsewhere.</div></div>
-          <div class="form-row"><label class="label" for="createConfirm">Confirm password</label><input id="createConfirm" class="field" type="password" autocomplete="new-password" required /></div>
+          <div class="form-row"><label class="label" for="createPassword">New password</label><input id="createPassword" class="field" type="password" minlength="12" maxlength="4096" autocomplete="new-password" required aria-describedby="passwordHelp" /><div class="help" id="passwordHelp">Use at least 12 characters. Choose a new password you’ve never used elsewhere.</div></div>
+          <div class="form-row"><label class="label" for="createConfirm">Confirm password</label><input id="createConfirm" class="field" type="password" maxlength="4096" autocomplete="new-password" required /></div>
           <button id="createSubmit" class="btn block">Create account &amp; verify email</button>
         </form>
         <div id="verifyPane" hidden>
@@ -782,7 +782,7 @@
     } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
     import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
-    import { playerSession, validHandle, registration, accountError } from "./player-account.mjs";
+    import { playerSession, handleError, registration, accountError } from "./player-account.mjs?v=2";
     import { attachLobby, attachOnline, communityRequest, joinPatch, launchKind, occupant, verifiedRoom } from "./online-account.mjs";
     import { showMatches } from "./match-confirmations.mjs";
     import { ratingMode } from "./rating-modes.mjs";
@@ -1268,15 +1268,31 @@
     }
     $("loginPane").onsubmit=e=>{
       e.preventDefault();
-      void accountAction("loginSubmit",()=>signInWithEmailAndPassword(auth,$("loginUsername").value.trim(),$("loginPassword").value));
+      const email=$("loginUsername").value.trim(),password=$("loginPassword").value;
+      void accountAction("loginSubmit",()=>signInWithEmailAndPassword(auth,email,password));
     };
     $("createPane").onsubmit=e=>{
       e.preventDefault();
-      if($("createPassword").value!==$("createConfirm").value)return setMessage("accountMessage","The passwords don’t match.","error");
+      // Guest authentication can finish while the form is being submitted.
+      // Keep this submission in memory only, independent of subsequent UI resets.
+      const email=$("createEmail").value.trim(),password=$("createPassword").value;
+      if(password!==$("createConfirm").value)return setMessage("accountMessage","The passwords don’t match.","error");
+      if(password.length<12)return setMessage("accountMessage","Use at least 12 characters for your password.","error");
       void accountAction("createSubmit",async()=>{
-        const {user}=await createUserWithEmailAndPassword(auth,$("createEmail").value.trim(),$("createPassword").value);
+        if(auth.currentUser&&!auth.currentUser.isAnonymous)return restoreAccount(auth.currentUser);
+        let user;
+        try{({user}=await createUserWithEmailAndPassword(auth,email,password));}
+        catch(error){
+          if(error.code==="auth/email-already-in-use")$("loginUsername").value=email;
+          throw error;
+        }
+        if(auth.currentUser?.uid!==user.uid)return;
         try{await sendEmailVerification(user);}
-        catch{setMessage("accountMessage","Delivery failed. Use Resend verification to try again.","error");}
+        catch(error){
+          if(auth.currentUser?.uid!==user.uid)return;
+          const limited=["auth/too-many-requests","auth/quota-exceeded"].includes(error.code);
+          setMessage("accountMessage","Your email login was created. "+(limited?accountError(error):"We couldn’t send the email. Use Resend verification to try again."),"error");
+        }
       });
     };
     $("resetPassword").onclick=()=>{
@@ -1305,10 +1321,31 @@
     $("handlePane").onsubmit=e=>{
       e.preventDefault();
       const name=$("createUsername").value.trim();
-      if(!validHandle(name))return setMessage("accountMessage","Choose a different name using the format above.","error");
+      const error=handleError(name);
+      if(error)return setMessage("accountMessage",error,"error");
+      const user=auth.currentUser;
       void accountAction("claim",async()=>{
-        const user=auth.currentUser;
-        await registration(writeBatch(db),(...path)=>doc(db,...path),serverTimestamp(),user,name);
+        if(!user||user.isAnonymous||auth.currentUser?.uid!==user.uid)
+          return setMessage("accountMessage","Sign in with your verified email to choose a player name.","error");
+        // A verification link can be opened in a different tab or device.
+        // Confirm the refreshed Firebase token before the four-document commit.
+        const {claims}=await user.getIdTokenResult(true);
+        if(auth.currentUser?.uid!==user.uid)return;
+        if(!user.emailVerified||claims.email_verified!==true||claims.firebase?.sign_in_provider==="anonymous"){
+          accountStep="verify";showAccountTab("verify");
+          return setMessage("accountMessage","Open the link in your inbox, then select “I’ve verified my email” to refresh your account.","error");
+        }
+        try{
+          await registration(writeBatch(db),(...path)=>doc(db,...path),serverTimestamp(),user,name);
+        }catch(error){
+          if(error.code!=="permission-denied")throw error;
+          // A previous attempt may already have committed. Read only this
+          // player's own binding, never another player's private reservation.
+          if(auth.currentUser?.uid!==user.uid)return;
+          const binding=await getDocFromServer(doc(db,"factionForgeAccounts",user.uid));
+          if(!binding.data())return setMessage("accountMessage","That name may be taken or reserved. Choose another name. Changing capitalization alone won’t work. If it was yours, open “Already had a username?” below.","error");
+        }
+        if(auth.currentUser?.uid!==user.uid)return;
         await restoreAccount(user);
       });
     };
@@ -1322,11 +1359,13 @@
       try{await sendPasswordResetEmail(auth,auth.currentUser.email);toast("Check your inbox for a password reset link.","good");}
       catch(error){toast(accountError(error),"bad");}
     };
-    function forgetPlayer(){
+    function forgetPlayer(keepGuestForm=false){
       sessionVersion++;adminClaim=false;accountStep="guest";
       if(authUser){$("createEmail").value="";$("loginUsername").value="";$("createUsername").value="";}
       if(username){del(SK.recent);del(SK.favorites);clearCurrentLobby();del(SK.lastGame);del(SK.staleLobby);}
-      username="";currentUserData=null;del(SK.user);clearSecrets();lockAdminMembers();
+      username="";currentUserData=null;del(SK.user);
+      if(!keepGuestForm)clearSecrets();
+      lockAdminMembers();
       favorites=new Set(Array.isArray(readJson(SK.favorites,[]))?readJson(SK.favorites,[]):[]);
       recentGames=Array.isArray(readJson(SK.recent,[]))?readJson(SK.recent,[]):[];baseProfileCache.clear();profileBundleCache.clear();
       updateAccountUI();renderAllGames();renderOnlineWorlds();
@@ -1339,7 +1378,6 @@
       accountStep=state.step;
       if(accountStep!=="ready"){
         if(accountStep!=="guest")openAccount();
-        else if(!$("accountModal").hidden)showAccountTab("login");
         return;
       }
       adminClaim=claims.admin===true;
@@ -2370,7 +2408,7 @@
 
     async function handleAuthenticatedUser(user){
       if(!user||auth.currentUser?.uid!==user.uid)return;
-      if(authUser?.uid!==user.uid)forgetPlayer();
+      if(authUser?.uid!==user.uid)forgetPlayer(!authUser&&user.isAnonymous);
       authUser=user;firebaseAuthReady=true;firebaseAuthError="";
       const firstSessionInitialization=!authSessionInitialized;
       if(firstSessionInitialization)authSessionInitialized=true;
@@ -2385,7 +2423,7 @@
       if(auth.currentUser?.uid!==user.uid)return;
       if(firstSessionInitialization){
         await handleStartupLobbyState();
-        if(initialParams.get("account")==="create"&&!username)openAccount("create");
+        if(initialParams.get("account")==="create"&&!username&&$("modalLayer").hidden)openAccount("create");
       }
       if(!username)await markDailyGuestOnce(user.uid).catch(()=>{});
       showDailyUsersPill();
@@ -2437,7 +2475,7 @@
       resolveInitialAuth(user);
       if(!user){
         const signedOut=!!authUser;
-        firebaseAuthReady=false;forgetPlayer();authUser=null;syncLobbyBrowserPolling();stopCurrentLobbySafetyPolling();
+        firebaseAuthReady=false;forgetPlayer(!signedOut);authUser=null;syncLobbyBrowserPolling();stopCurrentLobbySafetyPolling();
         if(signedOut){closeModal();void retryFirebaseAuth();}
         return;
       }

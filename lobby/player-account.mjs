@@ -1,6 +1,14 @@
 // No username hints, saved display names or URL parameters participate in authentication.
-export const validHandle = name => /^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(name)
-  && !/^(admin|administrator|guest|system|support|catnmice|moderator|sean)$/i.test(name);
+// Mirrors freshAccount in firestore.rules. An existing name also has a
+// case-insensitive reservation, checked atomically by Firestore at commit.
+export function handleError(name) {
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(name))
+    return 'Start with a letter. Use 3–24 letters, numbers or underscores, without spaces.';
+  if (/^(admin|administrator|guest|system|support|catnmice|moderator|sean)$/i.test(name))
+    return 'That player name is reserved. Choose a different name or open “Already had a username?” to recover a previous profile.';
+  return '';
+}
+export const validHandle = name => !handleError(name);
 
 export function registration(batch, ref, timestamp, user, name) {
   if (!user?.uid || user.isAnonymous || !user.emailVerified || !validHandle(name)) throw Error('Invalid player registration');
@@ -30,11 +38,15 @@ export function accountError(error) {
     case 'auth/too-many-requests': return 'Too many attempts. Wait a few minutes and try again.';
     case 'auth/network-request-failed': case 'unavailable': return 'Check your connection and try again.';
     case 'auth/invalid-email': return 'Enter a valid email address.';
-    case 'auth/weak-password': case 'auth/password-does-not-meet-requirements': return 'Choose a stronger, unique password.';
-    case 'auth/email-already-in-use': return 'Could not create an account. Try signing in or resetting your password.';
+    case 'auth/missing-password': case 'auth/weak-password': case 'auth/password-does-not-meet-requirements':
+      return 'Use a new password with at least 12 characters, then enter it again to confirm.';
+    case 'auth/email-already-in-use': return 'Try Sign in with this email to finish setup, or use the password reset option.';
+    case 'auth/user-token-expired': case 'auth/invalid-user-token': case 'unauthenticated':
+      return 'Your session expired. Sign out and sign back in to continue setup.';
+    case 'auth/quota-exceeded': return 'The email limit has been reached. Wait before trying again.';
     case 'auth/invalid-login-credentials': case 'auth/invalid-credential': case 'auth/wrong-password': case 'auth/user-not-found':
       return 'Check your email and password, or request a reset.';
-    case 'permission-denied': return 'That name is reserved or registration is unavailable. Try another name or ask the operator for help.';
+    case 'permission-denied': return 'Could not access this profile. Sign in again and check that your email is verified.';
     default: return 'Could not finish account setup. Try again or contact the site operator.';
   }
 }

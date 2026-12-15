@@ -25,15 +25,16 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const checks=[],contexts=[],errors=[],layouts=[];
 const check=(name,condition=true)=>{assert.ok(condition,name);checks.push(name);};
-async function open(width,{blockRootSdk=false,user='',android=false}={}){
+async function open(width,{blockRootSdk=false,user='',android=false,holdGuest=false}={}){
   const context=await browser.newContext({viewport:{width,height:width<600?900:1000},
     ...(android?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36'}:{})});contexts.push(context);
   context.setDefaultTimeout(12000);
-  await context.addInitScript(({user})=>{
+  await context.addInitScript(({user,holdGuest})=>{
     globalThis.__fixture={user,data:{'factionForgeAccounts/fixture-user':{uid:'fixture-user',username:'Tester',verified:true},'users/Tester':{username:'Tester',displayName:'Tester',chatAuthUid:'fixture-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
+    globalThis.__fixture.holdGuest=holdGuest&&window!==window.top;
     localStorage.setItem('gh.lastTab','discover');localStorage.setItem('gh.profilePromptSeen','1');
     if(user)localStorage.setItem('gh.username',user);
-  },{user});
+  },{user,holdGuest});
   await context.route('**/*',route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.hostname==='www.gstatic.com'&&url.pathname.includes('/firebasejs/')){
@@ -68,6 +69,41 @@ async function inspectViewport(page,width){
 }
 async function capture(page,name){if(output){await page.waitForTimeout(250);await page.screenshot({path:path.join(output,name+'.png')});}}
 try{
+  // The real lobby can be usable before anonymous authentication finishes.
+  // Test both typing during that window and submitting before the callback.
+  for(const submitEarly of [false,true]){
+    const page=await open(submitEarly?390:1280,{holdGuest:true,android:submitEarly});
+    const hub=page.frameLocator('#contentFrame'),field=id=>hub.locator('#'+id);
+    await field('cnmCreateProfile').click();
+    await field('createEmail').fill('new@example.test');
+    await field('createPassword').fill('fixture-password');
+    await field('createConfirm').fill('fixture-password');
+    if(submitEarly)await field('createSubmit').click();
+    await field('createPane').evaluate(form=>form.ownerDocument.defaultView.__fixture.releaseGuest());
+    if(!submitEarly){
+      await field('createPane').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      check('Guest initialization preserves the signup form and password',await field('createPane').isVisible()
+        &&await field('createPassword').inputValue()==='fixture-password'&&await field('createConfirm').inputValue()==='fixture-password');
+      await field('createSubmit').click();
+    }
+    await field('verified').waitFor();
+    await hub.locator('#createSubmit:enabled').waitFor({state:'attached'});
+    check('Signup sends verification after guest initialization, submit early = '+submitEarly,
+      await field('verifyAddress').innerText()==='new@example.test'&&await field('verifyPane').evaluate(el=>el.ownerDocument.defaultView.__fixture.verificationSent));
+    await field('verified').click();
+    await field('createUsername').fill('AdMiN');
+    await field('claim').click();
+    check('Reserved names stay on the name step',/reserved/.test(await field('accountMessage').innerText()));
+    await field('createUsername').fill('Luna_42');
+    await field('claim').click();
+    await field('accountModal').waitFor({state:'hidden'});
+    check('Verified player gets a profile and matching case-insensitive reservation',await field('accountButton').evaluate(button=>{
+      const data=button.ownerDocument.defaultView.__fixture.data;
+      return data['hubHandles/luna_42']?.username==='Luna_42'&&data['users/Luna_42']?.chatAuthUid==='new-uid'
+        &&data['factionForgeNames/Luna_42']?.uid==='new-uid'&&data['factionForgeAccounts/new-uid']?.verified===true;
+    }));
+    await page.context().close();
+  }
   for(const width of [1440,360]){
     const page=await open(width),hub=page.frameLocator('#contentFrame');
     await inspectViewport(page,width);await capture(page,`cat-n-mice-discover-${width}`);

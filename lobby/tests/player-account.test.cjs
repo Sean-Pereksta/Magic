@@ -33,6 +33,16 @@ test('only an authenticated, verified account restores a matching profile',async
   assert.doesNotMatch(core,/autoLogin\(|read\(SK\.user\)|\.data\(\)\.password|username===["']Sean/);
 });
 
+test('player name help distinguishes reserved names from format errors',async()=>{
+  const {handleError,validHandle}=await account;
+  for(const name of ['ADMIN','Administrator','Guest','system','support','Catnmice','moderator','Sean']){
+    assert.match(handleError(name),/reserved/);
+    assert.equal(validHandle(name),false);
+  }
+  for(const name of ['a','1user','two words','a'.repeat(25)])assert.match(handleError(name),/Start with a letter/);
+  for(const name of ['Ab3','Mouse_9','A'.repeat(24)])assert.equal(handleError(name),'');
+});
+
 test('the lobby verification and handle controls complete registration and resume a pending join',async()=>{
   const controls=new Map(),writes=new Map(),history=[];
   const $=id=>{
@@ -40,7 +50,7 @@ test('the lobby verification and handle controls complete registration and resum
     return controls.get(id);
   };
   const noop=()=>{};
-  const auth={currentUser:{...user,emailVerified:false,async reload(){this.emailVerified=true},async getIdToken(){},async getIdTokenResult(){return {claims:{}}}}};
+  const auth={currentUser:{...user,emailVerified:false,async reload(){this.emailVerified=true},async getIdToken(){},async getIdTokenResult(){return {claims:{email_verified:this.emailVerified,firebase:{sign_in_provider:'password'}}}}}};
   const ctx=vm.createContext({...await account,$,auth,username:'',db:{},initialAuthReady:Promise.resolve(),authRetryPromise:null,
     doc:(_,c,n)=>c+'/'+n,getDocFromServer:async ref=>({data:()=>writes.get(ref)}),
     writeBatch:()=>({set:(key,value)=>writes.set(key,value),commit:async()=>{}}),serverTimestamp:()=>1,
@@ -57,6 +67,16 @@ test('the lobby verification and handle controls complete registration and resum
   assert.equal($('handlePane').hidden,false);
   assert.equal(history.length,0);
   $('createUsername').value='SharpCat';
+  const token=auth.currentUser.getIdTokenResult;
+  let forced=false;
+  auth.currentUser.getIdTokenResult=async refresh=>{forced=refresh;return {claims:{email_verified:false}};};
+  $('handlePane').onsubmit({preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(forced,true);
+  assert.equal(writes.size,0);
+  assert.equal($('verifyPane').hidden,false);
+  auth.currentUser.getIdTokenResult=token;
+  await $('verified').onclick();
   $('handlePane').onsubmit({preventDefault(){}});
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(history,[['gh.username','SharpCat'],'joined']);
