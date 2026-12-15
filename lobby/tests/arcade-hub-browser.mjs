@@ -139,6 +139,49 @@ try{
   await nav(page,'rankings');await page.locator('#view-rankings button').first().waitFor({state:'attached'});
   await nav(page,'forum');await page.locator('#view-forum button').first().waitFor({state:'attached'});
   await page.context().close();
+
+  for(const [width,height] of [[360,440],[1280,470]]){
+    page=await open({width,reduced:true});
+    await page.setViewportSize({width,height});
+    await page.locator('#cnmCreateProfile').click();
+    const jump=page.locator('#accountScroll');
+    await jump.click();
+    await page.locator('#accountScroll[data-end="true"]').waitFor();
+    await jump.click();
+    await page.waitForFunction(()=>document.getElementById('accountBody').scrollTop===0);
+    check(`${width}x${height} More and Top work without a scroll wheel`);
+    await page.locator('#createEmail').hover();
+    // Playwright clicks auto-scroll even overflow:hidden containers. Test real
+    // scrolling and hit-test both ends of each button before clicking it.
+    const scrollToActions=async selectors=>{
+      await page.mouse.wheel(0,1200);
+      await page.waitForFunction(ids=>ids.every(id=>{
+        const button=document.querySelector(id);
+        const {left,right,top,bottom}=button.getBoundingClientRect();
+        return [top+3,bottom-3].every(y=>button.contains(document.elementFromPoint((left+right)/2,y)));
+      }),selectors);
+    };
+    await scrollToActions(['#createSubmit','#accountGuest','#accountModal .modal-close']);
+    check(`${width}×${height} can scroll to signup and guest actions`);
+    await page.locator('#createConfirm').focus();
+    await page.keyboard.press('Tab');
+    check(`${width}×${height} keyboard reaches signup after password confirmation`,await page.locator('#createSubmit:focus').count()===1);
+    await page.locator('#createEmail').fill('signup@example.test');
+    await page.locator('#createPassword').fill('different from confirmation');
+    await page.locator('#createConfirm').fill('mismatched fixture');
+    await page.locator('#createSubmit').click();
+    check(`${width}x${height} password mismatch is visible`,await page.locator('#accountMessage.error').evaluate(node=>{
+      const box=node.getBoundingClientRect(),body=node.closest('.modal-body').getBoundingClientRect();
+      return node.textContent.length>0&&box.top>=body.top&&box.bottom<=body.bottom;
+    }));
+    await page.locator('#accountModal .account-note summary').click();
+    await scrollToActions(['#accountGuest']);
+    await page.locator('#accountGuest').click();
+    await page.locator('#accountModal').waitFor({state:'hidden'});
+    check(`${width}×${height} guest exit remains reachable after expanding account help`);
+    await page.context().close();
+  }
+
   page=await open({saved:'singleplayer'});
   await page.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
   check('every registered catalog entry remains available',(await keys(page)).length===expectedGameCount);
