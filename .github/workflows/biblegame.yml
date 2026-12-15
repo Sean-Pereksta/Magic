@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'game/biblegame-multiplayer.html'
+      - 'game/bible-art/summit.webp'
       - 'game/biblegame-tests/**'
       - 'game/biblegame-concepts.js'
       - 'firestore.rules'
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - 'game/biblegame-multiplayer.html'
+      - 'game/bible-art/summit.webp'
       - 'game/biblegame-tests/**'
       - 'game/biblegame-concepts.js'
       - 'firestore.rules'
@@ -35,6 +37,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /game/biblegame-multiplayer.html
+            /game/bible-art/summit.webp
             /game/biblegame-concepts.js
             /game/biblegame-tests/
             /firestore.rules

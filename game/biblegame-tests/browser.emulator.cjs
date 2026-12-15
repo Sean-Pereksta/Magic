@@ -48,6 +48,12 @@ let server,browser,debugPages=[],debugSessionPath='';
     const filename=path.resolve(appRoot,'.'+decodeURIComponent(url.pathname));
     if(!filename.startsWith(appRoot+path.sep)){response.statusCode=403;response.end();return}
     try{
+      if(filename.endsWith('.webp')){
+        const image=fs.readFileSync(filename);
+        response.setHeader('Content-Type','image/webp');
+        response.end(image);
+        return;
+      }
       let source=fs.readFileSync(filename,'utf8');
       if(url.pathname.endsWith('/biblegame-multiplayer.html')){
         source=source.replace('getFirestore,doc','connectFirestoreEmulator,getFirestore,doc')
