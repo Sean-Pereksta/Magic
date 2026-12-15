@@ -23,3 +23,22 @@
 .rank-card .rank-elo {color:#b7c6df;font-size:.8rem;margin-top:6px}
 .rank-card .rank-record {color:#9cebd5;font-size:.76rem;font-weight:700;margin-top:6px}
 @media(max-width:540px){#accountModal .modal-body{padding:12px 14px 18px}.player-intro{padding:12px}.player-intro img{width:42px;height:42px}.player-strip{gap:8px}.player-strip .btn{width:100%}}
+
+/* Allow game labels, player names and native selects to shrink on narrow phones. */
+@media (max-width:540px){
+  #view-multiplayer .section-head:has(#ladderGame){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  #view-multiplayer #ladderGame{width:100%!important;min-width:0}
+  #view-multiplayer .multi-layout,#view-multiplayer .lobby-grid,
+  #view-multiplayer .online-world-grid,#view-multiplayer .arcade-multiplayer-choices{grid-template-columns:minmax(0,1fr)}
+  #view-multiplayer .multi-layout>*,#view-multiplayer .toolbar>*,#view-multiplayer .arcade-multiplayer-choices>*,
+  #view-multiplayer .online-world-head>*,#view-multiplayer .profile-summary-button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  #view-multiplayer .arcade-more,#view-multiplayer .online-world-card,#view-multiplayer .lobby-card{overflow-wrap:anywhere}
+  #view-multiplayer .arcade-more summary>span{display:block;margin:6px 0 0}
+  #view-multiplayer .profile-summary-button>span{flex-wrap:wrap}
+}
+@media (max-width:360px){
+  .arcade-hub #view-multiplayer .card.toolbar{grid-template-columns:minmax(0,1fr)}
+  #view-multiplayer .online-world-card{padding:14px}
+  #view-multiplayer .online-world-head{flex-wrap:wrap}
+  #view-multiplayer .btn{white-space:normal}
+}
