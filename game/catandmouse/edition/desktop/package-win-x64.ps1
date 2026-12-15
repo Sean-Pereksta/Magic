@@ -38,7 +38,8 @@ try {
     Save-VerifiedDownload "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredVersion/cloudflared-windows-amd64.exe" (Join-Path $Runtime.FullName "cloudflared.exe") "341deda3db5ec498a0482254d6c38c0b7cf01a30c37bb5dd95d2216d08955e35"
     Invoke-WebRequest -Uri "https://raw.githubusercontent.com/cloudflare/cloudflared/$CloudflaredVersion/LICENSE" -OutFile (Join-Path $Licenses.FullName "cloudflared-LICENSE.txt")
 
-    Get-ChildItem -LiteralPath $EditionRoot -File | Where-Object { $_.Extension -in ".html", ".css", ".mjs", ".md" } | Copy-Item -Destination $Payload.FullName
+    Get-ChildItem -LiteralPath $EditionRoot -File | Where-Object { $_.Extension -in ".html", ".css", ".mjs", ".md", ".js" } | Copy-Item -Destination $Payload.FullName
+    Copy-Item -LiteralPath (Join-Path $EditionRoot "THREE-LICENSE.txt") -Destination $Licenses.FullName
     $Startup = Join-Path $Payload.FullName "index.html"
     (Get-Content -LiteralPath $Startup -Raw) -replace '(?m)^<script type="module" src="/hub/play-signal\.mjs"[^>]*></script>\r?\n', '' |
         Set-Content -LiteralPath $Startup -Encoding utf8 -NoNewline

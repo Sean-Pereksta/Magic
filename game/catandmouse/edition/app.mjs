@@ -2,12 +2,19 @@ import { createSimulation, getPlacementError } from './simulation.mjs';
 import { DIFFICULTIES, isCompleteLoadout, MAPS, STARTER_LOADOUT, STARTING_WAVES, STEP_MS, TOWERS } from './battlefield.mjs';
 import { CAT_DIRECTORY_URL, PROTOCOL_VERSION } from './directory-config.mjs';
 import { Battlefield, loadPaintings, prepareBattlefield, towerCell } from './board.mjs';
+import * as menuUI from './menu.mjs';
+import { generateWorld, WORLD_VERSION } from './worlds.mjs';
+import { createSight } from './sight.mjs';
+import { controls } from './hunt-controls.mjs';
+import { FieldMap } from './fallback.mjs';
+import { HuntBoard } from './renderer.mjs';
+let fog, huntControls;
 
 const $ = id => document.getElementById(id);
 const screen = $('screen');
 const overlay = $('overlay');
 const canvas = $('field');
-const board = new Battlefield(canvas, $('minimap'));
+let board = new Battlefield(canvas, $('minimap'));
 const mobileLayout = matchMedia('(pointer: coarse), (max-width: 570px)');
 const mill = MAPS['flour-mill'];
 const arcade = 'https://www.catnmice.com/lobby/lobby.html#live-lobbies';
@@ -43,9 +50,9 @@ let directoryPoll;
 let managerScript;
 let profile = read('cat-mouse-profile-v1', { matches: {} });
 let settings = { volume: .4, quality: 'high', reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, follow: true, touch: true, ...read('cat-mouse-settings-v1', {}) };
-let soloDraft = { difficulty: 'normal', startingWave: 1, kit: [...STARTER_LOADOUT] };
+let soloDraft = { mapId:'grand-mill', difficulty: 'normal', startingWave: 1, kit: [...STARTER_LOADOUT] };
 let lobbyKit = [...STARTER_LOADOUT];
-let draftRoom = { roomName: 'The Flour Mill', hostName: read('cat-mouse-name-v1', browserName), difficulty: 'normal', startingWave: 1, capacity: 3, visibility: 'public' };
+let draftRoom = { map:'grand-mill', roomName: 'The Great Hunt', hostName: read('cat-mouse-name-v1', browserName), difficulty: 'normal', startingWave: 1, capacity: 3, visibility: 'public' };
 const keys = new Set();
 
 function read(key, fallback, storage = localStorage) {
@@ -82,18 +89,27 @@ const button = (label, action, kind = 'secondary', disabled = false) => `<button
 const link = (label, url, kind = 'secondary') => `<a class="button ${kind}" href="${escape(url)}">${label}</a>`;
 const panel = (title, content, back = 'title') => `<section class="panel">${back ? button('← Back', back, 'quiet') : ''}<h1>${title}</h1>${content}</section>`;
 const options = (entries, value) => entries.map(([key, label]) => `<option value="${escape(key)}" ${String(value) === key ? 'selected' : ''}>${escape(label)}</option>`).join('');
-const difficultyOptions = value => options(Object.entries(DIFFICULTIES).map(([id, difficulty]) => [id, difficulty.name]), value);
+const difficultyOptions = (value,classic=false) => options(Object.entries(DIFFICULTIES).filter(([id])=>!classic||id!=='apocalypse').map(([id, difficulty]) => [id, difficulty.name]), value);
 const startingWaveOptions = value => options(STARTING_WAVES.map(wave => [String(wave), `Wave ${wave}`]), value);
 const difficultyNote = {
   easy: 'Lighter enemy damage and the Cat’s lowest starting health.',
-  normal: 'Use the slower opening to build an economy. Menders can heal the Cat later.',
-  hard: 'The Cat has much more health and learns a tail sweep late in the game.',
-  nightmare: 'The Cat has the most health and gains a sweeping tail and a charge late in the game.',
+  normal: 'Build before the search parties close in. Menders can heal the Cat.',
+  hard: 'The Cat remembers longer and learns a tail sweep. Keep a second route open.',
+  nightmare: 'Expect a charging Cat and coordinated assaults from several directions.',
+  apocalypse: 'The most relentless hunt. Prepare a fallback room before the first breach.',
 };
-const mapOptions = () => options(Object.entries(MAPS).map(([id, map]) => [id, map.name]), mill.id);
+const mapOptions = value => options(Object.entries(MAPS).map(([id, map]) => [id, menuUI.mapLabel(map)]), value);
+let releaseScene;
+const savedKits = read('cat-mouse-loadouts-v1',[]);
+const kits = Array.isArray(savedKits)?savedKits.filter(k=>k&&typeof k.name==='string'&&isCompleteLoadout(k.kit)).slice(0,24):[];
 const mount = (id, html) => {
   if (view === 'browse' && id !== 'browse') clearTimeout(directoryPoll);
+  releaseScene?.();
+  releaseScene = null;
+  if (view !== id) window.scrollTo(0,0);
   view = id;
+  $('menu').dataset.view = id;
+  $('menu').classList.toggle('still',settings.reduced);
   screen.innerHTML = html;
 };
 
@@ -104,13 +120,13 @@ function recordSummary() {
 
 function title() {
   recordSummary();
-  mount('title', `<section class="title-view"><span class="eyebrow">THE FLOUR MILL</span><h1>Cat <em>&amp;</em><br>Mouse</h1>
-    <p class="subtitle">Gather cheese and build defenses to defeat the Cat before he grows stronger.</p>
-    <div class="title-actions">${button('Singleplayer <span>→</span>', 'solo-setup', '')}
-      ${button('Live Join <span>→</span>', 'live-join')}${button('Browse Servers <span>→</span>', 'managed-list')}
-      ${button('Multiplayer <span>→</span>', 'multiplayer')}${button('Host Lobby <span>→</span>', 'host')}
-      <a href="https://www.catnmice.com/hub/ranked.html?game=catandmouse" target="_top">Ranked Survival Challenge</a>${button('Settings <span>→</span>', 'settings')}</div>
-    <p id="view-status" role="status"></p></section>`);
+  mount('title',menuUI.home());
+  const el = $('title-scene');
+  import('./renderer.mjs').then(({titleScene})=>{
+    if (!el.isConnected) return;
+    el.hidden = false;
+    releaseScene = titleScene(el,settings);
+  }).catch(()=>{ el.hidden = true; });
 }
 
 async function managedServers(live) {
@@ -132,6 +148,7 @@ async function managedServers(live) {
 }
 
 function cardIcon(type) {
+  if (TOWERS[type]?.hunt) return `<span class="kit-art new-art">${menuUI.icon(type)}</span>`;
   if (type === 'barricade' || type === 'ultra-wall') {
     const wallClass = type === 'ultra-wall' ? 'kit-art-ultra-wall' : 'kit-art-super-wall';
     return `<span class="kit-art ${wallClass}" aria-hidden="true"></span>`;
@@ -140,24 +157,176 @@ function cardIcon(type) {
   return `<span class="kit-art" aria-hidden="true" style="background-position:${cell % 4 * 100 / 3}% ${Math.floor(cell / 4) * 50}%"></span>`;
 }
 
-function kitForm(kit, disable = false) {
-  const catalog = Object.entries(TOWERS).map(([id, item]) => [id, item.name]);
+function kitForm(kit, disable = false, classic = false) {
+  const catalog = Object.entries(TOWERS).filter(([,item])=>!(classic&&item.hunt)).map(([id, item]) => [id, item.name+' · '+item.cost]);
   return `<div class="kit">${kit.map((type, index) => `<label title="${escape(TOWERS[type]?.description || 'Choose a tower')}">
     ${cardIcon(type)} <span>Slot ${index + 1}</span><select data-slot="${index}" ${disable ? 'disabled' : ''}>
     ${options([['', 'Choose…'], ...catalog], type)}</select></label>`).join('')}</div>`;
 }
 
 function soloSetup() {
-  mount('solo-setup', panel('Singleplayer', `<div class="form-grid">
-    <label>Map<select id="solo-map">${mapOptions()}</select></label>
-    <label>Difficulty<select id="solo-difficulty">${difficultyOptions(soloDraft.difficulty)}</select></label>
+  const map = MAPS[soloDraft.mapId], classic = !map.theme;
+  const kitOpen = $('loadout-detail')?.open ?? (!mobileLayout.matches && window.innerHeight>830);
+  mount('solo-setup', panel('Play Survival', `<div class="realm-grid">${menuUI.regionCards(map)}</div>
+    <p class="region-note"><b>${map.roomCount?map.roomCount+' rooms':'4 entrances'}</b> · ${menuUI.regionNote(map)}</p>
+    <div class="form-grid setup-line">
+    <label>Map &amp; size<select id="solo-map">${mapOptions(map.id)}</select></label>
+    <label>Difficulty<select id="solo-difficulty">${difficultyOptions(soloDraft.difficulty,classic)}</select></label>
     <label>Starting wave<select id="solo-starting-wave" aria-describedby="start-wave-note">${startingWaveOptions(soloDraft.startingWave)}</select></label>
     </div><p class="difficulty-note" id="solo-difficulty-note">${difficultyNote[soloDraft.difficulty]}</p>
-    <p class="difficulty-note" id="start-wave-note">Higher starting waves give the Cat more health and bring tougher enemies.</p>
-    <div class="map-card">${mill.name}<small>48 × 48 · four rat entrances</small></div>
-    <h2>Eight-slot loadout</h2>${kitForm(soloDraft.kit)}
+    <p class="difficulty-note" id="start-wave-note">Defeat the Cat to win. Higher starting waves give it more health.</p>
+    <div class="kit-heading"><h2>Eight-slot loadout</h2>${menuUI.presetMenu(kits,classic)}</div>
+    <details id="loadout-detail" ${kitOpen?'open':''}><summary>Edit slots <span class="kit-strip">${soloDraft.kit.map(cardIcon).join('')}</span></summary>${kitForm(soloDraft.kit,false,classic)}</details>
     <div class="actions">${button('Start Game', 'start-solo', '', !isCompleteLoadout(soloDraft.kit))}
-      ${button('Use Starter Kit', 'starter')}</div><p id="view-status" role="status"></p>`));
+      ${button('Use Starter Kit', 'starter')}${button('Armory','armory')}</div><p id="view-status" role="status"></p>`));
+}
+
+function selectRealm(id) {
+  const map = MAPS[id];
+  if (!map) return;
+  soloDraft.mapId = id;
+  if (!map.theme) {
+    if (soloDraft.difficulty==='apocalypse') soloDraft.difficulty='nightmare';
+    if (soloDraft.kit.some(type=>TOWERS[type]?.hunt)) soloDraft.kit=[...STARTER_LOADOUT];
+  }
+  soloSetup();
+}
+
+let bookModel;
+let inspected;
+function openBook(building) {
+  const category = building?'building':'enemy';
+  inspected = building?'turret':'cat';
+  const edit = building?`<div class="kit-heading"><h2>Your kit</h2>${menuUI.presetMenu(kits,false)}</div>
+    <div id="kit-editor"></div>
+    <div class="save-line"><input id="preset-name" aria-label="Preset name" placeholder="Name your kit" maxlength="28">${button('Save kit','save-kit')}${button('Rename','rename-kit')}${button('Delete','delete-kit')}</div>
+    <p id="view-status" role="status"></p><div class="actions">${button('Use in Survival','solo-setup','')}</div>`:'';
+  mount(building?'armory':'bestiary', panel(building?'Armory':'Bestiary',menuUI.cabinet(category,inspected)+edit));
+  if (building) showSlots();
+  const el=$('specimen');
+  import('./menu-model.mjs').then(({exhibit})=>{
+    if (!el.isConnected) return;
+    bookModel=exhibit(el,settings);
+    releaseScene=()=>{ bookModel.dispose(); bookModel=null; };
+    bookModel.select(category,inspected);
+    el.nextElementSibling.hidden=true;
+  }).catch(()=>{ el.hidden=true; });
+}
+
+function showSlots() {
+  $('kit-editor').innerHTML=`<p>Pick a building, then tap the slot to equip it. If your kit includes new structures, it will use a Great Hunt map.</p>
+    <div class="slot-row">${soloDraft.kit.map((id,i)=>`<button type="button" class="secondary" data-equip="${i}" aria-pressed="${inspected===id}">${cardIcon(id)}<small>${escape(TOWERS[id]?.name||'Empty')}</small></button>`).join('')}</div>`;
+}
+
+function saveKit(id) {
+  const name=$('preset-name').value.trim();
+  const index=$('kit-preset').value?kits.findIndex(k=>k.name===$('kit-preset').selectedOptions[0]?.textContent):-1;
+  const existing=menuUI.choices(kits,false).find(([key])=>key.toLowerCase()===name.toLowerCase());
+  if (id!=='save-kit'&&index<0) return message('Select one of your saved kits first.',true);
+  if (id!=='delete-kit'&&!name) return message('Enter a name for the kit.',true);
+  if (id!=='delete-kit'&&existing&&existing[0]!==kits[index]?.name) return message('That name is in use. Select the matching kit to edit it.',true);
+  if (id==='delete-kit') {
+    if (!confirm('Delete the saved kit “'+kits[index].name+'”?')) return;
+    kits.splice(index,1);
+  }
+  else if(id==='rename-kit') kits[index].name=name;
+  else {
+    if(!isCompleteLoadout(soloDraft.kit)) return message('Fill all eight slots before saving.',true);
+    if(index<0&&kits.length>=24) return message('Delete a preset before saving another.',true);
+    kits[index<0?kits.length:index]={name,kit:[...soloDraft.kit]};
+  }
+  write('cat-mouse-loadouts-v1',kits);
+  $('kit-preset').closest('label').outerHTML=menuUI.presetMenu(kits,false);
+  if (id!=='delete-kit') $('kit-preset').value=String(menuUI.choices(kits,false).findIndex(([key])=>key===name));
+  else $('preset-name').value='';
+  const persisted=JSON.stringify(read('cat-mouse-loadouts-v1',null))===JSON.stringify(kits);
+  if (!persisted) return message('Storage is unavailable. Kit changes apply until you close this page.',true);
+  message(id==='delete-kit'?'Kit removed.':'Kit saved on this device.');
+}
+
+screen.addEventListener('change',event=>{
+  const el=event.target;
+  if(el.id==='solo-map') selectRealm(el.value);
+  if(el.id==='room-map') {
+    const select=$('room-difficulty');
+    select.innerHTML=difficultyOptions(el.value===mill.id&&select.value==='apocalypse'?'nightmare':select.value,el.value===mill.id);
+    $('room-difficulty-note').textContent=difficultyNote[select.value];
+  }
+  if(el.id!=='kit-preset'||!el.value) return;
+  const [name,kit]=menuUI.choices(kits,view==='waiting'?lobby.map===mill.id:view==='solo-setup'&&soloDraft.mapId===mill.id)[Number(el.value)];
+  if (view==='waiting') {
+    lobbyKit=[...kit];
+    transmit({type:'ready',ready:false,loadout:lobbyKit});
+    updateLobby();
+  } else {
+    soloDraft.kit=[...kit];
+    if (view==='armory') {
+      $('preset-name').value=kits.some(k=>k.name===name)?name:'';
+      showSlots();
+    } else soloSetup();
+  }
+});
+
+screen.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if (!button||button.disabled) return;
+  const {action:id,realm,spec,equip}=button.dataset;
+  if(button.dataset.lesson!==undefined) $('lesson-note').textContent=menuUI.lessons[Number(button.dataset.lesson)];
+  if(realm) {
+    const size=MAPS[soloDraft.mapId].size;
+    selectRealm(MAPS[realm+'-'+size]?.id||realm);
+  }
+  if(spec) {
+    inspected=spec;
+    const category=view==='armory'?'building':'enemy';
+    for(const b of screen.querySelectorAll('[data-spec]')) b.setAttribute('aria-pressed',b===button?'true':'false');
+    const details=document.createElement('div');
+    details.innerHTML=menuUI.displayCase(category,spec);
+    $('specimen-wrap').querySelector('.specimen').lastElementChild.replaceWith(details.querySelector('.specimen').lastElementChild);
+    bookModel?.select(category,spec);
+    if(view==='armory') showSlots();
+  }
+  if(equip!==undefined) {
+    const kit=soloDraft.kit;
+    const existing=kit.indexOf(inspected);
+    if(existing>=0) kit[existing]=kit[equip];
+    kit[equip]=inspected;
+    showSlots();
+  }
+  if(id==='armory'||id==='bestiary') openBook(id==='armory');
+  if(id==='records') mount('records',panel('Records',menuUI.history(profile.matches)));
+  if(id==='guide') mount('guide',panel('How to play',menuUI.guide));
+  if(id==='save-kit'||id==='rename-kit'||id==='delete-kit') saveKit(id);
+  if(id==='solo-setup'&&soloDraft.mapId===mill.id&&soloDraft.kit.some(k=>TOWERS[k]?.hunt)) soloDraft.mapId='grand-mill';
+});
+
+function finishHunt(next) {
+  if (resultsOpen) return;
+  resultsOpen=true;
+  huntControls?.close();
+  resetPlacement();
+  const record=menuUI.huntRecord(next);
+  profile.matches={...profile.matches,...read('cat-mouse-profile-v1',{matches:{}}).matches};
+  if (!Object.hasOwn(profile.matches,next.matchId)) {
+    profile.matches[next.matchId]=record;
+    write('cat-mouse-profile-v1',profile);
+  }
+  const showReport=()=>{
+  if(state?.matchId!==next.matchId || !resultsOpen)return;
+  $('battle').classList.remove('final-moment');
+  showOverlay(record.result==='won'?'The Cat is defeated!':'The mice were caught',
+    `<div class="actions">${button('Main Menu','exit-battle','')}${solo?'<button type="button" class="secondary" id="try-again">Play again</button>':''}</div>${menuUI.recap(record)}`);
+  if ($('try-again')) $('try-again').onclick=()=>{
+    overlay.close();
+    leaveBattle();
+    soloSetup();
+    void startSolo();
+  };
+  };
+  if(settings.reduced || !board.ending)return showReport();
+  board.ending(next.status);
+  $('battle').classList.add('final-moment');
+  setTimeout(showReport,1550);
 }
 
 function multiplayer() {
@@ -270,8 +439,8 @@ function hostSetup() {
   mount('host', panel('Host Lobby', `<div class="form-grid">
     <label>Room name<input id="room-name" maxlength="60" value="${escape(draftRoom.roomName)}"></label>
     <label>Host name<input id="host-name" maxlength="30" value="${escape(draftRoom.hostName)}"></label>
-    <label>Map<select id="room-map">${mapOptions()}</select></label>
-    <label>Difficulty<select id="room-difficulty">${difficultyOptions(draftRoom.difficulty)}</select></label>
+    <label>Map<select id="room-map">${mapOptions(draftRoom.map)}</select></label>
+    <label>Difficulty<select id="room-difficulty">${difficultyOptions(draftRoom.difficulty,draftRoom.map===mill.id)}</select></label>
     <label>Starting wave<select id="room-starting-wave">${startingWaveOptions(draftRoom.startingWave)}</select></label>
     <label>Seats<select id="capacity">${options([['1', '1 seat'], ['2', '2 seats'], ['3', '3 seats'], ['4', '4 seats']], draftRoom.capacity)}</select></label>
     <label>Visibility<select id="visibility">${options([['public', 'Public'], ['invite', 'Invite only']], draftRoom.visibility)}</select></label>
@@ -378,7 +547,7 @@ function updateLobby() {
   const key = JSON.stringify([lobbyKit, self.ready, inWaiting]);
   if ($('lobby-kit').dataset.key !== key) {
     $('lobby-kit').dataset.key = key;
-    $('lobby-kit').innerHTML = kitForm(lobbyKit, self.ready || !inWaiting);
+    $('lobby-kit').innerHTML = (self.ready||!inWaiting?'':menuUI.presetMenu(kits,lobby.map===mill.id))+kitForm(lobbyKit, self.ready || !inWaiting,lobby.map===mill.id);
   }
   const buttons = `${button(self.ready ? 'Unready' : 'Ready', 'ready', self.ready ? 'secondary' : '', !inWaiting || !isCompleteLoadout(lobbyKit))}
     ${start}${controlsHost ? '' : button('Leave Room', 'leave-room')}`;
@@ -439,17 +608,17 @@ function openSocket(connection) {
       updateLobby();
     } else if (data.type === 'prepare') {
       try {
-        await loadPaintings();
+        if (data.map === mill.id) await loadPaintings();
         if (network === connection && connection.socket === socket && MAPS[data.map]) {
-          prepareBattlefield(data.map);
+          if (data.map === mill.id) prepareBattlefield(data.map);
           transmit({ type: 'loaded', matchId: data.matchId });
         }
-      } catch { message('The painted battlefield did not load. Try rejoining the room.', true); }
+      } catch { message('The battlefield did not load. Try rejoining the room.', true); }
     } else if (data.type === 'snapshot') {
       try {
-        await loadPaintings();
+        if (data.state.mapId === mill.id) await loadPaintings();
         if (network === connection && connection.socket === socket) receiveState(data.state, data.events);
-      } catch { networkNotice('The painted battlefield could not load.'); }
+      } catch (error) { terminal(error.message || 'The battlefield could not load.'); }
     } else if (data.type === 'delta') {
       if (state?.tick !== data.baseTick) transmit({ type: 'resync' });
       else receiveState({ ...state, ...data.changes }, data.events);
@@ -546,27 +715,47 @@ function unlockAudio() {
 
 async function startSolo() {
   if (!isCompleteLoadout(soloDraft.kit)) return;
-  message('Loading the painted battlefield…');
+  const mapId=soloDraft.mapId;
+  message('Preparing the battlefield…');
   const screenId = view;
   try {
-    await loadPaintings();
+    if(mapId===mill.id)await loadPaintings();
     if (view !== screenId || solo) return;
-    prepareBattlefield(mill.id);
+    if(mapId===mill.id)prepareBattlefield(mill.id);
     playerId = 'solo-mouse';
     solo = createSimulation({
-      matchId: crypto.randomUUID(), mapId: mill.id, difficulty: soloDraft.difficulty,
+      matchId: crypto.randomUUID(), mapId, difficulty: soloDraft.difficulty,
       startingWave: soloDraft.startingWave,
       players: [{ id: playerId, name: 'Mouse', loadout: soloDraft.kit }],
     });
     battleTime = 0;
-    receiveState(solo.snapshot());
-  } catch (error) { message(`The battlefield could not start. ${error.message}`, true); }
+    receiveState(solo.snapshot({filtered:true}));
+  } catch (error) { leaveBattle(); console.error(error); message(`The battlefield could not start. ${error.message}`, true); }
 }
 
 function receiveState(next, effects = next.events) {
   if (!state || state.matchId !== next.matchId) {
     document.documentElement.dataset.catnmicePlaying='true';window.dispatchEvent(new Event('catnmice-game-started'));if(location.protocol==='https:'&&location.hostname.endsWith('.trycloudflare.com')){void import('https://www.catnmice.com/hub/community-activity.mjs').then(m=>m.recordCommunity('cat')).catch(()=>{});}
-    board.reset(next.mapId);
+    releaseScene?.(); releaseScene=null;
+    huntControls?.dispose(); board.dispose?.(); huntControls=null;fog=null;
+    if(MAPS[next.mapId]?.theme){
+      if(next.worldVersion!==WORLD_VERSION)throw new Error('This world needs an updated game client.');
+      const map=generateWorld(next.mapId,next.seed);
+      fog=createSight(map);
+      try{
+        board=new HuntBoard(canvas,$('minimap'));
+        board.reset(next.mapId,next.seed,map);
+      } catch(error) {
+        console.warn('WebGL unavailable, switching to tactical view.',error);
+        board.dispose?.();
+        board=new FieldMap(canvas,$('minimap'));
+        board.reset(next.mapId,next.seed,map);
+      }
+      huntControls=controls({canvas,map,id:playerId,board,send:sendCommand,clearBuild:resetPlacement,settings,getAudio:()=>audio});
+    }else{
+      board=new Battlefield(canvas,$('minimap'));
+      board.reset(next.mapId);
+    }
     board.camera.follow = settings.follow;
     resetPlacement();
     syncBattleLayout();
@@ -577,6 +766,7 @@ function receiveState(next, effects = next.events) {
     canvas.focus({ preventScroll: true });
   }
   state = next;
+  fog?.show(next);
   const recent = board.push(next, effects, playerId);
   if (pendingBuild) {
     const matchesBuild = entry => entry.ownerId === playerId && entry.x === pendingBuild.x && entry.y === pendingBuild.y;
@@ -586,13 +776,17 @@ function receiveState(next, effects = next.events) {
       updatePlacement();
     }
   }
-  const active = recent.filter(event => event.time >= next.time - 175);
-  if (active.some(event => event.type === 'impact')) sound('impact');
-  if (active.some(event => event.type === 'collect' && event.entityId === playerId)) sound('pickup');
+  const active = recent.filter(event => event.time >= next.time - 300);
+  if(huntControls)huntControls.update(next,active);
+  else{
+    if (active.some(event => event.type === 'impact')) sound('impact');
+    if (active.some(event => event.type === 'collect' && event.entityId === playerId)) sound('pickup');
+  }
   if (next.status === 'won' || next.status === 'lost') finish(next);
 }
 
 function finish(next) {
+  if(next.mapId!==mill.id)return finishHunt(next);
   if (resultsOpen) return;
   resultsOpen = true;
   profile.matches = { ...profile.matches, ...read('cat-mouse-profile-v1', { matches: {} }).matches };
@@ -608,6 +802,9 @@ function finish(next) {
 }
 
 function leaveBattle() {
+  $('battle').classList.remove('final-moment');
+  huntControls?.dispose();huntControls=null;fog=null;
+  board.dispose?.();board=new Battlefield(canvas,$('minimap'));
   solo = null;
   state = null;
   paused = false;
@@ -657,6 +854,7 @@ function finishPlacement() {
 }
 
 function selectSlot(slot, useTouch) {
+  huntControls?.close();
   if (pendingBuild) return;
   if (slot === selected && touchAim === useTouch) return resetPlacement();
   const movingKeys = keys.size;
@@ -701,6 +899,9 @@ function selectedTower() {
 }
 
 const commandErrors = {
+  'no-troops':'Train troops at a den, nest or barracks.', 'invalid-order':'Select an order and a walkable tile.',
+  'no-tunnel':'Build a second tunnel entrance.', 'too-far':'Move closer to that building.', 'full-health':'Already at full health.',
+  cooldown:'Wait for the entrance to recover.', 'not-your-structure':'Choose one of your own buildings.',
   occupied: 'This tile is occupied.', 'out-of-reach': 'Move closer to build here.', 'not-enough-cheese': 'You need more cheese.',
   blocked: 'This terrain cannot be built on.', 'spawn-protected': 'Keep the entrance clear.', 'invalid-cell': 'Choose a tile inside the map.',
   'structure-limit': 'The battlefield is at its building limit.', 'economy-limit': 'You’ve reached the limit for this building.',
@@ -745,6 +946,7 @@ function updateHud() {
     ? until ? `Next wave in ${until}s` : 'Wave incoming'
     : '');
   $('objective').textContent = cat ? `Cat ${Math.ceil(cat.hp)}/${cat.maxHp} HP` : state.status === 'won' ? 'Cat defeated' : '';
+  if(state.catHp)$('objective').textContent='Cat  '+Math.ceil(state.catHp.hp).toLocaleString()+' / '+state.catHp.maxHp.toLocaleString();
   const activeEnemies = state.enemies;
   const hint = activeEnemies.some(enemy => enemy.type === 'sapper' && enemy.windupUntil > state.time)
     ? 'Sapper blast · spread out' : activeEnemies.some(enemy => enemy.type === 'mender')
@@ -769,7 +971,7 @@ function frame(now) {
       battleTime += Math.min(now - (previousFrame || now), 180);
       while (battleTime >= STEP_MS && state.status === 'active') {
         solo.step();
-        receiveState(solo.snapshot());
+        receiveState(solo.snapshot({filtered:true}));
         battleTime -= STEP_MS;
       }
     }
@@ -799,6 +1001,8 @@ function showOverlay(title, content) {
 
 function battleMenu() {
   if (resultsOpen) return;
+  huntControls?.close();
+  if(solo)huntControls?.pause();
   stopWalking();
   paused = Boolean(solo);
   showOverlay(solo ? 'Paused' : 'Match Menu', `${settingsMarkup()}
@@ -977,7 +1181,9 @@ function walk() {
   const vectors = [...new Set([...keys].map(key => directionKeys[key]))];
   const right = Math.sign(vectors.reduce((sum, vector) => sum + vector[0], 0));
   const down = Math.sign(vectors.reduce((sum, vector) => sum + vector[1], 0));
-  sendCommand({ type: 'move', dx: Math.sign(right + down), dy: Math.sign(down - right) });
+  const vector=[Math.sign(right+down),Math.sign(down-right)];
+  const [dx,dy]=board.toWorld?.(...vector)||vector;
+  sendCommand({type:'move',dx,dy});
 }
 
 function stopWalking() {
@@ -994,7 +1200,7 @@ window.addEventListener('keydown', event => {
     if (event.repeat || pendingBuild) return;
     const player = state.players.find(entry => entry.id === playerId);
     if (!player) return;
-    const [dx, dy] = arrowDirections[key];
+    const [dx, dy] = board.toWorld?.(...arrowDirections[key])||arrowDirections[key];
     if (touchAim) {
       touchAim = false;
       aimTile = null;
@@ -1048,6 +1254,7 @@ function useBattlefield(event) {
     }
     return placeSelected(x, y);
   }
+  if(huntControls?.choose(x,y,event))return;
   const tower = !pendingBuild && state.structures.find(entry => entry.x === x && entry.y === y && entry.ownerId === playerId && !entry.branch && TOWERS[entry.type]?.upgrades);
   if (tower) {
     stopWalking();

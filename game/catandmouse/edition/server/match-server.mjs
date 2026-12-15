@@ -45,7 +45,7 @@ export function serveEdition(request, response) {
   if (requested === '/') requested = '/index.html';
   const file = resolve(editionRoot, '.' + requested);
   const type = mimeTypes[extname(file)];
-  const pathIsPublic = /^\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(requested)
+  const pathIsPublic = requested === '/three.module.js' || /^\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(requested)
     || /^\/art\/[a-zA-Z0-9_./-]+$/.test(requested)
     || /^\/assets\/[a-zA-Z0-9_./-]+$/.test(requested);
   if (!type || !pathIsPublic || /(?:^|\/)\.\.?\//.test(requested)
@@ -80,7 +80,7 @@ function fail(socket, code, message) {
 
 export async function createMatchServer(options, { onLobbyChange = () => {}, desktopOrigin, rankedSeed, managed = false } = {}) {
   const ranked = rankedSeed !== undefined;
-  const settings = readLobbySettings(ranked ? { ...options, startingWave: 1 } : options);
+  const settings = readLobbySettings(ranked ? { ...options, map: 'flour-mill', startingWave: 1 } : options);
   let id = randomUUID();
   const hostToken = secret();
   const invite = secret();
@@ -228,7 +228,7 @@ export async function createMatchServer(options, { onLobbyChange = () => {}, des
     if (player.socket) player.socket.needsSnapshot = false;
   }
 
-  function broadcastSimulation(forceSnapshot = false, current = simulation.snapshot()) {
+  function broadcastSimulation(forceSnapshot = false, current = simulation.snapshot({ filtered: true })) {
     if (forceSnapshot || !lastSnapshot) {
       for (const player of players.values()) sendSnapshot(player, current);
       lastSnapshot = current;

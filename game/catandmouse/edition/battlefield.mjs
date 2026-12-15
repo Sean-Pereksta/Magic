@@ -1,3 +1,4 @@
+import { HUNT_MAPS } from './worlds.mjs';
 export const STEP_MS = 50;
 
 const millSize = 48;
@@ -67,7 +68,7 @@ const flourMill = Object.freeze({
   ].map(Object.freeze)),
 });
 
-export const MAPS = Object.freeze({ [flourMill.id]: flourMill });
+export const MAPS = Object.freeze({ [flourMill.id]: flourMill, ...HUNT_MAPS });
 export const STARTING_WAVES = Object.freeze([1, 5, 10]);
 
 export const DIFFICULTIES = Object.freeze({
@@ -75,6 +76,7 @@ export const DIFFICULTIES = Object.freeze({
   normal: Object.freeze({ name: 'Normal', health: 1, damage: 1, waveBonus: 0, rankedOpeningCheese: 26, catHpMultiplier: 15 }),
   hard: Object.freeze({ name: 'Hard', health: 1.18, damage: 1.16, waveBonus: 3, rankedOpeningCheese: 25, catHpMultiplier: 22, catSweep: true }),
   nightmare: Object.freeze({ name: 'Nightmare', health: 1.36, damage: 1.30, waveBonus: 5, rankedOpeningCheese: 24, catHpMultiplier: 30, catSweep: true, catCharge: true }),
+  apocalypse: Object.freeze({ name: 'Apocalypse', health: 1.46, damage: 1.45, waveBonus: 8, rankedOpeningCheese: 22, catHpMultiplier: 32, catSweep: true, catCharge: true }),
 });
 
 const towerDefinitions = {
@@ -109,6 +111,21 @@ const towerDefinitions = {
   slime: { name: 'Slime Tower', role: 'Control', cost: 7, hp: 22, range: 3.6, cooldown: 250, description: 'Slows rats in a short-range aura.' },
   drum: { name: 'Rally Drum', role: 'Support', cost: 8, hp: 24, range: 3.5, cooldown: 2000, description: 'Speeds up nearby towers and allied attacks.' },
   farm: { name: 'Cheese Farm', role: 'Economy', cost: 9, hp: 23, cooldown: 7200, description: 'Produces cheese that any teammate can gather.' },
+  gate: { hunt: true, name: 'Reinforced Gate', role: 'Defense', cost: 5, hp: 68, description: 'A linked wall that admits friendly mice and troops but stops invaders.' },
+  watchtower: { hunt: true, name: 'Watchtower', role: 'Recon', cost: 5, hp: 19, range: 15, description: 'Keeps watch over a 15-tile approach.' },
+  alarm: { hunt: true, name: 'Alarm Bell', role: 'Recon', cost: 4, hp: 14, range: 14, description: 'Warns of movement within 14 tiles.' },
+  diffuser: { hunt: true, name: 'Scent Diffuser', role: 'Stealth', cost: 6, hp: 20, range: 6, description: 'Scent fades twice as fast within six tiles.' },
+  decoy: { hunt: true, name: 'Decoy Generator', role: 'Stealth', cost: 4, hp: 16, range: 32, description: 'Lures hunters up to 32 tiles away with the sound of working machinery.' },
+  storage: { hunt: true, name: 'Hidden Storage', role: 'Economy', cost: 5, hp: 28, range: 8, description: 'Protects cheese against thieves within eight tiles.' },
+  tunnel: { hunt: true, name: 'Tunnel Entrance', role: 'Travel', cost: 10, hp: 25, description: 'Build two or more. Use one to travel to your next entrance in build order. Recovers in 15 seconds.' },
+  barracks: { hunt: true, name: 'Barracks', role: 'Producer', cost: 14, hp: 38, cooldown: 10500, description: 'Trains up to three specialists. Select it to choose the next recruit. Villages support a fourth.' },
+  medical: { hunt: true, name: 'Medical Tent', role: 'Support', cost: 9, hp: 21, range: 5, cooldown: 2350, description: 'Restores four health to nearby troops and two to mice.' },
+  command: { hunt: true, name: 'Command Post', role: 'Support', cost: 11, hp: 25, range: 7, cooldown: 1800, description: 'Rallies troops within seven tiles for faster attacks and movement.' },
+  workshop: { hunt: true, name: 'Workshop', role: 'Support', cost: 12, hp: 25, range: 5, cooldown: 2050, description: 'Speeds up nearby towers, troop training and production.' },
+  canopy: { hunt: true, name: 'Camouflage Canopy', role: 'Stealth', cost: 9, hp: 18, range: 5, description: 'Halves enemy spotting distance under its five-tile cover.' },
+  lookout: { hunt: true, name: 'Lookout Platform', role: 'Recon', cost: 12, hp: 14, range: 20, description: 'A fragile vantage point with 20-tile sight.' },
+  depot: { hunt: true, name: 'Supply Depot', role: 'Economy', cost: 10, hp: 23, cooldown: 9600, range: 8, description: 'Delivers two cheese to its owner while they are more than eight tiles away.' },
+  burrow: { hunt: true, name: 'Emergency Burrow', role: 'Travel', cost: 8, hp: 17, description: 'One use. Escape to a safe tile near your starting room. Enemies nearby can block the exit.' },
 };
 
 export const TOWERS = Object.freeze(Object.fromEntries(Object.entries(towerDefinitions).map(([id, def]) => {
@@ -142,6 +159,12 @@ export function normalizeLoadout(loadout) {
 }
 
 export const ENEMIES = Object.freeze({
+  scout: Object.freeze({ hp: 14, speed: 3.5, damage: 2, reach: 0.84, windup: 190, cooldown: 940, radius: 0.34, cheese: 3 }),
+  tracker: Object.freeze({ hp: 24, speed: 3.14, damage: 4, reach: 0.83, windup: 165, cooldown: 830, radius: 0.37, cheese: 3 }),
+  armored: Object.freeze({ hp: 67, speed: 1.91, damage: 6, reach: 0.96, windup: 400, cooldown: 1130, radius: 0.49, cheese: 4 }),
+  thief: Object.freeze({ hp: 18, speed: 3.66, damage: 2, reach: 0.86, windup: 160, cooldown: 1100, radius: 0.38, cheese: 3 }),
+  burrow: Object.freeze({ hp: 30, speed: 2.8, damage: 6, reach: 0.92, windup: 290, cooldown: 950, radius: 0.42, cheese: 3 }),
+  captain: Object.freeze({ hp: 62, speed: 2.26, damage: 7, reach: 1.1, windup: 375, cooldown: 1180, radius: 0.49, cheese: 6 }),
   rat: Object.freeze({ hp: 22, speed: 2.14, damage: 4, reach: 0.83, windup: 220, cooldown: 1060, radius: 0.4, cheese: 2 }),
   runner: Object.freeze({ hp: 15, speed: 3.2, damage: 3, reach: 0.79, windup: 130, cooldown: 760, radius: 0.36, cheese: 2 }),
   stink: Object.freeze({ hp: 34, speed: 1.78, damage: 5, reach: 0.88, windup: 430, cooldown: 1130, radius: 0.43, cheese: 3 }),

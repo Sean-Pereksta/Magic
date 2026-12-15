@@ -1,0 +1,60 @@
+.hunting {--ink:#122127;--wheat:#ffda8a;--bronze:#957343;--mint:#9fe1c1}
+.final-moment>:not(#field){opacity:0;pointer-events:none;transition:opacity .25s}
+.hunting .hud-group,.hunting .hud-bottom,.hunt-location,.hunt-ui button,.hunt-tip,.hunt-dial,.hunt-atlas {
+ background:linear-gradient(155deg,#243638f5,#0a151bfa);color:#ffedcc;
+ border:1px solid #b9955666;border-radius:12px;box-shadow:inset 0 1px #ffebae18,0 4px 14px #0005;
+}
+.hunting .hud-top,.hunting .battle-menu,.hunting .hud-bottom {z-index:3}
+.hunting .wave {min-width:214px}
+.hunting #objective {border-radius:5px;padding:4px 10px;letter-spacing:.04em;
+ color:#fff6de;text-shadow:0 1px 3px #000;background:linear-gradient(90deg,#a84330 var(--remaining,100%),#46221e 0)}
+.hunting .hud-label {color:var(--wheat)}
+.hunting .build-bar button{border-radius:9px;background:linear-gradient(#3b493d,#1f3230);border-color:#d2b27860}
+.hunting .build-bar button[aria-pressed=true]{outline:2px solid #ffe6a6;background:#54442e}
+.hunt-ui{position:absolute;inset:0;pointer-events:none;isolation:isolate}
+.hunt-location,.hunt-commands,.hunt-tip,.hunt-dial,.hunt-atlas,.hunt-selection{position:absolute}
+.hunt-location{top:8.3rem;left:12px;padding:8px 12px;display:grid;gap:4px;font-size:13px}
+.hunt-location small{text-transform:uppercase;font-size:10px;letter-spacing:.08em;color:var(--mint)}
+.hunt-ui[data-alert=suspected] small{color:var(--wheat)}
+.hunt-ui:is([data-alert=tracked],[data-alert=chased]) small{color:#ff906f}
+.hunt-ui[data-side=left]{box-shadow:inset 55px 0 60px -38px #cd3910b8}
+.hunt-ui[data-side=right]{box-shadow:inset -55px 0 60px -38px #cd3910b8}
+.hunt-ui[data-side=both]{box-shadow:inset 0 0 45px #cd391064}
+.hunt-commands{left:12px;top:calc(50% - 62px);display:grid;gap:5px}
+.hunt-ui button{pointer-events:auto;min-height:38px;padding:.55em .8em;font-size:13px;font-weight:700;touch-action:manipulation}
+.hunt-ui button:is(:focus-visible,:hover,[aria-pressed=true]) {background:#ffd887;color:#1b2c2b;border-color:#fff4d5}
+.hunt-tip{bottom:23%;left:50%;transform:translate(-50%);padding:9px 16px;font-size:13px;text-align:center;max-width:80vw}
+.hunt-selection{border:1px solid #99ffdb;background:#5dfec524}
+.hunt-dial{width:min(94vw,360px);height:min(92dvh,335px);border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(#071516ef,#142c2cd9 54%,#0002 55%);box-shadow:none;border:0;z-index:6}
+.hunt-dial strong,.hunt-dial button{position:absolute;transform:translate(-50%,-50%);text-align:center;line-height:1.16}
+.hunt-dial strong{max-width:38%;top:50%;left:50%;font:700 18px/1.27 Georgia,serif}
+.hunt-dial button{top:calc(50% + 40% * var(--y));left:calc(50% + 36% * var(--x));border-radius:40px;width:27%;min-height:50px;font-size:12px;padding:5px}
+.hunt-atlas{top:50%;left:50%;transform:translate(-50%,-50%);max-height:94dvh;width:min(94vw,650px);text-align:center;padding:12px;pointer-events:auto;overflow:auto}
+.hunt-atlas canvas{width:min(78vw,61dvh,540px);display:block;margin:auto;cursor:crosshair;touch-action:none}
+.hunt-atlas h2{font:700 21px Georgia;margin:.3em}
+.hunt-atlas p{margin:8px 0;font-size:13px}
+.hunting:has(.hunt-atlas:not([hidden]),.hunt-dial:not([hidden])) .hunt-ui{z-index:5;background:#07121442}
+@media (pointer:coarse),(max-width:760px),(max-height:570px){
+ .hunting .wave{min-width:0}
+ .hunt-location{top:calc(6.6rem + env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));font-size:11px;padding:5px 8px}
+ .hunt-location small{font-size:9px}
+ .hunt-commands{left:max(8px,env(safe-area-inset-left));top:auto;bottom:calc(4rem + env(safe-area-inset-bottom));gap:4px}
+ .hunt-commands button{font-size:11px;min-height:40px;padding:.4em .65em}
+ .hunting:is(.touch-aim,:has(#build-toggle[aria-expanded=true])) .hunt-commands{display:none}
+ .hunt-tip{bottom:28%;font-size:12px}
+ .hunt-dial button{font-size:11px}
+}
+@media(max-height:570px){
+ .hunt-commands{grid-template-columns:repeat(3,auto);bottom:calc(.5rem + env(safe-area-inset-bottom))}
+ .hunt-location{top:4rem}
+ .hunt-atlas{width:75vw}
+ .hunt-atlas canvas{width:54dvh}
+ .hunt-atlas p{display:none}
+}
+@media(max-width:570px) {
+ .hunting #objective{padding:3px 5px;font-size:10px}
+ .hunt-dial.dense{background:#101f24f7;border-radius:16px;pointer-events:auto;height:auto;padding:12px}
+ .hunt-dial.dense:not([hidden]){display:grid;gap:5px;grid-template-columns:1fr 1fr 1fr}
+ .hunt-dial.dense strong,.hunt-dial.dense button{position:static;transform:none;width:auto;max-width:none}
+ .hunt-dial.dense strong{grid-column:1/-1}
+}

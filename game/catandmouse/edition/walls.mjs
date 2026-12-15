@@ -6,7 +6,7 @@ export const WALL_DIRECTIONS = Object.freeze([
 ]);
 
 export function isWall(type) {
-  return type === 'wall' || type === 'barricade' || type === 'ultra-wall';
+  return type === 'wall' || type === 'barricade' || type === 'ultra-wall' || type === 'gate';
 }
 
 export function wallKey(x, y) {

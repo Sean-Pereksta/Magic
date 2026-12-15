@@ -6,7 +6,7 @@ export async function start({ packRoot, name }) {
   const { createMatchServer } = await import(pathToFileURL(nativeServer).href);
   const match = await createMatchServer({
     roomName: name || 'Cat & Mouse', hostName: 'Host', capacity: 4,
-    difficulty: 'normal', map: 'flour-mill', visibility: 'public'
+    difficulty: 'normal', map: 'grand-mill', visibility: 'public'
   }, { managed: true });
   return {
     origin: match.url,

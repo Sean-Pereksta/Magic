@@ -16,6 +16,7 @@ export function readLobbySettings(options) {
   if (!STARTING_WAVES.includes(startingWave)) throw new Error('Choose starting wave 1, 5, or 10.');
   const visibility = options?.visibility === 'private' ? 'invite' : options?.visibility;
   if (!roomName || !hostName || !includes(MAPS, map) || !includes(DIFFICULTIES, difficulty)
+    || (map === 'flour-mill' && difficulty === 'apocalypse')
     || !['public', 'invite'].includes(visibility) || !Number.isInteger(capacity) || capacity < 1 || capacity > 4) {
     throw new Error('Enter a room and display name, valid map and difficulty, and one to four seats.');
   }
