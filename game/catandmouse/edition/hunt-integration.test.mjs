@@ -42,7 +42,7 @@ test('road decks have sloped approaches and level landings',()=>{
 
 test('survival can be won with a legal build and ends on the last mouse otherwise',()=>{
   const matchId='grand-mill-demo5',mapId='grand-mill',id='solo-mouse';
-  const loadout=['wall','turret','generator','web','repair','laser','shield','gate'];
+  const loadout=['wall','turret','generator','web','repair','laser','shield','barricade'];
   const run=()=>createSimulation({matchId,mapId,players:[{id,loadout}]});
   const {x,y}=generateWorld(mapId,matchId).playerSpawns[0];
   const plan=[[-2,-2],[-3,-2],[-2,-3],[-3,-3],[-3,-1],[-4,-2]].map(([u,v])=>[2,u,v]);

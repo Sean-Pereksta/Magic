@@ -1,7 +1,7 @@
 import { createSimulation, getPlacementError } from './simulation.mjs';
-import { DIFFICULTIES, isCompleteLoadout, MAPS, STARTER_LOADOUT, STARTING_WAVES, STEP_MS, TOWERS } from './battlefield.mjs';
+import { DIFFICULTIES, isCompleteLoadout, hasEightBuildings, normalizeLoadout, equipSlot, MAPS, STARTER_LOADOUT, STARTING_WAVES, STEP_MS, TOWERS } from './battlefield.mjs';
 import { CAT_DIRECTORY_URL, PROTOCOL_VERSION } from './directory-config.mjs';
-import { Battlefield, loadPaintings, prepareBattlefield, towerCell } from './board.mjs';
+import { Battlefield, loadPaintings, prepareBattlefield } from './board.mjs';
 import * as menuUI from './menu.mjs';
 import { generateWorld, WORLD_VERSION } from './worlds.mjs';
 import { createSight } from './sight.mjs';
@@ -101,7 +101,7 @@ const difficultyNote = {
 const mapOptions = value => options(Object.entries(MAPS).map(([id, map]) => [id, menuUI.mapLabel(map)]), value);
 let releaseScene;
 const savedKits = read('cat-mouse-loadouts-v1',[]);
-const kits = Array.isArray(savedKits)?savedKits.filter(k=>k&&typeof k.name==='string'&&isCompleteLoadout(k.kit)).slice(0,24):[];
+const kits = Array.isArray(savedKits)?savedKits.filter(k=>k&&typeof k.name==='string'&&hasEightBuildings(k.kit)).slice(0,24):[];
 const mount = (id, html) => {
   if (view === 'browse' && id !== 'browse') clearTimeout(directoryPoll);
   releaseScene?.();
@@ -147,21 +147,17 @@ async function managedServers(live) {
   return window.CatnmiceServers.open('cat', { live });
 }
 
-function cardIcon(type) {
-  if (TOWERS[type]?.hunt) return `<span class="kit-art new-art">${menuUI.icon(type)}</span>`;
-  if (type === 'barricade' || type === 'ultra-wall') {
-    const wallClass = type === 'ultra-wall' ? 'kit-art-ultra-wall' : 'kit-art-super-wall';
-    return `<span class="kit-art ${wallClass}" aria-hidden="true"></span>`;
-  }
-  const cell = towerCell(type);
-  return `<span class="kit-art" aria-hidden="true" style="background-position:${cell % 4 * 100 / 3}% ${Math.floor(cell / 4) * 50}%"></span>`;
-}
-
+const cardIcon = menuUI.buildingIcon;
 function kitForm(kit, disable = false, classic = false) {
-  const catalog = Object.entries(TOWERS).filter(([,item])=>!(classic&&item.hunt)).map(([id, item]) => [id, item.name+' · '+item.cost]);
-  return `<div class="kit">${kit.map((type, index) => `<label title="${escape(TOWERS[type]?.description || 'Choose a tower')}">
-    ${cardIcon(type)} <span>Slot ${index + 1}</span><select data-slot="${index}" ${disable ? 'disabled' : ''}>
-    ${options([['', 'Choose…'], ...catalog], type)}</select></label>`).join('')}</div>`;
+  const catalog = Object.entries(TOWERS).filter(([,item])=>!(classic&&item.hunt));
+  return menuUI.wallSummary(kit) + `<div class="kit">${kit.map((type,index)=> {
+    const available=catalog.filter(([id])=>equipSlot(kit,index,id))
+      .map(([id,item])=>[id,item.name+' · '+item.cost]);
+    return `<label title="${escape(TOWERS[type].description)}">
+      ${cardIcon(type)} <span>Slot ${index+1}</span>
+      <select aria-label="Slot ${index+1}" data-slot="${index}" ${disable?'disabled':''}>${options(available,type)}</select>
+    </label>`;
+  }).join('')}</div>`;
 }
 
 function soloSetup() {
@@ -214,8 +210,13 @@ function openBook(building) {
 }
 
 function showSlots() {
-  $('kit-editor').innerHTML=`<p>Pick a building, then tap the slot to equip it. If your kit includes new structures, it will use a Great Hunt map.</p>
-    <div class="slot-row">${soloDraft.kit.map((id,i)=>`<button type="button" class="secondary" data-equip="${i}" aria-pressed="${inspected===id}">${cardIcon(id)}<small>${escape(TOWERS[id]?.name||'Empty')}</small></button>`).join('')}</div>`;
+  const kit=soloDraft.kit;
+  $('kit-editor').innerHTML=menuUI.wallSummary(kit)+`<p>Choose a building above, then tap a slot to equip it. Tap another slot to swap buildings already in your kit.</p>
+    <div class="slot-row">${kit.map((id,i)=>{
+      const locked=!equipSlot(kit,i,inspected);
+      return `<button type="button" class="secondary" data-equip="${i}" aria-pressed="${inspected===id}" ${locked?'disabled title="Choose a different wall to replace this one."':''}>
+        ${cardIcon(id)}<small>${escape(TOWERS[id].name)}</small></button>`;
+    }).join('')}</div>`;
 }
 
 function saveKit(id) {
@@ -231,7 +232,7 @@ function saveKit(id) {
   }
   else if(id==='rename-kit') kits[index].name=name;
   else {
-    if(!isCompleteLoadout(soloDraft.kit)) return message('Fill all eight slots before saving.',true);
+    if(!isCompleteLoadout(soloDraft.kit)) return message('Choose eight buildings with at least two different wall types.',true);
     if(index<0&&kits.length>=24) return message('Delete a preset before saving another.',true);
     kits[index<0?kits.length:index]={name,kit:[...soloDraft.kit]};
   }
@@ -254,6 +255,7 @@ screen.addEventListener('change',event=>{
   }
   if(el.id!=='kit-preset'||!el.value) return;
   const [name,kit]=menuUI.choices(kits,view==='waiting'?lobby.map===mill.id:view==='solo-setup'&&soloDraft.mapId===mill.id)[Number(el.value)];
+  const original=kits.find(k=>k.name===name)?.kit;
   if (view==='waiting') {
     lobbyKit=[...kit];
     transmit({type:'ready',ready:false,loadout:lobbyKit});
@@ -264,6 +266,10 @@ screen.addEventListener('change',event=>{
       $('preset-name').value=kits.some(k=>k.name===name)?name:'';
       showSlots();
     } else soloSetup();
+  }
+  if (original && !isCompleteLoadout(original)) {
+    const changes=original.flatMap((id,i)=>kit[i]===id?[]:[`${TOWERS[id].name} → ${TOWERS[kit[i]].name}`]);
+    message(`Updated for two wall types. ${changes.join(', ')}. Your saved kit is unchanged.`);
   }
 });
 
@@ -283,14 +289,14 @@ screen.addEventListener('click',event=>{
     const details=document.createElement('div');
     details.innerHTML=menuUI.displayCase(category,spec);
     $('specimen-wrap').querySelector('.specimen').lastElementChild.replaceWith(details.querySelector('.specimen').lastElementChild);
+    $('specimen-wrap').querySelector('.static-model').replaceChildren(...details.querySelector('.static-model').childNodes);
     bookModel?.select(category,spec);
     if(view==='armory') showSlots();
   }
   if(equip!==undefined) {
-    const kit=soloDraft.kit;
-    const existing=kit.indexOf(inspected);
-    if(existing>=0) kit[existing]=kit[equip];
-    kit[equip]=inspected;
+    const next=equipSlot(soloDraft.kit,Number(equip),inspected);
+    if(!next) return message('Your kit needs two wall types. Choose another slot.',true);
+    soloDraft.kit=next;
     showSlots();
   }
   if(id==='armory'||id==='bestiary') openBook(id==='armory');
@@ -603,7 +609,7 @@ function openSocket(connection) {
       lobby = data.lobby;
       if (connection.priorKit) {
         const self = lobby.players.find(entry => entry.id === playerId);
-        if (self?.loadout?.length === STARTER_LOADOUT.length) lobbyKit = self.loadout.slice();
+        if (self?.loadout?.length === STARTER_LOADOUT.length) lobbyKit = normalizeLoadout(self.loadout);
         connection.priorKit = false;
       }
       updateLobby();
@@ -1153,12 +1159,19 @@ document.addEventListener('change', event => {
   if (element.dataset.slot !== undefined) {
     const kit = view === 'waiting' ? lobbyKit : soloDraft.kit;
     const updated = Number(element.dataset.slot);
-    const previous = kit[updated];
-    const duplicate = element.value ? kit.indexOf(element.value) : -1;
-    if (duplicate >= 0 && duplicate !== updated) kit[duplicate] = previous;
-    kit[updated] = element.value;
-    if (view === 'waiting') { transmit({ type: 'ready', ready: false, loadout: kit }); updateLobby(); }
-    else soloSetup();
+    const next = equipSlot(kit, updated, element.value);
+    if (!next) {
+      element.value=kit[updated];
+      return message('Choose a different wall or use another slot.',true);
+    }
+    if (view === 'waiting') {
+      lobbyKit=next;
+      transmit({ type:'ready', ready:false, loadout:lobbyKit });
+      updateLobby();
+    } else {
+      soloDraft.kit=next;
+      soloSetup();
+    }
     document.querySelector(`[data-slot="${updated}"]`)?.focus({ preventScroll: true });
   }
   if (!['volume', 'quality', 'reduced', 'follow', 'touch'].includes(element.id)) return;

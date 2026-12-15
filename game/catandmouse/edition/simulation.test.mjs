@@ -493,7 +493,10 @@ test('nearby Menders can heal a wounded Cat a little during a high-wave fight', 
 });
 
 test('ranked survival keeps the fixed late Cat and scores completed waves and match time', () => {
-  const create = options => createSimulation({ matchId: 'ranked-survival', ranked: true, players: [mouse], ...options });
+  // The scripted defense uses slot six for Acorn Towers. Keep its scoring
+  // baseline independent of the equipment currently in the starter kit.
+  const loadout = ['wall','turret','generator','rocket','repair','acorn','web','barricade'];
+  const create = options => createSimulation({ matchId: 'ranked-survival', ranked: true, players: [{...mouse,loadout}], ...options });
   assert.throws(() => create({ startingWave: 5 }), TypeError);
   const sim = create();
   let state = sim.snapshot();

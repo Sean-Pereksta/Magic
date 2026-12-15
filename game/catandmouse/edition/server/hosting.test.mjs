@@ -121,6 +121,7 @@ test('a forced start admits connected unready players with complete starter load
   const room = await guest.next('lobby', message => message.lobby.phase === 'countdown');
   assert.equal(room.lobby.players.length, 2);
   assert.equal(room.lobby.players[1].loadout.length, 8);
+  assert.ok(room.lobby.players.every(p=>p.loadout.includes('wall')&&p.loadout.includes('barricade')));
   const snapshot = await guest.next('snapshot');
   assert.equal(snapshot.state.players.length, 2);
 });
