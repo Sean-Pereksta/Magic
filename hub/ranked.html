@@ -1,6 +1,159 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Ranked play · Catnmice</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Ranked play · Catnmice</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#111219;color:#f3ede1;font:1rem/1.5 system-ui}main{max-width:54rem;margin:auto;padding:clamp(1.5rem,7vw,6rem) 1.5rem}p{color:#c7c2b9}h1{font:normal clamp(2.4rem,6vw,4.5rem)/1.05 Georgia;margin:.7em 0 .3em}h2{font:normal 1.65rem Georgia}button,a{font:inherit}button{background:#e8bd75;border:0;color:#191611;padding:.75rem 1.3rem;border-radius:.3rem;cursor:pointer}button:disabled{opacity:.65}a{color:#f1ca87}button:focus-visible,a:focus-visible{outline:3px solid #ece2b6;outline-offset:4px}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:.5rem;border-bottom:1px solid #343541}nav{margin-top:1rem}.actions{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
-</style></head>
-<body><main><a href="/lobby/lobby.html">← Catnmice library</a><h1 id="title">Ranked play</h1><p id="rules"></p><div class="actions"><button id="join" disabled>Join ranked queue</button><button id="cancel" hidden>Leave queue</button></div><p id="status" role="status"></p><h2>Seasonal leaderboard</h2><p id="season"></p><table><thead><tr><th>Player</th><th>Elo</th><th>Tier</th><th>Change</th></tr></thead><tbody id="players"></tbody></table><h2>Your recent matches</h2><ul id="history"></ul></main><script type="module" src="./ranked.mjs"></script></body></html>
+:root{
+  color-scheme:dark;
+  font:16px/1.5 "Segoe UI",system-ui,sans-serif;
+  --ink:#f7f7fb;
+  --soft:#c5c7d5;
+  --lime:#c0fb62;
+  --line:#333540;
+  --base:#0d0e13;
+  --card:#191b23;
+  color:var(--ink);
+  background:var(--base)
+}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1,h2{line-height:1.08;letter-spacing:-.04em;text-wrap:balance}
+a{color:var(--lime);text-underline-offset:.2em}
+p{color:var(--soft)}
+:focus-visible{outline:3px solid white;outline-offset:5px}
+.brand{
+  display:inline-flex;gap:9px;align-items:center;color:var(--ink);
+  font:italic 900 1.75rem/1 "Franklin Gothic Heavy","Segoe UI",system-ui,sans-serif;
+  letter-spacing:-.05em;text-decoration:none
+}
+.brand svg{color:var(--lime)}
+.eyebrow{
+  display:flex;gap:.65rem;align-items:center;
+  letter-spacing:.14em;text-transform:uppercase;font-size:.77rem;font-weight:750;color:var(--lime)
+}
+button,.button{
+  display:inline-flex;align-items:center;justify-content:center;gap:.7rem;min-height:50px;
+  padding:.75rem 1.2rem;border-radius:12px;border:1px solid transparent;font:inherit;
+  font-weight:700;background:var(--lime);color:#12170b;cursor:pointer;text-decoration:none
+}
+button.secondary,.button.secondary{color:var(--ink);background:#21232d;border-color:#434553}
+button:disabled{opacity:.55;cursor:default}
+button:not(:disabled):hover,.button:hover{background:#d5ff91}
+.secondary:not(:disabled):hover{background:#353744}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+  main{animation:arrive .32s ease-out}
+  button,.button{transition:transform .18s ease,background-color .18s ease}
+  button:not(:disabled):hover,.button:hover{transform:translateY(-2px)}
+}
+header,main{width:min(94%,1130px);margin:auto}
+header,.links,.actions,.board-heading{display:flex;align-items:center;gap:.85rem;flex-wrap:wrap}
+header,.board-heading{justify-content:space-between}
+header{padding:1.25rem 0}
+.links a,nav a{font-weight:650;color:var(--soft);text-decoration:none}
+.links a:hover,nav a:hover{color:var(--lime)}
+nav{display:flex;gap:.55rem;margin:0 0 1rem;flex-wrap:wrap}
+nav a{padding:.75rem 1.1rem;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+nav a[aria-current]{color:var(--lime);background:#252b23;border-color:var(--lime)}
+.hero{
+  --cover:url('/desktop-hub/ui/art/bannerlands-hero.webp');
+  background:linear-gradient(90deg,#0d1017f2,#0d1017cb 45%,#0d101716 95%),var(--cover) 60% 35%/cover #181e27;
+  border-radius:22px;border:1px solid #ffffff20;padding:clamp(1.25rem,4vw,2.7rem)
+}
+[data-game="catandmouse"] .hero{--cover:url('/lobby/assets/nexus/chase.webp');background-position:85% 53%}
+h1{font-size:clamp(2.1rem,4.25vw,3.7rem);max-width:18ch;margin:.3em 0}
+h2{font-size:clamp(1.45rem,3vw,1.95rem)}
+#rules,#status{max-width:min(55%,30rem);color:#eaecf4}
+#status{margin-top:1rem;font-weight:600}
+.actions{margin-top:1.25rem}
+#cancel{background:#20222b;color:var(--ink);border-color:#686b77}
+#cancel:hover{background:#353744}
+.board-heading{margin:2rem 0 1.2rem}
+#season{margin-right:auto}
+.leaders{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;padding:0;margin:0 0 1.2rem}
+.leaders:empty{display:none}
+.leaders li{
+  --medal:#ffcf70;position:relative;isolation:isolate;overflow:hidden;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--medal) 14%,#181921),#191b23);
+  text-align:center;border:1px solid color-mix(in srgb,var(--medal) 40%,#15161a);
+  border-radius:18px;padding:1.15rem .8rem;overflow-wrap:anywhere
+}
+.leaders li:nth-child(2){--medal:#bcd5ff}
+.leaders li:nth-child(3){--medal:#ffab83}
+.leaders li::before{
+  content:attr(data-place);position:absolute;left:-.1em;top:-.25em;
+  color:var(--medal);opacity:.075;font-weight:900;font-size:10rem;z-index:-1
+}
+.leaders li span,.leaders li b{font-weight:750;color:var(--medal)}
+.leaders strong{display:block;font-size:1.35rem;letter-spacing:-.035em;margin:.3rem 0}
+@media(min-width:751px){.leaders li:first-child:nth-last-child(3){grid-column:2;grid-row:1}.leaders li:nth-child(2):nth-last-child(2){grid-column:1;grid-row:1}}
+table{width:100%;text-align:left;font-variant-numeric:tabular-nums;border-collapse:collapse}
+th,td{padding:.9rem .6rem}
+th{color:var(--soft);font-weight:600;font-size:.9rem}
+td{border-top:1px solid var(--line);overflow-wrap:anywhere}
+td:nth-child(2){font-weight:700}
+td:last-child,th:last-child{text-align:right}
+tr.mine{background:#232d20;color:var(--lime)}
+.positive{color:#82e5ba}.negative{color:#ffb39b}
+#history{margin:1.25rem 0 3rem;padding:0;list-style:none}
+#history li{padding:1rem;border-radius:12px;margin-bottom:.65rem;color:var(--soft);background:var(--card);overflow-wrap:anywhere}
+#history:empty::before{content:"No recent matches to show.";color:var(--soft)}
+@media(max-width:750px){
+  .hero{background-image:linear-gradient(#0d1017b8,#0d1017ed),var(--cover)}
+  #rules,#status{max-width:100%}
+  .leaders{gap:.5rem;grid-template-columns:1fr}
+  .leaders li{display:grid;grid-template-columns:2rem 1fr auto;align-items:center;gap:.65rem;padding:.8rem;text-align:left}
+  .leaders strong{font-size:1.05rem;margin:0}
+  .leaders li::before{font-size:5rem;top:-.45em}
+  table{font-size:.88rem}
+  th,td{padding:.75rem .28rem}
+  nav a{padding:.7rem .8rem}
+  #find{font-size:.9rem;min-height:44px}
+}
+@media(max-width:390px){table,th{font-size:.8rem}th,td{padding:.72rem .17rem}}
+@media(prefers-reduced-motion:no-preference){.leaders li{animation:arrive .38s ease-out backwards}.leaders li:nth-child(2){animation-delay:65ms}.leaders li:nth-child(3){animation-delay:130ms}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><svg aria-hidden="true" width="38" height="38" viewBox="0 0 44 40" fill="currentColor"><path fill-rule="evenodd" d="M1 1Q1 -2 5 0L15 7Q22 5 29 7L39 0Q42 -2 42 2L40 22Q39 35 22 39Q4 35 3 22ZM8 15Q19 15 19 24Q9 25 8 15ZM35 15Q24 15 24 24Q34 25 35 15ZM19 27L24 27L21.5 30Z"/></svg>Catnmice</span>
+  <div class="links"><a href="/lobby/lobby.html">Catnmice library</a><a href="/lobby/lobby.html#rankings">All rankings ↗</a></div>
+</header>
+<main>
+  <nav aria-label="Ranked games">
+    <a id="bannerlands" href="?game=bannerlands">Bannerlands</a>
+    <a id="catandmouse" href="?game=catandmouse">Cat &amp; Mouse</a>
+  </nav>
+  <section class="hero">
+    <div class="eyebrow">Ranked play</div>
+    <h1 id="title">Ranked play</h1>
+    <p id="rules"></p>
+    <div class="actions">
+      <button id="join" disabled>Join ranked queue</button>
+      <button id="cancel" hidden>Leave queue</button>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+  <section aria-labelledby="board">
+    <div class="board-heading">
+      <h2 id="board">Seasonal leaderboard</h2>
+      <p id="season" role="status">Checking results…</p>
+      <button id="find" class="secondary" hidden>Find my rank</button>
+    </div>
+    <ol class="leaders" id="leaders" aria-label="Top players"></ol>
+    <table aria-labelledby="board">
+      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Elo</th><th scope="col">Tier</th><th scope="col">Change</th></tr></thead>
+      <tbody id="players"></tbody>
+    </table>
+  </section>
+  <h2 class="board-heading">Your recent matches</h2>
+  <ul id="history"></ul>
+</main>
+<script type="module" src="./ranked.mjs?v=nexus1"></script>
+</body>
+</html>

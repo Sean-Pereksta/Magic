@@ -120,6 +120,12 @@ export function createRankings({db, auth, game='trashTactics'}) {
         const rating = stats.rating + change;
         const outcome = winnerTeam === null ? 'draws' : team === winnerTeam ? 'wins' : 'losses';
         const next = {...stats, rating, [outcome]: stats[outcome] + 1, games: stats.games + 1, lastMatchId: id, lastPlayedAt: completedAt, lastDelta: change};
+        // Keep the peak in the same protected write as this result, even when
+        // the player never visits the hub between a win and a demotion.
+        if (game === 'trashTactics') {
+          const previous = profiles[team].data().gameStats?.trashTactics;
+          next.bestRating = Math.max(count(previous?.bestRating), stats.rating, rating);
+        }
         tx.update(refs[team], RATING_PATH, next);
         return {uid, username, before: stats.rating, rating, change, wins: next.wins, losses: next.losses, draws: next.draws, games: next.games};
       })};

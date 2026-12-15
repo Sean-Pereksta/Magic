@@ -630,12 +630,166 @@ service cloud.firestore {
       match /{sub=**} { allow read, write: if false; }
     }
     function forgeProtectedProfileFields() {
-      return ['crowncouncilElo','crowncouncilLastDelta','crowncouncilLastMatchAt',
+      return ['crowncouncilRanked','crowncouncilElo','crowncouncilLastDelta','crowncouncilLastMatchAt',
         'factionForge','factionForgeUid','forgeDust','forgeTier','troopCards',
         'campaignProgress','ownerUid','authUid','turncraft','turncraftMMR','turncraftStats'];
     }
     // Ranked Trash Tactics standings and settlement receipts are written by the trusted match server.
     match /trashTacticsRankedResults/{matchId} { allow read, write: if false; }
+
+    // Community forum. Authenticated guests can read public topics and hearts.
+    // Topics hold a title, game key, category, body, verified author handle, timestamps,
+    // moderation flags and reply counter. Replies hold text and attribution only.
+    // Personal shelf entries, posting clocks and reports live outside public records.
+    function forumModerator() {
+      return verifiedPlayer() && request.auth.token.get('admin', false) == true;
+    }
+    function forumId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9]{20}$');
+    }
+    function forumText(s, maxLen) {
+      return s is string && s.size() <= maxLen && s.matches('(?s).*\\S.*');
+    }
+    function forumOwner(name) {
+      return verifiedPlayer() && name is string && name.matches('^[A-Za-z][A-Za-z0-9_]{2,23}$') && ownsHandle(name);
+    }
+    function forumWriter(name) {
+      return forumOwner(name) && !exists(/databases/$(database)/documents/forumSuspensions/$(name));
+    }
+    function forumPost(name, topic, id) {
+      let clock = /databases/$(database)/documents/forumClocks/$(name);
+      return forumWriter(name) && getAfter(clock).data == {'topic':topic,'post':id,'at':request.time};
+    }
+    match /forumClocks/{name} {
+      function validClock(d) {
+        return d.keys().hasOnly(['topic','post','at']) && forumId(d.topic)
+          && (d.post == 'topic' || forumId(d.post)) && d.at == request.time;
+      }
+      allow get: if forumOwner(name);
+      allow create: if forumWriter(name) && validClock(request.resource.data);
+      allow update: if forumWriter(name) && validClock(request.resource.data)
+        && resource.data.at + duration.value(4,'s') <= request.time;
+    }
+    match /forumSuspensions/{name} {
+      allow read: if forumModerator() || forumOwner(name);
+      allow create: if forumModerator() && name.matches('^[A-Za-z][A-Za-z0-9_]{2,23}$')
+        && request.resource.data == {'at':request.time};
+      allow delete: if forumModerator();
+    }
+    match /forumTopics/{topic} {
+      function validMessage(d) {
+        return d.createdAt is timestamp && d.author is string && d.author.size() <= 24
+          && d.removed is bool && forumText(d.body, 3000);
+      }
+      function validTopic(d) {
+        return validMessage(d) && d.keys().hasOnly(['title','board','category','author','body','createdAt',
+          'activity','replies','lastReply','locked','pinned','removed'])
+          && forumText(d.title, 120) && d.board.matches('^[a-zA-Z0-9_-]{1,60}$')
+          && d.category in ['General','Strategy','Find players','Ideas','Support']
+          && d.activity is timestamp && d.activity >= d.createdAt && d.replies is int
+          && d.replies >= 0 && d.replies <= 100000 && d.locked is bool && d.pinned is bool
+          && (d.lastReply == '' || forumId(d.lastReply));
+      }
+      function validBump(d) {
+        let reply = /databases/$(database)/documents/forumTopics/$(topic)/replies/$(d.lastReply);
+        return !resource.data.locked && !resource.data.removed
+          && d.diff(resource.data).affectedKeys().hasOnly(['activity','lastReply','replies'])
+          && d.replies == resource.data.replies + 1 && d.activity == request.time
+          && forumId(d.lastReply) && !exists(reply) && getAfter(reply).data.createdAt == request.time;
+      }
+      function validRemoval(d) {
+        return !resource.data.removed && d.removed && d.body == '[Removed]'
+          && (forumModerator() || forumOwner(resource.data.author));
+      }
+      allow read: if isAuthed();
+      allow create: if forumId(topic) && validTopic(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.activity == request.time
+        && !request.resource.data.locked && !request.resource.data.pinned && !request.resource.data.removed
+        && request.resource.data.replies == 0 && request.resource.data.lastReply == ''
+        && forumPost(request.resource.data.author, topic, 'topic');
+      allow update: if verifiedPlayer() && validTopic(request.resource.data) && (
+        validBump(request.resource.data) || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','body','removed','locked','pinned'])
+          && request.resource.data.title == '[Removed]' && request.resource.data.locked && !request.resource.data.pinned
+          && validRemoval(request.resource.data)) || (
+          forumModerator() && !resource.data.removed
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','pinned'])));
+      match /replies/{reply} {
+        function validReply(d) {
+          return validMessage(d) && d.keys().hasOnly(['author','body','createdAt','removed']);
+        }
+        function pairedReply() {
+          let parent = /databases/$(database)/documents/forumTopics/$(topic);
+          return !get(parent).data.locked && !get(parent).data.removed
+            && getAfter(parent).data.replies == get(parent).data.replies + 1
+            && getAfter(parent).data.lastReply == reply;
+        }
+        allow read: if isAuthed() && exists(/databases/$(database)/documents/forumTopics/$(topic));
+        allow create: if forumId(reply) && validReply(request.resource.data) && !request.resource.data.removed
+          && request.resource.data.createdAt == request.time && pairedReply() && forumPost(request.resource.data.author, topic, reply);
+        allow update: if verifiedPlayer() && validReply(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['removed','body'])
+          && validRemoval(request.resource.data);
+      }
+      // Exactly one reaction per target and verified name. Counts derive from the documents.
+      match /hearts/{heart} {
+        function validHeart(d) {
+          return d.keys().hasOnly(['post','author']) && heart == d.post + '-' + d.author
+            && forumWriter(d.author) && !get(/databases/$(database)/documents/forumTopics/$(topic)).data.removed
+            && (d.post == 'topic' || (
+              forumId(d.post) && !get(/databases/$(database)/documents/forumTopics/$(topic)/replies/$(d.post)).data.removed));
+        }
+        allow read: if isAuthed() && exists(/databases/$(database)/documents/forumTopics/$(topic));
+        allow create: if validHeart(request.resource.data);
+        allow delete: if forumOwner(resource.data.author);
+      }
+    }
+    match /forumShelves/{name}/entries/{entry} {
+      function validEntry(d) {
+        return d.keys().hasOnly(['kind','target','at']) && d.at == request.time && entry == d.kind + '-' + d.target
+          && ((d.kind in ['following','bookmarks'] && forumId(d.target)
+            && exists(/databases/$(database)/documents/forumTopics/$(d.target)))
+            || (d.kind == 'muted' && d.target.matches('^[A-Za-z][A-Za-z0-9_]{2,23}$')));
+      }
+      allow read, delete: if forumOwner(name);
+      allow create, update: if forumOwner(name) && validEntry(request.resource.data);
+    }
+    match /forumReports/{report} {
+      function validReport(d) {
+        return d.keys().hasOnly(['topic','post','by','reason','at']) && forumWriter(d.by)
+          && report == d.topic + '-' + d.post + '-' + d.by && d.at == request.time
+          && d.reason in ['Spam','Harassment','Unsafe content','Other']
+          && forumId(d.topic) && exists(/databases/$(database)/documents/forumTopics/$(d.topic))
+          && (d.post == 'topic' || (forumId(d.post)
+            && exists(/databases/$(database)/documents/forumTopics/$(d.topic)/replies/$(d.post))));
+      }
+      allow create: if validReport(request.resource.data);
+      allow read, delete: if forumModerator();
+    }
+
+
+    // users/{userId}.nexus is optional. Owners choose one portrait (-1 means the
+    // original profile icon, 0..8 starters, 9..14 earned) and one border
+    // (-1 none, 0..5 earned). Elo and bestRating are server-only fields.
+    function nexusReward(index) {
+      let trash = resource.data.get('gameStats', {}).get('trashTactics', {});
+      let forge = resource.data.get('crowncouncilRanked', {});
+      let threshold = [1200,1400,1650,1600,2000,2500];
+      return index >= 0 && index < 6 && (
+        (index < 3 && trash.get('games',0) > 0 &&
+          (trash.get('rating',0) >= threshold[index] || trash.get('bestRating',0) >= threshold[index])) ||
+        (index >= 3 && (resource.data.get('crowncouncilElo',0) >= threshold[index] ||
+          forge.get('bestRating',0) >= threshold[index]))
+      );
+    }
+    function validNexusAppearance() {
+      let n = request.resource.data.get('nexus',{});
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['nexus']) ||
+        (n is map && n.keys().hasOnly(['portrait','border']) &&
+          n.portrait is int && n.portrait >= -1 &&
+          (n.portrait < 9 || nexusReward(n.portrait-9)) &&
+          n.border is int && (n.border == -1 || nexusReward(n.border)));
+    }
 
     match /users/{userId} {
       // A Firestore query cannot redact individual fields. Only open the directory
@@ -649,6 +803,7 @@ service cloud.firestore {
       allow update: if ownsHandle(userId)
         && !request.resource.data.keys().hasAny(['password','email','passwordHash'])
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username','chatAuthUid','createdAt','verified','admin','roles','ranked'])
+        && validNexusAppearance()
         && turncraftProfileUpdate(userId)
         && !request.resource.data.get('gameStats', {}).diff(resource.data.get('gameStats', {})).affectedKeys().hasAny(['trashTactics'])
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(forgeProtectedProfileFields());

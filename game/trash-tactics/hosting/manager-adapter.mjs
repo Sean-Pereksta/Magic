@@ -26,6 +26,7 @@ export async function start({packRoot,signal,onFailure}) {
     return {
       origin:'http://127.0.0.1:'+server.address().port,
       getStatus:game.getStatus,
+      getRoster:game.getRoster,
       joinPath:()=> '/?managed=1',
       close
     };

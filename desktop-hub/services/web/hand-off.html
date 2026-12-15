@@ -1,3 +1,26 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening ranked match · Catnmice</title>
-<body style="color:#eee7d9;background:#121218;font:1.2rem system-ui;padding:8vw"><h1>Opening your match</h1><p id="message" role="status">Connecting to the official game server…</p><script type="module" src="/hand-off.mjs"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Opening ranked match · Catnmice</title>
+  <style>
+    :root{color-scheme:dark;font:16px/1.5 "Segoe UI",system-ui,sans-serif;background:#0d0e13;color:#f7f7fb}
+    body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#173237,transparent 66%)}
+    main{width:min(83%,32rem);text-align:center;overflow-wrap:anywhere}
+    svg{color:#c0fb62;width:66px;height:66px}
+    h1{font-size:clamp(1.8rem,6vw,2.65rem);line-height:1.15;letter-spacing:-.04em;margin:.65em auto .45em}
+    p{color:#c5c7d5;margin:0}
+    @media(prefers-reduced-motion:no-preference){svg{animation:lift .4s ease-out backwards}@keyframes lift{from{opacity:0;transform:translateY(8px)}}}
+  </style>
+</head>
+<body>
+  <main>
+    <svg aria-hidden="true" width="38" height="38" viewBox="0 0 44 40" fill="currentColor"><path fill-rule="evenodd" d="M1 1Q1 -2 5 0L15 7Q22 5 29 7L39 0Q42 -2 42 2L40 22Q39 35 22 39Q4 35 3 22ZM8 15Q19 15 19 24Q9 25 8 15ZM35 15Q24 15 24 24Q34 25 35 15ZM19 27L24 27L21.5 30Z"/></svg>
+    <h1>Opening your match</h1>
+    <p id="message" role="status">Connecting to the official game server…</p>
+  </main>
+  <script type="module" src="/hand-off.mjs"></script>
+</body>
+</html>

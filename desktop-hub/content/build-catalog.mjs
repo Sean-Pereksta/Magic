@@ -30,6 +30,14 @@ const art = JSON.parse(text('assets/game-artwork.json'));
 const file = name => path.join(output,name);
 fs.mkdirSync(file('art'),{recursive:true});
 fs.copyFileSync(path.join(magic,'lobby/assets/catnmice-mark.svg'),file('art/catnmice-mark.svg'));
+// Include the same artwork in both the full installer and the independent
+// launcher update. A catalog rollback must never remove launcher artwork.
+const nexus = path.resolve(output, '../ui/art/nexus');
+fs.mkdirSync(nexus, {recursive:true});
+for (const name of ['chase.webp','starters.webp','rewards.webp','logo.svg','LICENSE.txt',
+    ...Array.from({length:6},(_,i)=>'frame'+i+'.webp')]) {
+  fs.copyFileSync(path.join(magic,'lobby','assets','nexus',name), path.join(nexus,name));
+}
 function copyArt(input, name){
   const dest = 'art/'+name+path.extname(input);
   fs.copyFileSync(input,file(dest));
@@ -60,3 +68,4 @@ const games = records.map(game => {
 const catalog = {version:1,site:'https://catnmice.com',source:{magic:revision(magic),truth:revision(truth)},games};
 fs.writeFileSync(file('catalog.json'), JSON.stringify(catalog,null,2)+'\n');
 console.log(games.length+' published catalog entries, '+games.filter(g=>g.offline).length+' offline packs');
+

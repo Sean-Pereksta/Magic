@@ -69,6 +69,41 @@ async function advertise({ config, directory, hostId, getStatus, getCode, setCod
   } finally { if (lease) await directory.release(lease); }
 }
 
+// The directory and HTTP status are intentionally count-only. Never merge
+// the operator's roster with a public gateway snapshot or a directory lease.
+function operatorRoster(adapter, lobby) {
+  if (!lobby || typeof adapter.getRoster !== 'function') return {};
+  try {
+    const seats = adapter.getRoster();
+    // A join or disconnect can occur between these two samples. Wait for the
+    // next tick instead of displaying stale names or an incorrect total.
+    if (!Array.isArray(seats) || seats.length !== lobby.players || seats.length > 256) return {};
+    const players = seats.map(seat => {
+      const row = {};
+      if (typeof seat.name === 'string') {
+        row.name = seat.name.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40);
+      }
+      for (const key of ['connected','ready','host']) {
+        if (typeof seat[key] === 'boolean') row[key] = seat[key];
+      }
+      if (['websocket','poll','events'].includes(seat.transport)) row.transport = seat.transport;
+      return row;
+    });
+    const result = { players };
+    if (players.every(p => typeof p.connected === 'boolean')) {
+      result.connectedPlayers = players.filter(p => p.connected).length;
+    }
+    if (players.length && players.every(p => typeof p.ready === 'boolean')) {
+      result.expectedPlayers = players.length;
+      result.readyPlayers = players.filter(p => p.ready && p.connected !== false).length;
+    }
+    return result;
+  } catch {
+    // A game on an older pack can continue reporting counts and connectivity.
+    return {};
+  }
+}
+
 async function runHost(config, stopSignal, reportToLauncher, dependencies = {}) {
   const controller = new AbortController();
   const signal = AbortSignal.any([stopSignal, controller.signal]);
@@ -90,6 +125,7 @@ async function runHost(config, stopSignal, reportToLauncher, dependencies = {}) 
       loopDelay.reset();
       reportToLauncher({ type: 'game-host-diagnostics', diagnostics: {
         ...tunnel?.diagnostics?.(),
+        ...operatorRoster(adapter, lobby), joinable: lobby?.joinable,
         localStatus: lobby ? 'ready' : 'unavailable',
         tunnelStatus, directoryStatus, eventLoopLagMs,
         phase: lobby?.phase, playerCount: lobby?.players, maxPlayers: lobby?.capacity,

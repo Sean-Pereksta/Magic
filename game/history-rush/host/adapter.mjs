@@ -238,7 +238,7 @@ export async function start({ packRoot = originRoot, name, signal, onFailure, po
     timer.unref();
     return {
       origin: 'http://127.0.0.1:' + server.address().port,
-      getStatus: room.getStatus, joinPath: () => nativeJoinPath, close
+      getStatus: room.getStatus, getRoster: room.getRoster, joinPath: () => nativeJoinPath, close
     };
   } catch (error) {
     await close();

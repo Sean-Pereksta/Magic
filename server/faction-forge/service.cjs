@@ -161,7 +161,7 @@ function createForgeService({db,auth,now=Date.now,modules,adapterFactory=createC
         for(let i=0;i<profileSnaps.length;i++) {
           const p=profileSnaps[i].data();if(receipts[i].exists)continue;
           if(session.serverValidated){dirty=true;const settled=D.settle(p,session,i,{now:now(),opponentUid:session.mode==='pvp'?session.participants[1-i]:null});tx.set(refs[i],settled.profile);tx.create(receiptRef(id,p.uid),settled.receipt);session.mmr[i]=settled.profile.crowncouncilElo;session.mmrChange[i]=settled.receipt.mmrDelta;session.eloCommitted=session.mode==='pvp'&&session.ranked;
-            if(session.mode==='pvp'&&session.ranked)tx.set(db.doc(`users/${p.username}`),{crowncouncilElo:settled.profile.crowncouncilElo,crowncouncilLastDelta:settled.receipt.mmrDelta,crowncouncilLastMatchAt:now()},{merge:true});
+            if(session.mode==='pvp'&&session.ranked)tx.set(db.doc(`users/${p.username}`),{crowncouncilElo:settled.profile.crowncouncilElo,crowncouncilRanked:settled.profile.crowncouncilRanked,crowncouncilLastDelta:settled.receipt.mmrDelta,crowncouncilLastMatchAt:now()},{merge:true});
           }else if(p.activeSessionId===id)tx.update(refs[i],{activeSessionId:null,updatedAt:now()});
         }
       }

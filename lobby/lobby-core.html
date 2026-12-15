@@ -934,6 +934,7 @@
       if(min<1)return "just now"; if(min<60)return `${min}m ago`; const hr=Math.floor(min/60); if(hr<24)return `${hr}h ago`; return `${Math.floor(hr/24)}d ago`;
     };
 
+    let nexus=null;
     let authUser=null;
     const initialParams=new URLSearchParams(location.search);
     let username="";
@@ -1116,6 +1117,7 @@
     async function hydrateAvatar(node,name){
       if(!node||!name)return;
       const profile=await getBaseProfile(name);if(!node.isConnected)return;
+      if(nexus?.decorate(node,profile))return;
       setAvatarNode(node,profile.avatar||"🎮",`${profile.displayName||name} profile icon`);
     }
     function bindProfileLinks(root=document){
@@ -1134,6 +1136,7 @@
         const bundle=await getProfileBundle(name,true);
         const d=bundle.base||{};setAvatarNode($("publicProfileAvatar"),d.avatar||"🎮",`${name} profile icon`);
         setTrashTacticsProfileBorder($("publicProfileAvatar"),d);
+        nexus?.decorate($("publicProfileAvatar"),d);
         $("publicProfileName").textContent=d.displayName&&d.displayName!==name?d.displayName+" · @"+name:"@"+name;$("publicProfileBio").textContent=d.bio||"Game Hub player";
         $("publicProfileMostPlayed").textContent=mostPlayedLabel(d);renderRankCards($("publicProfileRanks"),bundle);
         $("publicProfileLoading").hidden=true;$("publicProfileContent").hidden=false;
@@ -1145,6 +1148,7 @@
       document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id===`view-${view}`));
       document.querySelectorAll("[data-view]").forEach(btn=>btn.classList.toggle("active",btn.dataset.view===view));
       save(SK.lastView,view);
+      nexus?.navigate(view);
       if(view==="singleplayer"&&libraryDirty)renderSingleLibrary();
       if(view==="profile")renderProfile(true);
       syncLobbyBrowserPolling();
@@ -1414,7 +1418,7 @@
       try{await setDoc(doc(db,"users",player),{favoriteGames:[...favorites]},{merge:true});if(username!==player)return;
         save(SK.favorites,JSON.stringify([...favorites]));if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
       catch(e){if(username!==player)return;favorites.has(key)?favorites.delete(key):favorites.add(key);toast("Could not save that favorite.","bad");}
-      renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();
+      renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();nexus?.favorites();
     }
 
     function gameCard(game,compact=false){
@@ -1856,6 +1860,7 @@
       syncCurrentLobbySafetyPolling({immediate:true});
     }
     function renderCurrentLobby(){
+      nexus?.room();
       const has=!!currentLobbyData&&!!currentLobbyId;$("currentLobbyEmpty").hidden=has;$("currentLobbyContent").hidden=!has;$("currentLobbyPanel").classList.toggle("has-lobby",has);if(!has)return;
       const game=getGame(currentLobbyData.gameType);$("currentLobbyCover").style.background=`linear-gradient(135deg,${gameColor(game.key)},#111827)`;
       renderLargeGameArtwork("currentLobbyArtwork",game);
@@ -2151,6 +2156,7 @@
 
     function renderProfile(refreshRanks=false){
       renderAdminMembersAccess();
+      nexus?.refresh();
       const logged=!!username;$("profileGuest").hidden=logged;$("profileContent").hidden=!logged;if(!logged)return;
       $("profileHandle").textContent="@"+username;
       const d=currentUserData||{},display=d.displayName||username,avatar=d.avatar||"🎮",bio=d.bio||"Game Hub player";
@@ -2335,6 +2341,31 @@
       const target=String(event.data.username||"").trim();if(target)viewPublicProfile(target);
     });
     window.logout=logout;
+    // Enhance the working launcher. The fallback stays usable if a module fails.
+    if($("view-rankings") && document.body.classList.contains("arcade-hub")){
+      import("./nexus.mjs?v=1").then(({mount})=>{
+        nexus=mount({
+          db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
+          viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,
+          getMaxPlayers,toggleFavorite,playSingle,joinOnlineGame,openCreateLobby,
+          user:()=>({name:username,profile:currentUserData,admin:adminClaim}),
+          username:()=>username,profile:()=>currentUserData,recent:()=>recentGames,favorites:()=>favorites,
+          currentRoom:()=>currentLobbyData,
+          browse:query=>{
+            $("gameMode").value="all";$("gameStatus").value="all";$("gameSearch").value=query;
+            selectedCategory="All";populateCategoriesOnly();showView("singleplayer");renderSingleLibrary();
+          },
+          onAppearance:(name,appearance)=>{
+            if(name!==username||!currentUserData)return;
+            currentUserData={...currentUserData,nexus:appearance};
+            baseProfileCache.set(normalize(name),Promise.resolve(currentUserData));
+            profileBundleCache.delete(normalize(name));
+            nexus?.refresh();renderCurrentLobby();
+          }
+        });
+        nexus.start(initialParams.has("lobby"));
+      }).catch(error=>console.error("Could not enhance lobby",error));
+    }
   </script>
 </body>
 </html>

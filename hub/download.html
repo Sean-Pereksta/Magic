@@ -4,20 +4,157 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Catnmice Game Hub for Windows</title>
-  <style>*{box-sizing:border-box}body{margin:0;background:#11161c;color:#f4efe5;font:16px/1.6 system-ui}main{max-width:920px;margin:7vh auto;padding:clamp(20px,5vw,68px);background:linear-gradient(90deg,#151820ef,#151820ad),url(../desktop-hub/ui/art/bannerlands-hero.webp) center/cover;border-radius:16px}img{width:54px}h1{font:clamp(2.6rem,7vw,5rem)/1 Georgia,serif;margin:22px 0}p{max-width:35em}a{color:#f9d28a}a[download]{display:inline-block;background:#f3ca80;color:#241d13;font-weight:700;padding:11px 20px;border-radius:6px;text-decoration:none}a[hidden]{display:none}a:focus-visible{outline:3px solid white;outline-offset:4px}</style>
+  <style>
+:root{
+  color-scheme:dark;
+  font:16px/1.5 "Segoe UI",system-ui,sans-serif;
+  --ink:#f7f7fb;
+  --soft:#c5c7d5;
+  --lime:#c0fb62;
+  --line:#333540;
+  --base:#0d0e13;
+  --card:#191b23;
+  color:var(--ink);
+  background:var(--base)
+}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1,h2{line-height:1.08;letter-spacing:-.04em;text-wrap:balance}
+a{color:var(--lime);text-underline-offset:.2em}
+p{color:var(--soft)}
+:focus-visible{outline:3px solid white;outline-offset:5px}
+.brand{
+  display:inline-flex;gap:9px;align-items:center;color:var(--ink);
+  font:italic 900 1.75rem/1 "Franklin Gothic Heavy","Segoe UI",system-ui,sans-serif;
+  letter-spacing:-.05em;text-decoration:none
+}
+.brand svg{color:var(--lime)}
+.eyebrow{
+  display:flex;gap:.65rem;align-items:center;
+  letter-spacing:.14em;text-transform:uppercase;font-size:.77rem;font-weight:750;color:var(--lime)
+}
+button,.button{
+  display:inline-flex;align-items:center;justify-content:center;gap:.7rem;min-height:50px;
+  padding:.75rem 1.2rem;border-radius:12px;border:1px solid transparent;font:inherit;
+  font-weight:700;background:var(--lime);color:#12170b;cursor:pointer;text-decoration:none
+}
+button.secondary,.button.secondary{color:var(--ink);background:#21232d;border-color:#434553}
+button:disabled{opacity:.55;cursor:default}
+button:not(:disabled):hover,.button:hover{background:#d5ff91}
+.secondary:not(:disabled):hover{background:#353744}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+  main{animation:arrive .32s ease-out}
+  button,.button{transition:transform .18s ease,background-color .18s ease}
+  button:not(:disabled):hover,.button:hover{transform:translateY(-2px)}
+}
+body{background:radial-gradient(ellipse at top right,#17323766,transparent 58%);min-height:100vh}
+header,main{width:min(92%,1220px);margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:1.2rem 0 1.45rem;gap:1rem;flex-wrap:wrap}
+header a{font-weight:650;color:var(--ink);text-decoration:none}
+header a:hover{color:var(--lime)}
+.hero{
+  position:relative;isolation:isolate;overflow:hidden;
+  padding:clamp(2rem,4vw,4rem);border:1px solid #a6fff627;border-radius:26px;
+  background:linear-gradient(120deg,#0c1a22,#10363b)
+}
+.hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,#041318f2,#041318ca 32%,#04131800 65%),
+    url(/lobby/assets/nexus/chase.webp) 82% 48%/cover no-repeat
+}
+h1{font-size:clamp(2.6rem,6.25vw,5.2rem);font-weight:900;letter-spacing:-.055em;margin:.24em 0 .25em}
+h1 em{color:var(--lime)}
+.strap{max-width:min(39%,28rem);font-size:clamp(1rem,1.42vw,1.15rem);color:#eef4f5;text-wrap:pretty}
+#download{margin:1.7rem 0 .8rem;max-width:100%;text-wrap:balance;text-align:center}
+#download svg{flex:none}
+#status{font-size:.93rem;color:#dbebe9;max-width:min(44%,26rem)}
+#status:empty{display:none}
+.guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.2rem 0}
+.guide section{background:var(--card);border-radius:18px;padding:clamp(1.35rem,2.6vw,2.25rem);border:1px solid var(--line)}
+.guide svg{width:28px;height:28px;color:var(--lime)}
+.guide section:nth-child(2) svg{color:#bfa5ff}
+.guide section:last-child svg{color:#66ecd6}
+h2{font-size:clamp(1.3rem,2vw,1.6rem);margin:.8rem 0}
+footer{padding:.6rem 0 2rem}
+footer p{font-size:.95rem;max-width:76ch}
+footer p+p{margin-top:.35rem}
+footer a{font-weight:650;display:inline-block;margin-top:1rem}
+@media(max-width:970px){
+  .hero::before{background-position:70% 46%}
+  .strap,#status{max-width:52%}
+  .guide{grid-template-columns:1fr;gap:.75rem}
+  .guide section{display:grid;grid-template-columns:32px 1fr;gap:.55rem 1rem}
+  .guide h2,.guide p{grid-column:2;margin:0}
+}
+@media(max-width:700px){
+  header{padding:1rem 0}
+  .brand{font-size:1.45rem}
+  .brand svg{width:32px;height:32px}
+  header a{font-size:.89rem}
+  .hero{padding:clamp(10rem,53vw,19rem) clamp(1rem,5vw,2rem) 1.5rem;border-radius:20px}
+  .hero::before{
+    height:clamp(12rem,59vw,21.5rem);
+    background:linear-gradient(0deg,#0c1a22,#0c1a2200 42%),url(/lobby/assets/nexus/chase.webp) 95% 42%/cover no-repeat
+  }
+  .hero{background:#0c1a22}
+  .strap,#status{max-width:100%}
+  #download{width:100%;padding-inline:.75rem}
+  h1{font-size:clamp(2.2rem,10.4vw,4rem)}
+  .guide section{display:block}
+  .guide h2{margin:.35rem 0 .75rem}
+}
+@media(prefers-reduced-motion:no-preference) and (min-width:971px){
+  .hero::before{animation:drift 18s ease-in-out infinite alternate}
+  @keyframes drift{to{transform:scale(1.035)}}
+}
+  </style>
 </head>
 <body>
-  <main>
+  <header>
+    <span class="brand"><svg aria-hidden="true" width="38" height="38" viewBox="0 0 44 40" fill="currentColor"><path fill-rule="evenodd" d="M1 1Q1 -2 5 0L15 7Q22 5 29 7L39 0Q42 -2 42 2L40 22Q39 35 22 39Q4 35 3 22ZM8 15Q19 15 19 24Q9 25 8 15ZM35 15Q24 15 24 24Q34 25 35 15ZM19 27L24 27L21.5 30Z"/></svg>Catnmice</span>
     <a href="../lobby/lobby.html">← Catnmice library</a>
-    <h1>Catnmice Game Hub</h1>
-    <p>Play the Catnmice library on Windows. Choose offline packs during setup, or join the same online rooms as browser players.</p>
-    <a id="download" download href="https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-channel/Catnmice-Game-Hub-Setup.exe">Download for Windows x64</a>
-    <p id="status" role="status"></p>
-    <div id="updates" hidden>
-      <p>The launcher checks GitHub for updates to the hub and your installed games automatically. If you use an earlier preview with updates disabled, run this installer once to turn them on.</p>
-      <p>Windows may show “Unknown publisher” when you open the installer.</p>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="product">
+      <div class="eyebrow">
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="currentColor"><path d="M1 1h8v8H1zm10 0h8v8h-8zM1 11h8v8H1zm10 0h8v8h-8z"/></svg>
+        Windows x64
+      </div>
+      <h1 id="product">Catnmice<br><em>Game Hub</em></h1>
+      <p class="strap">Host a lobby from your PC, invite friends playing in their browser and keep your favorite games ready offline.</p>
+      <a class="button" id="download" download href="https://github.com/Sean-Pereksta/Magic/releases/download/catnmice-hub-channel/Catnmice-Game-Hub-Setup.exe">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg>
+        Download for Windows x64
+      </a>
+      <p id="status" role="status"></p>
+    </section>
+    <div class="guide">
+      <section>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+        <h2>Choose your games</h2>
+        <p>Pick offline packs during setup. Add a hosting pack when you’re ready to run your own game.</p>
+      </section>
+      <section>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-18a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 5v2"/></svg>
+        <h2>Bring friends in</h2>
+        <p>Open Hosting, name your server and start a public lobby or share a four-digit code for a private game.</p>
+      </section>
+      <section>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+        <h2>Follow the match</h2>
+        <p>Check open seats, match progress and connection health in Server Manager. Keep the app open and your PC awake while hosting.</p>
+      </section>
     </div>
-    <a href="https://github.com/Sean-Pereksta/Magic/releases">View Catnmice releases on GitHub</a>
+    <footer>
+      <div id="updates" hidden>
+        <p>With automatic updates on, Game Hub checks GitHub for launcher and game updates. If you use the original preview, run this installer once to enable updates.</p>
+        <p>Windows may show “Unknown publisher” when you open the installer.</p>
+      </div>
+      <a href="https://github.com/Sean-Pereksta/Magic/releases">View Catnmice releases on GitHub ↗</a>
+    </footer>
   </main>
   <script>
     async function showInstaller() {
@@ -38,7 +175,7 @@
         document.getElementById('updates').hidden = false;
         status.textContent = 'Installer download · ' + (installer.size / 1048576).toFixed(0) + ' MiB';
       } catch {
-        status.textContent = 'The download button opens the current Windows installer on GitHub.';
+        status.textContent = 'We couldn’t check availability. Try the installer link or browse GitHub releases.';
       }
     }
     showInstaller();

@@ -21,7 +21,9 @@ const snapshotScript = `(()=>{const text = id=>document.getElementById(id)?.text
   const read=(key)=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}};
   const username=localStorage.getItem('gh.username')||'';
   if(!username || text('accountButtonText')!==username)return null;
-  return {username,name:text('profileName')||username,avatar:document.querySelector('#profileAvatar img')?.src||text('profileAvatar'),favorites:read('gh.favorites'),recent:read('gh.recentGames')};
+  const skin=document.querySelector('#profileAvatar')?.dataset;
+  const index=(v,n)=>v && /^\\d{1,2}$/.test(v) && Number(v)<n ? Number(v) : undefined;
+  return {username,portrait:index(skin?.nexusPortrait,15),border:index(skin?.nexusBorder,6),name:text('profileName')||username,avatar:document.querySelector('#profileAvatar img')?.src||text('profileAvatar'),favorites:read('gh.favorites'),recent:read('gh.recentGames')};
 })()`;
 async function snapshot(wc){return isLobby(wc.getURL()) ? wc.executeJavaScript(snapshotScript).catch(()=>null) : null;}
 function validInvite(raw){
@@ -32,3 +34,4 @@ function validInvite(raw){
   return u.href;
 }
 module.exports={SITE,LOBBY,pause,isLobby,onLobby,cardScript,snapshot,validInvite};
+

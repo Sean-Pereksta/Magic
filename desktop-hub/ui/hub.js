@@ -3,7 +3,10 @@
 const $ = (selector) => document.querySelector(selector);
 const host = window.hub;
 const sections = {Library:'library','Live Lobbies':'lobbies','Server Manager':'server',Rankings:'rankings',Downloads:'downloads',Settings:'settings'};
-const spotlights = ['bannerlands','trashtactics','cat'];
+const spotlights = ['cat','bannerlands','stonefall','triplefrontier','trashtactics'];
+const highlights = ['bannerlands','stonefall','triplefrontier','trashtactics'];
+let hideInvitation = false;
+try { hideInvitation = window.localStorage.getItem('hub.invite.dismissed') === '1'; } catch {}
 const shortTitles = {bannerlands:'Bannerlands'};
 const filters = ['All games','Installed','Offline Ready','Multiplayer','Favorites'];
 const rankingIds = ['trashtactics','bannerlands','cat'];
@@ -43,7 +46,8 @@ function mediaPath(path) {
   return '../content/' + path;
 }
 function imageFor(game, size = 'card') {
-  if (spotlights.includes(game.id)) return 'art/' + game.id + '-' + size + '.webp';
+  if (game.id === 'cat' && size === 'hero') return 'art/nexus/chase.webp';
+  if (['cat','bannerlands','trashtactics'].includes(game.id)) return 'art/' + game.id + '-' + size + '.webp';
   return mediaPath(size === 'hero' ? game.hero || game.art : game.art || game.hero);
 }
 function accentFor(id) {
@@ -72,9 +76,20 @@ function safeAvatar(value) {
   } catch {return '';}
 }
 function profileName(profile) {return profile?.name || profile?.displayName || profile?.username || 'Guest';}
+function identityArt(profile) {
+  const index = profile?.portrait;
+  if (Number.isInteger(index) && index>=0 && index<15) {
+    return '<span class="portrait portrait-'+index+'" aria-hidden="true"></span>';
+  }
+  const avatar=safeAvatar(profile?.avatar || profile?.photoURL);
+  return avatar ? '<img alt="" src="'+attr(avatar)+'">' : guest() ? icon('user') : esc(profileName(profile).slice(0,1).toUpperCase());
+}
 function chrome() {
+  const hosted = (state.servers || []).filter(s=>s.running).length;
   $('#navigation').innerHTML = Object.entries(sections).map(([name,symbol]) =>
-    `<button class="nav-link" data-go="${name}" aria-label="${name}" title="${name}" ${name === page ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('');
+    `<button class="nav-link" data-go="${name}" aria-label="${name}" title="${name}" ${name === page ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name==='Server Manager'?'Hosting':name}</span>${name==='Server Manager'&&hosted?'<b class="host-count">'+hosted+'</b>':''}</button>` +
+    (name==='Rankings'?`<button class="nav-link" data-action="community" data-section="forum" title="Forum" aria-label="Forum">${icon('forum')}<span>Forum</span></button>`:'')).join('');
+  $('#page-title').hidden = page==='Library';
   $('#page-title').textContent = page;
   document.title = (detailId && matches(detailId) ? title(matches(detailId)) : page) + ' · Catnmice Game Hub';
   const online = typeof state.online === 'boolean' ? state.online : navigator.onLine;
@@ -84,8 +99,8 @@ function chrome() {
   $('#username').textContent = profileName(state.profile);
   $('#profile-type').textContent = guest() ? 'Guest profile' : 'Catnmice profile';
   $('#rail-login').hidden = !guest();
-  const avatar = safeAvatar(state.profile?.avatar || state.profile?.photoURL);
-  $('#rail-avatar').innerHTML = avatar ? `<img alt="" src="${attr(avatar)}">` : guest() ? icon('user') : esc(profileName(state.profile).slice(0,1).toUpperCase());
+  $('#rail-avatar').innerHTML = identityArt(state.profile);
+  $('#rail-avatar').dataset.frame = state.profile?.border ?? '';
   document.body.classList.toggle('reduced', Boolean(state.settings?.reducedMotion));
   $('#main').setAttribute('aria-label',page);
 }
@@ -110,7 +125,10 @@ function navigate(to,id = '') {
   if (!(to in sections)) return;
   page = to; detailId = id; query = ''; $('#search').value = '';
   if (dialog.open) dialog.close();
-  render();window.scrollTo(0,0);$('#main').focus({preventScroll:true});
+  render();
+  if (!state.settings.reducedMotion && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    view.animate?.([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
+  window.scrollTo(0,0);$('#main').focus({preventScroll:true});
 }
 function onlinePlay(game) {
   const actions = game.actions || [];
@@ -133,11 +151,18 @@ function hero(game, isDetail = false) {
   const rendered = spotlights.filter(id => matches(id));
   const subtitle = game.id === 'bannerlands' ? '<p class="hero-subtitle">The War of Crowns</p>' : '';
   const name = title(game);
-  return `<article class="hero tone-${accentFor(game.id)}">
+  const cat = game.id==='cat';
+  const intro = cat && !isDetail ? 'Build a hideout with friends and outsmart the cat. Or play the cat and bring it all down.' : game.description;
+  const actions = isDetail ? gameControls(game) :
+    (cat ? btn('Find a lobby','game-lobbies',{id:'cat'},'gold','lobbies') +
+       btn('Play solo','play',{id:'cat',mode:'offline'},'glass','play') :
+       launchButton(game)) +
+    btn('Game details','detail',{id:game.id},'glass','info');
+  return `<article class="hero ${cat?'chase':''} tone-${accentFor(game.id)}">
     <img class="hero-art" src="${attr(imageFor(game,'hero'))}" alt="">
-    <div class="hero-body"><p class="eyebrow">${icon(isDetail ? 'gamepad' : 'flag')}${isDetail ? esc(game.category || 'Game') : 'Featured game'}</p>
-    <h2 class="hero-title">${esc(name)}</h2>${subtitle}<p class="hero-desc">${esc(game.description)}</p>
-    <div class="controls">${isDetail ? gameControls(game) : launchButton(game) + btn('Game details','detail',{id:game.id},'glass','info')}</div></div>
+    <div class="hero-body"><p class="eyebrow">${icon(isDetail ? 'gamepad' : 'spark')}${isDetail ? esc(game.category || 'Game') : 'Game spotlight'}</p>
+    <h2 class="hero-title">${cat?'Cat <em>&amp;</em> Mouse':esc(name)}</h2>${subtitle}<p class="hero-desc">${esc(intro)}</p>
+    <div class="controls">${actions}</div></div>
     ${!isDetail && rendered.length > 1 ? `<div class="hero-nav" aria-label="Featured games"><div class="dots">${rendered.map((id,i) => `<button class="dot" data-action="slide" data-index="${i}" aria-label="Feature ${attr(title(matches(id)))}" aria-pressed="${id===game.id}"></button>`).join('')}</div><button class="icon-button" data-action="previous" aria-label="Previous featured game">${icon('left')}</button><button class="icon-button" data-action="next" aria-label="Next featured game">${icon('right')}</button></div>` : ''}
   </article>`;
 }
@@ -203,11 +228,31 @@ function listing() {
     <div class="grid">${list.length ? list.map(card).join('') : `<div class="gallery-empty"><p>${query ? 'No games match your search.' : 'No games match this filter.'}</p><button class="text-button" data-action="reset">Show all games ${icon('arrow')}</button></div>`}</div>
     ${lifetime(state.counts?.hub,state.counts?.asOf,'across the hub')}</section>`;
 }
+function invitation() {
+  if (!guest() || hideInvitation) return '';
+  return `<aside class="account-invite"><span class="portrait portrait-0"></span>
+    <div><h2>Give your wins a home.</h2><p>Save favorites, track your Elo and earn portraits in ranked games.</p></div>
+    <div class="controls">${btn('Create account','account',{mode:'register'},'gold')}${btn('Continue as guest','close-invite',{},'glass')}
+    <button type="button" class="icon-button" data-action="close-invite" aria-label="Dismiss account invitation">${icon('close')}</button></div></aside>`;
+}
+function showcase() {
+  const picks = highlights.map(matches).filter(Boolean);
+  if(!picks.length) return '';
+  return `<section class="section"><div class="section-title"><h2>Featured games</h2>
+    <button class="text-button" data-action="browse">Browse all games ${icon('arrow')}</button></div>
+    <div class="showcase">${picks.map(game=>`<article>
+      <button class="show-detail" data-action="detail" data-id="${attr(game.id)}">
+        <img src="${attr(mediaPath(game.art) || imageFor(game))}" alt="">
+        <strong>${esc(title(game))}</strong>
+        <small>${esc(game.category)} · ${installed(game.id)?'Installed':multiplayer(game)?'Multiplayer':'Single player'}</small>
+      </button><button class="save-pick" data-action="favorite" data-id="${attr(game.id)}" aria-pressed="${favorite(game.id)}" aria-label="Favorite ${attr(title(game))}">${icon('heart')}</button>
+    </article>`).join('')}</div></section>`;
+}
 function library() {
   if (!games().length) return `<div class="notice"><p>The game catalog is unavailable.</p>${btn('Try again','reload',{},'','refresh')}</div>`;
   const featured = spotlights.map(matches).filter(Boolean);
   const game = featured[feature % (featured.length || 1)] || games()[0];
-  return (query ? '' : hero(game) + continueRow()) + listing();
+  return (query ? '' : hero(game) + invitation() + showcase() + continueRow()) + listing();
 }
 function details(game) {
   const shots = (game.screenshots || []).map(item => typeof item === 'string' ? {path:item} : item).filter(item => mediaPath(item.path || item.src));
@@ -215,7 +260,7 @@ function details(game) {
   return `<button class="text-button back-line" data-go="Library">${icon('back')} Back to library</button>${hero(game,true)}
     <div class="detail-grid"><article class="detail-card"><div class="section-title"><h2>About the game</h2><button class="chip" data-action="favorite" data-id="${attr(game.id)}" aria-pressed="${favorite(game.id)}">${icon('star')} ${favorite(game.id)?'Favorited':'Favorite'}</button></div>
     <div class="tags">${tags.map(label => `<span class="tag">${esc(label)}</span>`).join('')}</div>${game.requiresUser || game.requiresAccount || game.accountRequired ? '<p>A Catnmice account is required to play.</p>':''}
-    ${playsLocally(game) ? '<p>Play from the installed game. Open Multiplayer to join a room, or choose Host Lobby to host from this PC.</p>' : multiplayer(game) ? '<p>Join the official game or lobby to see available rooms and invites.</p>' : ''}
+    ${playsLocally(game) ? '<p>Play from the installed game. Choose Multiplayer to join, Host Lobby to play and host, or Manage server to monitor players and run a room in the background.</p>' : multiplayer(game) ? '<p>Join the official game or lobby to see available rooms and invites.</p>' : ''}
     ${game.offline && !playsLocally(game) ? '<p>Install the local game pack to play without a connection.</p>' : ''}</article>
     <article class="detail-card"><h2>Lifetime players</h2>${lifetime(state.counts?.games?.[game.id],state.counts?.asOf)}
     ${rankingIds.includes(game.id) ? btn('View rankings','show-rank',{id:game.id},'','rankings') : ''}</article></div>
@@ -306,7 +351,7 @@ function stopPublicServers() {
   lobbyRefreshTimer = undefined;
 }
 function rankings() {
-  return `<section class="panel"><div class="tools" aria-label="Select a ranked game">${rankingIds.filter(matches).map(id => `<button class="chip" data-action="rank" data-id="${id}" aria-pressed="${rankGame===id}">${esc(title(matches(id)))}</button>`).join('')}</div><div id="rank-result" role="status" aria-busy="true"><p>Loading leaderboard…</p></div></section>`;
+  return `<section class="panel"><div class="section-title"><div class="tools" aria-label="Select a ranked game">${rankingIds.filter(matches).map(id => `<button class="chip" data-action="rank" data-id="${id}" aria-pressed="${rankGame===id}">${esc(title(matches(id)))}</button>`).join('')}</div>${btn('All game rankings','community',{section:'rankings'},'glass','external')}</div><div id="rank-result" role="status" aria-busy="true"><p>Loading leaderboard…</p></div></section>`;
 }
 async function loadRankings() {
   const number = ++rankSequence, id = rankGame, box = $('#rank-result');
@@ -316,8 +361,14 @@ async function loadRankings() {
     const result = await host.invoke('rankings',{id});
     if (number !== rankSequence || !box.isConnected) return;
     if (!result || result.available === false || !Array.isArray(result.players)) throw new Error(result?.message || 'The official leaderboard is unavailable.');
+    const leaders = result.players.slice(0,3);
+    const podium = leaders.length===3?`<div class="podium">${[1,0,2].map(i=>{
+      const row = leaders[i];
+      return `<div data-place="${i+1}"><span>${icon('rankings')} #${i+1}</span>
+        <strong>${esc(row.displayName || row.username)}</strong><b>${esc(row.rating)} Elo</b></div>`;
+    }).join('')}</div>`:'';
     const table = result.players.length ? `<table class="ranking-table"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Elo</th><th scope="col">Matches</th>${id !== 'trashtactics' ? '<th scope="col">Tier</th>':''}</tr></thead><tbody>${result.players.map((p,i) => `<tr><td>${i+1}</td><td>${esc(p.displayName || p.username)}</td><td>${esc(p.rating)}${Number.isFinite(p.change) ? ` (${p.change>0?'+':''}${p.change})`:''}</td><td>${esc(p.games ?? '—')}</td>${id==='trashtactics'?'':`<td>${p.placementsRemaining>0?esc(p.placementsRemaining)+' placements left':esc(p.tier || '—')}</td>`}</tr>`).join('')}</tbody></table>` : '<p>No ranked matches have been recorded for this leaderboard.</p>';
-    box.innerHTML = `<div class="controls"><h2>${id==='cat'?'Ranked Survival Challenge':id==='bannerlands'?'1v1 ranked ladder':'1v1 leaderboard'}</h2></div>${result.season?'<p>Season '+esc(result.season)+'</p>':''}${table}<div class="controls">${btn('Open ranked play','community',{section:'ranked',id},'gold','rankings')}</div>`;
+    box.innerHTML = `<div class="controls"><h2>${id==='cat'?'Ranked Survival Challenge':id==='bannerlands'?'1v1 ranked ladder':'1v1 leaderboard'}</h2></div>${result.season?'<p>Season '+esc(result.season)+'</p>':''}${podium}${table}<div class="controls">${btn('Open ranked play','community',{section:'ranked',id},'gold','rankings')}</div>`;
   } catch(error) {
     if (number === rankSequence && box.isConnected) box.innerHTML = `<p>${esc(cleanError(error))}</p><div class="controls">${btn('Refresh leaderboard','refresh-rank',{},'','refresh')}</div>`;
   } finally {box.setAttribute('aria-busy','false');}
@@ -337,9 +388,14 @@ function downloads() {
     <section class="panel"><div class="section-title">${titleLine('Game packs',packs().length)}</div><div class="line-list">${packs().length ? packs().map(g=>`<div class="list-item"><img src="${attr(imageFor(g))}" alt=""><div class="item-main"><strong>${esc(title(g))}</strong><small>${installed(g.id)?'Installed':'Available to install'}${g.offline.bytes ? ' · '+fmt(Math.ceil(g.offline.bytes/1048576))+' MB':''}</small></div>${installed(g.id)?btn(playsLocally(g) ? 'Play' : 'Play Offline','play',{id:g.id,mode:'offline'},'','play'):btn('Install','install',{id:g.id},'','downloads')}${ids(state.rollbackAvailable).includes(g.id) ? btn('Restore previous version','rollback',{id:g.id}) : ''}</div>`).join(''):'<p>No game packs are available in this catalog.</p>'}</div></section>`;
 }
 function serverManager() {
-  const servers = (state.servers || []).filter(server => matches(server.id));
+  const servers = (state.servers || []).filter(server => matches(server.id)).sort((a,b)=>Number(b.running)-Number(a.running));
+  const active=servers.filter(s=>s.running).length;
   if (!servers.length) return '<section class="panel"><p>No game in this catalog has a server edition.</p></section>';
-  return `<p class="server-guide">Keep the launcher open and this PC awake while hosting.</p>` + servers.map(server => {
+  return `<div class="fleet-header"><div><h2>Your lobbies</h2><p>Start a server here to track players. Keep the launcher open and this PC awake.</p></div>
+    ${btn('View live lobbies','game-lobbies',{id:''},'glass','lobbies')}</div>
+    <div id="fleet">${fleetSummary(active,servers.length)}</div>
+    <div class="tools server-index">${servers.map(s=>btn(title(matches(s.id)),'host-jump',{id:s.id},s.running?'current':'')).join('')}</div>
+    <div class="host-grid">` + servers.map(server => {
     const game = matches(server.id);
     const id = attr(server.id);
     const draft = server.running ? server : serverDrafts.get(server.id) || server;
@@ -361,10 +417,123 @@ function serverManager() {
       : '<p>The hosting pack is not included in this catalog version.</p>';
     const diagnostics = server.running
       ? `<div class="controls">${btn('Server diagnostics','server-diagnostics',{id:server.id},'','server')}</div>` : '';
-    return `<section class="panel server-panel" id="server-${id}"><div class="section-title"><h2>${esc(title(game))}</h2><span class="server-status" data-server-status="${attr(server.status)}" role="status">${esc(serverStatusLabels[server.status] || 'Stopped')}</span></div>
-      ${setup}${server.message ? `<p class="server-message" role="status">${esc(server.message)}</p>` : ''}${invitation}${diagnostics}</section>`;
-  }).join('');
+    return `<section class="panel server-panel" id="server-${id}" tabindex="-1" data-running="${server.running}">
+      <div class="host-title"><img src="${attr(imageFor(game))}" alt="">
+        <div><h2>${esc(title(game))}</h2>
+          <small>${server.running?esc(server.name)+' · '+(server.visibility==='code'?'Private code':'Public listing'):server.installed?'Hosting pack installed':'Hosting pack required'}</small></div>
+        <span class="server-status" data-server-status="${attr(server.status)}" role="status">${esc(serverStatusLabels[server.status] || 'Stopped')}</span></div>
+      ${server.running?`<div id="metrics-${id}" class="room-report"><p>Reading host activity…</p></div>`:''}
+      ${server.message ? `<p class="server-message" role="status">${esc(server.message)}</p>` : ''}${invitation}
+      <div class="host-actions">${setup}${diagnostics}</div></section>`;
+  }).join('')+'</div>';
 }
+// Only retain anonymous samples during this visit to Hosting. Never persist
+// a player's name, or carry measurements over a restart or a missing sample.
+const hostHistory = new Map();
+let monitorTimer, monitorEpoch = 0;
+function stopMonitor() {
+  ++monitorEpoch;
+  clearTimeout(monitorTimer);
+  if (page !== 'Server Manager') hostHistory.clear();
+}
+function rememberSample(id, report) {
+  const {metrics, uptimeSeconds} = report;
+  if (!metrics || report.diagnosticsState !== 'live') {hostHistory.delete(id);return [];}
+  let rows = hostHistory.get(id) || [];
+  const last = rows.at(-1);
+  const uptime = metrics.uptimeSeconds ?? uptimeSeconds;
+  if (last && (last.uptime > uptime || last.t > metrics.sampledAt ||
+      metrics.sampledAt-last.t > 12000)) rows=[];
+  if (Number.isFinite(metrics.sampledAt) && rows.at(-1)?.t !== metrics.sampledAt)
+    rows.push({t:metrics.sampledAt, uptime, players:metrics.playerCount});
+  rows=rows.filter(r=>r.t>=metrics.sampledAt-60000).slice(-21);
+  hostHistory.set(id,rows);
+  return rows;
+}
+function occupancyChart(rows) {
+  const good=rows.filter(row=>Number.isFinite(row.players));
+  if (good.length<2) return '';
+  const peak=Math.max(...good.map(row=>row.players)), first=good[0].t, span=good.at(-1).t-first;
+  if (!span) return '';
+  const points=good.map(row=>[(2+196*(row.t-first)/span).toFixed(2),(37-34*row.players/Math.max(1,peak)).toFixed(2)].join(',')).join(' ');
+  return `<div class="occupancy-graph"><svg role="img" aria-label="Occupancy trend" viewBox="0 0 200 40" preserveAspectRatio="none">
+    <polygon points="2,40 ${points} 198,40" fill="currentColor" opacity=".12"/>
+    <polyline points="${points}" stroke="currentColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+    </svg><small>Peak ${fmt(peak)} · last ${Math.round(span/1000)}s</small></div>`;
+}
+function playerList(metrics) {
+  if (metrics.playerCount===0 && !metrics.players?.length) return '<p class="empty-roster">No players connected yet.</p>';
+  if (!metrics.players?.length) return '<p class="empty-roster">This host hasn’t reported player names. Check for a newer hosting pack in Downloads.</p>';
+  return `<ul class="host-roster">${metrics.players.map((p,i)=>{
+    const initial = Array.from(p.name || '?').find(ch=>/[\p{L}\p{N}]/u.test(ch))?.toUpperCase() || '?';
+    const line = [
+      p.host?'Host':'',
+      p.connected===false?'Reconnecting':p.connected===true?'Connected':'',
+      p.ready===true?'Ready':p.ready===false?'Not ready':'',
+      transportLabels[p.transport]||'',
+      Number.isFinite(p.fps)?fmt(p.fps)+' FPS':''
+    ].filter(Boolean).join(' · ');
+    return `<li data-presence="${p.connected===true?'on':p.connected===false?'off':'unknown'}">
+      <span aria-hidden="true">${esc(initial)}</span>
+      <div><strong>${esc(p.name || 'Player '+(i+1))}</strong><small>${esc(line)}</small></div>
+      ${Number.isFinite(p.rttMs)?`<b title="Player ping">${fmt(p.rttMs)} ms</b>`:''}</li>`;
+  }).join('')}</ul>`;
+}
+function roomReport(id,report) {
+  const rows=rememberSample(id,report);
+  const {diagnosticsState,metrics:m}=report;
+  if(diagnosticsState==='delayed') return '<p class="diagnostic-warning">Player updates delayed. Open diagnostics for the last sample.</p>';
+  if(!m || diagnosticsState!=='live') return '<p class="empty-roster">'+
+    (diagnosticsState==='offline'?'Host stopped.':diagnosticsState==='unavailable'?'No report from this host. Check its pack in Downloads.':'Waiting for the first host sample…')+'</p>';
+  const count=diagnosticValue(m.playerCount)+(m.maxPlayers?' / '+fmt(m.maxPlayers):'');
+  const phase=diagnosticLabel(m.phase)+(m.joinable===false?' · Closed':m.joinable===true?' · Joinable':'');
+  const sampleAge=Math.max(0,Math.round((report.sampleAgeMs || 0)/1000));
+  const ready=Number.isFinite(m.readyPlayers)?fmt(m.readyPlayers)+' ready':'';
+  const seats=Number.isFinite(m.maxPlayers)&&m.maxPlayers>0&&Number.isFinite(m.playerCount)
+    ? `<progress aria-label="Occupied seats" max="${m.maxPlayers}" value="${m.playerCount}"></progress>` : '';
+  return `<div class="room-body"><div class="room-metrics">
+    <div class="room-phase"><strong>${esc(phase)}</strong><small>Updated ${sampleAge ? sampleAge+'s ago' : 'just now'}</small></div>
+    ${diagnosticRows([['Occupied',count],['Queue',diagnosticValue(m.queuedPlayers)],['Uptime',diagnosticUptime(m.uptimeSeconds??report.uptimeSeconds)],['Tunnel RTT',diagnosticValue(m.tunnelRttMs,' ms')]])}
+    ${seats}${occupancyChart(rows)}
+    <div class="room-health">${[['PC',m.localStatus],['Tunnel',m.tunnelStatus],['Directory',m.directoryStatus]].map(([label,value])=>
+      `<span data-value="${attr(value)}">${label} · ${esc(diagnosticLabel(value))}</span>`).join('')}</div></div>
+    <div class="room-members"><div class="section-title"><h3>Players</h3><small>${ready}</small></div>${playerList(m)}</div></div>`;
+}
+function fleetSummary(active, total, reports = []) {
+  const live=reports.filter(r=>r.diagnosticsState==='live' && r.metrics);
+  function sum(key) {
+    if(!active) return '0';
+    if(live.length!==active || live.some(r=>!Number.isFinite(r.metrics[key])))return '—';
+    return fmt(live.reduce((n,r)=>n+r.metrics[key],0));
+  }
+  return diagnosticRows([['Running',active+' / '+total],['Occupied seats',sum('playerCount')],['In queues',sum('queuedPlayers')],['Live reports',live.length+' / '+active]],true);
+}
+function monitorServers() {
+  const epoch=monitorEpoch, servers=(state.servers || []).filter(s=>matches(s.id)), active=servers.filter(s=>s.running);
+  for(const id of hostHistory.keys()) if(!active.some(s=>s.id===id)) hostHistory.delete(id);
+  if(!host || !active.length) return;
+  async function update() {
+    if(page!=='Server Manager'||epoch!==monitorEpoch) return;
+    const reports=await Promise.all(active.map(async ({id})=>{
+      try{return await host.invoke('serverDiagnostics',{id}) || {diagnosticsState:'unavailable'};}
+      catch{return {diagnosticsState:'unavailable'};}
+    }));
+    if(page!=='Server Manager'||epoch!==monitorEpoch) return;
+    reports.forEach((report,i)=>{
+      const id=active[i].id, slot=document.getElementById('metrics-'+id);
+      if(!slot) return;
+      const scroll=slot.querySelector('.host-roster')?.scrollTop;
+      slot.innerHTML=roomReport(id,report);
+      const roster=slot.querySelector('.host-roster');
+      if(roster&&scroll) roster.scrollTop=scroll;
+    });
+    const summary=$('#fleet');
+    if(summary) summary.innerHTML=fleetSummary(active.length, servers.length, reports);
+    monitorTimer=setTimeout(update,3000);
+  }
+  void update();
+}
+
 const diagnosticValue = (value, unit = '') => Number.isFinite(value) ? fmt(value) + unit : '—';
 const diagnosticLabel = value => value ? value[0].toUpperCase() + value.slice(1) : '—';
 const transportLabels = {websocket:'WebSocket',poll:'Polling',events:'Event stream'};
@@ -429,6 +598,7 @@ function serverDiagnosticContent(report = {}, id = 'acornrally') {
       <td>${diagnosticValue(player.fps)}</td>
       <td>${esc(diagnosticLabel(player.loadState))}${Number.isFinite(player.loadMs) ? ` · ${diagnosticValue(player.loadMs, ' ms')}` : ''}</td>
     </tr>`).join('')}</tbody></table></div>` : `<p class="dialog-copy">${metrics.playerCount === 0 ? 'No players connected. Player ping appears after someone joins.' : 'Player connection details have not arrived yet.'}</p>`;
+  if(!rally && players.length) table = '<h3>Reported players</h3>'+playerList(metrics);
   return summary + freshness + delayed + highlights + `<p class="dialog-copy diagnostic-help">${rally ? 'Player ping is the average of measured player connections. ' : ''}Public tunnel latency is the host’s round trip through its public URL. A dash means no measurement is available yet.</p>
     ${diagnosticRows([
       ['Local host', diagnosticLabel(metrics.localStatus)],
@@ -466,6 +636,7 @@ function render() {
   if (active && view.contains(active)) {
     key = active.dataset.action ? Object.keys(active.dataset).map(k => '[data-'+k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())+'="'+CSS.escape(active.dataset[k])+'"]').join('') : '';
   }
+  stopMonitor();
   if (page !== 'Live Lobbies') stopPublicServers();
   if (detailId && matches(detailId)) view.innerHTML = details(matches(detailId));
   else if (page === 'Library') view.innerHTML = library();
@@ -474,7 +645,7 @@ function render() {
     renderPublicServers();
     if (!lobbyRefreshTimer) void loadPublicServers();
   }
-  else if (page === 'Server Manager') view.innerHTML=serverManager();
+  else if (page === 'Server Manager') {view.innerHTML=serverManager();monitorServers();}
   else if (page === 'Rankings') {view.innerHTML=rankings();loadRankings();}
   else if (page === 'Downloads') view.innerHTML=downloads();
   else if (page === 'Settings') view.innerHTML=settings();
@@ -555,7 +726,9 @@ function showServerDiagnostics(id) {
 function accounts() {
   const profiles = Array.isArray(state.profiles) ? state.profiles : [];
   const profilesList = profiles.length ? `<div class="profile-choices"><h3>Local profiles</h3><div class="choice-list">${profiles.map(p=>btn(profileName(p),'account',{mode:'switch',id:p.id},'',p.id===state.profile?.id ? 'check' : 'user')).join('')}</div></div>` : '';
-  showDialog('Player profiles',`<p class="dialog-copy">Use your Catnmice account to bring your profile and rankings into the hub.</p><div class="choice-list">${btn('Log In','account',{mode:'login'},'gold','user')}${btn('Create Profile','account',{mode:'register'},'','external')}${btn('Continue as Guest','account',{mode:'guest'},'','gamepad')}</div>${profilesList}
+  showDialog('Player profiles',`<div class="profile-banner"><span class="avatar" data-frame="${attr(state.profile?.border??'')}">${identityArt(state.profile)}</span><strong>${esc(profileName(state.profile))}</strong></div>
+    ${guest()?'':btn('Profile & rewards','community',{section:'profile'},'gold','user')}
+    <p class="dialog-copy">Use your Catnmice account to bring your profile and rankings into the hub.</p><div class="choice-list">${btn('Log In','account',{mode:'login'},'gold','user')}${btn('Create Profile','account',{mode:'register'},'','external')}${btn('Continue as Guest','account',{mode:'guest'},'','gamepad')}</div>${profilesList}
     <div class="profile-choices"><h3>Verified rankings</h3><p class="dialog-copy" id="verified-profile-note">Open the official Catnmice site in your default browser to authorize sharing your existing verified ranking identity with the launcher.</p><div class="choice-list"><button class="button" data-action="account" data-mode="verified" aria-describedby="verified-profile-note">${icon('external')} Use verified browser profile</button></div></div>`);
 }
 function browse() {
@@ -572,7 +745,7 @@ function onAction(el) {
       if(Number(el.dataset.expires)<=Date.now()){loadPublicServers();message('This listing expired. Choose an open server.');}
       else dispatch('joinPublicServer',{id,code:el.dataset.code});
       break;
-    case 'game-lobbies':lobbyGame=id;navigate('Live Lobbies');break;
+    case 'game-lobbies':lobbyGame=id;lobbyQuery='';navigate('Live Lobbies');break;
     case 'detail': navigate('Library',id);break;
     case 'quickplay': case 'replay': {
       const game = matches(id);
@@ -588,12 +761,18 @@ function onAction(el) {
       break;
     }
     case 'play': dispatch('play',{id,mode,action:kind});break;
+    case 'host-jump': {
+      const target=document.getElementById('server-'+id);
+      target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true});break;
+    }
     case 'server-manager':
       navigate('Server Manager');
       if(id)document.getElementById('server-'+id)?.scrollIntoView({block:'start'});
       break;
     case 'server-install': dispatch('install',{id,managed:true},'Hosting pack installation completed.');break;
-    case 'server-stop': dispatch('serverStop',{id});break;
+    case 'server-stop':
+      showDialog('Stop '+title(matches(id))+'?',`<p class="dialog-copy">Everyone in this lobby will disconnect.</p><div class="controls">${btn('Cancel','dismiss')}${btn('Stop server','confirm-stop',{id},'danger')}</div>`);break;
+    case 'confirm-stop': dialog.close();dispatch('serverStop',{id});break;
     case 'server-open': dispatch('serverOpen',{id});break;
     case 'server-diagnostics': showServerDiagnostics(id);break;
     case 'server-copy': dispatch('serverCopy',{id,kind},kind==='code'?'Join code copied.':'Join link copied.');break;
@@ -606,6 +785,10 @@ function onAction(el) {
       feature = action==='slide' ? Number(el.dataset.index) : (feature+total+(action==='next'?1:-1))%total;
       render();break;
     }
+    case 'close-invite':
+      hideInvitation=true;
+      try {window.localStorage.setItem('hub.invite.dismissed','1');} catch {}
+      $('.account-invite')?.remove(); $('.hero .controls button')?.focus({preventScroll:true});break;
     case 'browse': browse();break;
     case 'filter': filter = el.dataset.value;render();break;
     case 'reset': filter='All games';query='';$('#search').value='';render();break;
@@ -615,7 +798,7 @@ function onAction(el) {
     case 'ask-link': showDialog('Link guest activity',`<p class="dialog-copy">Count this device’s guest play under ${esc(profileName(state.profile))} when lifetime player totals sync.</p><div class="controls">${btn('Link activity','link',{},'gold','link')}${btn('Cancel','dismiss')}</div>`);break;
     case 'link': dialog.close();dispatch('linkGuest',{},'Guest activity linked.');break;
     case 'account': dialog.close();dispatch('account',id ? {mode,id} : {mode});break;
-    case 'community': dispatch('community',{section,id});break;
+    case 'community': if(dialog.open)dialog.close();dispatch('community',{section,id});break;
     case 'rank': rankGame=id;render();break;
     case 'show-rank': rankGame=id;navigate('Rankings');break;
     case 'refresh-rank': loadRankings();break;
@@ -676,3 +859,4 @@ window.addEventListener('online',updateChrome);
 window.addEventListener('focus',() => {if(host && !dialog.open) refresh().catch(e=>message(cleanError(e)));});
 if(typeof host?.onChange === 'function') host.onChange(() => refresh().catch(e=>message(cleanError(e))));
 refresh().catch(error => {view.innerHTML=`<div class="notice"><p>${esc(cleanError(error))}</p>${btn('Try again','reload')}</div>`;view.removeAttribute('aria-busy');});
+
