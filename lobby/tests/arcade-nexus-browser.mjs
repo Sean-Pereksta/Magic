@@ -28,17 +28,36 @@ fs.mkdirSync(output,{recursive:true});
 const firebase=String.raw`
 const fixture=globalThis.__fixture;
 const log=(op,ref)=>fixture.calls.push({op,path:ref?.path||'',at:performance.now()});
-const clean=value=>JSON.parse(JSON.stringify(value));
-const snap=ref=>({ref,id:ref.path.split('/').at(-1),exists:()=>Object.hasOwn(fixture.data,ref.path),data:()=>clean(fixture.data[ref.path])});
+const clean=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
+const snap=ref=>({ref,metadata:{hasPendingWrites:false},id:ref.path.split('/').at(-1),exists:()=>Object.hasOwn(fixture.data,ref.path),data:()=>clean(fixture.data[ref.path])});
 const matches=(data,f)=>{if(f.kind!=='where')return true;const value=data[f.field];if(f.operator==='==')return value===f.value;if(f.operator==='array-contains')return (value||[]).includes(f.value);if(f.operator==='in')return f.value.includes(value);if(f.operator==='<')return value<f.value;if(f.operator==='<=')return value<=f.value;if(f.operator==='>')return value>f.value;if(f.operator==='>=')return value>=f.value;return true;};
 const list=ref=>{const docs=Object.keys(fixture.data).filter(key=>key.startsWith(ref.path+'/')&&key.split('/').length===ref.path.split('/').length+1).map(key=>snap({path:key})).filter(doc=>(ref.filters||[]).every(f=>matches(doc.data(),f)));return {docs,empty:!docs.length,size:docs.length,forEach:callback=>docs.forEach(callback),docChanges:()=>[]};};
 const emit=()=>{for(const item of fixture.listeners)queueMicrotask(()=>item.callback(item.ref.kind==='doc'?snap(item.ref):list(item.ref)));};
 export const initializeApp=()=>({});
 export const getFirestore=()=>({});
-const auth={currentUser:fixture.authFailure?null:{uid:'fixture-auth-user'}};
+const member=(name,verified=true)=>({
+  uid:name?'fixture-user':'guest',email:name?name+'@example.test':null,isAnonymous:!name,emailVerified:!!name&&verified,
+  getIdTokenResult:async()=>({claims:{admin:name==='Sean'}}),
+  getIdToken:async()=>'fixture',async reload(){this.emailVerified=true;}
+});
+const auth={currentUser:fixture.authFailure?null:member(fixture.user)};
+let notify;
+const change=user=>{auth.currentUser=user;notify(user);return {user}};
 export const getAuth=()=>auth;
-export const signInAnonymously=async()=>{if(fixture.authFailure)throw new Error('Fixture authentication unavailable');return {user:auth.currentUser};};
-export const onAuthStateChanged=(_auth,callback)=>{queueMicrotask(()=>callback(auth.currentUser));return ()=>{};};
+export const signInAnonymously=async()=>{if(fixture.authFailure)throw new Error('Fixture authentication unavailable');return change(member(''));};
+export const onAuthStateChanged=(_auth,callback)=>{notify=callback;queueMicrotask(()=>callback(auth.currentUser));return ()=>{};};
+export const signOut=async()=>change(null);
+export const signInWithEmailAndPassword=async(_auth,email,password)=>{
+  if(email!=='tester@example.test'||password!=='fixture-password')throw Error('Wrong fixture login');
+  return change(member('Tester'));
+};
+export const createUserWithEmailAndPassword=async()=>change({...member('New',false),uid:'new-uid'});
+export const sendEmailVerification=async()=>{},sendPasswordResetEmail=async()=>{};
+export const EmailAuthProvider={credential:(email,password)=>password};
+export const reauthenticateWithCredential=async(user,password)=>{
+  if(password!=='fixture-password')throw Error('Wrong password');
+  return {user};
+};
 export const collection=(_db,...parts)=>({kind:'collection',path:parts.join('/')});
 export const doc=(_db,...parts)=>({kind:'doc',path:parts.join('/')});
 export const query=(ref,...filters)=>({...ref,filters});
@@ -48,6 +67,7 @@ export const orderBy=(field,direction)=>({kind:'order',field,direction});
 export const serverTimestamp=()=>Date.now();
 export const increment=value=>({__increment:value});
 export const getDoc=async ref=>{log('getDoc',ref);return snap(ref);};
+export const getDocFromServer=getDoc;
 export const getDocs=async ref=>{log('getDocs',ref);return list(ref);};
 export const getCountFromServer=async ref=>({data:()=>({count:list(ref).size})});
 function put(ref,patch,merge=true){const prior=fixture.data[ref.path]||{},value=merge?{...prior}:{};for(const [key,item] of Object.entries(patch)){value[key]=item?.__increment?Number(prior[key]||0)+item.__increment:item;}fixture.data[ref.path]=clean(value);emit();}
@@ -55,9 +75,9 @@ export const setDoc=async(ref,patch,options)=>{log('setDoc',ref);put(ref,patch,!
 export const updateDoc=async(ref,patch)=>{log('updateDoc',ref);put(ref,patch);};
 export const addDoc=async(ref,value)=>{const target={kind:'doc',path:ref.path+'/created-'+(++fixture.sequence)};log('addDoc',target);put(target,value,false);return {...target,id:target.path.split('/').at(-1)};};
 export const deleteDoc=async ref=>{log('deleteDoc',ref);delete fixture.data[ref.path];emit();};
-export const onSnapshot=(ref,callback)=>{log('onSnapshot',ref);const item={ref,callback};fixture.listeners.push(item);queueMicrotask(()=>callback(ref.kind==='doc'?snap(ref):list(ref)));return ()=>{fixture.listeners=fixture.listeners.filter(value=>value!==item);};};
+export const onSnapshot=(ref,callback,third)=>{if(typeof callback!=='function')callback=third;log('onSnapshot',ref);const item={ref,callback};fixture.listeners.push(item);queueMicrotask(()=>callback(ref.kind==='doc'?snap(ref):list(ref)));return ()=>{fixture.listeners=fixture.listeners.filter(value=>value!==item);};};
 export const runTransaction=async(_db,callback)=>{log('transaction');return callback({get:getDoc,update:(ref,patch)=>put(ref,patch),set:(ref,patch)=>put(ref,patch),delete:ref=>{delete fixture.data[ref.path];emit();}});};
-export const writeBatch=()=>({delete:ref=>{delete fixture.data[ref.path];},commit:async()=>emit()});
+export const writeBatch=()=>({set:(ref,data)=>put(ref,data,false),delete:ref=>{delete fixture.data[ref.path];},commit:async()=>emit()});
 `;
 
 const server=http.createServer((request,response)=>{
@@ -87,8 +107,8 @@ async function open({width=1440,height=1000,user='',saved='discover',reduced=fal
   contexts.push(context);
   await context.addInitScript(({user,saved,data,lowPower,authFailure,emptyLobbies})=>{
     if(lowPower)Object.defineProperty(navigator,'hardwareConcurrency',{value:2});
-    const users=Object.fromEntries(['Sean','Tester','Friend'].map((username,index)=>['users/'+username,{username,password:'fixture-password',displayName:username+' Arcade',wins:3-index,lastLogin:Date.now()-index*60000,createdAt:Date.now()-86400000,favoriteCategory:'Strategy',favoriteGames:['warrealms'],recentlyPlayed:[{key:'apestogetherstrong',playedAt:Date.now()}],gamePlayCounts:{apestogetherstrong:5,warrealms:2},avatar:'🐭'}]));
-    globalThis.__fixture={data:{...users,'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',host:'Friend',players:['Friend'],visibility:'public',createdAt:Date.now()},...data},calls:[],listeners:[],sequence:0};
+    const users=Object.fromEntries(['Sean','Tester','Friend'].map((username,index)=>['users/'+username,{username,chatAuthUid:'fixture-user',displayName:username+' Arcade',wins:3-index,lastLogin:Date.now()-index*60000,createdAt:Date.now()-86400000,favoriteCategory:'Strategy',favoriteGames:['warrealms'],recentlyPlayed:[{key:'apestogetherstrong',playedAt:Date.now()}],gamePlayCounts:{apestogetherstrong:5,warrealms:2},avatar:'🐭'}]));
+    globalThis.__fixture={user,data:{...users,'factionForgeAccounts/fixture-user':{username:user||'Tester',uid:'fixture-user',verified:true},'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',host:'Friend',players:['Friend'],visibility:'public',createdAt:Date.now()},...data},calls:[],listeners:[],sequence:0};
     globalThis.__fixture.authFailure=authFailure;if(emptyLobbies)delete globalThis.__fixture.data['lobbies/friend-room'];
     globalThis.__qa={longTasks:[],lcp:[],intervals:{},raf:0};
     try{new PerformanceObserver(list=>globalThis.__qa.longTasks.push(...list.getEntries().map(item=>({start:item.startTime,duration:item.duration})))).observe({type:'longtask',buffered:true});}catch{}
@@ -258,7 +278,7 @@ try{
     page=await open({user:'Tester'});await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');check('War Realms host cannot start with only one player',await page.locator('#startGameBtn').isDisabled());await page.context().close();
 
-    page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-auth-user',players:['Tester'],members:{'fixture-auth-user':'Tester'},visibility:'private',createdAt:Date.now()}}});
+    page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-user',players:['Tester'],members:{'fixture-user':'Tester'},visibility:'private',createdAt:Date.now()}}});
     await page.locator('[data-resume-iron="saved-campaign"]').waitFor();check('member saved Iron Thrones campaign remains available');
     check('saved campaign does not launch automatically',page.url().includes('/lobby/lobby.html'));
     await page.locator('[data-resume-iron="saved-campaign"]').click();await page.waitForURL('**/game/iron-throne/index.html?*');
@@ -286,15 +306,23 @@ try{
     await page.context().close();
 
     page=await open({width:390});
-    await page.locator('#accountButton').click();await page.locator('#loginUsername').fill('Tester');await page.locator('#loginPassword').fill('fixture-password');await page.locator('#loginSubmit').click();
+    await page.locator('#accountButton').click();await page.locator('#loginUsername').fill('tester@example.test');await page.locator('#loginPassword').fill('fixture-password');await page.locator('#loginSubmit').click();
     await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='Tester');
-    check('mobile login uses original account UI');
+    check('mobile email login opens the verified account');
     for(const view of ['singleplayer','multiplayer','profile']){await navigation(page,view);await measure(page,'mobile-'+view);}
     await page.locator('#editProfileBtn').click();await page.locator('#profileDisplayNameInput').fill('Updated Player');await page.locator('#saveProfileSubmit').click();
     await page.waitForFunction(()=>document.getElementById('profileName').textContent==='Updated Player');check('profile editor persists updated display name');
     await page.locator('#profileLogoutBtn').click();await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='Log In');check('logout restores guest account state');
-    await navigation(page,'discover');await page.locator('#cnmCreateProfile').click();await page.locator('#createUsername').fill('NewFixtureUser');await page.locator('#createPassword').fill('fixture-password');await page.locator('#createConfirm').fill('fixture-password');await page.locator('#createSubmit').click();
-    await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='NewFixtureUser');check('mobile signup uses original account creation flow');
+    await navigation(page,'discover');await page.locator('#cnmCreateProfile').click();await page.locator('#createEmail').fill('new@example.test');await page.locator('#createPassword').fill('fixture-password');await page.locator('#createConfirm').fill('fixture-password');await page.locator('#createSubmit').click();
+    await page.locator('#verified').waitFor();
+    check('pending email verification cannot select a name',!(await page.locator('#createUsername').isVisible()));
+    await page.locator('#verified').click();
+    await page.locator('#createUsername').fill('NewFixtureUser');await page.locator('#claim').click();
+    await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='NewFixtureUser');
+    check('mobile signup saves only a public profile',await page.evaluate(()=>{
+      const profile=__fixture.data['users/NewFixtureUser'];
+      return profile.chatAuthUid==='new-uid'&&!('password' in profile)&&!('email' in profile);
+    }));
     await page.context().close();
 
     page=await open({width:320,user:'Tester',saved:'profile'});

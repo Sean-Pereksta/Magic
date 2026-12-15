@@ -23,7 +23,7 @@ test('redesign retains the complete registry and every existing control id',()=>
 });
 
 test('redesign leaves launch, account, saves, invites and multiplayer handlers unchanged',()=>{
-  for(const name of ['launchGameUrl','playSingle','joinOnlineGame','openCreateLobby','createLobby','joinLobby','startGame','redirectStartedGame','toggleFavorite','addRecentGame','login','logout','showLinkedLobbyPrompt','renderProfile','listenToCurrentLobby','handleStartupLobbyState']){
+  for(const name of ['launchGameUrl','playSingle','joinOnlineGame','openCreateLobby','createLobby','joinLobby','startGame','redirectStartedGame','toggleFavorite','addRecentGame','restoreAccount','logout','showLinkedLobbyPrompt','renderProfile','listenToCurrentLobby','handleStartupLobbyState']){
     assert.equal(functionSource(upgraded,name),functionSource(shared,name),name);
   }
   for(const key of ['gh.username','gh.lastLobbyId','gh.staleLobbyCleanupId','gh.lastGameType','gh.lastTab','gh.nextRoute','gh.favorites','gh.recentGames'])assert.ok(upgraded.includes(key),key);

@@ -342,8 +342,22 @@ async function suite(rulesFile) {
     await yes(
       setDoc(doc(bob, "games_rogueduel/other-game/players/bob"), { gold: 1 }),
     );
-    for (const prefix of ["users/Bob", "gameStats/other-game"])
-      await yes(setDoc(doc(bob, prefix), { example: true }));
+    await yes(setDoc(doc(bob, "gameStats/other-game"), { example: true }));
+    if (rulesFile === "firestore.rules") {
+      await no(setDoc(doc(bob, "users/Bob"), { example: true }));
+      await env.withSecurityRulesDisabled(async context => {
+        const db=context.firestore(), binding={uid:"bob",username:"Bob",verified:true};
+        await setDoc(doc(db,"factionForgeAccounts/bob"),binding);
+        await setDoc(doc(db,"factionForgeNames/Bob"),binding);
+        await setDoc(doc(db,"users/Bob"),{username:"Bob",chatAuthUid:"bob"});
+      });
+      const verified=env.authenticatedContext("bob",{email_verified:true,firebase:{sign_in_provider:"password"}}).firestore();
+      await yes(updateDoc(doc(verified,"users/Bob"),{example:true}));
+      await no(updateDoc(doc(alice,"users/Bob"),{example:false}));
+    } else {
+      // Historical, standalone Mount Online compatibility fixture only.
+      await yes(setDoc(doc(bob, "users/Bob"), { example: true }));
+    }
     await env.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "lobbies/other-game"), {
         gameType: "regression",

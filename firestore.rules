@@ -277,7 +277,7 @@ service cloud.firestore {
       let after=raw < 0 ? 0 : raw;
       let uid=turncraftParticipant(lobby,username);
       return isAuthed() && lobby.gameType == 'turncraft' && lobby.turncraftVersion == 1 && lobby.status == 'finished'
-        && uid != '' && lobby.members[uid] == username
+        && uid == request.auth.uid && lobby.members[uid] == username
         && lobby.turncraftPlayers[uid].name == username
         && (!ranked || lobby.turncraftSeats.size() == 2 && lobby.turncraftResult.players.size() == 2
           && lobby.settings.maxPlayers == 2 && lobby.settings.get('fillAi',false) == false)
@@ -311,19 +311,20 @@ service cloud.firestore {
             && next.get('highestMMR',1000) == old.get('highestMMR',1000)
             && next.get('provisionalMatchesRemaining',10) == old.get('provisionalMatchesRemaining',10));
     }
-    function turncraftMatchProfileUpdate(username,old,next) {
+    function turncraftMatchProfileUpdate(username,next) {
       let id=next.get('lastMatchId','');
       let path=/databases/$(database)/documents/users/$(username)/turncraftHistory/$(id);
-      let receipt=getAfter(path).data;
-      return id is string && id.size() >= 1 && id.size() <= 100 && !exists(path)
-        && turncraftReceipt(username,id,receipt) && turncraftStatsDelta(old,next,receipt);
+      // A fresh receipt must be created in this same atomic write. Its only
+      // create rule validates the match and the exact before/after stats.
+      // Repeating both expensive validations here exceeds the rules budget.
+      return id is string && id.size() >= 1 && id.size() <= 100 && !exists(path) && existsAfter(path);
     }
     function turncraftProfileUpdate(username) {
       let old = resource.data.get('gameStats', {}).get('turncraft', {});
       let next = request.resource.data.get('gameStats', {}).get('turncraft', {});
       return next is map && old is map
         && (next == old || (next.diff(old).affectedKeys().hasOnly(['campaign','survival','achievements'])
-          && turncraftPersonalProgress(next)) || turncraftMatchProfileUpdate(username,old,next));
+          && turncraftPersonalProgress(next)) || turncraftMatchProfileUpdate(username,next));
     }
 
     function isGridboundPersistentCreate() {
@@ -569,11 +570,50 @@ service cloud.firestore {
         }
       }
     }
+    // The existing game servers already use these two immutable ownership indexes.
+    function verifiedPlayer() {
+      return isAuthed() && request.auth.token.get('email_verified',false) == true
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function hubReady() {
+      return exists(/databases/$(database)/documents/hubConfig/profilesV2);
+    }
+    function ownsHandle(name) {
+      let a = get(/databases/$(database)/documents/factionForgeAccounts/$(request.auth.uid)).data;
+      return verifiedPlayer() && a.verified == true && a.username == name
+        && get(/databases/$(database)/documents/factionForgeNames/$(name)).data.uid == request.auth.uid;
+    }
+    function accountCreatedWith(name) {
+      let path = /databases/$(database)/documents/factionForgeAccounts/$(request.auth.uid);
+      return verifiedPlayer() && !exists(path) && getAfter(path).data.username == name;
+    }
+    function freshAccount(uid,name) {
+      let byName = /databases/$(database)/documents/factionForgeNames/$(name);
+      let profile = /databases/$(database)/documents/users/$(name);
+      let lower = name.lower();
+      let reservation = /databases/$(database)/documents/hubHandles/$(lower);
+      return verifiedPlayer() && uid == request.auth.uid && hubReady()
+        && name.matches('^[A-Za-z][A-Za-z0-9_]{2,23}$')
+        && !(lower in ['admin','administrator','guest','system','support','catnmice','moderator','sean'])
+        && request.resource.data == {'uid':uid,'username':name,'verified':true}
+        && !exists(byName) && !exists(profile) && !exists(reservation)
+        && getAfter(byName).data == request.resource.data
+        && getAfter(reservation).data.username == name
+        && getAfter(profile).data.chatAuthUid == uid;
+    }
     match /factionForgeAccounts/{uid} {
       allow get: if isAuthed() && request.auth.uid == uid;
-      allow list, write: if false;
+      allow create: if freshAccount(uid,request.resource.data.username);
     }
-    match /factionForgeNames/{username} { allow read, write: if false; }
+    match /factionForgeNames/{username} {
+      allow create: if accountCreatedWith(username)
+        && request.resource.data == {'uid':request.auth.uid,'username':username,'verified':true};
+    }
+    match /hubHandles/{lower} {
+      allow create: if accountCreatedWith(request.resource.data.username)
+        && lower == request.resource.data.username.lower()
+        && request.resource.data.keys().hasOnly(['username']);
+    }
     match /factionForgeLobbySessions/{lobbyId} { allow read, write: if false; }
     match /factionForgeProfiles/{uid} {
       allow get: if isAuthed() && request.auth.uid == uid;
@@ -594,27 +634,24 @@ service cloud.firestore {
         'factionForge','factionForgeUid','forgeDust','forgeTier','troopCards',
         'campaignProgress','ownerUid','authUid','turncraft','turncraftMMR','turncraftStats'];
     }
-    function forgeBoundOwner(username) {
-      return !exists(/databases/$(database)/documents/factionForgeNames/$(username))
-        || get(/databases/$(database)/documents/factionForgeNames/$(username)).data.uid == request.auth.uid;
-    }
     // Ranked Trash Tactics standings and settlement receipts are written by the trusted match server.
     match /trashTacticsRankedResults/{matchId} { allow read, write: if false; }
 
     match /users/{userId} {
-      allow read: if isAuthed();
-      // Keep existing unrelated profile fields compatible; migrated usernames
-      // become owner-only. TurnCraft personal progress is client-written;
-      // competitive ratings stay protected by turncraftProfileUpdate().
-      allow create: if isAuthed() && forgeBoundOwner(userId)
-        && turncraftProfileCreate()
-        && !request.resource.data.get('gameStats', {}).keys().hasAny(['trashTactics'])
-        && !request.resource.data.keys().hasAny(forgeProtectedProfileFields());
-      allow update: if isAuthed() && forgeBoundOwner(userId)
+      // A Firestore query cannot redact individual fields. Only open the directory
+      // after the Admin SDK has removed every legacy login secret.
+      allow get: if isAuthed() && (resource == null || !('password' in resource.data));
+      allow list: if isAuthed() && hubReady();
+      allow create: if accountCreatedWith(userId) && request.resource.data == {
+        'username':userId, 'displayName':userId, 'chatAuthUid':request.auth.uid,
+        'createdAt':request.time, 'lastLogin':request.time
+      };
+      allow update: if ownsHandle(userId)
+        && !request.resource.data.keys().hasAny(['password','email','passwordHash'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username','chatAuthUid','createdAt','verified','admin','roles','ranked'])
         && turncraftProfileUpdate(userId)
         && !request.resource.data.get('gameStats', {}).diff(resource.data.get('gameStats', {})).affectedKeys().hasAny(['trashTactics'])
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(forgeProtectedProfileFields());
-      allow delete: if false;
 
       // Read the old per-device location only for that Firebase Auth identity.
       match /tiny_troops_profiles/{saveName} {
@@ -626,7 +663,7 @@ service cloud.firestore {
         function forgeProfilePath() { return /databases/$(database)/documents/users/$(userId)/factionForge/profile; }
         function validForgeAccountSave() {
           let d=request.resource.data;
-          return isAuthed() && saveId == 'profile' && d.schemaVersion == 1
+          return ownsHandle(userId) && saveId == 'profile' && d.schemaVersion == 1
             && d.username == userId && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
             && d.forgeDust is int && d.forgeDust >= 0 && d.troops is map && d.troops.size() == 32
             && d.campaign is map && d.campaign.missions is map && d.campaign.missions.size() <= 30
@@ -639,7 +676,7 @@ service cloud.firestore {
         }
         function validForgeAccountReceipt(kind,id) {
           let d=request.resource.data;
-          return isAuthed() && saveId == 'profile' && d.uid == getAfter(forgeProfilePath()).data.uid && (
+          return ownsHandle(userId) && saveId == 'profile' && d.uid == getAfter(forgeProfilePath()).data.uid && (
             (kind == 'results' && d.id == id && d.mode in ['campaign','bot','endless'] && d.won is bool
               && d.completedAt is int && d.completedAt >= 0 && d.forgeDust is int && d.forgeDust >= 0
               && d.cards is list && d.unlocks is list && d.stars is int && d.stars >= 0 && d.stars <= 3
@@ -660,26 +697,26 @@ service cloud.firestore {
               && d.keys().hasOnly(['id','matchId','uid','mode','missionId','round','cards','completedAt']))
           );
         }
-        allow get: if isAuthed() && saveId == 'profile';
+        allow get: if ownsHandle(userId) && saveId == 'profile';
         allow create, update: if validForgeAccountSave();
         allow list, delete: if false;
         match /{kind}/{id} {
-          allow read: if isAuthed() && saveId == 'profile' && kind in ['results','upgrades','purchases','rounds'];
+          allow read: if ownsHandle(userId) && saveId == 'profile' && kind in ['results','upgrades','purchases','rounds'];
           allow create: if validForgeAccountReceipt(kind,id);
           allow update, delete: if false;
         }
       }
       match /turncraftHistory/{id} {
-        allow read: if isAuthed();
-        allow create: if turncraftReceipt(userId,id,request.resource.data)
+        allow read: if ownsHandle(userId);
+        allow create: if ownsHandle(userId) && turncraftReceipt(userId,id,request.resource.data)
           && getAfter(/databases/$(database)/documents/users/$(userId)).data.gameStats.turncraft.lastMatchId == id
           && turncraftStatsDelta(get(/databases/$(database)/documents/users/$(userId)).data.get('gameStats',{}).get('turncraft',{}),
             getAfter(/databases/$(database)/documents/users/$(userId)).data.gameStats.turncraft,request.resource.data);
         allow update, delete: if false;
       }
       match /turncraftPending/{id} {
-        allow read: if isAuthed();
-        allow create: if isAuthed() && request.resource.data.lobbyId == id && request.resource.data.username == userId
+        allow read: if ownsHandle(userId);
+        allow create: if ownsHandle(userId) && request.resource.data.lobbyId == id && request.resource.data.username == userId
           && request.resource.data.createdAt is int && request.resource.data.createdAt >= 0
           && request.resource.data.keys().hasOnly(['lobbyId','username','createdAt'])
           && get(/databases/$(database)/documents/lobbies/$(id)).data.gameType == 'turncraft'
@@ -687,14 +724,14 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/lobbies/$(id)).data.status in ['waiting','started','finished']
           && turncraftParticipant(get(/databases/$(database)/documents/lobbies/$(id)).data,userId) != '';
         allow update: if false;
-        allow delete: if isAuthed() && (existsAfter(/databases/$(database)/documents/users/$(userId)/turncraftHistory/$(id))
+        allow delete: if ownsHandle(userId) && (existsAfter(/databases/$(database)/documents/users/$(userId)/turncraftHistory/$(id))
           || !exists(/databases/$(database)/documents/lobbies/$(id))
           || get(/databases/$(database)/documents/lobbies/$(id)).data.status == 'closed'
           || turncraftParticipant(get(/databases/$(database)/documents/lobbies/$(id)).data,userId) == '');
       }
       match /turncraftSoloHistory/{id} {
-        allow read: if isAuthed();
-        allow create: if isAuthed() && request.resource.data.username == userId && request.resource.data.id == id
+        allow read: if ownsHandle(userId);
+        allow create: if ownsHandle(userId) && request.resource.data.username == userId && request.resource.data.id == id
           && request.resource.data.mode in ['campaign','survival'] && request.resource.data.outcome in ['win','loss']
           && request.resource.data.factionId in ['frontier','ascendant','brood']
           && request.resource.data.difficulty in ['easy','medium','hard','pro']
@@ -706,8 +743,8 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /turncraftSaves/{id} {
-        allow get: if isAuthed() && id == 'active';
-        allow create, update: if isAuthed() && id == 'active' && request.resource.data.username == userId
+        allow get: if ownsHandle(userId) && id == 'active';
+        allow create, update: if ownsHandle(userId) && id == 'active' && request.resource.data.username == userId
           && (request.resource.data.packed == null || request.resource.data.packed is string && request.resource.data.packed.size() <= 850000)
           && request.resource.data.savedAt is int && request.resource.data.savedAt >= 0
           && (request.resource.data.get('completedRunId',null) == null || request.resource.data.completedRunId is string && request.resource.data.completedRunId.size() <= 100)
@@ -734,7 +771,7 @@ service cloud.firestore {
       // Preserve legacy username-scoped saves for the other hub games. The
       // explicitly validated game paths are excluded because allows combine by OR.
       match /{subcollection}/{document=**} {
-        allow read, write: if isAuthed()
+        allow read, write: if ownsHandle(userId)
           && !(subcollection in ['factionForge','turncraftHistory','turncraftSoloHistory','turncraftSaves','turncraftPending','tiny_troops_profiles','bibleGameResults']);
       }
     }
@@ -1589,9 +1626,11 @@ service cloud.firestore {
     }
 
 
-    // Keep the existing hub's username-based invitations for other games.
     match /lobbyInvites/{inviteId} {
-      allow read, create, update, delete: if isAuthed();
+      allow read, delete: if ownsHandle(resource.data.toUsername) || ownsHandle(resource.data.fromUsername);
+      allow create, update: if ownsHandle(request.resource.data.fromUsername)
+        && get(/databases/$(database)/documents/lobbies/$(request.resource.data.lobbyId)).data.host == request.resource.data.fromUsername
+        && (resource == null || resource.data.fromUsername == request.resource.data.fromUsername);
     }
 
     match /gameStats/{gameId} {
@@ -1603,7 +1642,7 @@ service cloud.firestore {
     // after the same 24-hour retention window used by the client.
     match /chat/{messageId} {
       allow read: if isAuthed();
-      allow create: if isAuthed()
+      allow create: if ownsHandle(request.resource.data.username)
         && request.resource.data.username is string
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 500
@@ -1619,9 +1658,11 @@ service cloud.firestore {
     match /privateChat/{messageId} {
       allow read: if isAuthed()
         && request.auth.uid in resource.data.participantUids;
-      allow create: if isAuthed()
+      allow create: if ownsHandle(request.resource.data.username)
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.recipientUid is string
+        && get(/databases/$(database)/documents/factionForgeNames/$(request.resource.data.privateTo)).data.uid == request.resource.data.recipientUid
+        && request.resource.data.recipientUid in request.resource.data.participantUids
         && request.resource.data.participantUids is list
         && request.resource.data.participantUids.size() == 2
         && request.auth.uid in request.resource.data.participantUids

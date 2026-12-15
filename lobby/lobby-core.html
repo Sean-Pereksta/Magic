@@ -416,6 +416,7 @@
 <script src="./lobby-showcase.js?v=7-fortune"></script>
 <script src="./assets/game-artwork.js?v=21-stonefall"></script>
 <script src="./lobby-artwork.js?v=2"></script>
+  <link rel="stylesheet" href="./player-account.css?v=1">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to games</a>
@@ -508,7 +509,11 @@
         </aside>
       </div>
 
-      <div class="section-head"><div><div class="section-title">Top Players</div><div class="section-sub">Current win leaders across the hub.</div></div></div>
+      <div class="section-head"><div><div class="section-title">Top Players</div><div class="section-sub" id="ladderCaption">Each ranked game has its own Elo standings.</div></div>
+        <select id="ladderGame" class="select" style="width:auto;max-width:100%" aria-label="Choose leaderboard">
+          <option value="trash">Trash Tactics · Elo</option><option value="forge">Faction Forge · Elo</option><option value="wins">All games · Recorded wins</option>
+        </select>
+      </div>
       <div id="leaderboardEntries" class="game-grid"></div>
 
       <section id="onlineWorldSection">
@@ -543,9 +548,9 @@
 
     <section id="view-profile" class="view">
       <div id="profileGuest" class="empty-state">
-        <div class="big">👤</div><h2 style="margin:0 0 7px;color:var(--ink)">Create your Game Hub profile</h2>
+        <div class="big">👤</div><h2 style="margin:0 0 7px;color:var(--ink)">Your Catnmice account</h2>
         <p>Log in or create a user to save favorites, recent games, and profile details.</p>
-        <button id="profileLoginBtn" class="btn">Log In or Create User</button>
+        <button id="profileLoginBtn" class="btn">Sign in or join</button>
       </div>
 
       <div id="profileContent" hidden>
@@ -564,12 +569,16 @@
           <div style="position:relative;z-index:1;display:flex;gap:8px;flex-wrap:wrap"><button id="editProfileBtn" class="btn ghost-light">Edit Profile</button><button id="profileLogoutBtn" class="btn ghost-light">Logout</button></div>
         </div>
 
+        <div class="player-strip">
+          <span class="verified-tag">✓ Verified email</span><strong id="profileHandle"></strong>
+          <button id="profileReset" class="btn ghost-light small">Reset password</button>
+        </div>
         <section id="adminMembersPanel" class="card card-pad" style="margin-top:18px" hidden aria-labelledby="adminMembersTitle">
           <h2 id="adminMembersTitle" class="section-title" style="font-size:1.15rem">Admin · Members</h2>
           <p class="help">View registered members and recorded activity. Play totals count launches recorded by the lobby; older activity and games opened elsewhere may be missing.</p>
           <div id="adminMembersLocked">
-            <p>Confirm Sean's password to view member activity for this session.</p>
-            <label class="label" for="adminPassword">Sean's password</label>
+            <p>Confirm your account password to view member activity for this session.</p>
+            <label class="label" for="adminPassword">Account password</label>
             <input id="adminPassword" class="field" type="password" autocomplete="current-password" />
             <button id="adminUnlock" class="btn" style="margin-top:10px">Unlock member dashboard</button>
           </div>
@@ -589,7 +598,7 @@
         <div class="profile-layout">
           <div>
             <div class="card card-pad">
-              <div class="section-title" style="font-size:1.05rem">Game Ranks</div>
+              <div class="section-title" style="font-size:1.05rem">Game ratings</div><p class="help">Each game has its own rating. Game records are tracked separately from server-ranked matches.</p>
               <div id="profileRanks" class="rank-grid"></div>
             </div>
             <div class="card card-pad" style="margin-top:18px">
@@ -618,39 +627,59 @@
 
   <div id="modalLayer" class="modal-layer" hidden>
     <div id="accountGateModal" class="modal" hidden>
-      <div class="modal-head"><div class="modal-title">Create a user to join multiplayer</div><button class="modal-close" data-close-modal>×</button></div>
+      <div class="modal-head"><div class="modal-title">Sign in to join multiplayer</div><button class="modal-close" data-close-modal>×</button></div>
       <div class="modal-body">
         <div style="font-size:2.3rem;margin-bottom:10px">🎮</div>
-        <p style="line-height:1.55;color:var(--muted);margin:0">You can browse public lobbies as a guest. Create a user or log in to join, host, receive invitations, save favorites, and use your profile.</p>
+        <p style="line-height:1.55;color:var(--muted);margin:0">You can browse public lobbies as a guest. Verify your email and choose a player name to join, host, receive invitations, save favorites, and use your profile.</p>
       </div>
       <div class="modal-foot">
         <button id="gateNotNow" class="btn secondary">Not Right Now</button>
         <button id="gateLogin" class="btn secondary">Log In</button>
-        <button id="gateCreate" class="btn">Okay — Create User</button>
+        <button id="gateCreate" class="btn">Create account</button>
       </div>
     </div>
 
     <div id="accountModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" hidden>
-      <div class="modal-head"><div id="accountModalTitle" class="modal-title">Your Game Hub Profile</div><button class="modal-close" data-close-modal aria-label="Close profile prompt">×</button></div>
+      <div class="modal-head"><div id="accountModalTitle" class="modal-title">Catnmice account</div><button class="modal-close" data-close-modal aria-label="Close profile prompt">×</button></div>
       <div class="modal-body">
-        <div class="account-tabs">
-          <button id="showLoginTab" class="account-tab active">Log In</button>
-          <button id="showCreateTab" class="account-tab">Create Profile</button>
+        <div class="player-intro">
+          <img src="./assets/catnmice-mark.svg" alt="" width="56" height="56">
+          <div><strong>One player. Every device.</strong><p>Keep your favorites, invites and competitive records together.</p></div>
         </div>
-        <div id="loginPane">
-          <div class="form-row"><label class="label" for="loginUsername">Username</label><input id="loginUsername" class="field" autocomplete="username" /></div>
-          <div class="form-row"><label class="label" for="loginPassword">Password</label><input id="loginPassword" class="field" type="password" autocomplete="current-password" aria-describedby="loginPasswordWarning" /><div id="loginPasswordWarning" class="help">Please do not use your normal passwords. Choose a unique password just for Game Hub.</div></div>
-          <button id="loginSubmit" class="btn block">Log In</button>
+        <div id="accountTabs" class="account-tabs">
+          <button id="showLoginTab" class="account-tab active">Sign in</button>
+          <button id="showCreateTab" class="account-tab">Join Catnmice</button>
         </div>
-        <div id="createPane" hidden>
-          <p style="margin:0 0 16px;line-height:1.55"><strong style="color:var(--brand)">No email required!</strong><br>Create an optional profile to save favorites, recent games, and your profile details.</p>
-          <div class="form-row"><label class="label" for="createUsername">Username</label><input id="createUsername" class="field" autocomplete="off" /></div>
-          <div class="form-row"><label class="label" for="createPassword">Password</label><input id="createPassword" class="field" type="password" autocomplete="new-password" aria-describedby="createPasswordWarning" /><div id="createPasswordWarning" class="help">Please do not use your normal passwords. Choose a unique password just for Game Hub.</div></div>
-          <div class="form-row"><label class="label" for="createConfirm">Confirm Password</label><input id="createConfirm" class="field" type="password" autocomplete="new-password" /></div>
-          <button id="createSubmit" class="btn block" style="margin-top:13px">Create Profile</button>
+        <form id="loginPane">
+          <div class="form-row"><label class="label" for="loginUsername">Email address</label><input type="email" id="loginUsername" class="field" autocomplete="username" required /></div>
+          <div class="form-row"><label class="label" for="loginPassword">Password</label><input id="loginPassword" class="field" type="password" autocomplete="current-password" required /></div>
+          <button id="loginSubmit" class="btn block">Sign in</button>
+          <button id="resetPassword" type="button" class="account-link">Email me a password reset</button>
+        </form>
+        <form id="createPane" hidden>
+          <div class="form-row"><label class="label" for="createEmail">Private email address</label><input id="createEmail" type="email" class="field" autocomplete="username" required /></div>
+          <div class="form-row"><label class="label" for="createPassword">New password</label><input id="createPassword" class="field" type="password" minlength="12" autocomplete="new-password" required /><div class="help">Use at least 12 characters. Choose a new password you’ve never used elsewhere.</div></div>
+          <div class="form-row"><label class="label" for="createConfirm">Confirm password</label><input id="createConfirm" class="field" type="password" autocomplete="new-password" required /></div>
+          <button id="createSubmit" class="btn block">Create account &amp; verify email</button>
+        </form>
+        <div id="verifyPane" hidden>
+          <strong>Check your inbox</strong>
+          <p>Open the verification link sent to <b id="verifyAddress"></b>, then come back to choose your player name.</p>
+          <button id="verified" class="btn block">I’ve verified my email</button>
+          <button id="resend" class="account-link">Resend verification</button>
         </div>
-        <button class="btn secondary block" data-close-modal style="margin-top:13px">Continue as guest</button>
-        <div id="accountMessage" class="message"></div>
+        <form id="handlePane" hidden>
+          <strong class="verified-tag">✓ Email verified</strong>
+          <div class="form-row"><label class="label" for="createUsername">Public player name</label><input id="createUsername" class="field" maxlength="24" autocomplete="off" required /><p class="help">Start with a letter. Use 3–24 letters, numbers or underscores. Your player name is permanent. You can edit your display name later.</p></div>
+          <button id="claim" class="btn block">Finish my profile</button>
+        </form>
+        <details class="account-note"><summary>Already had a username?</summary>
+          <p>Old passwords have been retired. Create a new email login and verify it. To keep an old name and saves, contact the site operator before choosing a new name. Ownership is checked separately.</p>
+          <div id="linkInfo" hidden>Share this player ID privately with the operator. <code id="linkUid"></code><button class="account-link" id="checkLink">Check for my linked profile</button></div>
+        </details>
+        <div id="accountMessage" class="message" role="status"></div>
+        <button class="btn secondary block" id="accountGuest">Continue as guest</button>
+
       </div>
     </div>
 
@@ -737,12 +766,13 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import {
-      getFirestore, collection, addDoc, doc, setDoc, updateDoc, onSnapshot,
+      getFirestore, getDocFromServer, writeBatch, collection, addDoc, doc, setDoc, updateDoc, onSnapshot,
       query, where, getDoc, getDocs, deleteDoc, limit, runTransaction,
       serverTimestamp, getCountFromServer, orderBy, increment
     } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
+    import { playerSession, validHandle, registration, accountError } from "./player-account.mjs";
     import { firebaseConfig } from "./firebase-config.mjs";
     import { memberActivity, filterMembers } from "./lobby-admin-members.mjs";
     import { trashTacticsRank } from "../game/trash-tactics/rank-tiers.mjs";
@@ -906,9 +936,9 @@
 
     let authUser=null;
     const initialParams=new URLSearchParams(location.search);
-    let username=(initialParams.get("username") || read(SK.user) || "").trim();
+    let username="";
     let currentUserData=null;
-    let seanAdminUnlocked=false,adminMembers=[],adminMembersLoaded=false,adminLoadSeq=0;
+    let adminUnlocked=false,adminMembers=[],adminMembersLoaded=false,adminLoadSeq=0;
     let currentLobbyId=null;
     let currentLobbyData=null;
     let inviteTargetLobbyId=null;
@@ -1044,7 +1074,11 @@
       const crown=Number.isFinite(crownElo)?crownRank(crownElo):["👑","Unranked"];
       const chess=Number.isFinite(chessElo)?tierFor(chessElo,CHESS_RANKS):[0,"♛","Unranked"];
       const bible=Number.isFinite(bibleElo)?tierFor(bibleElo,BIBLE_RANKS):[0,"📖","Unranked"];
+      const extra=Object.entries(bundle?.base?.ranked||{}).filter(([,record])=>Number.isSafeInteger(record?.rating)).map(([key,record])=>({
+        game:GAME_BY_KEY[key]?.title||key,emoji:"◆",title:"Ranked",elo:record.rating,color:"#159e91",record
+      }));
       return [
+        ...extra,
         {game:"Faction Forge",emoji:crown[0],title:crown[1],elo:Number.isFinite(crownElo)?Math.round(crownElo):null,color:"#b45309"},
         {game:"Chess Warlord",emoji:chess[1],title:chess[2],elo:Number.isFinite(chessElo)?Math.round(chessElo):null,color:"#2563eb"},
         {game:"Bible Game",emoji:bible[1],title:bible[2],elo:Number.isFinite(bibleElo)?Math.round(bibleElo):null,color:"#7c3aed"},
@@ -1052,7 +1086,16 @@
       ];
     }
     function renderRankCards(target,bundle){
-      target.innerHTML=ranksForBundle(bundle).map(rank=>`<div class="rank-card" style="--rank:${rank.color}"><div class="rank-game">${escapeHtml(rank.game)}</div><div class="rank-title">${rank.emoji} ${escapeHtml(rank.title)}</div><div class="rank-elo">${rank.elo===null?"No games recorded":`${rank.elo} ELO`}</div></div>`).join("");
+      const stats=bundle?.base?.gameStats?.trashTactics;
+      const detail=rank=>{
+        const forge=rank.game==="Faction Forge", trash=rank.game==="Trash Tactics";
+        if(rank.record)return Number(rank.record.games||0)+" matches";
+        if(!forge&&!trash)return "Game record";
+        const change=forge?bundle?.base?.crowncouncilLastDelta:stats?.lastDelta;
+        const record=trash&&stats?.games?[stats.wins,stats.losses,stats.draws].map(n=>Number(n)||0).join(" / ")+" W/L/D":"Ranked";
+        return record+(Number.isSafeInteger(change)?" · "+(change>0?"+":"")+change+" last match":"");
+      };
+      target.innerHTML=ranksForBundle(bundle).map(rank=>`<div class="rank-card" style="--rank:${rank.color}"><div class="rank-game">${escapeHtml(rank.game)}</div><div class="rank-title">${rank.emoji} ${escapeHtml(rank.title)}</div><div class="rank-elo">${rank.elo===null?"No games recorded":`${rank.elo} Elo`}</div><div class="rank-record">${escapeHtml(detail(rank))}</div></div>`).join("");
     }
     function setTrashTacticsProfileBorder(node,profile){
       const rank=trashTacticsRank(profile?.gameStats?.trashTactics);
@@ -1091,7 +1134,7 @@
         const bundle=await getProfileBundle(name,true);
         const d=bundle.base||{};setAvatarNode($("publicProfileAvatar"),d.avatar||"🎮",`${name} profile icon`);
         setTrashTacticsProfileBorder($("publicProfileAvatar"),d);
-        $("publicProfileName").textContent=d.displayName||name;$("publicProfileBio").textContent=d.bio||"Game Hub player";
+        $("publicProfileName").textContent=d.displayName&&d.displayName!==name?d.displayName+" · @"+name:"@"+name;$("publicProfileBio").textContent=d.bio||"Game Hub player";
         $("publicProfileMostPlayed").textContent=mostPlayedLabel(d);renderRankCards($("publicProfileRanks"),bundle);
         $("publicProfileLoading").hidden=true;$("publicProfileContent").hidden=false;
       }catch(e){$("publicProfileLoading").innerHTML='<div class="big">⚠️</div>That profile could not be loaded.';}
@@ -1123,6 +1166,7 @@
       document.body.style.overflow="hidden";
     }
     function closeModal(){
+      clearSecrets();
       $("modalLayer").hidden=true;document.querySelectorAll("#modalLayer > .modal").forEach(m=>m.hidden=true);document.body.style.overflow="";
     }
     function fitProfileViewport(){
@@ -1155,9 +1199,10 @@
     $("gateLogin").addEventListener("click",()=>openAccount("login"));
     $("gateCreate").addEventListener("click",()=>openAccount("create"));
     function openAccount(tab="login",focusClose=false){
+      if(username)return showView("profile");
       openModal("accountModal");showAccountTab(tab);
       setMessage("accountMessage","");
-      setTimeout(()=>(focusClose?$("accountModal").querySelector(".modal-close"):$(tab==="login"?"loginUsername":"createUsername")).focus(),50);
+      setTimeout(()=>(focusClose?$("accountModal").querySelector(".modal-close"):$(accountStep==="handle"?"createUsername":accountStep==="verify"?"verified":tab==="login"?"loginUsername":"createEmail")).focus(),50);
     }
     function showFirstVisitProfilePrompt(){
       if(read(SK.profilePromptSeen)||readSession(SK.profilePromptSeen))return;
@@ -1168,67 +1213,127 @@
       save(SK.profilePromptSeen,"1");saveSession(SK.profilePromptSeen,"1");
       openAccount("create",true);
     }
+    let accountStep="guest", accountBusy=false, sessionVersion=0, adminClaim=false;
     function showAccountTab(tab){
-      const login=tab==="login";$("loginPane").hidden=!login;$("createPane").hidden=login;
-      $("showLoginTab").classList.toggle("active",login);$("showCreateTab").classList.toggle("active",!login);
+      const active=accountStep==="guest"?tab:accountStep;
+      $("accountTabs").hidden=accountStep!=="guest";
+      for(const step of ["login","create","verify","handle"])$(step+"Pane").hidden=active!==step;
+      $("showLoginTab").classList.toggle("active",active==="login");
+      $("showCreateTab").classList.toggle("active",active==="create");
+      $("linkInfo").hidden=active!=="handle";
+      $("linkUid").textContent=active==="handle"?auth.currentUser?.uid||"":"";
+      $("verifyAddress").textContent=active==="verify"?auth.currentUser?.email||"":"";
+      $("accountGuest").textContent=auth.currentUser&&!auth.currentUser.isAnonymous?"Sign out and continue as guest":"Continue as guest";
+      setMessage("accountMessage","");
     }
-    $("showLoginTab").addEventListener("click",()=>showAccountTab("login"));
-    $("showCreateTab").addEventListener("click",()=>showAccountTab("create"));
-    $("accountButton").addEventListener("click",()=> username ? showView("profile") : openAccount("login"));
-    $("profileLoginBtn").addEventListener("click",()=>openAccount("login"));
-
-    async function login(){
-      const name=$("loginUsername").value.trim(),password=$("loginPassword").value;
-      if(!name||!password)return setMessage("accountMessage","Enter a username and password.","error");
-      setBusy($("loginSubmit"),true,"Logging in…");
+    $("showLoginTab").onclick=()=>showAccountTab("login");
+    $("showCreateTab").onclick=()=>showAccountTab("create");
+    $("accountButton").onclick=()=>username?showView("profile"):openAccount();
+    $("profileLoginBtn").onclick=()=>openAccount();
+    function clearSecrets(){
+      for(const id of ["loginPassword","createPassword","createConfirm","adminPassword"])$(id).value="";
+    }
+    async function accountAction(id,action){
+      if(accountBusy)return;
+      accountBusy=true;setMessage("accountMessage","");setBusy($(id),true,"Working…");
       try{
-        const ref=doc(db,"users",name),snap=await getDoc(ref);
-        if(!snap.exists()||snap.data().password!==password)throw new Error("Invalid username or password.");
-        username=name;save(SK.user,username);await setDoc(ref,{lastLogin:serverTimestamp()},{merge:true});
-        await afterUserLogin(snap.data());seanAdminUnlocked=name==="Sean";renderProfile();closeModal();toast(`Welcome back, ${username}.`,"good");await runPendingAction();
-      }catch(e){setMessage("accountMessage",e.message||"Unable to log in.","error");}
-      finally{setBusy($("loginSubmit"),false);}
+        await initialAuthReady;
+        if(authRetryPromise)await authRetryPromise;
+        await action();
+      }catch(error){setMessage("accountMessage",accountError(error),"error");}
+      finally{clearSecrets();accountBusy=false;setBusy($(id),false);}
     }
-
-    async function createUser(){
-      const name=$("createUsername").value.trim(),password=$("createPassword").value,confirm=$("createConfirm").value;
-      if(!name||!password||!confirm)return setMessage("accountMessage","Fill in all three fields.","error");
-      if(password!==confirm)return setMessage("accountMessage","Passwords do not match.","error");
-      if(name.length>32)return setMessage("accountMessage","Username must be 32 characters or fewer.","error");
-      if(name.includes("/"))return setMessage("accountMessage","Username cannot contain a slash.","error");
-      setBusy($("createSubmit"),true,"Creating…");
-      try{
-        const ref=doc(db,"users",name),existing=await getDoc(ref);
-        if(existing.exists())throw new Error("That username already exists.");
-        const payload={username:name,password,wins:0,lastLogin:serverTimestamp(),createdAt:serverTimestamp(),displayName:name,avatar:"🎮",bio:"Game Hub player",favoriteGames:[],recentlyPlayed:[],gamePlayCounts:{},favoriteCategory:"Strategy",chatAuthUid:authUser?.uid||""};
-        await setDoc(ref,payload);
-        username=name;save(SK.user,username);await afterUserLogin(payload);closeModal();toast(`Account “${name}” created.`,"good");await runPendingAction();
-      }catch(e){setMessage("accountMessage",e.message||"Unable to create account.","error");}
-      finally{setBusy($("createSubmit"),false);}
+    $("loginPane").onsubmit=e=>{
+      e.preventDefault();
+      void accountAction("loginSubmit",()=>signInWithEmailAndPassword(auth,$("loginUsername").value.trim(),$("loginPassword").value));
+    };
+    $("createPane").onsubmit=e=>{
+      e.preventDefault();
+      if($("createPassword").value!==$("createConfirm").value)return setMessage("accountMessage","The passwords don’t match.","error");
+      void accountAction("createSubmit",async()=>{
+        const {user}=await createUserWithEmailAndPassword(auth,$("createEmail").value.trim(),$("createPassword").value);
+        try{await sendEmailVerification(user);}
+        catch{setMessage("accountMessage","Delivery failed. Use Resend verification to try again.","error");}
+      });
+    };
+    $("resetPassword").onclick=()=>{
+      const email=$("loginUsername");
+      if(!email.reportValidity())return;
+      void accountAction("resetPassword",async()=>{
+        try{await sendPasswordResetEmail(auth,email.value.trim());}
+        catch(error){if(error.code!=="auth/user-not-found")throw error;}
+        setMessage("accountMessage","If the account exists, check your email for a reset link.","ok");
+      });
+    };
+    $("resend").onclick=()=>accountAction("resend",async()=>{
+      await sendEmailVerification(auth.currentUser);
+      setMessage("accountMessage","Verification sent. Check your inbox and spam folder.","ok");
+    });
+    $("verified").onclick=()=>accountAction("verified",async()=>{
+      const user=auth.currentUser;
+      await user.reload();await user.getIdToken(true);
+      if(!user.emailVerified)return setMessage("accountMessage","Open the link in your email first, then try again.","error");
+      await restoreAccount(user);
+    });
+    $("checkLink").onclick=()=>accountAction("checkLink",async()=>{
+      await restoreAccount(auth.currentUser);
+      if(accountStep==="handle")setMessage("accountMessage","Your profile hasn’t been linked yet.");
+    });
+    $("handlePane").onsubmit=e=>{
+      e.preventDefault();
+      const name=$("createUsername").value.trim();
+      if(!validHandle(name))return setMessage("accountMessage","Choose a different name using the format above.","error");
+      void accountAction("claim",async()=>{
+        const user=auth.currentUser;
+        await registration(writeBatch(db),(...path)=>doc(db,...path),serverTimestamp(),user,name);
+        await restoreAccount(user);
+      });
+    };
+    $("accountGuest").onclick=async()=>{
+      if(accountBusy)return;
+      pendingAction=null;
+      if(auth.currentUser&&!auth.currentUser.isAnonymous)return logout();
+      closeModal();
+    };
+    $("profileReset").onclick=async()=>{
+      try{await sendPasswordResetEmail(auth,auth.currentUser.email);toast("Check your inbox for a password reset link.","good");}
+      catch(error){toast(accountError(error),"bad");}
+    };
+    function forgetPlayer(){
+      sessionVersion++;adminClaim=false;accountStep="guest";
+      if(authUser){$("createEmail").value="";$("loginUsername").value="";$("createUsername").value="";}
+      if(username){del(SK.recent);del(SK.favorites);clearCurrentLobby();del(SK.lastGame);del(SK.staleLobby);}
+      username="";currentUserData=null;del(SK.user);clearSecrets();lockAdminMembers();
+      favorites=new Set(Array.isArray(readJson(SK.favorites,[]))?readJson(SK.favorites,[]):[]);
+      recentGames=Array.isArray(readJson(SK.recent,[]))?readJson(SK.recent,[]):[];baseProfileCache.clear();profileBundleCache.clear();
+      updateAccountUI();renderAllGames();renderOnlineWorlds();
     }
-    $("loginSubmit").addEventListener("click",login);$("createSubmit").addEventListener("click",createUser);
-    ["loginUsername","loginPassword"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")login();}));
-    ["createUsername","createPassword","createConfirm"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")createUser();}));
-
-    async function autoLogin(name){
-      try{
-        const ref=doc(db,"users",name),snap=await getDoc(ref);
-        if(!snap.exists()){username="";del(SK.user);updateAccountUI();return;}
-        username=name;await setDoc(ref,{lastLogin:serverTimestamp()},{merge:true});await afterUserLogin(snap.data());
-      }catch(e){console.warn("Auto-login skipped",e);}
-    }
-    async function afterUserLogin(data=null){
-      currentUserData=data||((await getDoc(doc(db,"users",username))).data());
-      if(authUser?.uid&&currentUserData?.chatAuthUid!==authUser.uid){
-        await setDoc(doc(db,"users",username),{chatAuthUid:authUser.uid},{merge:true});currentUserData={...(currentUserData||{}),chatAuthUid:authUser.uid};
+    async function restoreAccount(user){
+      const seq=++sessionVersion;
+      const state=await playerSession(user,async(...path)=>(await getDocFromServer(doc(db,...path))).data());
+      const claims=state.step==="ready"?(await user.getIdTokenResult()).claims:{};
+      if(seq!==sessionVersion||auth.currentUser?.uid!==user.uid)return;
+      accountStep=state.step;
+      if(accountStep!=="ready"){
+        if(accountStep!=="guest")openAccount();
+        else if(!$("accountModal").hidden)showAccountTab("login");
+        return;
       }
-      baseProfileCache.set(normalize(username),Promise.resolve({username,...(currentUserData||{})}));profileBundleCache.delete(normalize(username));
-      const savedFavorites=readJson(SK.favorites,[]),savedRecent=readJson(SK.recent,[]);
-      favorites=new Set(Array.isArray(currentUserData?.favoriteGames)?currentUserData.favoriteGames:Array.isArray(savedFavorites)?savedFavorites:[]);
-      recentGames=Array.isArray(currentUserData?.recentlyPlayed)?currentUserData.recentlyPlayed:Array.isArray(savedRecent)?savedRecent:[];
-      save(SK.favorites,JSON.stringify([...favorites]));save(SK.recent,JSON.stringify(recentGames));
-      updateAccountUI();listenForInvites();markDailyUserOnce(username).catch(()=>{});showDailyUsersPill();renderAllGames();renderOnlineWorlds();renderProfile();
+      adminClaim=claims.admin===true;
+      username=state.name;save(SK.user,username);
+      currentUserData=state.profile;
+      void updateDoc(doc(db,"users",username),{lastLogin:serverTimestamp()}).catch(()=>{});
+      baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));
+      favorites=new Set(Array.isArray(currentUserData.favoriteGames)?currentUserData.favoriteGames:[]);
+      recentGames=Array.isArray(currentUserData.recentlyPlayed)?currentUserData.recentlyPlayed:[];
+      updateAccountUI();listenForInvites();markDailyUserOnce(username).catch(()=>{});showDailyUsersPill();renderAllGames();renderOnlineWorlds();
+      if(!$("accountModal").hidden){
+        closeModal();toast("Signed in as "+username+".","good");
+        if(!pendingAction)showView("profile");
+        await runPendingAction();
+      }
     }
+
     function updateAccountUI(){
       $("accountButtonText").textContent=username?username:"Log In";$("inviteUserLabel").textContent=username?`For ${username}`:"Log in to receive invites";
       if(!username){currentUserData=null;inviteCache.clear();if(inviteUnsub){inviteUnsub();inviteUnsub=null;}renderInvites();}
@@ -1236,9 +1341,11 @@
     }
     async function logout(){
       try{if(currentLobbyId)await leaveLobby();}catch{}
-      lockAdminMembers();username="";currentUserData=null;del(SK.user);del(SK.lastLobby);del(SK.lastGame);pendingAction=null;
-      const savedFavorites=readJson(SK.favorites,[]),savedRecent=readJson(SK.recent,[]);
-      favorites=new Set(Array.isArray(savedFavorites)?savedFavorites:[]);recentGames=Array.isArray(savedRecent)?savedRecent:[];updateAccountUI();markDailyGuestOnce(authUser?.uid).catch(()=>{});showDailyUsersPill();showView("multiplayer");toast("Logged out.");
+      try{
+        pendingAction=null;
+        await signOut(auth);
+        closeModal();showView("multiplayer");toast("Signed out.");
+      }catch{toast("Could not sign out. Please retry.","bad");}
     }
 
     async function runPendingAction(){
@@ -1285,13 +1392,14 @@
       ]);
     }
     async function addRecentGame(game){
-      const entry={key:game.key,playedAt:Date.now()};
+      const player=username,entry={key:game.key,playedAt:Date.now()};
       recentGames=[entry,...recentGames.filter(x=>(typeof x==="string"?x:x.key)!==game.key)].slice(0,12);
       save(SK.recent,JSON.stringify(recentGames));
       if(username){
         try{
           const counts={...((currentUserData?.gamePlayCounts&&typeof currentUserData.gamePlayCounts==="object")?currentUserData.gamePlayCounts:{})};counts[game.key]=Number(counts[game.key]||0)+1;
           await setDoc(doc(db,"users",username),{recentlyPlayed:recentGames,gamePlayCounts:counts},{merge:true});
+          if(player!==username)return;
           currentUserData={...(currentUserData||{}),recentlyPlayed:recentGames,gamePlayCounts:counts};
           baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));
         }catch{}
@@ -1301,9 +1409,11 @@
 
     async function toggleFavorite(key){
       if(!username){pendingAction={type:"profile"};return openModal("accountGateModal");}
-      favorites.has(key)?favorites.delete(key):favorites.add(key);save(SK.favorites,JSON.stringify([...favorites]));
-      try{await setDoc(doc(db,"users",username),{favoriteGames:[...favorites]},{merge:true});if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
-      catch(e){toast("Could not save that favorite.","bad");}
+      const player=username;
+      favorites.has(key)?favorites.delete(key):favorites.add(key);
+      try{await setDoc(doc(db,"users",player),{favoriteGames:[...favorites]},{merge:true});if(username!==player)return;
+        save(SK.favorites,JSON.stringify([...favorites]));if(currentUserData)currentUserData.favoriteGames=[...favorites];toast(favorites.has(key)?"Added to favorites.":"Removed from favorites.","good");}
+      catch(e){if(username!==player)return;favorites.has(key)?favorites.delete(key):favorites.add(key);toast("Could not save that favorite.","bad");}
       renderAllGames();renderOnlineWorlds();renderProfile();renderFeatured();
     }
 
@@ -1914,7 +2024,7 @@
 
     function listenForInvites(){
       if(inviteUnsub){inviteUnsub();inviteUnsub=null;}inviteCache.clear();if(!username){renderInvites();return;}
-      const qy=query(collection(db,"lobbyInvites"),where("toUsernameLower","==",normalize(username)));
+      const qy=query(collection(db,"lobbyInvites"),where("toUsername","==",username));
       inviteUnsub=onSnapshot(qy,snap=>{
         const previous=inviteCache.size;inviteCache.clear();snap.forEach(d=>inviteCache.set(d.id,{id:d.id,...d.data()}));renderInvites();renderLobbyBrowser();validateInvites();
         if(inviteCache.size>previous){$("inviteToggle").classList.add("pulse");setTimeout(()=>$("inviteToggle").classList.remove("pulse"),1500);}
@@ -1938,47 +2048,63 @@
       }
     }
     async function cleanupInvitesForLobby(lobbyId){
-      if(!lobbyId)return;const snap=await getDocs(query(collection(db,"lobbyInvites"),where("lobbyId","==",lobbyId)));await Promise.all(snap.docs.map(d=>deleteDoc(d.ref).catch(()=>{})));
+      if(!lobbyId)return;const snap=await getDocs(query(collection(db,"lobbyInvites"),where("lobbyId","==",lobbyId),where("fromUsername","==",username)));await Promise.all(snap.docs.map(d=>deleteDoc(d.ref).catch(()=>{})));
     }
 
+    let leaderboardRequest=0;
+    $("ladderGame").onchange=()=>loadLeaderboard();
     async function loadLeaderboard(){
+      const request=++leaderboardRequest,mode=$("ladderGame").value;
+      const field=mode==="forge"?"crowncouncilElo":mode==="trash"?"gameStats.trashTactics.rating":"wins";
+      $("ladderCaption").textContent=mode==="wins"?"Recorded wins include unranked games.":"Top eight by Elo · Select a player to see their game ratings.";
       const box=$("leaderboardEntries");box.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
       try{
-        const snap=await getDocs(collection(db,"users")),rows=[];snap.forEach(d=>{const data=d.data();if(!data.password&&normalize(data.username)!==normalize(d.id))return;rows.push({name:d.id,wins:data.wins||0,avatar:data.avatar||"🎮",favoriteCategory:data.favoriteCategory||"Player"});});rows.sort((a,b)=>b.wins-a.wins);box.innerHTML="";
-        rows.slice(0,8).forEach((r,i)=>{const card=document.createElement("div");card.className="card card-pad";card.innerHTML=`<button class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span style="display:flex;align-items:center;gap:12px"><span class="game-mark" style="--game:${i<3?["#f59e0b","#94a3b8","#b45309"][i]:"#b4232f"}">${avatarMarkup(r.avatar,`${r.name} profile icon`)}</span><span style="flex:1"><span style="display:block;font-weight:950">#${i+1} ${escapeHtml(r.name)}</span><span class="help">${escapeHtml(r.favoriteCategory)}</span></span><strong>🏆 ${r.wins}</strong></span></button>`;box.appendChild(card);});bindProfileLinks(box);
-      }catch(e){box.innerHTML='<div class="empty-state" style="grid-column:1/-1">Leaderboard unavailable.</div>';}
+        const snap=await getDocs(query(collection(db,"users"),orderBy(field,"desc"),limit(24)));
+        if(request!==leaderboardRequest)return;
+        const rows=[];
+        snap.forEach(d=>{
+          const data=d.data(),stats=data.gameStats?.trashTactics;
+          const score=mode==="forge"?data.crowncouncilElo:mode==="trash"?stats?.rating:data.wins;
+          if(!Number.isSafeInteger(score)||normalize(data.username)!==normalize(d.id))return;
+          const title=mode==="forge"?crownRank(score)[1]:mode==="trash"?trashTacticsRank(stats).title:"Recorded wins";
+          rows.push({name:d.id,score,avatar:data.avatar||"🎮",title});
+        });
+        rows.sort((a,b)=>b.score-a.score);
+        box.innerHTML=rows.length?"":'<p class="help">No results recorded for this board yet.</p>';
+        rows.slice(0,8).forEach((r,i)=>{const card=document.createElement("div");card.className="card card-pad";card.innerHTML=`<button class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span style="display:flex;align-items:center;gap:12px"><span class="game-mark" style="--game:${i<3?["#f59e0b","#94a3b8","#b45309"][i]:"#b4232f"}">${avatarMarkup(r.avatar,`${r.name} profile icon`)}</span><span style="flex:1"><span style="display:block;font-weight:950">#${i+1} ${escapeHtml(r.name)}</span><span class="help">${escapeHtml(r.title)}</span></span><strong>${r.score} ${mode==="wins"?"wins":"Elo"}</strong></span></button>`;box.appendChild(card);});bindProfileLinks(box);
+      }catch(e){if(request!==leaderboardRequest)return;box.innerHTML='<div class="empty-state" style="grid-column:1/-1">Leaderboard unavailable.</div>';}
     }
     async function loadMembers(){
       const box=$("memberList");box.innerHTML='<div class="dropdown-empty">Loading…</div>';
-      try{const snap=await getDocs(query(collection(db,"users"),orderBy("lastLogin","desc"),limit(50)));box.innerHTML="";snap.forEach(d=>{const data=d.data();if(!data.password&&normalize(data.username)!==normalize(d.id))return;const el=document.createElement("div");el.className="member-item";el.innerHTML=`<button class="profile-summary-button" data-profile-name="${escapeHtml(d.id)}"><span style="display:flex;align-items:center;gap:10px"><span class="avatar-mini" style="margin:0">${avatarMarkup(data.avatar||"🎮",`${d.id} profile icon`)}</span><span><strong>${escapeHtml(data.displayName||d.id)}</strong><span class="invite-meta" style="display:block">🏆 ${data.wins||0} wins${data.favoriteCategory?` • ${escapeHtml(data.favoriteCategory)}`:""}</span></span></span></button>`;box.appendChild(el);});bindProfileLinks(box);if(!box.children.length)box.innerHTML='<div class="dropdown-empty">No members found.</div>';}catch{box.innerHTML='<div class="dropdown-empty">Members unavailable.</div>';}
+      try{const snap=await getDocs(query(collection(db,"users"),orderBy("lastLogin","desc"),limit(50)));box.innerHTML="";snap.forEach(d=>{const data=d.data();if(normalize(data.username)!==normalize(d.id))return;const el=document.createElement("div");el.className="member-item";el.innerHTML=`<button class="profile-summary-button" data-profile-name="${escapeHtml(d.id)}"><span style="display:flex;align-items:center;gap:10px"><span class="avatar-mini" style="margin:0">${avatarMarkup(data.avatar||"🎮",`${d.id} profile icon`)}</span><span><strong>${escapeHtml(data.displayName||d.id)}</strong><span class="invite-meta" style="display:block">🏆 ${escapeHtml(data.wins||0)} wins${data.favoriteCategory?` • ${escapeHtml(data.favoriteCategory)}`:""}</span></span></span></button>`;box.appendChild(el);});bindProfileLinks(box);if(!box.children.length)box.innerHTML='<div class="dropdown-empty">No members found.</div>';}catch{box.innerHTML='<div class="dropdown-empty">Members unavailable.</div>';}
     }
 
 
-    // This is a read-only view of existing community data. Legacy anonymous
-    // Firestore access is not a server-enforced admin role.
-    function canViewAdminMembers(){return username==="Sean"&&seanAdminUnlocked;}
+
+    function canViewAdminMembers(){return !!username&&adminClaim&&adminUnlocked;}
     function lockAdminMembers(){
-      seanAdminUnlocked=false;adminMembers=[];adminMembersLoaded=false;adminLoadSeq++;
+      adminUnlocked=false;adminMembers=[];adminMembersLoaded=false;adminLoadSeq++;
       $("adminPassword").value="";$("adminMemberRows").innerHTML="";$("adminMemberSummary").textContent="";
       setMessage("adminMembersMessage","");renderAdminMembersAccess();
     }
     function renderAdminMembersAccess(){
       const allowed=canViewAdminMembers();
-      $("adminMembersPanel").hidden=username!=="Sean";
+      $("adminMembersPanel").hidden=!adminClaim;
       $("adminMembersLocked").hidden=allowed;$("adminMembersContent").hidden=!allowed;
       if(!allowed){adminMembers=[];adminMembersLoaded=false;adminLoadSeq++;$("adminMemberRows").innerHTML="";$("adminMemberSummary").textContent="";}
     }
     async function unlockAdminMembers(){
-      if(username!=="Sean")return;
+      if(!adminClaim)return;
       const seq=++adminLoadSeq;
       const password=$("adminPassword").value;
-      if(!password)return setMessage("adminMembersMessage","Enter Sean's password.","error");
+      if(!password)return setMessage("adminMembersMessage","Enter your account password.","error");
       setBusy($("adminUnlock"),true,"Checking…");
       try{
-        const snap=await getDoc(doc(db,"users","Sean"));
-        if(username!=="Sean"||seq!==adminLoadSeq)return;
-        if(!snap.exists()||snap.data().password!==password)throw new Error("Incorrect password.");
-        seanAdminUnlocked=true;renderAdminMembersAccess();await loadAdminMembers();
+        const user=auth.currentUser;
+        const result=await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password));
+        const token=await result.user.getIdTokenResult(true);
+        if(auth.currentUser?.uid!==user.uid||seq!==adminLoadSeq||token.claims.admin!==true)return;
+        adminUnlocked=true;renderAdminMembersAccess();await loadAdminMembers();
       }catch(error){setMessage("adminMembersMessage",error.message||"Unable to unlock dashboard.","error");}
       finally{$("adminPassword").value="";setBusy($("adminUnlock"),false);}
     }
@@ -2008,7 +2134,7 @@
         adminMembers=[];
         snap.forEach(entry=>{
           const data=entry.data();
-          if(!data.password&&normalize(data.username)!==normalize(entry.id))return;
+          if(normalize(data.username)!==normalize(entry.id))return;
           adminMembers.push(memberActivity(entry.id,data));
         });
         adminMembersLoaded=true;renderAdminMembers();setMessage("adminMembersMessage","");
@@ -2026,6 +2152,7 @@
     function renderProfile(refreshRanks=false){
       renderAdminMembersAccess();
       const logged=!!username;$("profileGuest").hidden=logged;$("profileContent").hidden=!logged;if(!logged)return;
+      $("profileHandle").textContent="@"+username;
       const d=currentUserData||{},display=d.displayName||username,avatar=d.avatar||"🎮",bio=d.bio||"Game Hub player";
       setAvatarNode($("profileAvatar"),avatar,`${display} profile icon`);$("profileName").textContent=display;$("profileBio").textContent=bio;$("profileWins").textContent=d.wins||0;$("profileFavoriteCount").textContent=favorites.size;$("profileRecentCount").textContent=recentGames.length;$("profileMostPlayed").textContent=mostPlayedGame(d)?.game?.title||"—";
       setTrashTacticsProfileBorder($("profileAvatar"),d);
@@ -2053,7 +2180,7 @@
     });
     $("saveProfileSubmit").addEventListener("click",async()=>{
       if(!username)return;const patch={displayName:$("profileDisplayNameInput").value.trim()||username,avatar:normalizedAvatar($("profileAvatarInput").value),bio:$("profileBioInput").value.trim(),favoriteCategory:$("profileCategoryInput").value};
-      setBusy($("saveProfileSubmit"),true,"Saving…");try{await setDoc(doc(db,"users",username),patch,{merge:true});currentUserData={...(currentUserData||{}),...patch};baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));renderProfile();renderCurrentLobby();loadMembers();closeModal();toast("Profile saved.","good");}catch(e){setMessage("profileMessage",e.message||"Could not save profile.","error");}finally{setBusy($("saveProfileSubmit"),false);}
+      const player=username;setBusy($("saveProfileSubmit"),true,"Saving…");try{await setDoc(doc(db,"users",player),patch,{merge:true});if(username!==player)return;currentUserData={...(currentUserData||{}),...patch};baseProfileCache.set(normalize(username),Promise.resolve({username,...currentUserData}));profileBundleCache.delete(normalize(username));renderProfile();renderCurrentLobby();loadMembers();closeModal();toast("Profile saved.","good");}catch(e){setMessage("profileMessage",e.message||"Could not save profile.","error");}finally{setBusy($("saveProfileSubmit"),false);}
     });
 
     async function handleStartupLobbyState(){
@@ -2100,17 +2227,24 @@
     }
 
     async function handleAuthenticatedUser(user){
-      if(!user)return;
+      if(!user||auth.currentUser?.uid!==user.uid)return;
+      if(authUser?.uid!==user.uid)forgetPlayer();
       authUser=user;firebaseAuthReady=true;firebaseAuthError="";
       const firstSessionInitialization=!authSessionInitialized;
       if(firstSessionInitialization)authSessionInitialized=true;
+      try{await restoreAccount(user);}
+      catch(error){
+        if(auth.currentUser?.uid!==user.uid)return;
+        accountStep="handle";openAccount();setMessage("accountMessage","Could not load your profile. Use Check for my linked profile to retry.","error");
+      }
+      if(auth.currentUser?.uid!==user.uid)return;
       loadGameStats();startLobbyBrowser();loadLeaderboard();void loadIronCampaigns();
-      // The listener is the fast path; this explicit server read is the correctness path.
       await refreshLobbyBrowser({force:true});
+      if(auth.currentUser?.uid!==user.uid)return;
       if(firstSessionInitialization){
-        if(username)await autoLogin(username);else updateAccountUI();
         await handleStartupLobbyState();
-      }else if(username&&!currentUserData)await autoLogin(username);
+        if(initialParams.get("account")==="create"&&!username)openAccount("create");
+      }
       if(!username)await markDailyGuestOnce(user.uid).catch(()=>{});
       showDailyUsersPill();
       if(username&&!inviteUnsub)listenForInvites();
@@ -2123,7 +2257,7 @@
       if(authRetryPromise)return authRetryPromise;
       showLobbyConnectionState("Connecting to multiplayer…");
       authRetryPromise=signInAnonymously(auth).then(async result=>{
-        if(!firebaseAuthReady)await handleAuthenticatedUser(result.user);
+        if(!firebaseAuthReady&&auth.currentUser?.uid===result.user.uid)await handleAuthenticatedUser(result.user);
         return result.user;
       }).catch(error=>{
         firebaseAuthReady=false;
@@ -2159,7 +2293,12 @@
     const initialAuthReady=new Promise(resolve=>{resolveInitialAuth=resolve;});
     onAuthStateChanged(auth,user=>{
       resolveInitialAuth(user);
-      if(!user){firebaseAuthReady=false;syncLobbyBrowserPolling();stopCurrentLobbySafetyPolling();return;}
+      if(!user){
+        const signedOut=!!authUser;
+        firebaseAuthReady=false;forgetPlayer();authUser=null;syncLobbyBrowserPolling();stopCurrentLobbySafetyPolling();
+        if(signedOut){closeModal();void retryFirebaseAuth();}
+        return;
+      }
       void handleAuthenticatedUser(user);
     });
     void retryFirebaseAuth();

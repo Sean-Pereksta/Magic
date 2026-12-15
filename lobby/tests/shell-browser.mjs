@@ -30,7 +30,7 @@ async function open(width,{blockRootSdk=false,user='',android=false}={}){
     ...(android?{isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36'}:{})});contexts.push(context);
   context.setDefaultTimeout(12000);
   await context.addInitScript(({user})=>{
-    globalThis.__fixture={data:{'users/Tester':{username:'Tester',password:'fixture-password',displayName:'Tester',chatAuthUid:'fixture-auth-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
+    globalThis.__fixture={user,data:{'factionForgeAccounts/fixture-user':{uid:'fixture-user',username:'Tester',verified:true},'users/Tester':{username:'Tester',displayName:'Tester',chatAuthUid:'fixture-user'},'chat/message':{username:'Friend',text:'See you in the arcade!',timestamp:Date.now(),type:'message'}},listeners:[],sequence:0,calls:[]};
     localStorage.setItem('gh.lastTab','discover');localStorage.setItem('gh.profilePromptSeen','1');
     if(user)localStorage.setItem('gh.username',user);
   },{user});
@@ -124,9 +124,8 @@ try{
   await hub.locator('#shellChatRelay').click();await offline.locator('#chatContainer.open').waitFor();
   await offline.waitForTimeout(150);
   check('blocked SDK still opens chat and explains service unavailability',/temporarily unavailable/i.test(await offline.locator('#chatMessages').innerText()));
-  await offline.locator('#chatMessage').fill('Never sent to production');await offline.locator('#sendBtn').click();
-  await offline.locator('#toast.show').waitFor();
-  check('blocked SDK rejects a send visibly',/temporarily unavailable/i.test(await offline.locator('#toast').innerText()));
+  check('an unavailable identity provider blocks sending even with a remembered player name',
+    await offline.locator('#chatMessage').isDisabled()&&await offline.locator('#sendBtn').isDisabled());
   await offline.locator('#closeChat').click();
   await hub.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="single"]').click();await hub.locator('#launched').waitFor();
   await offline.locator('#reloadLobby').click();await hub.locator('#launched').waitFor();

@@ -34,11 +34,12 @@ function createForgeService({db,auth,now=Date.now,modules,adapterFactory=createC
   async function identity(token) {
     D.fail(typeof token==='string'&&token.length>0,'UNAUTHENTICATED','Sign in to save Faction Forge progress.',401);
     const decoded=await auth.verifyIdToken(token,true);
+    D.fail(decoded.email_verified===true&&decoded.firebase?.sign_in_provider!=='anonymous','ACCOUNT_NOT_LINKED','Verify your email in the Catnmice lobby first.',403);
     const account=await db.doc(`factionForgeAccounts/${decoded.uid}`).get();
     D.fail(account.exists&&account.data().verified===true,'ACCOUNT_NOT_LINKED','This Firebase account needs a verified CatnMice ownership binding before progression can be saved.',403);
     const binding=account.data();D.safeUsername(binding.username);
     const name=await db.doc(`factionForgeNames/${binding.username}`).get();
-    D.fail(name.exists&&name.data().uid===decoded.uid,'ACCOUNT_NOT_LINKED','Account ownership could not be verified.',403);
+    D.fail(name.exists&&name.data().verified===true&&name.data().uid===decoded.uid,'ACCOUNT_NOT_LINKED','Account ownership could not be verified.',403);
     return {uid:decoded.uid,username:binding.username};
   }
   async function profile(who) {

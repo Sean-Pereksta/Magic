@@ -17,11 +17,20 @@ const storage = () => { const values = new Map(); return {getItem: key => values
   try {
     await env.clearFirestore();
     await env.withSecurityRulesDisabled(async context => {
-      for (const name of ['Owner','Peer','Other','Scoped']) await api.setDoc(api.doc(context.firestore(),'users',name),{username:name,bio:'Keep this profile',gameStats:{otherGame:{wins:7}}});
+      const db=context.firestore();
+      for (const username of ['Owner','Peer','Other','Scoped']){
+        const uid=username.toLowerCase(),binding={uid,username,verified:true};
+        await api.setDoc(api.doc(db,'users',username),{username,chatAuthUid:uid,bio:'Keep this profile',gameStats:{otherGame:{wins:7}}});
+        await api.setDoc(api.doc(db,'factionForgeNames',username),binding);
+        await api.setDoc(api.doc(db,'factionForgeAccounts',uid),binding);
+      }
     });
-    const ownerDb = env.authenticatedContext('owner').firestore();
-    const peerDb = env.authenticatedContext('peer').firestore();
-    const reopenedDb = env.authenticatedContext('another-browser').firestore();
+    const signedIn=uid=>env.authenticatedContext(uid,{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
+    const ownerDb=signedIn('owner'), peerDb=signedIn('peer');
+    const reopenedDb=signedIn('owner'), peerReturn=signedIn('peer'), scopedDb=signedIn('scoped');
+    if(!process.env.GAME_PROFILE_RULES_FILE){
+      await assert.rejects(api.getDoc(api.doc(peerDb,'users','Owner','turncraftSaves','active')), {code:'permission-denied'});
+    }
     console.log('Checking Faction Forge account restoration and receipts…');
     const {createFirebaseProgress,newSoloProfile,settleSolo} = await load('../../faction-forge/firebase-progress.js');
     const {selectSoloAccount}=await load('../../faction-forge/solo-account.js');
@@ -61,7 +70,7 @@ const storage = () => { const values = new Map(); return {getItem: key => values
     const completeForge=structuredClone(forge.profile);
     await forge.recordSoloRoundWin({id:'persisted-round',mode:'bot',round:1});
     assert.deepEqual(forge.profile,completeForge,'replaying a round must not grant cards twice');
-    const reopenedForge=await progress(reopenedDb,'another-browser','Owner');
+    const reopenedForge=await progress(reopenedDb,'owner','Owner');
     await reopenedForge.loadProfile();
     assert.equal(reopenedForge.profile.forgeDust,completeForge.forgeDust);
     assert.deepEqual(reopenedForge.profile.troops,completeForge.troops);
@@ -69,17 +78,17 @@ const storage = () => { const values = new Map(); return {getItem: key => values
     assert.equal(reopenedForge.profile.wins,2);
     await reopenedForge.recordSoloResult(reward);
     assert.equal(reopenedForge.profile.wins,2,'new browser must reuse the profile receipt');
-    const otherForge=await progress(reopenedDb,'another-browser','Other');
+    const otherForge=await progress(signedIn('other'),'other','Other');
     await otherForge.loadProfile();
     assert.equal(otherForge.profile.forgeDust,0);
     assert.equal(otherForge.profile.wins,0,'another selected profile has its own progress');
     assert.equal((await api.getDoc(api.doc(reopenedDb,'users','Owner','factionForge','profile'))).data().wins,2);
-    const scopedLegacy={...newSoloProfile('owner','Scoped',troops),forgeDust:31};
-    await env.withSecurityRulesDisabled(async context=>api.setDoc(api.doc(context.firestore(),'factionForgeSoloProfiles','owner','accounts','name-Scoped'),scopedLegacy));
+    const scopedLegacy={...newSoloProfile('scoped','Scoped',troops),forgeDust:31};
+    await env.withSecurityRulesDisabled(async context=>api.setDoc(api.doc(context.firestore(),'factionForgeSoloProfiles','scoped','accounts','name-Scoped'),scopedLegacy));
     let scopedAccessible=true;
-    try {await api.getDoc(api.doc(ownerDb,'factionForgeSoloProfiles','owner','accounts','name-Scoped'));}
+    try {await api.getDoc(api.doc(scopedDb,'factionForgeSoloProfiles','scoped','accounts','name-Scoped'));}
     catch(error) {if(error.code!=='permission-denied')throw error;scopedAccessible=false;}
-    const scopedForge=await progress(ownerDb,'owner','Scoped');await scopedForge.loadProfile();
+    const scopedForge=await progress(scopedDb,'scoped','Scoped');await scopedForge.loadProfile();
     assert.equal(scopedForge.profile.forgeDust,scopedAccessible?31:0,'optional denied old scoped saves cannot block the canonical account');
 
     console.log('Checking TurnCraft personal history and checkpoints…');
@@ -115,14 +124,14 @@ const storage = () => { const values = new Map(); return {getItem: key => values
     const inputs={db:ownerDb,auth:ownerAuth,api};
     const duplicate=await Promise.all([saveMatchResult(inputs,room.id,'Owner'),saveMatchResult(inputs,room.id,'Owner')]);
     assert.equal(duplicate.filter(value=>value.wrote).length,1,'concurrent tabs count one ranked result');
-    const pendingOnNewBrowser=await api.getDocs(api.collection(reopenedDb,'users','Peer','turncraftPending'));
+    const pendingOnNewBrowser=await api.getDocs(api.collection(peerReturn,'users','Peer','turncraftPending'));
     assert.deepEqual(pendingOnNewBrowser.docs.map(row=>row.id),[room.id]);
-    await saveMatchResult({db:reopenedDb,auth:{currentUser:{uid:'another-browser'}},api},room.id,'Peer');
-    const recoveredReceipt=(await api.getDoc(api.doc(reopenedDb,'users','Peer','turncraftHistory',room.id))).data();
-    assert.equal(recoveredReceipt.uid,'peer','unclaimed match recovery retains the original participant UID after transport identity changes');
-    await api.deleteDoc(api.doc(reopenedDb,'users','Peer','turncraftPending',room.id));
+    await saveMatchResult({db:peerReturn,auth:peerAuth,api},room.id,'Peer');
+    const recoveredReceipt=(await api.getDoc(api.doc(peerReturn,'users','Peer','turncraftHistory',room.id))).data();
+    assert.equal(recoveredReceipt.uid,'peer','unclaimed match recovery retains the original participant UID after signing in on another device');
+    await api.deleteDoc(api.doc(peerReturn,'users','Peer','turncraftPending',room.id));
     await api.deleteDoc(api.doc(ownerDb,'users','Owner','turncraftPending',room.id));
-    assert.equal((await api.getDocs(api.collection(reopenedDb,'users','Peer','turncraftPending'))).size,0);
+    assert.equal((await api.getDocs(api.collection(peerReturn,'users','Peer','turncraftPending'))).size,0);
     const winner=(await api.getDoc(api.doc(reopenedDb,'users','Owner'))).data();
     const loser=(await api.getDoc(api.doc(peerDb,'users','Peer'))).data();
     assert.equal(winner.gameStats.turncraft.mmr,1025);assert.equal(winner.gameStats.turncraft.rankedWins,1);assert.equal(winner.gameStats.turncraft.multiplayerMatches,1);
@@ -130,7 +139,7 @@ const storage = () => { const values = new Map(); return {getItem: key => values
     assert.equal(winner.gameStats.otherGame.wins,7);assert.equal(winner.bio,'Keep this profile');
     assert.equal(winner.gameStats.turncraft.campaign.completedMissions[MISSIONS[0].id].stars,3);
     assert.equal((await api.getDoc(api.doc(reopenedDb,'users','Owner','turncraftHistory',room.id))).data().mode,'ranked');
-    assert.equal((await saveMatchResult({db:reopenedDb,auth:{currentUser:{uid:'another-browser'}},api},room.id,'Owner')).wrote,false,'saved history stays idempotent after another browser reopens it');
+    assert.equal((await saveMatchResult({db:reopenedDb,auth:{currentUser:{uid:'owner'}},api},room.id,'Owner')).wrote,false,'saved history stays idempotent after another browser reopens it');
     const privateRoom=await owner.create({requestId:'persisted-private',visibility:'private'});
     await peer.join({code:privateRoom.inviteCode});
     assert.equal((await peer.get(privateRoom.id)).members.peer,'Peer');

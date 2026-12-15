@@ -25,15 +25,25 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const firebase=`
 const stored=new Map();
 export const initializeApp=()=>({}),getFirestore=()=>({});
-export const getAuth=()=>({currentUser:null});
-export const onAuthStateChanged=()=>()=>{};
-export const signInAnonymously=async()=>{throw new Error('Offline test fixture');};
+const name=globalThis.fixtureAccount;
+const user={uid:'layout',isAnonymous:!name,emailVerified:!!name,getIdTokenResult:async()=>({claims:{}})};
+if(name){
+  stored.set('factionForgeAccounts/layout',{uid:'layout',username:name,verified:true});
+  stored.set('users/'+name,{username:name,chatAuthUid:'layout'});
+}
+export const getAuth=()=>({currentUser:user});
+let notify;
+export const onAuthStateChanged=(_,fn)=>{notify=fn;queueMicrotask(()=>fn(user));return ()=>{}};
+export const signOut=async auth=>{auth.currentUser=null;notify(null)};
+const unsupported=()=>{throw Error('unexpected auth call')};
+export const writeBatch=unsupported,signInWithEmailAndPassword=unsupported,createUserWithEmailAndPassword=unsupported,sendEmailVerification=unsupported,sendPasswordResetEmail=unsupported,EmailAuthProvider={},reauthenticateWithCredential=unsupported;
+export const signInAnonymously=async auth=>{auth.currentUser={uid:'new-guest',isAnonymous:true};notify(auth.currentUser);return {user:auth.currentUser}};
 export const collection=(db,...p)=>({path:p.join('/')});
 export const doc=(db,...p)=>({path:p.join('/')});
 const snap=ref=>({id:ref.path.split('/').at(-1),exists:()=>stored.has(ref.path),data:()=>stored.get(ref.path)});
 export const setDoc=async(ref,data)=>{stored.set(ref.path,{...stored.get(ref.path),...data});};
 export const addDoc=async(ref,data)=>{const created={id:'layout-room',path:ref.path+'/layout-room'};stored.set(created.path,data);return created;};
-export const getDoc=async ref=>snap(ref);
+export const getDoc=async ref=>snap(ref),getDocFromServer=getDoc;
 export const getDocs=async()=>({docs:[],empty:true,size:0,forEach(){}});
 export const getCountFromServer=async()=>({data:()=>({count:0})});
 export const onSnapshot=(ref,fn)=>{if(stored.has(ref.path))queueMicrotask(()=>fn(snap(ref)));return ()=>{};};
@@ -49,7 +59,7 @@ const results=[];
 async function open({width=1280,user='',brokenArt=false,turncraftCover=false,reducedMotion='no-preference'}={}) {
   const context=await browser.newContext({viewport:{width,height:900},reducedMotion});
   let turncraftCoverRequests=0;
-  await context.addInitScript(name=>{if(name)localStorage.setItem('gh.username',name);},user);
+  await context.addInitScript(name=>{globalThis.fixtureAccount=name;if(name)localStorage.setItem('gh.username',name);},user);
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(scripts.has(url.pathname))return route.fulfill({contentType:'text/javascript',body:scripts.get(url.pathname)});

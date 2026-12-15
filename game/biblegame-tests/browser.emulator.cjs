@@ -32,6 +32,11 @@ let server,browser,debugPages=[],debugSessionPath='';
 (async()=>{
   await restDoc(`lobbies/${gameId}`,{host:names[0],players:names,gameType:'biblegame'});
   for(let i=0;i<names.length;i++)await restDoc(`users/${names[i]}`,{username:names[i],chatAuthUid:authIds[i],bibleGame:{elo:0,wins:0,losses:0,draws:0,gamesPlayed:0}});
+  for(let i=0;i<names.length;i++){
+    const account={uid:authIds[i],username:names[i],verified:true};
+    await restDoc(`factionForgeAccounts/${authIds[i]}`,account);
+    await restDoc(`factionForgeNames/${names[i]}`,account);
+  }
   server=http.createServer((request,response)=>{
     const url=new URL(request.url,'http://localhost');
     if(url.pathname==='/favicon.ico'){response.statusCode=204;response.end();return}
@@ -48,7 +53,7 @@ let server,browser,debugPages=[],debugSessionPath='';
         source=source.replace('getFirestore,doc','connectFirestoreEmulator,getFirestore,doc')
           .replace(/"https:\/\/www\.gstatic\.com\/firebasejs\/[^\"]+\/firebase-auth\.js"/,'"/test-auth.js"')
           .replace('projectId:"bible-game-246c0"',`projectId:${JSON.stringify(project)}`)
-          .replace('const MODE_DURATION=',`connectFirestoreEmulator(db,${JSON.stringify(emulatorHost)},${Number(emulatorPort)},{mockUserToken:{sub:currentMockUid()}});function currentMockUid(){return ${JSON.stringify(authIds)}[${JSON.stringify(names)}.indexOf(username)]}\nconst MODE_DURATION=`)
+          .replace('const MODE_DURATION=',`connectFirestoreEmulator(db,${JSON.stringify(emulatorHost)},${Number(emulatorPort)},{mockUserToken:{sub:currentMockUid(),email_verified:true,firebase:{sign_in_provider:'password'}}});function currentMockUid(){return ${JSON.stringify(authIds)}[${JSON.stringify(names)}.indexOf(username)]}\nconst MODE_DURATION=`)
           .replace('https://raw.githubusercontent.com/Sean-Pereksta/Bible-Data/refs/heads/main/web.csv','/bible.csv')
           .replace('</script>',`window.__bibleTest={state:()=>({session:SESSION,players:Array.from(PLAYERS.values()),uid:playerUid,connectionId,synced:canUseSyncedSession(),clockOffset:serverClockOffsetMs})};\n</script>`);
       }
@@ -61,7 +66,10 @@ let server,browser,debugPages=[],debugSessionPath='';
   browser=await playwright.chromium.launch({headless:true,...(fs.existsSync(chrome)?{executablePath:chrome}:{})});
   const contexts=await Promise.all(names.map(()=>browser.newContext())),pages=await Promise.all(contexts.map(context=>context.newPage()));debugPages=pages;
   for(const page of pages){page.on('pageerror',error=>browserErrors.push(error.message));page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text())});page.on('response',async response=>{if(response.status()>=400&&response.url().includes(emulator)){if(response.status()===403)deniedRequests.push(response.request().postData());try{badResponses.push({http:response.status(),body:await response.json()})}catch{}}})}
-  await Promise.all(pages.map((page,index)=>page.goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[index]}`)));
+  // Establish the host session before connecting the second independent client.
+  await pages[0].goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[0]}`);
+  await eventually(async()=>!!(await state(pages[0]))?.session,'host initialized',30000);
+  await pages[1].goto(`${origin}/game/biblegame-multiplayer.html?gameId=${gameId}&username=${names[1]}`);
   await eventually(async()=>{const states=await Promise.all(pages.map(state));return states.every(item=>item?.synced&&item.players.length===2&&item.session?.status==='voting')},'two browsers joined',30000);
   const initial=(await state(pages[0])).session,sessionPath=`lobbies/${gameId}/bibleSessions/${initial.sessionId}`;debugSessionPath=sessionPath;
   console.log('PASS two browsers create/join the same live Firestore session');

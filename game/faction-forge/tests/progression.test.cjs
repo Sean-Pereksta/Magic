@@ -21,7 +21,7 @@ const who={uid:'verified-user',username:'LegacyName'};
 const modules={campaign:{getMission:id=>({id,aiFaction:'Helions',opponent:{name:'AshenWolf',roster:[{type:'hellspawn',count:1,lvl:1}],formation:'wide',relics:[],tactics:[]}}),practiceOpponent:()=>({name:'SteelHawk',estimatedMmr:1250,faction:'Aesir'}),createEndlessMission:()=>({opponent:{name:'Endless',roster:[],formation:'balanced'}})}};
 function fixture({adapterFactory}={}){
   let stamp=100000;const db=memoryDb({'users/LegacyName':{crowncouncilElo:1824,wins:20,password:'legacy-public-value'}});
-  const auth={verifyIdToken:async()=>({uid:who.uid}),getUser:async uid=>({uid,disabled:false})};
+  const auth={verifyIdToken:async()=>({uid:who.uid,email_verified:true}),getUser:async uid=>({uid,disabled:false,emailVerified:true})};
   const service=createForgeService({db,auth,now:()=>stamp,modules,adapterFactory});return {db,auth,service,advance:ms=>stamp+=ms};
 }
 const fakeAdapter=()=>({version:'test',pack:(_s,_side,unlocked)=>[{type:'troop',key:unlocked[0],name:'Test'},{type:'troop',key:unlocked[1],name:'Second'},{type:'troop',key:unlocked[2],name:'Third'}],pick(s,side,card){s=copy(s);s.roster[side].push({type:card.key,count:1,lvl:1});return s;},aiPick:()=>0,battle:()=>({frames:[{at:0,units:[]}],durationMs:100,clockOrigin:1000,winnerSide:0})});
@@ -52,7 +52,10 @@ test('upgrade consumes exact configurable costs once, rejects active-match/locke
 test('migration requires independent operator identity and preserves history without legacy credential/UID trust',async()=>{
   const f=fixture();await assert.rejects(f.service.identity('token'),{code:'ACCOUNT_NOT_LINKED'});
   const linked=await migrate({db:f.db,auth:f.auth,...who,now:100000});assert.equal(linked.crowncouncilElo,1824);
-  assert.equal((await f.service.identity('token')).username,'LegacyName');assert.equal(f.db.docs.get('users/LegacyName').password,'legacy-public-value');
+  assert.equal((await f.service.identity('token')).username,'LegacyName');assert.equal(f.db.docs.get('users/LegacyName').password,undefined);
+  assert.equal(f.db.docs.get('users/LegacyName').chatAuthUid,who.uid);
+  f.auth.verifyIdToken=async()=>({uid:who.uid,email_verified:false});
+  await assert.rejects(f.service.identity('token'),{code:'ACCOUNT_NOT_LINKED'});
   await assert.rejects(migrate({db:f.db,auth:f.auth,username:'LegacyName',uid:'attacker'}),{code:'OWNERSHIP_CONFLICT'});
 });
 test('transactional upgrades are idempotent under simultaneous retries and conflicts cannot reuse a receipt',async()=>{

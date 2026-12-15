@@ -20,7 +20,7 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
       await setDoc(doc(db,'lobbies','secure-room'),{gameType:'crowncouncil',players:['Legacy'],host:'Legacy',hostUid:'owner',members:{owner:'Legacy'},visibility:'public',forgeRanked:true,status:'waiting'});
       await setDoc(doc(db,'lobbies','hosted'),{gameType:'crowncouncil',players:['Legacy','Peer'],host:'Legacy',status:'started'});
     });
-    const owner=env.authenticatedContext('owner').firestore(),attacker=env.authenticatedContext('attacker').firestore(),guest=env.unauthenticatedContext().firestore();
+    const owner=env.authenticatedContext('owner',{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore(),attacker=env.authenticatedContext('attacker').firestore(),guest=env.unauthenticatedContext().firestore();
     await assertSucceeds(getDoc(doc(owner,'factionForgeProfiles','owner')));
     await assertSucceeds(getDoc(doc(owner,'factionForgeProfiles','owner','history','complete')));
     await assertFails(getDoc(doc(attacker,'factionForgeProfiles','owner')));
@@ -44,7 +44,7 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
     await assertFails(updateDoc(doc(attacker,'users','Unmigrated'),{crowncouncilElo:2500}));
     await assertFails(updateDoc(doc(attacker,'users','Legacy'),{password:'replacement-from-unrelated-session'}));
     await assertFails(deleteDoc(doc(owner,'users','Legacy')));
-    await assertSucceeds(updateDoc(doc(attacker,'users','Unmigrated'),{bio:'Existing unrelated compatibility'}));
+    await assertFails(updateDoc(doc(attacker,'users','Unmigrated'),{bio:'Cannot claim a legacy profile'}));
     await assertSucceeds(setDoc(doc(owner,'lobbies','hosted','crowncouncil','state'),{phase:'waiting',winner:'Legacy'}));
     // Legacy hosted snapshots still work, but cannot write protected authority.
     await assertFails(updateDoc(doc(owner,'users','Legacy'),{crowncouncilLastDelta:50}));
@@ -136,7 +136,7 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
       for(let i=0;i<8;i++)await assertSucceeds(progress.saveDeck({...custom,id:'capacity-'+i,name:'Capacity '+i}));
       await assertSucceeds(progress.saveDeck({...custom,name:'Edited at capacity'}));
       if(progress.profile.decks.length!==12)throw Error('The deck library did not reach its expected capacity.');
-      await assertSucceeds(setDoc(doc(owner,'users','DeckMigration','factionForge','profile'),{...progress.profile,username:'DeckMigration'}));
+      await assertSucceeds(setDoc(doc(owner,'users','Legacy','factionForge','profile'),{...progress.profile,username:'Legacy'}));
       try{await progress.saveDeck({...custom,id:'over-capacity'});throw Error('Deck overflow was accepted.');}catch(error){if(error.code!=='DECK_LIMIT')throw error;}
       await assertSucceeds(progress.recordSoloResult({id:'solo-win',mode:'campaign',missionId:'forge-01',won:true,lives:4}));
       await assertSucceeds(progress.recordSoloResult({id:'solo-win',mode:'campaign',missionId:'forge-01',won:true,lives:4}));
@@ -170,8 +170,8 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
     await assertFails(getDoc(doc(attacker,...scopedPath,'rounds','scoped-match-round-1')));await assertFails(getDocs(collection(owner,'factionForgeSoloProfiles','owner','accounts')));
     await assertFails(updateDoc(doc(owner,...scopedPath,'purchases','scoped-pack'),{dustSpent:0}));await assertFails(deleteDoc(scopedRef));
     // Random packs must save through both the private guest and stable hub paths.
-    for(const [profilePath,username] of [[['factionForgeSoloProfiles','owner'],'Commander'],[['users','PackCommander','factionForge','profile'],'PackCommander']]){
-      if(profilePath[0]==='users')await setDoc(doc(owner,'users',username),{username});
+    for(const [profilePath,username] of [[['factionForgeSoloProfiles','owner'],'Commander'],[['users','Legacy','factionForge','profile'],'Legacy']]){
+
       const randomClient=createFirebaseProgress({auth:{currentUser:{uid:'owner'}},db:owner,api:firestore,username,troops,profilePath,storage:{getItem:()=>null,setItem(){},removeItem(){}}});
       try{
         await randomClient.loadProfile();await updateDoc(doc(owner,...profilePath),{forgeDust:50});
@@ -189,9 +189,15 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
     }
     // Exercise the actual client against both supported save locations. The
     // deployed pre-deck rules rejected these complete post-migration profiles.
-    const deckDb=env.authenticatedContext('deck-owner').firestore();
+    await env.withSecurityRulesDisabled(async context=>{
+      const db=context.firestore(), account={uid:'deck-owner',username:'DeckCommander',verified:true};
+      await setDoc(doc(db,'factionForgeNames',account.username),account);
+      await setDoc(doc(db,'factionForgeAccounts',account.uid),account);
+      await setDoc(doc(db,'users',account.username),{username:account.username});
+    });
+    const deckDb=env.authenticatedContext('deck-owner',{email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
     for(const [profilePath,username] of [[['factionForgeSoloProfiles','deck-owner'],'Deck Guest'],[['users','DeckCommander','factionForge','profile'],'DeckCommander']]){
-      if(profilePath[0]==='users')await assertSucceeds(setDoc(doc(deckDb,'users',username),{username}));
+
       const ref=doc(deckDb,...profilePath),legacy=newSoloProfile('deck-owner',username,troops);
       delete legacy.decks;delete legacy.selectedDeckId;delete legacy.selectedDeckIndex;
       legacy.forgeDust=73;legacy.wins=5;legacy.troops.rifleman.cards=9;

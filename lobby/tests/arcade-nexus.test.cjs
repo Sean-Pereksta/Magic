@@ -48,7 +48,7 @@ test('Stonefall opens its arena and private rooms from Truth', async () => {
   const game = (await catalog()).find(game => game.key === 'stonefall');
   assert.ok(game);
   assert.deepEqual(library.getActions(game), [
-    {type:'single', label:'Play with bots'},
+    {type:'single', label:'Solo / Split-screen'},
     {type:'online', label:'Private rooms'}
   ]);
   assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/stonefall/');

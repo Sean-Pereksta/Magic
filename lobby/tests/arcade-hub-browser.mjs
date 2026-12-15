@@ -11,24 +11,26 @@ const expectedGameKeys=Object.keys(JSON.parse(fs.readFileSync(path.join(root,'lo
 const expectedGameCount=expectedGameKeys.length;
 const firebase=String.raw`
 const fixture=globalThis.__fixture,clean=value=>JSON.parse(JSON.stringify(value));
-const snap=ref=>({ref,id:ref.path.split('/').at(-1),exists:()=>Object.hasOwn(fixture.data,ref.path),data:()=>clean(fixture.data[ref.path])});
+const snap=ref=>({ref,metadata:{hasPendingWrites:false},id:ref.path.split('/').at(-1),exists:()=>Object.hasOwn(fixture.data,ref.path),data:()=>clean(fixture.data[ref.path])});
 const matches=(data,f)=>{if(f.kind!=='where')return true;const value=data[f.field];if(f.operator==='==')return value===f.value;if(f.operator==='array-contains')return(value||[]).includes(f.value);return true;};
 const list=ref=>{const docs=Object.keys(fixture.data).filter(key=>key.startsWith(ref.path+'/')&&key.split('/').length===ref.path.split('/').length+1).map(key=>snap({path:key})).filter(doc=>(ref.filters||[]).every(f=>matches(doc.data(),f)));return{docs,empty:!docs.length,size:docs.length,forEach:fn=>docs.forEach(fn),docChanges:()=>[]};};
 const emit=()=>{for(const item of fixture.listeners)queueMicrotask(()=>item.fn(item.ref.kind==='doc'?snap(item.ref):list(item.ref)));};
 export const initializeApp=()=>({}),getFirestore=()=>({});
-const auth={currentUser:{uid:'fixture-user'}};
+const auth={currentUser:{uid:'fixture-user',isAnonymous:!fixture.user,emailVerified:!!fixture.user,getIdTokenResult:async()=>({claims:{}})}};
+const unused=async()=>{throw Error('Unexpected account operation')};
+export const signInWithEmailAndPassword=unused,createUserWithEmailAndPassword=unused,sendEmailVerification=unused,sendPasswordResetEmail=unused,signOut=unused,EmailAuthProvider={},reauthenticateWithCredential=unused;
 export const getAuth=()=>auth,signInAnonymously=async()=>({user:auth.currentUser});
 export const onAuthStateChanged=(_auth,fn)=>{queueMicrotask(()=>fn(auth.currentUser));return()=>{};};
 export const collection=(_db,...p)=>({kind:'collection',path:p.join('/')}),doc=(_db,...p)=>({kind:'doc',path:p.join('/')});
 export const query=(ref,...filters)=>({...ref,filters}),where=(field,operator,value)=>({kind:'where',field,operator,value});
 export const limit=value=>({kind:'limit',value}),orderBy=(field,direction)=>({kind:'order',field,direction});
 export const serverTimestamp=()=>Date.now(),increment=value=>({__increment:value});
-export const getDoc=async ref=>snap(ref),getDocs=async ref=>list(ref),getCountFromServer=async ref=>({data:()=>({count:list(ref).size})});
+export const getDoc=async ref=>snap(ref),getDocFromServer=getDoc,getDocs=async ref=>list(ref),getCountFromServer=async ref=>({data:()=>({count:list(ref).size})});
 function put(ref,patch,merge=true){const prior=fixture.data[ref.path]||{},next=merge?{...prior}:{};for(const[key,value]of Object.entries(patch))next[key]=value?.__increment?Number(prior[key]||0)+value.__increment:value;fixture.data[ref.path]=clean(next);emit();}
 export const setDoc=async(ref,patch,options)=>put(ref,patch,!!options?.merge),updateDoc=async(ref,patch)=>put(ref,patch);
 export const addDoc=async(ref,value)=>{const target={kind:'doc',path:ref.path+'/created-'+(++fixture.sequence)};put(target,value,false);return{...target,id:target.path.split('/').at(-1)};};
 export const deleteDoc=async ref=>{delete fixture.data[ref.path];emit();};
-export const onSnapshot=(ref,fn)=>{const item={ref,fn};fixture.listeners.push(item);queueMicrotask(()=>fn(ref.kind==='doc'?snap(ref):list(ref)));return()=>{fixture.listeners=fixture.listeners.filter(x=>x!==item);};};
+export const onSnapshot=(ref,fn,third)=>{if(typeof fn!=='function')fn=third;const item={ref,fn};fixture.listeners.push(item);queueMicrotask(()=>fn(ref.kind==='doc'?snap(ref):list(ref)));return()=>{fixture.listeners=fixture.listeners.filter(x=>x!==item);};};
 export const runTransaction=async(_db,fn)=>fn({get:getDoc,update:(ref,patch)=>put(ref,patch),set:(ref,patch)=>put(ref,patch),delete:ref=>{delete fixture.data[ref.path];emit();}});
 export const writeBatch=()=>({delete:ref=>{delete fixture.data[ref.path];},commit:async()=>emit()});
 `;
@@ -70,7 +72,7 @@ function managedListingResponse(game){
 async function open({width=1440,user='',saved='discover',recent=[],favorites=[],reduced=false,missingArt=false,missingCatalog=false,failedArcadeUpgrade=false,missingFirebase=false,liveDirectory=false,query=''}={}){
   const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:reduced?'reduce':'no-preference'});contexts.push(context);context.setDefaultTimeout(12000);
   await context.addInitScript(({user,saved,recent,favorites})=>{
-    globalThis.__fixture={data:{'users/Tester':{username:'Tester',password:'fixture-password',displayName:'Tester',favoriteGames:favorites,recentlyPlayed:recent,gamePlayCounts:{warrealms:99,cat:20}},'users/Friend':{username:'Friend',password:'fixture-password'},'gameStats/warrealms':{plays:99},'gameStats/cat':{plays:20},'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',players:['Friend'],host:'Friend',visibility:'public',createdAt:Date.now()}},listeners:[],sequence:0};
+    globalThis.__fixture={user,data:{'factionForgeAccounts/fixture-user':{uid:'fixture-user',username:'Tester',verified:true},'users/Tester':{username:'Tester',displayName:'Tester',chatAuthUid:'fixture-user',favoriteGames:favorites,recentlyPlayed:recent,gamePlayCounts:{warrealms:99,cat:20}},'users/Friend':{username:'Friend'},'gameStats/warrealms':{plays:99},'gameStats/cat':{plays:20},'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',players:['Friend'],host:'Friend',visibility:'public',createdAt:Date.now()}},listeners:[],sequence:0};
     localStorage.setItem('gh.lastTab',saved);localStorage.setItem('gh.profilePromptSeen','1');localStorage.setItem('gh.recentGames',JSON.stringify(recent));localStorage.setItem('gh.favorites',JSON.stringify(favorites));if(user)localStorage.setItem('gh.username',user);
   },{user,saved,recent,favorites});
   await context.route('**/*',route=>{

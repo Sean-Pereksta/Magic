@@ -1,0 +1,44 @@
+#accountModal {width:min(460px,100%); border-radius:22px}
+#accountModal .modal-body {padding:18px 22px 22px}
+.player-intro,.player-strip {display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#182244,#18345a 70%,#18485b);color:#fff;padding:18px;border-radius:16px;border:1px solid #416087}
+.player-intro {margin-bottom:18px}
+.player-intro strong {font-size:1.08rem}
+.player-intro p {font-size:.86rem;line-height:1.45;margin:4px 0 0;color:#c8dbf6}
+#accountModal .account-tab {color:#c9d7ec}
+#accountModal .account-tab.active {background:#38507b;color:#fff}
+#accountModal .btn,#accountModal .account-tab,.account-link {min-height:44px}
+#accountModal .help,.account-note {line-height:1.55;font-size:.83rem;margin:9px 0}
+#accountModal [hidden],.player-strip[hidden] {display:none!important}
+.account-note {background:#829bcb14;border:1px solid #829bcb40;padding:12px;border-radius:12px}
+.account-note summary {cursor:pointer;font-weight:750}
+#linkUid,#verifyAddress {overflow-wrap:anywhere}
+.account-link {border:0;background:none;color:var(--brand);font-weight:750;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.account-link:hover {color:var(--ink)}
+.verified-tag {display:inline-flex;gap:6px;align-items:center;color:#80efca;background:#0a423e;padding:6px 10px;font-size:.77rem;font-weight:850;border-radius:8px}
+#handlePane .verified-tag {margin-bottom:14px}
+.player-strip {margin:14px 0;flex-wrap:wrap;font-size:.88rem;padding:12px 16px}
+.player-strip strong {margin-right:auto;overflow-wrap:anywhere}
+#profileRanks .rank-card,#publicProfileRanks .rank-card {min-width:0;padding:16px;background:linear-gradient(140deg,#18243c,#10192c);border-top:3px solid var(--rank)}
+#profileRanks .rank-game,#publicProfileRanks .rank-game {color:#d8e5fa;font-size:.8rem}
+.rank-card .rank-elo {color:#b7c6df;font-size:.8rem;margin-top:6px}
+.rank-card .rank-record {color:#9cebd5;font-size:.76rem;font-weight:700;margin-top:6px}
+@media(max-width:540px){#accountModal .modal-body{padding:12px 14px 18px}.player-intro{padding:12px}.player-intro img{width:42px;height:42px}.player-strip{gap:8px}.player-strip .btn{width:100%}}
+
+/* Allow game labels, player names and native selects to shrink on narrow phones. */
+@media (max-width:540px){
+  #view-multiplayer .section-head:has(#ladderGame){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  #view-multiplayer #ladderGame{width:100%!important;min-width:0}
+  #view-multiplayer .multi-layout,#view-multiplayer .lobby-grid,
+  #view-multiplayer .online-world-grid,#view-multiplayer .arcade-multiplayer-choices{grid-template-columns:minmax(0,1fr)}
+  #view-multiplayer .multi-layout>*,#view-multiplayer .toolbar>*,#view-multiplayer .arcade-multiplayer-choices>*,
+  #view-multiplayer .online-world-head>*,#view-multiplayer .profile-summary-button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  #view-multiplayer .arcade-more,#view-multiplayer .online-world-card,#view-multiplayer .lobby-card{overflow-wrap:anywhere}
+  #view-multiplayer .arcade-more summary>span{display:block;margin:6px 0 0}
+  #view-multiplayer .profile-summary-button>span{flex-wrap:wrap}
+}
+@media (max-width:360px){
+  .arcade-hub #view-multiplayer .card.toolbar{grid-template-columns:minmax(0,1fr)}
+  #view-multiplayer .online-world-card{padding:14px}
+  #view-multiplayer .online-world-head{flex-wrap:wrap}
+  #view-multiplayer .btn{white-space:normal}
+}
