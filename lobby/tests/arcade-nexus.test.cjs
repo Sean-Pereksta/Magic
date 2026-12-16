@@ -44,13 +44,16 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   for (const key of ['circuitbound','fantasyfootball','mtgcatalog']) assert.ok(games.some(game => game.key===key));
 });
 
-test('Stonefall opens its arena and private rooms from Truth', async () => {
+test('Stonefall keeps Truth friend rooms alongside managed Game Hub lobbies', async () => {
   const game = (await catalog()).find(game => game.key === 'stonefall');
   assert.ok(game);
   assert.deepEqual(library.getActions(game), [
     {type:'single', label:'Solo / Split-screen'},
-    {type:'online', label:'Private rooms'}
+    {type:'online', label:'Rooms & codes'},
+    {type:'live', label:'Live Join', href:'#live-lobbies'}
   ]);
+  assert.equal(game.liveLobbyGame, 'stonefall');
+  assert.equal(game.localEditionRoute, '/hub/download.html');
   assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/stonefall/');
   assert.equal(game.multiplayerRoute, game.route+'?online=1');
   assert.equal(game.guestMultiplayer,true);
