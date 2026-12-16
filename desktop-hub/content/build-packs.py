@@ -340,6 +340,20 @@ def catlanes(root):
 build('mobamania', magic, 'index.html', edition=catlanes,
       hosting=('moba-mania/server/host.mjs', 'hub-runtime') if args.cloudflared else None,
       adapter='game/moba-mania/server/manager-adapter.mjs' if args.cloudflared else None)
+def stonefall(root):
+    source = truth/'games/stonefall'
+    copy_tree(source, root/'game')
+    copy(magic/'shared/managed-servers.js', root/'game/managed-servers.js')
+    if args.cloudflared:
+        if not (root/'game/managed.js').is_file():
+            raise ValueError('Stonefall hosting requires the matching Truth multiplayer client')
+        copy_tree(truth/'games/acorn-rally/server/vendor/ws', root/'manager/vendor/ws')
+        bundle_host_runtime(root)
+
+build('stonefall', truth, 'game/index.html', edition=stonefall,
+      hosting=('manager/adapter.mjs', 'hub-runtime') if args.cloudflared else None,
+      adapter=magic/'game/stonefall/adapter.mjs' if args.cloudflared else None)
+
 def orbit_bloom(root):
     source = truth/'games/orbit-bloom'
     copy_tree(source, root/'game')

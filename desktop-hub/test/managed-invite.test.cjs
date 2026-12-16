@@ -66,7 +66,7 @@ function allowed(session,url,resourceType='xhr',method='GET') {
 
 test('desktop game handoffs open only scoped multiplayer invitations in an isolated guest session', async () => {
   const origin='https://chosen-host.trycloudflare.com', join=origin+'/__catnmice/join';
-  for (const id of ['bannerlands','trashtactics','cat','acornrally','mobamania','orbitbloom']) {
+  for (const id of ['bannerlands','trashtactics','cat','acornrally','mobamania','orbitbloom','stonefall']) {
     const { open,views,sessions,external,windows,ipc }=windowsHarness();
     const local='http://127.0.0.1:43125/', localSession={persisted:true};
     let hostStarts=0;

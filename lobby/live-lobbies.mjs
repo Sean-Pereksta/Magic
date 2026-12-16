@@ -1,4 +1,4 @@
-import "../shared/managed-servers.js?v=magic-servers-3";
+import "../shared/managed-servers.js?v=magic-servers-4";
 
 const REFRESH_MS = 30_000;
 const VIEW = "livelobbies";

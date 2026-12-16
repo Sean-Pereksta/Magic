@@ -40,6 +40,8 @@ const editions = {
     'hub-runtime', 'manager/adapter.mjs', 'moba-mania/online-match.mjs'),
   orbitbloom: managedEdition(8797, 'static', 'game/index.html', 'game/server/host.cjs',
     'hub-runtime', 'manager/adapter.cjs', 'game/sim.mjs'),
+  stonefall: managedEdition(8799, 'static', 'game/index.html', 'manager/adapter.mjs',
+    'hub-runtime', 'manager/vendor/ws/index.js', 'game/match.js'),
   historyrush: managedEdition(8798, 'static', 'game/historyrush.html', 'game/history-rush/host/adapter.mjs',
     'hub-runtime', 'manager/adapter.mjs', 'game/history-rush/engine.mjs'),
 };

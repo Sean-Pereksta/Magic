@@ -38,7 +38,7 @@ const multiplayer = (game) => (game.modes || []).includes('multi') || (game.acti
 const packs = () => games().filter(game => game.offline);
 const supported = (g) => g.offline && (installed(g.id) || g.offline.available !== false);
 const playsLocally = (game) => localLobbyGames.includes(game.id) || game.offline?.type === 'native-windows';
-const usesSeparateOnlineEdition = (game) => game.id === 'mobamania' && Boolean(game.multiplayerRoute);
+const usesSeparateOnlineEdition = (game) => ['mobamania','stonefall'].includes(game.id) && Boolean(game.multiplayerRoute);
 const normalize = (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
 function mediaPath(path) {
@@ -424,6 +424,7 @@ function serverManager() {
         <span class="server-status" data-server-status="${attr(server.status)}" role="status">${esc(serverStatusLabels[server.status] || 'Stopped')}</span></div>
       ${server.running?`<div id="metrics-${id}" class="room-report"><p>Reading host activity…</p></div>`:''}
       ${server.message ? `<p class="server-message" role="status">${esc(server.message)}</p>` : ''}${invitation}
+      ${server.id==='stonefall' && ready ? '<p class="server-message">Open the local lobby to play. The first player to join picks the map and starts the match.</p>' : ''}
       <div class="host-actions">${setup}${diagnostics}</div></section>`;
   }).join('')+'</div>';
 }

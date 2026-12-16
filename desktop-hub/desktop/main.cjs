@@ -50,7 +50,7 @@ function start({root,bundled,data,ready,startupFailed}){
         ['Last Signal.exe','Hosting/cloudflared.exe','Assets/models.bin','Mobile/index.html']
           .every(file=>fs.statSync(path.join(folder,file),{throwIfNoEntry:false})?.isFile());
     }
-    if(supportsServerManager(id)&&!['mobamania','orbitbloom','historyrush'].includes(id))return hasServerManagerPack(id,spec,folder);
+    if(supportsServerManager(id)&&!['mobamania','orbitbloom','historyrush','stonefall'].includes(id))return hasServerManagerPack(id,spec,folder);
     // These solo packs can be built without an optional hosting runtime.
     return typeof spec?.entry==='string' && fs.statSync(inDir(folder,spec.entry.split(/[?#]/)[0]),{throwIfNoEntry:false})?.isFile();
   }
@@ -281,7 +281,7 @@ function start({root,bundled,data,ready,startupFailed}){
   }
   async function play({id,mode,action,invite}){
     const game=known(id),p=profile();
-    const distinctActions=game.hotseatRoute||id==='mobamania';
+    const distinctActions=game.hotseatRoute||id==='mobamania'||id==='stonefall';
     const requestedAction=distinctActions ? action || (mode==='offline' ? 'single' : game.actions.find(a=>['lobby','online','live'].includes(a.type))?.type || 'single') : undefined;
     if(focusGame(id,mode,requestedAction)||launching.has(id))return;
     launching.add(id);
@@ -354,7 +354,7 @@ function start({root,bundled,data,ready,startupFailed}){
           rollback(id);row(id,'restored','Restored the previous game pack and its saves');
         }
         if(!installed(game))await install(id);
-        const pack=['mobamania','orbitbloom','historyrush'].includes(id)?localPack(id):null;
+        const pack=['mobamania','orbitbloom','historyrush','stonefall'].includes(id)?localPack(id):null;
         const ses=saveSession(game,p,pack?.version);
         server=await startOffline({...game,offline:pack?.spec??packSpec(id)},pack?.root??installedDir(id),undefined,{sync:mode==='save-sync'});
         const origin=new URL(server.url).origin;

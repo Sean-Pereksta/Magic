@@ -48,7 +48,11 @@ Before approving a public release, record clean-machine offline saves and instal
 
 ## Server Manager
 
-Open **Server Manager** from the Windows launcher and find Acorn Rally, Bannerlands, Trash Tactics, Cat & Mouse or Last Signal. Install the hosting pack if prompted, enter a server name, choose **Public listing** or **Four-digit join code**, and select **Start server**. Players can browse named public servers or use **Live Join** in the game's multiplayer menu. For a private session, share the four-digit code shown in Server Manager.
+Open **Server Manager** from the Windows launcher and choose a game, including Stonefall. Install the hosting pack if prompted, enter a server name, choose **Public listing** or **Four-digit join code**, and select **Start server**. Players can browse named public servers or use **Live Join** in the game's multiplayer menu. For a private session, share the four-digit code shown in Server Manager.
+
+For **Stonefall**, select **Open local lobby**, enter your fighter name, and choose **Join server**. The first player to join chooses the arena and starts the round. Share the link or four-digit code from Hosting. Guests can use **Live Lobbies → Stonefall** or **Friends → Public servers & 4-digit codes**. The six-character friend rooms remain separate. Arena supports eight players, Zombies four, and Duel two. If the leader leaves, play returns to the lobby and the next player leads.
+
+The Stonefall pack runs the Truth match engine behind Magic’s gateway on port 8799. Firebase stores only the directory listing. Build with the matching Truth revision and run `node --test test/stonefall.test.cjs` from `desktop-hub` to exercise the packed server and clients.
 
 Each game can run its own server on the same laptop. Other laptops can host additional servers for the same game. Stop an individual server from its panel. Closing the Windows launcher stops all of its managed servers.
 
@@ -76,7 +80,7 @@ the hosts again to publish to the new directory.
 
 ### Magic Servers Firestore permissions
 
-Magic Servers (`magic-servers-1ca0c`) stores the five games' Server Manager
+Magic Servers (`magic-servers-1ca0c`) stores the games' Server Manager
 listings. In that project's Firebase Authentication settings, enable the
 **Anonymous** sign-in provider. Publish the [Magic Servers rules](../game/server-manager/firebase/firestore.rules)
 from the Firebase console or from the Magic repository root.
