@@ -68,6 +68,22 @@ test('Stonefall pack serves one authoritative room through the Game Hub gateway'
   await until(()=>a.roster.length===2);
   assert.equal(a.isHost,true);
   assert.equal(b.isHost,false);
+  // Exercise the full arena roster before switching to smaller modes.
+  const guests = Array.from({length:6},()=>new ManagedRoom(()=>{}));
+  t.after(()=>guests.forEach(c=>c.close()));
+  await Promise.all(guests.map((client,i)=>client.joinServer('Guest '+i,origin)));
+  await until(()=>a.roster.length===8);
+  assert.equal((await gateway.getStatus()).capacity,8);
+  assert.equal((await gateway.getStatus()).joinable,false);
+  assert.equal((await fetch(origin+join)).status,409);
+  await assert.rejects(new ManagedRoom(()=>{}).joinServer('Ninth',origin),/full/);
+  a.start({...gameSettings(restoreSetup({mode:'team'}),a),seed:35});
+  await until(()=>guests.every(c=>c.playing) && aEvents.some(e=>e.snapshot?.players.length===8));
+  a.menu();
+  await until(()=>guests.every(c=>!c.playing) && !a.playing && !b.playing);
+  for (const guest of guests) guest.close();
+  await until(()=>a.roster.length===2 && b.roster.length===2);
+  aEvents.length = bEvents.length = 0;
   a.setMode('duel');
   await until(()=>b.capacity===2);
   assert.equal((await gateway.getStatus()).joinable,false);
@@ -93,7 +109,7 @@ test('Stonefall pack serves one authoritative room through the Game Hub gateway'
   a.setMode('zombies');
   await until(()=>b.capacity===4);
   a.start({...gameSettings(restoreSetup({mode:'zombies'}),a),seed:12});
-  await until(()=>bEvents.some(e=>e.type==='frame'&&e.round===2));
+  await until(()=>bEvents.some(e=>e.type==='frame'&&e.round===3));
   a.close();
   await until(()=>b.isHost && b.id===0 && !b.playing);
   assert.equal((await gateway.getStatus()).joinable,true);
