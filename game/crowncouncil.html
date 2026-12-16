@@ -878,6 +878,7 @@
   }
 </style>
 <link rel="stylesheet" href="./faction-forge/expansion.css">
+<link rel="stylesheet" href="./faction-forge/draft.css">
 </head>
 <body class="ff-starting">
   <div id="assetGate" class="assetGate" aria-busy="true"><div class="assetGatePanel" role="status" aria-live="polite"><div id="assetGateTitle" class="assetGateTitle">FACTION FORGE</div><div id="assetGateStatus" class="assetGateStatus">Loading graphics…</div><progress id="assetGateProgress" aria-label="Graphics loaded"></progress><div id="assetGatePlayers" class="assetGatePlayers">Preparing your game…</div><button id="assetGateRetry" class="btn" type="button" hidden>Retry loading</button></div></div>
@@ -950,6 +951,7 @@ import { resolveForgeAccount, selectSoloAccount } from "./faction-forge/solo-acc
 import { createMatchmaking, estimatedOpponent } from "./faction-forge/matchmaking.js";
 import { getMission, createEndlessMission, chooseAIDraft, chooseAIDeck, MISSIONS, playerStartingRoster, prepareBattle, tickCampaignHazards } from "./faction-forge/campaign.js";
 import * as FFUnits from "./faction-forge/units.js";
+import {renderOffers,clearOffers,closeDossier} from "./faction-forge/offers.js";
 import * as FFDraft from "./faction-forge/drafting.js";
 import * as FFDecks from "./faction-forge/decks.js";
 /* ---------------- Firebase ---------------- */
@@ -1030,22 +1032,7 @@ const cellsEl=$("cells"), canvas=$("canvas"), viewport=$("viewport"), beamsEl=$(
 function escapeHtml(value){
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
 }
-function infoSection(label, value){
-  if (Array.isArray(value)) value = value.filter(Boolean).join(", ");
-  if (!value) value = "—";
-  return '<div class="infoSection"><div class="infoLabel">'+escapeHtml(label)+'</div><div class="infoValue">'+escapeHtml(value)+'</div></div>';
-}
-function closeCardInfoModal(){
-  const modal = $("cardInfoModal");
-  if (modal) modal.style.display = "none";
-}
-function openCardInfoModal(title, bodyHtml){
-  const modal = $("cardInfoModal"), titleEl = $("cardInfoTitle"), bodyEl = $("cardInfoBody");
-  if (!modal || !titleEl || !bodyEl) return;
-  titleEl.textContent = title || "Card Info";
-  bodyEl.innerHTML = bodyHtml || "";
-  modal.style.display = "flex";
-}
+function closeCardInfoModal(){closeDossier();}
 
 let unitLayerEl = null;
 const lastCellTerrainKey = new Map();
@@ -1387,7 +1374,7 @@ const TROOPS = {
   burrower:{ faction:"Helions", name:"Burrower", emoji:"🪱", role:"front",
     base:{ hp:18, dmg:7, range:1, cd:1200, spd:3, armor:0 },
     burrow:true,
-    burrowDist:2,
+    burrowDist:9, // From the normal front rank to the tile behind the opposing back rank.
     burrowCd:2200
   }
 };
@@ -1398,9 +1385,25 @@ const TROOP_IMAGE_PATHS=Object.freeze({
  hellspawn:"../graphics/factionforge/hell spawn.png",roach:"../graphics/factionforge/roach.png",defiler:"../graphics/factionforge/defiler.png",blood:"../graphics/factionforge/bloodburst.png",spitter:"../graphics/factionforge/spitter brood.png",matron:"../graphics/factionforge/brood matron.png",viper:"../graphics/factionforge/viper.png",carrion:"../graphics/factionforge/carrion priest.png",burrower:"../graphics/factionforge/burrower.png"
 });
 const LEGENDARY_ABILITIES = {
-  rifleman:{name:"Overwatch Line", desc:"Fires faster and gains +1 damage vs enemies already damaged this battle.", notes:"+28% attack speed."}, vrocket:{name:"Siege Burst", desc:"Wider burst splash for anti-clump pressure.", notes:"Splash up."}, vguard:{name:"Shield Wall", desc:"Nearby backline allies take -1 incoming damage.", notes:"Aura mitigation."}, miner:{name:"Tunnel Breakers", desc:"First hit vs ranged/support stuns briefly and deals bonus damage.", notes:"One-time proc."}, medic:{name:"Emergency Revival", desc:"Once per battle, prevents a nearby ally from dying and heals a small amount.", notes:"One revive."}, suppressor:{name:"Lockdown Foam", desc:"Suppressed targets lose 1 range for longer.", notes:"Range debuff window."}, shieldcap:{name:"Rally Banner", desc:"Nearby allies gain +1 armor.", notes:"Aura armor."}, marksman:{name:"Headshot Protocol", desc:"Armor penetration and bounded finishing shots punish heavy targets without instant executions.", notes:"65% penetration; bounded finishing damage."}, emp:{name:"System Crash", desc:"EMP also disables nearby enemy wards briefly.", notes:"Ward disable."},
+  rifleman:{name:"Overwatch Line", desc:"Attack cooldown drops by 14%. Hits deal +1 damage to enemies already hurt this battle.", notes:"14% shorter cooldown."},
+  vrocket:{name:"Siege Burst", desc:"Splash damage rises from 60% to 75% of the attack. The blast pushes nearby enemies one tile when space permits.", notes:"Stronger splash."},
+  vguard:{name:"Shield Wall", desc:"The Guard can intercept attacks aimed at allies within two tiles. At rank III, it also recovers 1 HP every two seconds unless wounded.", notes:"Self-healing while injured."},
+  miner:{name:"Tunnel Breakers", desc:"The first hit against a ranged or support unit deals +1 damage and binds it for 0.45 seconds.", notes:"Once per battle."},
+  medic:{name:"Emergency Aid", desc:"Once per battle, after a regular heal, restores up to 3 extra HP to a living ally at 20% HP or less, or at 2 HP or less.", notes:"One emergency heal."},
+  suppressor:{name:"Lockdown Foam", desc:"Suppression lasts 40% longer and cuts the main target’s range by one tile, down to a minimum of one.", notes:"Longer slow and reduced range."},
+  shieldcap:{name:"Rally Banner", desc:"Nearby allies beside or behind the Captain take 1 less damage per hit. At rank III, Shield Network grants 3 shield points or Counterguard hits back for 3 base damage.", notes:"Stronger shield or counterattack."},
+  marksman:{name:"Headshot Protocol", desc:"If a target falls to 12% HP or less, the finishing hit deals up to 3 extra damage. Shots pierce 65% of armor, or 85% with Armor Piercer.", notes:"Stronger finishing hit."},
+  emp:{name:"System Crash", desc:"Shocks a surviving target and disables its team’s healing and attack wards. Enemy or neutral wards within two tiles shut down for at least 1.4 seconds.", notes:"Disables nearby wards."},
   phaser:{name:"Phase Echo", desc:"First blink grants brief invulnerability.", notes:"Short invuln."}, blade:{name:"Tempest Blades", desc:"Every third attack cleaves adjacent enemies.", notes:"3-hit cleave."}, storm:{name:"Chain Storm", desc:"Chains one additional target and prefers wounded units.", notes:"4 hops."}, guardian:{name:"Gravity Slam", desc:"First impact applies stronger slow/knock control.", notes:"First-hit control."}, wardmaker:{name:"Sanctuary Ward", desc:"First ward has bonus HP and pulse-heals nearby allies.", notes:"First ward bonus."}, architect:{name:"Arcane Turret Grid", desc:"Turret wards fire faster and deal +1 damage.", notes:"Ward buff."}, golem:{name:"Mountain Core", desc:"Reduced ranged damage and ignores first knockback.", notes:"First knock immunity."}, runebinder:{name:"Greater Bind", desc:"Bind lasts longer and amplifies magic/storm follow-up.", notes:"Longer bind."},
-  hellspawn:{name:"Frenzy Swarm", desc:"Gains speed/attack speed when near other Hell Spawn.", notes:"Swarm haste."}, roach:{name:"Hardened Carapace", desc:"Below 50% HP, gains damage reduction.", notes:"Low-HP DR."}, defiler:{name:"Plague Nova", desc:"First low-HP trigger spreads toxic nearby.", notes:"One nova."}, blood:{name:"Blood Detonation", desc:"Explosion applies wound with stronger splash.", notes:"Wound splash."}, matron:{name:"Endless Brood", desc:"Summons brood faster, within its independent summon budget.", notes:"Bounded brood summons."}, viper:{name:"Apex Venom", desc:"First ambush gains a bounded follow-up; leaps respect distance, occupied tiles and detection.", notes:"One leap proc."}, spitter:{name:"Acid Rain", desc:"Acid lasts longer and strips armor by 1 on tiles.", notes:"Longer acid."}, carrion:{name:"Blood Curse", desc:"Wounded enemies receive reduced healing.", notes:"Anti-heal uptime."}, burrower:{name:"Deep Ambush", desc:"First burrow hit roots briefly and leaves poison behind.", notes:"One ambush proc."}
+  hellspawn:{name:"Frenzy Swarm", desc:"Within two tiles of another allied Hell Spawn, attacks recover 15% faster and every third move gains an extra step.", notes:"Swarm haste."},
+  roach:{name:"Hardened Carapace", desc:"At half health or less, takes one less damage per hit, down to a minimum of one. Shots leave poison for five seconds.", notes:"Low-health protection."},
+  defiler:{name:"Plague Nova", desc:"The first hit that brings this unit to 35% health or less creates a toxic cloud for 4.5 seconds.", notes:"One nova."},
+  blood:{name:"Blood Detonation", desc:"Splash rises from 60% to 75% of base damage. Enemies hurt by the blast suffer Wound for 2.2 seconds.", notes:"Wound halves healing."},
+  matron:{name:"Endless Brood", desc:"Summon cooldown drops by 30%. Each Matron can sustain one live spawn at a time.", notes:"Two summons per side."},
+  viper:{name:"Apex Venom", desc:"The first strike against a leap target gains a follow-up. Ambush Fang shares that strike.", notes:"Reveal prevents a leap."},
+  spitter:{name:"Acid Rain", desc:"Acid pools last 40% longer and strip one armor from troops standing in them.", notes:"Longer acid."},
+  carrion:{name:"Blood Curse", desc:"Wound halves healing received by the target.", notes:"Anti-heal uptime."},
+  burrower:{name:"Deep Ambush", desc:"The first damaging burrow briefly roots its victim and leaves poison for 1.8 seconds.", notes:"Once per battle."}
 };
 
 const TROOP_COUNTERS = {
@@ -1424,12 +1427,12 @@ const TROOP_COUNTERS = {
   hellspawn:{ roleLabel:"Swarm Pressure", archetype:"Fast Melee Swarm", strongAgainst:["Isolated backline","Slow reload units","Light defenses"], weakAgainst:["Splash","Chain lightning","Knockback"], bestWith:["Defiler","Matron","Carrion"], counterTip:"Flood lanes to overwhelm single-target defenses.", dangerTip:"AoE control can erase the swarm instantly." },
   roach:{ roleLabel:"Midline DPS", archetype:"Durable Ranged", strongAgainst:["Light melee","Chip fights","Unarmored targets"], weakAgainst:["Assassins","Splash","Burst snipers"], bestWith:["Defiler","Matron","Burrower"], counterTip:"Roaches provide steady pressure behind a toxic frontline.", dangerTip:"Can be collapsed by fast flankers." },
   defiler:{ roleLabel:"Toxic Tank", archetype:"Splash Bruiser", strongAgainst:["Swarms","Melee clusters","Sustain comps"], weakAgainst:["True damage","Kiting","Anti-tank burst"], bestWith:["Hell Spawn","Carrion","Spitter"], counterTip:"Defiler punishes teams that clump on engages.", dangerTip:"Weak into focused anti-tank damage." },
-  blood:{ roleLabel:"Burst Diver", archetype:"Kamikaze", strongAgainst:["Backline supports","Ward stacks","Clumped shooters"], weakAgainst:["Spacing","Knockback","Durable tanks"], bestWith:["Burrower","Viper","Suppressor"], counterTip:"Use BloodBurst to break support cores before main clash.", dangerTip:"Low HP means failed jumps are wasted tempo." },
+  blood:{ roleLabel:"Burst Diver", archetype:"Kamikaze", strongAgainst:["Backline supports","Ward stacks","Clumped shooters"], weakAgainst:["Spacing","Knockback","Durable tanks"], bestWith:["Burrower","Viper","Suppressor"], counterTip:"Use BloodBurst to break support cores before main clash.", dangerTip:"It must reach melee range to detonate." },
   matron:{ roleLabel:"Summoner", archetype:"Brood Engine", strongAgainst:["Attrition","Single-target lines","Slow fronts"], weakAgainst:["Splash","EMP","Assassin dives"], bestWith:["Defiler","Hell Spawn","Wardmaker"], counterTip:"Protect Matron and win long fights through brood value.", dangerTip:"If focused early, summon plan collapses." },
   viper:{ roleLabel:"Armor Hunter", archetype:"Flanking / Partial Penetration", strongAgainst:["Armored tanks","Backline carries","Healers"], weakAgainst:["Bind","Suppression","Swarm body-block"], bestWith:["Burrower","BloodBurst","Rune Binder"], counterTip:"Viper flanks exposed carries; partial penetration pressures armor without deleting defenders.", dangerTip:"Control effects stop its leap timing." },
   spitter:{ roleLabel:"Debuff Artillery", archetype:"Acid Ranged", strongAgainst:["Armored frontline","Tanks","Sustain walls"], weakAgainst:["Assassins","Burst dive","Long-range snipes"], bestWith:["Defiler","Guardian","Shield Captain"], counterTip:"Tag tanks with acid before your team commits.", dangerTip:"Poor survival when enemy divers connect." },
-  carrion:{ roleLabel:"Anti-Heal Support", archetype:"Wound Utility", strongAgainst:["Healers","Ward sustain","Tank healing"], weakAgainst:["Burst assassins","EMP","Backline snipers"], bestWith:["Defiler","Viper","Hell Spawn"], counterTip:"Carrion Priest denies healing to secure kills.", dangerTip:"Low stats mean it needs frontline cover." },
-  burrower:{ roleLabel:"Backline Diver", archetype:"Ambush Melee", strongAgainst:["Ranged backline","Supports","Static ward users"], weakAgainst:["Splash","Bind","Knockback"], bestWith:["Viper","BloodBurst","Suppressor"], counterTip:"Burrow behind tanks to disrupt core damage dealers.", dangerTip:"Gets punished by layered control and AoE." }
+  carrion:{ roleLabel:"Anti-Heal Support", archetype:"Wound Utility", strongAgainst:["Healers","Ward sustain","Tank healing"], weakAgainst:["Burst assassins","EMP","Backline snipers"], bestWith:["Defiler","Viper","Hell Spawn"], counterTip:"Carrion Priest halves healing to secure kills.", dangerTip:"Low stats mean it needs frontline cover." },
+  burrower:{ roleLabel:"Backline Diver", archetype:"Ambush Melee", strongAgainst:["Ranged backline","Supports","Static ward users"], weakAgainst:["Reveal","Bind","Shock"], bestWith:["Viper","BloodBurst","Suppressor"], counterTip:"Tunnel up to nine tiles to strike an exposed backliner. Deep Ambush adds one tile.", dangerTip:"Signal Hawks cover exits within three tiles." }
 };
 
 const COUNTER_ARCHETYPES = {
@@ -1441,15 +1444,13 @@ const COUNTER_ARCHETYPES = {
   sustain: { label: "Healing / Sustain", beats: ["Poke", "Slow Damage"], losesTo: ["Burst", "Wound", "Anti-Support"] }
 };
 const GUIDE_LINES = [
-  "Swarm beats Single Target",
-  "Splash beats Swarm",
-  "Assassins beat Backline",
-  "Tanks beat Assassins",
-  "True Damage beats Tanks",
-  "Burst beats Healing",
-  "Healing beats Poke",
-  "Control beats Burst",
-  "EMP / Anti-Ward beats Shields and Wards"
+  "Precision gets +25% against heavy targets. Swarms take 20% less from precision.",
+  "Artillery gets +30% against swarms. Split the formation to limit splash.",
+  "Defenders get +25% against flankers and swarms. Flankers get +25% against ranged troops and supports.",
+  "Magic gets +20% against heavy targets and pierces half of armor.",
+  "Corrosion gets +25% against heavy targets and supports. Acid removes one armor.",
+  "Shock disables wards. Wound reduces healing. Reveal stops ambushes.",
+  "Details compares direct hits after armor. Only the strongest type bonus applies."
 ];
 const TROOP_ARCHETYPES = {
   hellspawn:["swarm"], matron:["swarm","sustain"], vrocket:["splash"], storm:["splash","control"],
@@ -1846,7 +1847,7 @@ function placeUnit(state,p,key,lvl){
       dmg:dmg, spd:spd, range:range, armor:(b.armor|0),
       armorType:armorTypeFor(key, {size:size, armor:(b.armor|0)}),
       strongVs:unitStrongVs(key),
-      cd:cd,
+      cd:cd,attackPace:PACE.atkMult,
       splash1:!!b.splash1, knock:!!b.knock, strongKnock:!!b.strongKnock, hunterRanged:!!b.hunterRanged,
       blink50:!!b.blink50, blinked:false, chain3:!!b.chain3,
       kamikaze:!!b.kamikaze, paints:!!b.paints, size:size,
@@ -2172,7 +2173,7 @@ function auraDamageReduceFor(target, field){
   const now=Date.now();
   if((target.corrosionUntil||0)>now)return 0;
   return (field.units||[]).some(a=>a.p===target.p&&a.id!==target.id&&a.hp>0&&a.auraReduce&&
-    (a.statusShockUntil||0)<=now&&(a.bindUntil||0)<=now&&rectDistance(a,target)<=Math.min(2,a.auraRange||1)&&
+    (a.statusShockUntil||0)<=now&&(a.bindUntil||0)<=now&&rectDistance(a,target)<=Math.min(2,a.auraRange??1)&&
     (a.p===0?a.y<=target.y:a.y>=target.y))?1:0;
 }
 
@@ -2199,7 +2200,7 @@ function spawnAdjacentUnit(st, parent, typeKey){
         dmg:Math.round(b.dmg||2), spd: b.spd || 1, range:b.range || 1, armor:(b.armor|0),
         armorType:armorTypeFor(typeKey, {size:size, armor:(b.armor|0)}),
         strongVs:unitStrongVs(typeKey),
-        cd: Math.round((b.cd || 700)*PACE.atkMult),
+        cd: Math.round((b.cd || 700)*PACE.atkMult),attackPace:PACE.atkMult,
         splash1:!!b.splash1, knock:!!b.knock, strongKnock:!!b.strongKnock, hunterRanged:!!b.hunterRanged,
         blink50:!!b.blink50, blinked:false, chain3:!!b.chain3,
         kamikaze:!!b.kamikaze, paints:!!b.paints, size:size,
@@ -2253,26 +2254,48 @@ function attemptViperLeap(u, units, st){
   const tile=FFUnits.chooseFlankLanding(u,target,units,Math.max(2,u.leapDist||2),{distance:rectDistance,canMoveTo,width:W});
   if(!tile)return false;
   const fromX=u.x,fromY=u.y;u.x=tile.x;u.y=tile.y;u.nextLeapAt=now+3200;
+  if(u.legendary&&!u.apexVenomUsed)u.apexTargetId=target.id;
   forgeCombatHooks(st).event({kind:"venom",unitType:u.type,sourceId:u.id,x:fromX,y:fromY,targetX:u.x,targetY:u.y,at:now});
   return true;
 }
 
 function attemptBurrow(u, units, st, now){
-  if(!u.burrow||u.hp<=0||(u.revealedUntil||0)>now||now<(u.nextBurrow||0))return false;
-  const target=units.find(v=>v.id===u.targetId&&v.hp>0)||nearestEnemyRangedPriority(u,units,st.field);
-  if(!target)return false;
-  const tile=FFUnits.chooseFlankLanding(u,target,units,Math.max(2,u.burrowDist||2),{distance:rectDistance,canMoveTo,width:W});
-  if(!tile){u.nextBurrow=now+500;return false;}
-  const fromX=u.x,fromY=u.y;u.x=tile.x;u.y=tile.y;u.nextBurrow=now+(u.burrowCd||2200);
-  FFUnits.noteForgeAmbush(u,target,now);
-  forgeCombatHooks(st).event({kind:"burrow",unitType:u.type,sourceId:u.id,x:fromX,y:fromY,targetX:u.x,targetY:u.y,at:now});
-  return true;
+  if(!u.burrow||u.illusion||u.hp<=0||now<Math.max(u.revealedUntil||0,u.bindUntil||0,
+    u.statusShockUntil||0,u.nextBurrow||0,u.nextAtk||0,u.nextStep||0))return null;
+  const enemies=units.filter(v=>v.p!==u.p&&v.hp>0&&!v.illusion);
+  const backline=enemies.filter(isBacklineUnit),targets=backline.length?backline:enemies;
+  // Stay on an engaged backliner. A nearby tank must not steal a ready dive.
+  if(!targets.length||targets.some(v=>rectDistance(u,v)<=1))return null;
+  const scouts=enemies.filter(v=>v.type==="signalhawk"&&Math.max(v.bindUntil||0,v.statusShockUntil||0)<=now);
+  const detected=pos=>scouts.some(v=>rectDistance(v,pos)<=3);
+  if(detected(u))return null;
+  const dir=u.p===0?-1:1, reach=u.burrowDist||9;
+  targets.sort((a,b)=>rectDistance(u,a)-rectDistance(u,b)||Math.abs(a.x-u.x)-Math.abs(b.x-u.x)||
+    a.x-b.x||dir*(b.y-a.y));
+  for(const target of targets){
+    if(rectDistance(u,target)>reach+1)break;
+    const size=unitSize(target),rear=dir<0?target.y-1:target.y+size;
+    // Test the whole perimeter from the far side inwards. The route can pass
+    // under occupied cells, but the exit must fit and remain outside reveal.
+    for(let row=0;row<=size+1;row++)for(const dx of (size===2?[0,1,-1,2]:[0,-1,1])){
+      const x=target.x+dx,y=rear-dir*row,exit={x,y,size:1};
+      if(rectDistance(exit,target)!==1||rectDistance(u,exit)>reach||!canMoveTo(u,units,x,y))continue;
+      if(detected(exit)||(st.field.wards||[]).some(w=>w.x===x&&w.y===y&&w.hp>0&&(w.until||Infinity)>now))continue;
+      const fromX=u.x,fromY=u.y;
+      if(!canStepNow(u,now))return null;
+      u.x=x;u.y=y;u.targetId=target.id;u.nextBurrow=now+(u.burrowCd||2200);
+      FFUnits.noteForgeAmbush(u,target,now);
+      forgeCombatHooks(st).event({kind:"burrow",unitType:u.type,sourceId:u.id,x:fromX,y:fromY,targetX:x,targetY:y,at:now});
+      return target;
+    }
+  }
+  return null;
 }
 
 function broodTick(st, now){
   const units=st.field.units||[];
   for(const u of units){
-    if(!u.brood||u.hp<=0||(u.statusShockUntil||0)>now||now<(u.nextBrood||0))continue;
+    if(!u.brood||u.hp<=0||FFUnits.actionDisabled(u,now)||now<(u.nextBrood||0))continue;
     if(spawnAdjacentUnit(st,u,u.broodType||"hellspawn")){
       u.animType="cast";u.animUntil=now+420;u.firstBroodExtra=false;
       u.nextBrood=now+(u.broodCd||3500);
@@ -2417,7 +2440,11 @@ function upsertVisualUnitsFromBattle(battle){
       ex.motion?.move(u.x,u.y,frameTime,Math.min(MOVE_MS,BATTLE_PUBLISH_MS*.7));ex.illusion=!!u.illusion;ex.markedUntil=u.markedUntil;ex.markedBySide=u.markedBySide;ex.removingAt=null;ex.forgeTier=u.forgeTier||1;ex.animType=u.animType;ex.animUntil=u.animUntil;ex.lastDamagedAt=u.lastDamagedAt;ex.type=u.type; ex.p=u.p; ex.targetX=u.x; ex.targetY=u.y; ex.targetHp=u.hp; ex.maxhp=u.maxhp; ex.statusIcons=icons; ex.actionClass=unitActionClass(u, now); ex.size=unitSize(u); ex.lvl=u.lvl||1; ex.lastSeenAt=now; ex.removing=false;
     }
   }
-  for(const u of battle.units||[]){const vu=visualUnits.get(u.id);if(vu)for(const key of ["battleRank","evolution","chainChargedUntil","comboShield","comboShieldUntil","startShield","startShieldUntil","bindUntil","slowUntil","woundUntil","statusShockUntil","statusPoisonUntil","statusAcidUntil","suppressedUntil","nextAtk","targetId","range","cd"])vu[key]=u[key];}
+  for(const u of battle.units||[]){
+    const vu=visualUnits.get(u.id);
+    if(!vu)continue;
+    vu.comboEnhancements=(S?.comboEnhancements?.[pKey(u.p)]||[]).filter(id=>FFUnits.COMBO_BY_ID[id]?.units.includes(u.type));
+    for(const key of ["battleRank","evolution","chainChargedUntil","comboShield","comboShieldUntil","startShield","startShieldUntil","bindUntil","slowUntil","woundUntil","statusShockUntil","statusPoisonUntil","statusAcidUntil","suppressedUntil","nextAtk","targetId","range","cd"])vu[key]=u[key];}
   for (const [id, vu] of visualUnits.entries()) if (!liveIds.has(id) && !vu.removing){vu.removing=true;vu.removingAt=now;}
 }
 function ensureVisualLoop(){
@@ -2560,7 +2587,9 @@ function chooseBalancedEnemy(u, units, field, preferRanged){
   return chosen;
 }
 function pickTarget(u, units, field){
-  const chosen=FFUnits.chooseTacticalTarget(u,units,Date.now(),{distance:rectDistance});
+  const now=Date.now();
+  const focus=(u.type==="hellspawn"||u.type==="blood"&&u.summoned)&&FFUnits.chooseForgeTarget(u,units,now,{distance:rectDistance});
+  const chosen=focus||FFUnits.chooseTacticalTarget(u,units,now,{distance:rectDistance});
   if(chosen){u.targetId=chosen.id;return chosen;}
   return chooseBalancedEnemy(u,units,field,false);
 }
@@ -2596,9 +2625,22 @@ function nearbyCrowdPenalty(u, units, nx, ny){
   return penalty;
 }
 function stepToward(u,t,units){
-  const tile=FFUnits.chooseCombatMove(u,t,units,{distance:rectDistance,canMoveTo,width:W});
+  const hooks={distance:rectDistance,canMoveTo,width:W};
+  const tile=FFUnits.chooseCombatMove(u,t,units,hooks);
   if(!tile)return false;
-  u.x=tile.x;u.y=tile.y;return true;
+  const frenzy=FFUnits.swarmFrenzy(u,units,hooks);
+  u.x=tile.x;u.y=tile.y;
+  // The normal step clock is shorter than a logic tick. An extra legal stride
+  // every third move makes the swarm bonus observable on both clocks.
+  if(u.legendary&&u.type==="hellspawn"){
+    u.frenzySteps=frenzy?(u.frenzySteps||0)+1:0;
+    if(u.frenzySteps>=3){
+      u.frenzySteps=0;
+      const extra=rectDistance(u,t)>1&&FFUnits.chooseCombatMove(u,t,units,hooks);
+      if(extra){u.x=extra.x;u.y=extra.y;}
+    }
+  }
+  return true;
 }
 function canStepNow(u, now){
   if(u.illusion||(u.bindUntil||0)>now||(u.statusShockUntil||0)>now)return false;
@@ -2610,8 +2652,9 @@ function canStepNow(u, now){
   return false;
 }
 function blinkIfNeeded(u, units, st){
-  if(!u.blink50 || u.blinked) return;
-  if((u.revealedUntil||0)>Date.now())return;
+  if(!u.blink50 || u.blinked || u.hp<=0) return;
+  const now=Date.now();
+  if((u.revealedUntil||0)>now||FFUnits.actionDisabled(u,now))return;
   if (u.hp <= 0.5*u.maxhp){
     const fromX=u.x,fromY=u.y;
     const dir = (u.p===0? +1 : -1);
@@ -2621,8 +2664,13 @@ function blinkIfNeeded(u, units, st){
       if (canMoveTo(u, units, nx, ny)){ u.x=nx; u.y=ny; }
       else break;
     }
+    if(u.x===fromX&&u.y===fromY)return;
     u.blinked=true;
-    if(st&&(u.x!==fromX||u.y!==fromY))forgeCombatHooks(st).event({kind:"teleport",unitType:u.type,sourceId:u.id,x:fromX,y:fromY,targetX:u.x,targetY:u.y,at:Date.now()});
+    if(u.legendary)u.phaseUntil=now+650;
+    if(st){
+      forgeCombatHooks(st).event({kind:"teleport",unitType:u.type,sourceId:u.id,x:fromX,y:fromY,targetX:u.x,targetY:u.y,at:now,duration:u.legendary?650:450});
+      if(u.evolutionSignature==="illusion")u.nextEvolutionPulse=now;
+    }
   }
 }
 
@@ -2771,7 +2819,7 @@ function wardsHeal(st, now){
     if (!tgt) continue;
 
     const raw = Math.max(1, w.hAmt|0);
-    const amt = Math.max(1, Math.round(raw * healScale(tgt, now)));
+    const amt = Math.min(tgt.maxhp-tgt.hp,Math.max(1, Math.round(raw * healScale(tgt, now))));
     tgt.hp = Math.min(tgt.maxhp, tgt.hp + amt);
     tgt.nextWardHealing=now+2500;
     forgeCombatHooks(st).event({kind:"heal",unitType:"wardmaker",x:w.x,y:w.y,targetX:tgt.x,targetY:tgt.y,targetId:tgt.id,at:now,amount:amt});
@@ -2805,8 +2853,9 @@ function wardsShoot(st, now){
       const tgt = targets[j];
 
       const raw = w.wDmg || 1;
-      const dmg = reduceDamageForTarget(raw, tgt, st.field);
-      applyDamage(tgt, dmg, st);
+      const dmg = reduceDamageForTarget(raw, tgt, st.field, {attacker:{type:"architect",range:w.wRange},now});
+      const amount=applyDamage(tgt, dmg, st);
+      forgeCombatHooks(st).event({kind:"ward-shot",unitType:"architect",x:w.x,y:w.y,targetX:tgt.x,targetY:tgt.y,targetId:tgt.id,at:now,amount});
     }
     w.next = now + (w.wCd || 1400);
   }
@@ -2814,11 +2863,11 @@ function wardsShoot(st, now){
 
 /* Combat & abilities */
 function healAction(u, st, now){
-  if (!u.heal) return false;
+  if (!u.heal || FFUnits.actionDisabled(u,now)) return false;
   if (now < (u.nextHeal||0)) return false;
   const allies = st.field.units.filter(v=>v.p===u.p && v.id!==u.id && v.hp>0);
   if (!allies.length) return false;
-  let target=null, minRatio=1.01;
+  let target=null, minRatio=1;
   for(let i=0;i<allies.length;i++){
     const a = allies[i];
     const dist = rectDistance(u, a);
@@ -2845,7 +2894,7 @@ function healAction(u, st, now){
   return true;
 }
 function wardAction(u, st, now){
-  if (!u.ward) return false;
+  if (!u.ward || FFUnits.actionDisabled(u,now)) return false;
   if (now < (u.nextWard||0)) return false;
   const dir = u.p===0 ? -1 : +1;
   const tx=u.x, ty=u.y+dir;
@@ -2873,6 +2922,8 @@ function wardAction(u, st, now){
 
     const wardHp = (u.firstWardBoost ? (u.wardHp||2)+2 : (u.wardHp||2))+(u.arcaneBatteryReady?2:0);
     if (placeWard(st, tx, ty, wardHp, u.wardDur||6000, opts)){
+      u.animType="cast";u.animUntil=now+360;
+      forgeCombatHooks(st).event({kind:"ward",unitType:u.type,sourceId:u.id,x:u.x,y:u.y,targetX:tx,targetY:ty,at:now});
       u.arcaneBatteryReady=false;
       if (u.firstWardBoost){
         const allies = st.field.units.filter(v=>v.p===u.p && v.hp>0 && (Math.abs(v.x-tx)+Math.abs(v.y-ty)<=2));
@@ -2889,6 +2940,7 @@ function wardAction(u, st, now){
 function applyDamage(victim, dmg, st){
   dmg=Math.max(0,Number(dmg)||0);
   const now=Date.now(),beforeHp=Math.max(0,victim.hp);
+  if((victim.phaseUntil||0)>now)return 0;
   // Clamp before absorption so several sources cannot absorb more than four.
   if((victim.comboShieldUntil||0)>now)victim.comboShield=Math.min(victim.comboShield||0,Math.max(0,FFUnits.COMBAT_LIMITS.shieldCapacity-((victim.startShieldUntil||0)>now?victim.startShield||0:0)));
   const beforeShield=((victim.startShieldUntil||0)>now?victim.startShield||0:0)+((victim.comboShieldUntil||0)>now?victim.comboShield||0:0);
@@ -2937,28 +2989,38 @@ function tryKnock(cx,cy,t,units,strong){
   }
 }
 function chainLightning(units, field, startTarget, srcP, hops, dmg, opts){
-  let cur = startTarget; let left=hops; const hit=new Set();
+  let cur = startTarget; let left=hops; const hit=new Set(), order=[];
+  const attacker=opts?.attacker, now=opts?.now||Date.now();
   while(cur && left>0){
-    const attacker=opts&&opts.attacker;
-    const marked=attacker?FFUnits.markedDamageBonus(attacker,cur,(opts&&opts.now)||Date.now(),{field:field},{distance:rectDistance}):0;
-    const armorRound=attacker&&attacker.antiArmorRounds&&armorTypeFor(cur.type,cur)==="armored"?1:0;
-    applyDamage(cur, reduceDamageForTarget(dmg+marked, cur, field, {...opts,attacker}), {field:field});
+    order.push(cur);
+    const marked=attacker?FFUnits.markedDamageBonus(attacker,cur,now,{field},{distance:rectDistance}):0;
+    let raw=dmg+marked+(attacker?FFUnits.consumeRuneCharge(attacker,cur,now):0);
+    if(attacker&&cur===startTarget)raw=applyWardShields(attacker,cur,raw,field);
+    applyDamage(cur, reduceDamageForTarget(raw, cur, field, {...opts,attacker}), {field:field});
     hit.add(cur.id);
     let cand=null,bd=1e9;
     for(let i=0;i<units.length;i++){
       const v=units[i];
       if(v.p===srcP || v.hp<=0 || hit.has(v.id)) continue;
       const d=rectDistance(cur, v);
-      if(d<=2 && d<bd){ bd=d; cand=v; }
+      if(d>2)continue;
+      const score=d-(attacker?.legendary&&v.hp<v.maxhp?2:0);
+      if(score<bd){bd=score;cand=v;}
     }
     cur=cand; left--;
   }
+  return order;
 }
 function attack(u, t, now, st){
-  if (u.illusion || (u.statusShockUntil||0)>now) return true;
+  if (u.illusion || FFUnits.actionDisabled(u,now)) return true;
+  // Resolve the dive and its ordinary melee strike together. The attack uses
+  // the actual exit and prey even when tactical targeting preferred a guard.
+  const ambush=u.burrow&&attemptBurrow(u,st.field.units,st,now);
+  if(ambush)t=ambush;
   const effRange = (u.rangeDebuffUntil && u.rangeDebuffUntil > now) ? Math.max(1,(u.range||1)-1) : (u.range||1);
   const inRange = rectDistance(u,t) <= effRange;
   if (!inRange) return false;
+  if (u.ward && !u.dmg) return true; // A support ward is the cast, not a second empty shot.
   if (now < (u.nextAtk||0)) return true;
   const forgeAttack=FFUnits.attackForgeUnit(u,t,now,st,forgeCombatHooks(st));
   if (forgeAttack!==null) return forgeAttack;
@@ -2972,8 +3034,12 @@ function attack(u, t, now, st){
   function deal(victim, raw, isRanged){
     const protectedTarget=victim;
     victim=FFUnits.interceptTarget(u,victim,st.field.units,now,{distance:rectDistance});
+    if(u.bind&&victim!==protectedTarget){
+      t=victim;
+      attackImpact=nearestPointOnRectToUnit(t,u);
+    }
     if(victim!==protectedTarget)forgeCombatHooks(st).event({kind:"shield",unitType:victim.type,sourceId:victim.id,targetId:protectedTarget.id,x:victim.x,y:victim.y,targetX:protectedTarget.x,targetY:protectedTarget.y,at:now});
-    let dmg=(raw|0)+firstSpellBoost+FFUnits.markedDamageBonus(u,victim,now,st,{distance:rectDistance});
+    let dmg=(raw|0)+firstSpellBoost+FFUnits.markedDamageBonus(u,victim,now,st,{distance:rectDistance})+FFUnits.consumeRuneCharge(u,victim,now);
     if(u.legendary&&u.type==="rifleman"&&victim.lastDamagedAt)dmg+=1;
     if(u.legendary&&u.type==="miner"&&!u.minerProc&&(victim.range>1||isSupportUnit(victim))){dmg+=1;victim.bindUntil=Math.max(victim.bindUntil||0,now+450);u.minerProc=true;}
     if(isRanged)dmg=applyWardShields(u,victim,dmg,st.field);
@@ -2984,15 +3050,19 @@ function attack(u, t, now, st){
     FFUnits.siphonAfterDamage(u,victim,actualDamage,now,st,forgeCombatHooks(st));
   }
 
-  const attackOrigin={x:u.x,y:u.y},attackImpact=nearestPointOnRectToUnit(t,u);
+  const attackOrigin={x:u.x,y:u.y};
+  let attackImpact=nearestPointOnRectToUnit(t,u),chainTargets,bindDuration=0;
   const attackHealth=new Map(st.field.units.filter(v=>v.p!==u.p&&v.hp>0).map(v=>[v.id,{id:v.id,x:v.x,y:v.y,hp:v.hp}]));
   if (u.kamikaze){
     deal(t, u.dmg, ranged);
 
     if (u.splash1){
-      const sd = Math.max(1, Math.floor(u.dmg * 0.6));
+      const sd = Math.max(1, Math.floor(u.dmg * (u.legendary ? 0.75 : 0.6)));
       const impact = nearestPointOnRectToUnit(t, u);
       splash(st.field.units, st.field, Math.round(impact.x), Math.round(impact.y), sd, u.p, true, false, {ignoreArmor:!!u.trueDamage,attacker:u,now:now,excludeId:t.id});
+    }
+    if(u.legendary&&u.type==="blood")for(const victim of st.field.units){
+      if(victim.hp>0&&victim.hp<attackHealth.get(victim.id)?.hp)victim.woundUntil=Math.max(victim.woundUntil||0,now+2200);
     }
     if (u.paints) paintPoison(st, u.x, u.y, 7000, u.p);
 
@@ -3008,7 +3078,7 @@ function attack(u, t, now, st){
 
   } else if (u.chain3){
 
-    chainLightning(st.field.units, st.field, t, u.p, (u.chainHops||(u.legendary?4:3)), u.dmg+firstSpellBoost, {ignoreArmor:!!u.trueDamage,attacker:u,now:now,excludeId:t.id});
+    chainTargets=chainLightning(st.field.units, st.field, t, u.p, (u.chainHops||(u.legendary?4:3)), u.dmg+firstSpellBoost, {ignoreArmor:!!u.trueDamage,attacker:u,now:now,excludeId:t.id});
 
   } else if (u.type === "roach" && (u.lvl||1) >= 3){
 
@@ -3033,11 +3103,6 @@ function attack(u, t, now, st){
       addToxicSplash(st, t.x, t.y, 7000, u.p);
     }
 
-    if (u.type === "storm" && (u.lvl||1) >= 3 && t.hp > 0){
-      const shockDur = 1200;
-      t.slowUntil = Math.max(t.slowUntil||0, now + shockDur);
-      t.statusShockUntil = Math.max(t.statusShockUntil||0, now + shockDur);
-    }
   }
 
   if (u.antiSupport && t.hp > 0 && isSupportUnit(t)){
@@ -3055,11 +3120,10 @@ function attack(u, t, now, st){
       }
     }
   }
-  if (u.bind && t.hp > 0){
-    const bd = u.bindDur || 1200;
-    t.bindUntil = Math.max(t.bindUntil||0, now + bd);
-    t.statusShockUntil = Math.max(t.statusShockUntil||0, now + bd);
-
+  if (u.bind && t.hp > 0 && !(t.phaseUntil>now)){
+    bindDuration=u.bindDur||1200;
+    t.bindUntil=Math.max(t.bindUntil||0,now+bindDuration);
+    if(u.legendary){t.runeSide=u.p;t.runeChargeUntil=now+bindDuration;}
   }
   if (u.wound && t.hp > 0){
     const wd = u.woundDur || 2400;
@@ -3073,10 +3137,26 @@ function attack(u, t, now, st){
     if (u.legendary) t.rangeDebuffUntil = Math.max(t.rangeDebuffUntil||0, t.slowUntil||0);
   }
 
-  const attackTargets=st.field.units.filter(v=>attackHealth.has(v.id)&&v.hp<attackHealth.get(v.id).hp).map(v=>{const before=attackHealth.get(v.id);return {id:v.id,x:before.x,y:before.y,amount:Math.min(before.hp,before.hp-v.hp)}});
+  const attackTargets=(chainTargets||st.field.units).filter(v=>attackHealth.has(v.id)&&v.hp<attackHealth.get(v.id).hp).map(v=>{const before=attackHealth.get(v.id);return {id:v.id,x:before.x,y:before.y,amount:Math.min(before.hp,before.hp-v.hp)}});
   u.lastAttackDamage=attackTargets.reduce((sum,hit)=>sum+hit.amount,0);
-  forgeCombatHooks(st).event({kind:"attack",unitType:u.type,battleRank:u.lvl,sourceId:u.id,targetId:t.id,x:attackOrigin.x,y:attackOrigin.y,targetX:attackImpact.x,targetY:attackImpact.y,radius:u.splash1?1:0,targets:attackTargets,at:now,ttl:1000});
+  forgeCombatHooks(st).event({kind:"attack",unitType:u.type,battleRank:u.lvl,sourceId:u.id,targetId:t.id,x:attackOrigin.x,y:attackOrigin.y,targetX:attackImpact.x,targetY:attackImpact.y,radius:u.splash1?1:0,targets:attackTargets,at:now,ttl:1000,...(u.bind?{bindDuration}:{})});
   FFUnits.afterForgeAttack(u,t,now,st,forgeCombatHooks(st));
+  // Resolve slams and allied combos at the impact tile before displacing the victim.
+  if(u.type==="guardian"&&u.knock&&t.hp>0&&!(t.phaseUntil>now)){
+    const first=u.legendary&&!u.slamUsed;
+    if(first){u.slamUsed=true;t.slowUntil=Math.max(t.slowUntil||0,now+900);}
+    tryKnock(u.x,u.y,t,st.field.units,first);
+    forgeCombatHooks(st).event({kind:"shockwave",unitType:u.type,sourceId:u.id,targetId:t.id,x:u.x,y:u.y,targetX:attackImpact.x,targetY:attackImpact.y,at:now,radius:first?1.5:1});
+  }
+  if(ambush&&u.legendary&&!u.deepAmbushUsed&&u.lastAttackDamage>0){
+    u.deepAmbushUsed=true;
+    paintPoison(st,u.x,u.y,1800,u.p);
+    // Respect evolution snare and the shared control recovery window.
+    if(t.hp>0&&now>=(t.comboControlReadyAt||0)){
+      t.bindUntil=Math.max(t.bindUntil||0,now+450);t.comboControlReadyAt=now+1800;
+      forgeCombatHooks(st).event({kind:"binding",unitType:u.type,sourceId:u.id,targetId:t.id,x:u.x,y:u.y,targetX:t.x,targetY:t.y,duration:450,at:now});
+    }
+  }
   u.nextAtk = now + FFUnits.attackCooldown(u,now,st,{distance:rectDistance});
   return true;
 }
@@ -3711,7 +3791,6 @@ async function runBattle(initialField){
           for (let step=0;step<steps;step++){
             const t2=pickTarget(u,units,st.field);
             if (!t2) break;
-            if (u.burrow) attemptBurrow(u,units,st,now);
             if (u.viperLeap && isBacklineUnit(t2) && rectDistance(u,t2)>1){
               if (attemptViperLeap(u,units,st)){
                 if (rectDistance(u,t2)<=(u.range||1)) attack(u,t2,now,st);
@@ -3818,10 +3897,13 @@ function render(){
   const lives=(S && S.lives) || [4,4];
   const mmr = (S && S.mmr) || [1000,1000];
 
-  $("p0Badge").innerHTML = '<span class="'+rankClass(mmr[0])+'">'+escapeHtml(p0n)+'</span> ['+rankLabel(mmr[0])+' '+mmr[0]+'] — <span class="'+rankClass(mmr[0])+'">'+("❤".repeat(lives[0]))+'</span>';
-  $("p1Badge").innerHTML = '<span class="'+rankClass(mmr[1])+'">'+escapeHtml(p1n)+'</span> ['+rankLabel(mmr[1])+' '+mmr[1]+'] — <span class="'+rankClass(mmr[1])+'">'+("❤".repeat(lives[1]))+'</span>';
-
-  for(const side of ["p0","p1"]){const deck=S?.decks?.[side];if(deck)$(side+"Badge").title=deck.name+" · "+deck.faction+" · "+deck.troops.map(key=>TROOPS[key]?.name||key).join(", ");}
+  for(const [i,name] of [p0n,p1n].entries()){
+    const side=pKey(i),badge=$(side+"Badge"),deck=S?.decks?.[side];
+    const ai=i===1&&S?.mode&&S.mode!=="pvp"&&meIndex===0;
+    const rating=ai?"Estimated MMR "+mmr[i]:rankLabel(mmr[i])+" "+mmr[i];
+    badge.title=[name,rating,deck?.name,deck?.faction,deck?.troops?.map(key=>TROOPS[key]?.name||key).join(", ")].filter(Boolean).join(" · ");
+    badge.innerHTML='<span class="ff-player-line"><b>'+escapeHtml(name)+'</b><small>'+escapeHtml(ai?"AI · ~"+mmr[i]:rating)+'</small><span aria-label="'+Number(lives[i])+' lives">'+("❤".repeat(lives[i]))+'</span></span>';
+  }
   const phase=(S && S.phase) || "waiting";
   $("phaseBadge").textContent = phase==='faction-select'?'CHOOSE DECK':phase.replaceAll("-"," ").toUpperCase();
   const draftish=["faction-select","draft","loser-bonus","draft-after"].includes(phase);
@@ -3889,10 +3971,8 @@ function render(){
 
   const row=$("cardRow"), overlay=$("overlay"), note=$("pickNote");
   const guideBtn=$("counterGuideBtn"), guideModal=$("counterGuideModal"), guideList=$("counterGuideList");
-  if(S && S.mode && S.mode!=="pvp" && meIndex===0){
-    $("p1Badge").textContent=p1n+" · AI · Estimated MMR "+mmr[1]+" — "+"❤".repeat(lives[1]);
-  }
   for(const side of ['p0','p1']){const deck=S?.decks?.[side];if(deck){const label=document.createElement('small');label.className='ff-match-deck';label.textContent=deck.name+' · '+deck.faction;$(side+'Badge').appendChild(label);}}
+  if (!draftishPh || phase==="faction-select") clearOffers(row);
   if (!draftishPh){
     overlay.style.display="none"; row.style.display="none"; note.style.display="none"; row.innerHTML="";
     guideBtn.style.display="none"; guideModal.style.display="none"; closeCardInfoModal();
@@ -3935,6 +4015,7 @@ function render(){
   if (phase==="loser-bonus"){
     const loserKey = S ? S.bonusFor : null;
     if (loserKey !== sk){
+      clearOffers(row);
       row.style.display="none"; row.innerHTML="";
       note.textContent="Opponent bonus pick…";
       note.style.display="block"; return;
@@ -3943,6 +4024,7 @@ function render(){
 
   const pack=(S && S.currentPacks && S.currentPacks[sk]) ? S.currentPacks[sk] : [];
   if (pickedIndex!=null){
+    clearOffers(row);
     row.style.display="none"; row.innerHTML=""; closeCardInfoModal();
     const picked = pack[pickedIndex];
     const label = picked ? (picked.name || picked.key || picked.type) : "(auto)";
@@ -3951,130 +4033,17 @@ function render(){
     return;
   }
 
-  row.style.display="flex"; row.innerHTML=""; note.style.display="none";
-  for(let i=0;i<pack.length;i++){
-    const c=pack[i];
-    const el=document.createElement("div"); el.className="card";
-    const typeMeta = {
-      troop:{label:"TROOP", icon:"🛡️"},
-      upgrade:{label:"UPGRADE", icon:"⬆️"},
-      double:{label:"DOUBLE", icon:"🪞"},
-      relic:{label:"RELIC", icon:"🏺"},
-      tactic:{label:"TACTIC", icon:"🧭"},
-      formation:{label:"FORMATION", icon:"🔳"},
-      evolution:{label:"EVOLUTION",icon:"✦"},combo:{label:"COMBO",icon:"✦"}
-    };
-    const draftEval = evaluateDraftCard(c, myRoster, enemyRoster, myRelics, enemyRelics);
-    const recText = (draftEval.labels||[]).slice(0,2).join(", ");
-    const reasonText = (draftEval.reasons && draftEval.reasons[0]) ? draftEval.reasons[0] : "";
-    let infoTitle = c.name || c.key || c.type || "Card";
-    let infoBody = "";
-    let cardHtml = "";
-
-    if (c.type==="troop"){
-      const tro = TROOPS[c.key];
-      el.classList.add("faction-"+tro.faction);
-      const armor = Math.max(0, (tro.base && tro.base.armor) ? (tro.base.armor|0) : 0);
-      const trueTag = tro.trueDamage ? " · true damage" : "";
-      const meta = TROOP_COUNTERS[c.key] || {
-        roleLabel:(tro.role==="back"?"Backline":"Frontline"),
-        archetype:"Generalist",
-        strongAgainst:[], weakAgainst:[], bestWith:[],
-        counterTip:"", dangerTip:""
-      };
-      const draftFit=enemyRoster.length?evaluateDraftFit(meta,enemyRoster):"",ownedTroop=((S&&S.roster&&S.roster[sk])||[]).find(r=>r.type===c.key),cardLevel=Math.max(1,Math.min(3,ownedTroop?(ownedTroop.lvl||1):1)),legendary=cardLevel===2&&LEGENDARY_ABILITIES[c.key]?LEGENDARY_ABILITIES[c.key]:null,troopStars=cardLevel>=2?'<div class="troopStars" aria-label="'+cardLevel+' star troop">'+"★".repeat(cardLevel)+'</div>':"";
-      if(cardLevel>=2)el.classList.add("hasTroopStars");
-      const effectLine = meta.roleLabel || (tro.role==="back" ? "Backline damage" : "Frontline fighter");
-      cardHtml=''+
-        '<button class="cardInfoBtn" type="button" aria-label="More info about '+escapeHtml(c.name)+'">?</button>'+
-        '<div class="typeTag"><span class="typeIcon">🛡️</span>TROOP</div><div class="icon troopIcon">'+troopImageTag(c.key,"troop-card-image")+'</div><div class="title">'+escapeHtml(c.name)+'</div><div class="desc short">'+escapeHtml(effectLine)+'</div><div class="counterRow"><span class="chip chip-role">'+escapeHtml(meta.roleLabel)+'</span></div>'+troopStars;
-      infoBody = ''+
-        infoSection("Card type", "Troop · "+tro.faction)+
-        infoSection("Role / archetype", meta.roleLabel+" · "+meta.archetype)+
-        infoSection("Main effect", (meta.counterTip || ("Armor "+armor+trueTag)))+
-        infoSection("Strong against", meta.strongAgainst)+
-        infoSection("Weak against", meta.weakAgainst)+
-        infoSection("Best with", meta.bestWith)+
-        infoSection("Counter tip", meta.counterTip || "Use this unit where its role can safely generate value.")+
-        infoSection("Danger tip", meta.dangerTip || "Avoid exposing it to hard focus.")+
-        (recText ? infoSection("Draft read", recText) : "")+
-        (reasonText ? infoSection("Why it fits", reasonText) : "")+
-        (draftFit ? infoSection("Opponent matchup", draftFit) : "")+
-        (legendary ? infoSection("Legendary unlock", legendary.name+" — "+legendary.desc) : "");
-    }else{
-      el.classList.add("special");
-      const nn=TROOPS[c.for]?.name||"Type";
-      let roleLabel = "Special";
-      let desc = c.desc || "";
-      let shortDesc = "Special effect";
-      const specialType = c.type==="special" ? (c.special||"tactic") : c.type;
-      const tm = typeMeta[specialType] || {label:"SPECIAL",icon:"✨"};
-      el.classList.add("type-"+specialType);
-      if (c.type==="special" && c.special==="upgrade"){
-        const own = ((S && S.roster && S.roster[sk])||[]).find(r=>r.type===c.for);
-        const cur = own ? (own.lvl||1) : 1;
-        const nxt = Math.min(3, cur+1);
-        const t = TROOPS[c.for] || {};
-        const nbase = t.base || {};
-        const legendary = nxt===3 ? LEGENDARY_ABILITIES[c.for] : null;
-        roleLabel = "Upgrade";
-        shortDesc = legendary ? "Upgrade toward Legendary" : "Improve this troop";
-        desc = FFDraft.draftCardPresentation(c,myRoster,{faction:S.factions?.[sk],troops:TROOPS,evolutions:S.evolutions?.[sk]||{}}).improvement;
-        if (legendary) desc += " Legendary unlock: "+legendary.name+" — "+legendary.desc;
-      } else if (c.type==="special" && c.special==="double"){
-        const own = ((S && S.roster && S.roster[sk])||[]).find(r=>r.type===c.for);
-        const cur = own ? Math.max(1, own.count|0) : 1;
-        roleLabel = "Army Count";
-        shortDesc = "Double this troop count";
-        desc = "Double "+nn+": "+cur+" → "+(cur*2);
-      } else if (c.type==="relic"){
-        roleLabel = "Army Modifier";
-        shortDesc = "Army modifier";
-      } else if (c.type==="tactic"){
-        roleLabel = "Battle Start";
-        shortDesc = "Battle-start tactic";
-      } else if (c.type==="formation"){
-        roleLabel = "Spawn Pattern";
-        shortDesc = "Spawn formation";
-      }
-      cardHtml=''+
-        '<button class="cardInfoBtn" type="button" aria-label="More info about '+escapeHtml(c.name || c.type)+'">?</button>'+
-        '<div class="typeTag"><span class="typeIcon">'+escapeHtml(tm.icon)+'</span>'+escapeHtml(tm.label)+'</div>'+
-        '<div class="icon">'+escapeHtml(c.emoji || "✨")+'</div>'+
-        '<div class="title">'+escapeHtml(c.name || c.type)+'</div>'+
-        '<div class="desc short">'+escapeHtml(shortDesc)+'</div>'+
-        '<div class="counterRow"><span class="chip chip-role">'+escapeHtml(roleLabel)+'</span></div>';
-      infoBody = ''+
-        infoSection("Card type", tm.label)+
-        infoSection("Role / archetype", roleLabel)+
-        infoSection("Main effect", desc)+
-        infoSection("Strong against", c.type==="special" && c.special==="double" ? "Long fights and scaling boards" : "Build-defining plans")+
-        infoSection("Weak against", "Situational drafts that do not support the plan")+
-        infoSection("Best with", nn)+
-        infoSection("Counter tip", desc || "Use when it supports your current army plan.")+
-        infoSection("Danger tip", "Lower value if your board cannot use the effect immediately.")+
-        (recText ? infoSection("Draft read", recText) : "")+
-        (reasonText ? infoSection("Why it fits", reasonText) : "");
-    }
-
-    const presentation=FFDraft.draftCardPresentation(c,myRoster,{faction:S.factions?.[sk],troops:TROOPS,evolutions:S.evolutions?.[sk]||{},comboEnhancements:S.comboEnhancements?.[sk]||[]});
-    if(TROOPS[presentation.key])infoBody=infoSection("Battle rank",presentation.rankLabel)+infoSection("Improvement",presentation.improvement)+infoSection("Tradeoff",presentation.tradeoff)+infoSection("Combinations",presentation.comboPreview.map(combo=>combo.name+" — "+(combo.unlocks?"Unlocks now":combo.enhances?"Enhances now":combo.description)))+infoBody;
-    el.innerHTML = cardHtml;
-    const infoBtn = el.querySelector(".cardInfoBtn");
-    if (infoBtn){
-      infoBtn.onclick = (event)=>{
-        event.stopPropagation();
-        openCardInfoModal(infoTitle, infoBody);
-      };
-    }
-    (function(idx){
-      el.onclick=function(){ chooseCard(idx); };
-    })(i);
-    const artKey=c.key||c.for;
-    const tier=forgeProfile?.troops?.[artKey]?.forgeTier||1;
-    expansionUI?.decorateDraftCard(el,{key:artKey,type:c.type==="special"?c.special:c.type,faction:TROOPS[artKey]?.faction||S.factions?.[sk],tier,recommended:recText,copies:myRoster.find(r=>r.type===artKey)?.count||0,detail:infoBody,card:c,roster:myRoster,evolutions:S.evolutions?.[sk]||{},comboEnhancements:S.comboEnhancements?.[sk]||[],availableTypes:FFDecks.deckForState(S,sk)?.troops||[]});
-    row.appendChild(el);
-  }
+  note.style.display="none";
+  const tiers=p=>Object.fromEntries(Object.keys(TROOPS).map(key=>[key,forgeUnitTier(S,p,key)]));
+  renderOffers(row,{
+    session:S.sessionKey,phase,round:S.round,side:sk,pick:di,pack,roster:myRoster,enemyRoster,
+    faction:S.factions?.[sk],availableTypes:FFDecks.deckForState(S,sk)?.troops,
+    troops:TROOPS,legendary:LEGENDARY_ABILITIES,attackPace:PACE.atkMult,
+    evolutions:S.evolutions?.[sk]||{},enemyEvolutions:S.evolutions?.[enemyKey]||{},
+    comboEnhancements:S.comboEnhancements?.[sk]||[],ownRelics:myRelics,enemyRelics,
+    tiers:tiers(meIndex),enemyTiers:tiers(1-meIndex),ranked:S.mode==="ranked"||S.ranked===true,
+    choose:chooseCard,guide:()=>{guideModal.style.display="block";}
+  });
   guideBtn.onclick = ()=>{ guideModal.style.display="block"; };
   $("counterGuideClose").onclick = ()=>{ guideModal.style.display="none"; };
 }
@@ -4387,6 +4356,7 @@ function afterBattlePresentation(callback){
   if(remaining)setTimeout(callback,remaining);else callback();
 }
 function resetActiveRuntime(){
+  clearOffers($("cardRow"));
   battlePresentationUntil=0;lastVisualPhase=null;
   stopHostLoops();clearInterval(securePoll);securePoll=null;
   cancelAnimationFrame(securePlayback);securePlayback=null;playbackKey=null;

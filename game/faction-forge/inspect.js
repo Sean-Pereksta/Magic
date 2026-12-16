@@ -2,13 +2,16 @@ import * as T from './three.module.js';
 import {illuminate,createArmies} from './foundry.js';
 import {createBattleEffects} from './effects.js';
 import {createVolley} from './volley.js';
+import {createRegalia} from './regalia.js';
 
-export function inspect(stage,troops){
+export function inspect(stage,troops,{compact=false}={}){
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true}),canvas=renderer.domElement;
   canvas.setAttribute('aria-label','Rotate miniature with the arrow keys or drag');
   canvas.tabIndex=0;
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,12);
   const sun=illuminate(scene),art=createArmies(scene,troops);
+  const ornaments=createRegalia(T,scene);
+  let appearance;
   sun.position.set(-2,4,3);
   const warm=new T.DirectionalLight(0xff9e50,2.3);warm.position.set(-3,1,-2);scene.add(warm);
   const stand=new T.Group();
@@ -63,7 +66,7 @@ export function inspect(stage,troops){
       w=stage.clientWidth;h=stage.clientHeight;
       if(!w||!h){w=h=0;return;}
       renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setSize(w,h,false);
-      const zoom=Math.min(w/1.76,Math.max(160,h-157)/1.52);
+      const zoom=compact?Math.min(w/1.62,h/1.64):Math.min(w/1.76,Math.max(160,h-157)/1.52);
       camera.right=w/(2*zoom);camera.left=-camera.right;camera.top=h/(2*zoom);camera.bottom=-camera.top;
       camera.updateProjectionMatrix();redraw=true;
     }
@@ -82,16 +85,20 @@ export function inspect(stage,troops){
     }
     cues.step(clock,false);
     volley.update(cues.visibleEffects(clock),clock,cues.settings,cues.quality,point);
-    art.draw(key,tier,{time:now/1000,phase:.2,attack,cast:attack,move:0,hit:0,death:0,reduce},transform,tint);
+    const pose={time:now/1000,phase:.2,attack,cast:attack,move:0,hit:0,death:0,reduce};
+    const torso=art.draw(key,tier,pose,transform,tint);
+    ornaments.begin(now/1000,reduce);
+    if(appearance)ornaments.draw(appearance,transform,{...pose,torso});
+    ornaments.flush();
     art.flush();renderer.render(scene,camera);
   }
   function docHidden(){return stage.ownerDocument.hidden||!stage.isConnected;}
   frame=requestAnimationFrame(draw);
   return {
-    choose(id,rank){if(key!==id){yaw=-.54;action=-1;cues.clear();}key=id;tier=rank;redraw=true;},
+    choose(id,rank,unit){if(key!==id||appearance!==unit){if(key!==id)yaw=-.54;action=-1;cues.clear();}key=id;tier=rank;appearance=unit;redraw=true;},
     perform(){cues.clear();cued=false;action=performance.now();},
     dispose(){
-      cancelAnimationFrame(frame);cues.destroy();volley.dispose();art.dispose();sun.shadow.dispose();notches.dispose();
+      cancelAnimationFrame(frame);cues.destroy();volley.dispose();ornaments.dispose();art.dispose();sun.shadow.dispose();notches.dispose();
       for(const obj of stand.children){obj.geometry.dispose();obj.material.dispose();}
       canvas.remove();renderer.dispose();renderer.forceContextLoss();
     }

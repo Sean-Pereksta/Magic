@@ -297,3 +297,56 @@ test('restored durable auth survives reload and Firestore lobbies receive the sa
   assert.deepEqual(await page.evaluate(()=>({name:localStorage.getItem('gh.username'),room:sessionStorage.getItem('ff.handoffLobby')})),{name:'SavedCommander',room:'open-room'});assert.deepEqual(errors,[]);
  }finally{await browser.close();await new Promise(resolve=>app.close(resolve));}
 });
+
+test('painted draft separates artwork and text, compares real opponents and commits only an explicit choice',async()=>{
+  const {app,url}=await server();
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-webgl']});
+  try{
+    const context=await browser.newContext();await mockBrowser(context);
+    await context.route('**/game/crowncouncil.html*',async route=>{
+      const html=await fs.readFile(path.join(root,'game/crowncouncil.html'),'utf8');
+      await route.fulfill({contentType:'text/html',body:html.replace('/* Fullscreen */','globalThis.testDraft={get state(){return S},render,stopHostLoops};\n/* Fullscreen */')});
+    });
+    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url+'/game/crowncouncil.html');
+    await page.getByRole('button',{name:'Practice against AI',exact:true}).click();
+    await page.getByRole('button',{name:'Select and continue with Arcane Tempest',exact:true}).click();
+    await page.waitForFunction(()=>testDraft.state?.phase==='draft');
+    await page.evaluate(()=>{
+      testDraft.stopHostLoops();
+      const state=testDraft.state;
+      state.roster.p0=['storm','guardian'].map(type=>({type,lvl:1,count:1}));
+      state.roster.p1=[{type:'viper',lvl:2,count:1}];
+      state.currentPacks.p0=[{type:'combo',key:'thunderclap',for:'storm'},{type:'troop',key:'wardmaker'},{type:'troop',key:'runebinder'}];
+      testDraft.render();
+    });
+    assert.equal(await page.locator('.ff-offer .ff-painting').count(),4);
+    assert.match(await page.locator('.ff-offer').last().innerText(),/Unlocks Static Tempest/);
+    for(const [width,height] of [[1360,800],[844,390],[320,640],[390,844]]){
+      await page.setViewportSize({width,height});
+      assert.ok(await page.locator('.ff-offer').evaluateAll(cards=>cards.length===3&&cards.every(card=>{
+        const art=card.querySelector('.ff-window').getBoundingClientRect();
+        const text=card.querySelector('.ff-brief').getBoundingClientRect();
+        return (art.bottom<=text.top+1||art.right<=text.left+1)&&card.scrollWidth<=card.clientWidth+1;
+      })));
+    }
+    const first=page.locator('.cardInfoBtn').first();
+    await first.click();
+    await page.locator('[data-member=guardian]').click();
+    await page.locator('[data-before=yes]').click();
+    assert.match(await page.locator('.ff-role').textContent(),/Rank I/);
+    await page.keyboard.press('Escape');
+    assert.ok(await first.evaluate(el=>document.activeElement===el));
+    await page.locator('.cardInfoBtn').last().click();
+    const matchup=page.locator('.ff-matchup select');
+    assert.equal(await matchup.inputValue(),'viper');
+    await matchup.selectOption('guardian');
+    await page.evaluate(()=>testDraft.render());
+    assert.equal(await matchup.inputValue(),'guardian');
+    assert.equal(await page.evaluate(()=>testDraft.state.selections.p0[0]??null),null);
+    await page.locator('#cardInfoModal [data-pick]').click();
+    await page.waitForFunction(()=>testDraft.state.selections.p0[0]===2);
+    assert.equal(await page.locator('#cardInfoModal').isVisible(),false);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>app.close(resolve));}
+});

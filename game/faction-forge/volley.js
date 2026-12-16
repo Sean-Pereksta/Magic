@@ -6,7 +6,8 @@
 const PI = Math.PI, TAU = PI * 2, STRIDE = 68, STORM_HEIGHT = 1.72;
 const BEAM = 0, SPARK = 1, MIST = 2, BARRIER = 3, MARK = 4, CROSS = 5,
       SHOCK = 6, WOUND = 7, SHARDS = 8, ORB = 9,
-      RING = 10, CLOCK = 11, SEAL = 12, POOL = 13, STORM = 14, CRACK = 15, SPILL = 16;
+      RING = 10, CLOCK = 11, SEAL = 12, POOL = 13, STORM = 14, CRACK = 15, SPILL = 16,
+      BIND = 17, HOLLOW = 18, GLYPH = 19;
 const vertexShader = /* glsl */`
   attribute vec4 origin, tip, tint, style;
   varying vec2 v;
@@ -26,7 +27,7 @@ const vertexShader = /* glsl */`
       float w = mix(origin.w, tip.w, t);
       a = mix(a, b, t);
       a.xy += w * (vec2(-axis.y, axis.x) * position.y + axis * position.x * .12);
-    } else if (style.x < 9.5) {
+    } else if (style.x < 9.5 || style.x > 18.5) {
       float c = cos(style.z), s = sin(style.z);
       a.xy += mat2(c,s,-s,c) * (v * vec2(origin.w,tip.w));
     } else {
@@ -53,7 +54,7 @@ const fragmentShader = /* glsl */`
     if (mode < .5) {
       float edge = max(0., 1. - abs(v.y));
       light = .68 * edge * edge;
-      core = .73 * line(v.y, .26);
+      core = mix(.73,.16,phase) * line(v.y, .26);
     } else if (mode < 1.5) {
       float edge = max(0.,1.-d);
       light = edge * edge * (1.5 - d);
@@ -91,6 +92,14 @@ const fragmentShader = /* glsl */`
     } else if (mode < 9.5) {
       light = .34 * line(d,1.) + .57 * line(d-.61,.18);
       core = .57 * line(length(v-vec2(-.28,.29)),.21);
+    } else if (mode > 18.5) {
+      // Forked key glyph. Its silhouette is repeated on the caster and seal.
+      vec2 p = abs(v);
+      float stem = line(p.x,.085)*line(p.y,.97);
+      float wings = dash(p,vec2(.0,.11),vec2(.43,.53),.10);
+      float frame = line(p.x+p.y*.72-.63,.069);
+      light = max(stem,wings) + .80*frame;
+      core = .3*line(p.x,.033)*line(p.y,.86);
     } else {
       // All floor symbols occupy one projected disc each, independent of size.
       float a = atan(v.y,v.x+.00001) + phase;
@@ -120,9 +129,25 @@ const fragmentShader = /* glsl */`
         float split = (a+.07*sin(d*19.)+.025*sin(d*66.))*3.5;
         light = line(d*sin(split),.031)*(1.-smoothstep(.48,.98,d))*.85;
         absorb = .72;
-      } else {
+      } else if (mode < 16.5) {
         light = sq(inner) * (1. + .1 * sin(23. * d - phase));
         absorb = .06;
+      } else if (mode < 17.5) {
+        // Two linked triangular sigils inside a ring of chiseled marks.
+        float outer = cos(mod(a+1.0472,2.0944)-1.0472)*d;
+        float innerTri = cos(mod(a,2.0944)-1.0472)*d;
+        float sigil = line(min(abs(outer-.37),abs(innerTri-.37)),.036);
+        float teeth = line(sin(a*9.),.39)*line(d-.834,.062);
+        light = edge + .79*teeth + .33*line(d-.69,.039) + .9*sigil + .12*inner;
+        core = line(sin(a*3.),.15)*line(d-.91,.09)*.44;
+      } else {
+        // A shadowed pit with a broken sandstone rim, not a glowing spell.
+        float bite = d+.036*sin(7.*a)+.03*sin(13.*a)+.025*sin(21.*a);
+        float rim = line(bite-.79,.11);
+        float strata = .5+.5*sin(34.*d+4.*a);
+        light = .045 + .25*strata*d + rim*(.7+.21*sin(14.*a));
+        light *= 1.-smoothstep(.83,.96,bite);
+        absorb = .98;
       }
     }
     float power = max(0.,ink.w);
@@ -132,6 +157,9 @@ const fragmentShader = /* glsl */`
     #include <colorspace_fragment>
     gl_FragColor = vec4((gl_FragColor.rgb*light + vec3(core))*power,
                         clamp((light*absorb + core*.28)*power,0.,1.));
+    if(mode>17.5 && mode<18.5){
+      gl_FragColor.a = min(1.,power)*(1.-smoothstep(.78,.94,d));
+    }
   }
 `;
 
@@ -239,9 +267,9 @@ export function createVolley(T,scene) {
   const icon=(mode,a,r,c,p,angle=0)=>emit(mode,a,a,r,r,c,p,0,angle,.31);
 
   function projectile(e,a,b,p,c) {
-    const missile=e.family==='missile',shot=e.family==='bullet',drain=e.family==='drain';
+    const missile=e.family==='missile',shot=e.family==='bullet',drain=e.family==='drain',ward=e.family==='ward-shot';
     const arc=still?0:drain ? .23:(e.curve||0)/STRIDE;
-    a.y=.64;b.y=.48;
+    a.y=ward ? .35:.64;b.y=.48;
     const trail=Math.min(p,(shot ? .94:missile?1.62:1.16)/Math.max(.1,a.distanceTo(b)));
     const steps=still||shot?1:low?4:8;
     const width=(shot ? .065:missile ? .105:.12)*(e.rank===3?1.2:1);
@@ -258,7 +286,12 @@ export function createVolley(T,scene) {
       prev.copy(next);
     }
     spill(next,missile?1.18:.76,c,.35);
-    if(missile){
+    if(ward){
+      tmp.subVectors(b,a);
+      const angle=Math.atan2(-tmp.z*.72,tmp.x)-PI*.5;
+      emit(SHARDS,next,next,.09,.206,'#7feeff',1,0,angle,.1);
+      glow(next,.186,c,.85,.54);
+    }else if(missile){
       offset.subVectors(b,a);offset.y+=Math.cos(p*PI)*arc*PI;offset.normalize();
       tmp.copy(next).addScaledVector(offset,.14);
       prev.copy(next).addScaledVector(offset,-.19);
@@ -267,6 +300,90 @@ export function createVolley(T,scene) {
     }else{
       glow(next,shot ? .17:.27,c,.91,shot ? .15:.65);
       if(!shot)icon(ORB,next,.115,c,.92);
+    }
+  }
+
+  function runeThread(e,a,b,age,phase,c){
+    const arrival=Math.min(1,age/e.flight);
+    const power=Math.min(1,(e.duration-age)/190);
+    const n=low||still?9:19,theta=Math.atan2(b.z-a.z,b.x-a.x);
+    const reach=Math.min(.375,a.distanceTo(b)*.35);
+    a.x+=Math.cos(theta)*reach;a.z+=Math.sin(theta)*reach;
+    a.y=.78;b.y=.49;
+    // A floating key splits into two braids. Fade the tether only after the
+    // head meets the actual target. The caster never fires a generic orb.
+    icon(GLYPH,a,.275,c,power,phase*.5);
+    for(const sign of [-1,1]){
+      for(let i=0;i<=n;i++){
+        const f=i/n,t=f*arrival;
+        const wave=Math.sin(f*PI),twist=t*TAU*2.25-phase*12;
+        const bend=wave*sign*Math.cos(twist)*.103;
+        next.lerpVectors(a,b,t);
+        next.x-=Math.sin(theta)*bend;
+        next.z+=Math.cos(theta)*bend;
+        next.y+=Math.sin(t*PI)*.22+wave*sign*Math.sin(twist)*.109;
+        if(i){
+          emit(BEAM,prev,next,.066,.055,sign>0?c:'#9833ff',power*.94,1,0,.09);
+          if(!low&&i%5===2)emit(SHARDS,next,next,.041,.071,'#ffcef9',power,0,phase*3);
+        }
+        prev.copy(next);
+      }
+    }
+    spill(next,.89,'#a030ff',power*.65);
+    icon(GLYPH,next,.245,'#fcb4ff',power,phase*5);
+    glow(next,.33,'#9c43ff',power*.5,.25,.24);
+  }
+
+  function bind(e,a,p,phase,c,alpha){
+    const k=e.size===2?1.66:1;
+    if(!e.attached){
+      // Brief contraction on impact, separate from the persistent restraint.
+      const close=still?1:Math.min(1,p*2.25);
+      const radius=k*(.79-.35*close);
+      spill(a,k*1.23,'#9c43ff',alpha*.69);
+      stamp(BIND,a,radius,c,alpha*.95,phase*1.8);
+      a.y=.65*k;
+      icon(GLYPH,a,k*.296,c,alpha*.92);
+      return;
+    }
+    const r=k*.433,spin=.17*Math.sin(phase*1.6);
+    stamp(BIND,a,k*.52,c,.86,spin);
+    // Four prisms tether the target to its tile. The rear half of each
+    // hoop is occluded by the figure, retaining the shape of a real cage.
+    for(let j=0;j<4;j++){
+      const angle=j*PI*.5+PI*.25+spin;
+      prev.set(a.x+Math.cos(angle)*r,.05,a.z+Math.sin(angle)*r);
+      next.copy(prev);next.y=k*(.55+.052*Math.sin(phase*4+j));
+      emit(BEAM,prev,next,.052,.035,c,.83,1);
+      emit(SHARDS,next,next,k*.061,k*.136,'#f397ff',.96);
+      if(!low)glow(next,.153*k,'#881dde',.47);
+    }
+    for(let j=0;j<2;j++){
+      a.y=k*(.175+.193*j+.033*Math.sin(phase*3+j));
+      stamp(RING,a,k*.455,c,.69);
+    }
+  }
+
+  function tunnel(e,a,r,u,alpha){
+    const emerge=e.mode==='exit',expand=still?1:Math.min(1,.42+u*6,(1-u)*2.2);
+    const radius=r*expand;
+    stamp(CRACK,a,radius*1.28,'#e78134',alpha*.77,e.seed%TAU);
+    stamp(HOLLOW,a,radius,e.color,alpha,(emerge?1:-1)*u*.84);
+    if(still)return;
+    // Pull loose stones in as the entry collapses. Dirt and dust burst out
+    // at the exit only, framing the Burrower's return above the board.
+    const n=low?5:10;
+    for(let i=0;i<n;i++){
+      const angle=i*TAU/n+u*(emerge ? .21:-.78);
+      const size=.05+.044*noise(e.seed+i*35);
+      const reach=r*(emerge ? .52+u*.85:1.13-u*.86);
+      const h=.04+(emerge?Math.sin(PI*u)*(.16+size*4):.12*(1-u));
+      next.set(a.x+Math.cos(angle)*reach,h,a.z+Math.sin(angle)*reach);
+      emit(SHARDS,next,next,size,size*1.31,i%2?'#77452c':'#b27945',alpha,0,angle+u*4);
+      if(!low&&i%2===0){
+        next.y=.135+u*.29;
+        emit(MIST,next,next,.195+u*.11,.114+u*.14,'#dbac74',alpha*.41,angle+u);
+      }
     }
   }
 
@@ -329,7 +446,9 @@ export function createVolley(T,scene) {
     const anchor=e.overhead || e;
     const a=point(anchor.x,anchor.y,.031),alpha=Math.min(1,q*4);
     switch(e.family){
-      case 'bullet':case 'missile':case 'orb':case 'acid':case 'drain':case 'emp':
+      case 'rune-thread':
+        runeThread(e,a,point(e.x2,e.y2),age,phase,c);break;
+      case 'bullet':case 'missile':case 'orb':case 'acid':case 'drain':case 'emp':case 'ward-shot':
         projectile(e,a,point(e.x2,e.y2),p,c);break;
       case 'slash':
         slash(e,a,point(e.x2,e.y2),p,c);break;
@@ -414,9 +533,13 @@ export function createVolley(T,scene) {
         }
         break;
       }
-      case 'toxic':case 'blood-field':case 'splash':case 'burrow':
+      case 'burrow':
+        if(e.mode)tunnel(e,a,r,u,alpha);
+        else stamp(CRACK,a,r,c,alpha);
+        break;
+      case 'toxic':case 'blood-field':case 'splash':
         stamp(POOL,a,r,c,alpha*(e.field ? .77:.98),phase*.2+seed%6);
-        if(!low&&e.family!=='burrow')for(let i=0;i<3;i++){
+        if(!low)for(let i=0;i<3;i++){
           const ang=i*2.1+seed%5;
           next.set(a.x+Math.cos(ang)*r*.59,.075+.041*Math.sin(phase*3+i),a.z+Math.sin(ang)*r*.59);
           icon(ORB,next,.062,c,.53*alpha);
@@ -429,11 +552,7 @@ export function createVolley(T,scene) {
         break;
       }
       case 'binding':case 'status-bound':
-        for(let i=0;i<3;i++){
-          a.y=.098+i*.136+Math.sin(phase*3+i)*.028;
-          stamp(RING,a,.39+i*.016,c,alpha*.76);
-        }
-        break;
+        bind(e,a,u,phase,c,alpha);break;
       case 'status-poison':case 'status-shock':case 'status-wound':
         a.x+=e.family==='status-shock'?-.33:.31;
         a.y=e.family==='status-poison' ? .6:.86;

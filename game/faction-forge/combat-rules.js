@@ -27,6 +27,18 @@ const center=u=>({x:u.x+((u.size||1)-1)/2,y:u.y+((u.size||1)-1)/2});
 const dist=(a,b,hooks={})=>hooks.distance?hooks.distance(a,b):Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const heavy=u=>(u.armor||0)>=2||u.size===2||has('defender',u);
 const disabled=(u,now)=>(u.bindUntil||0)>now||(u.statusShockUntil||0)>now;
+export {disabled as actionDisabled};
+export function rangedReduction(target) {
+  return Math.min(target.type==='golem'?2:1,Math.max(0,target.rangedReduce||0));
+}
+// One Greater Bind charge per target. Only an allied direct spell or a
+// lightning hop can discharge it, never a damage preview or a secondary echo.
+export function consumeRuneCharge(attacker,target,now) {
+  if(!(target.runeChargeUntil>now) || !(target.bindUntil>now) ||
+     target.runeSide!==attacker.p || !has('magic',attacker))return 0;
+  target.runeChargeUntil=0;
+  return 1;
+}
 export function combatTags(type) {return Object.keys(groups).filter(group=>groups[group].includes(type));}
 export function counterProfile(attacker,target) {
   let bonus=0,pen=0,reason='';
@@ -42,7 +54,12 @@ export function counterProfile(attacker,target) {
   if(has('assassin',attacker)&&(has('ranged',target)||has('support',target)))favorable(.25,'backline flanker');
   if(attacker.type==='viper')pen=Math.max(pen,.25);
   if(has('defender',attacker)&&(has('assassin',target)||has('swarm',target)))favorable(.25,'intercepting melee');
-  if(has('control',attacker)&&((target.range||1)<=1||(target.cd||0)>=1600))favorable(.25,'disrupting slow attacks');
+  // Classify by the unit's reload, independent of the match-wide attack pace.
+  // Otherwise even the quickest ranged units qualify as slow in normal play.
+  if(has('control',attacker)){
+    if((target.range||1)<=1)favorable(.25,'control against melee');
+    else if((target.cd||0)>=1600*(target.attackPace||1))favorable(.25,'disrupting slow attacks');
+  }
   if(attacker.type==='marksman'&&attacker.evolution==='a')pen=.85;
   return {multiplier:Math.max(.8,Math.min(COMBAT_LIMITS.maxCounterMultiplier,1+bonus)),penetration:pen,counter:reason};
 }
@@ -56,7 +73,8 @@ export function calculateCounterDamage(attacker={},target={},raw=0,{now=0,auraRe
   // Secondary damage already has a per-attack budget; it receives penetration
   // but no extra counter multiplier and cannot produce a recursive burst.
   const multiplier=secondary?1:profile.multiplier;
-  const mitigation=ignoreArmor?0:Math.min(1,Math.max(0,auraReduce))+(target.rangedReduce&&(attacker.range||1)>1?Math.min(1,target.rangedReduce):0);
+  const rangedBlock=(attacker.range||1)>1?rangedReduction(target):0;
+  const mitigation=ignoreArmor?0:Math.min(1,Math.max(0,auraReduce))+rangedBlock;
   let damage=Math.max(1,Math.round(base*multiplier-remaining-mitigation));
   if(target.legendary&&target.type==='roach'&&target.hp<=target.maxhp*.5)damage=Math.max(1,damage-1);
   return {...profile,multiplier,penetration,damage,armorBlocked:remaining};
@@ -93,6 +111,10 @@ export function chooseTacticalTarget(u,units,now,hooks={}) {
     if(has('artillery',u))score+=candidates.filter(other=>other.id!==v.id&&dist(v,other,hooks)<=1).length*3;
     if(has('defender',u))score+=allies.filter(a=>has('ranged',a)&&dist(a,v,hooks)<=2&&dist(a,u,hooks)<=3).length*6;
     if(has('control',u)&&((v.range||1)<=1||(v.cd||0)>=1600))score+=4;
+    if(u.type==='runebinder'&&inside){
+      // Stop a live dive before refreshing an already-disabled target.
+      score+=disabled(v,now)?-7:has('assassin',v)||v.kamikaze?6:0;
+    }
     if(v.markedBySide===u.p&&(v.markedUntil||0)>now&&has('precision',u))score+=3;
     if(v.illusion)score+=!u.splash1&&!u.chain3&&d<=range?4:-8;
     if(v.id===u.targetId)score+=.6;

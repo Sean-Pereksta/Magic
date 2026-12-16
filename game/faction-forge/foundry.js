@@ -127,7 +127,8 @@ function sculpt(type,tier,brood){
   };
   const pose=(brood?buildBrood:buildSentinel)(T,b,type,tier);
   const bones=joints.map(node=>({node,geometry:mergeJoint(node)})).filter(bone=>bone.geometry);
-  return {root,bones,pose};
+  // Both sculpts start with their central body joint, including the flyers.
+  return {root,torso:joints[1],bones,pose};
 }
 
 // The same rig can be posed many times in one frame. Only the final joint
@@ -166,6 +167,8 @@ export function createArmies(scene,troops){
       bone.batch.setColorAt(rig.count,tint);
     }
     rig.count++;
+    // The pose is shared. Consume this transform before drawing another instance.
+    return rig.torso.matrixWorld;
   }
   function release(rig){
     for(const {batch,geometry} of rig.bones){scene.remove(batch);batch.dispose();geometry.dispose();}

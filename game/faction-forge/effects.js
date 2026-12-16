@@ -24,7 +24,7 @@ export const UNIT_EFFECTS=Object.freeze({
   wardmaker:profile('orb','ward','arcane','#95e5ff'),
   architect:profile('orb','ward','arcane','#8fcaff'),
   golem:profile('slam','shield','arcane','#bbdbff'),
-  runebinder:profile('binding-orb','binding','arcane','#d1a6ff'),
+  runebinder:profile('binding-orb','binding','arcane','#e185ff'),
   chronoweaver:profile('orb','temporal','arcane','#c7b2ff'),
   miragewarden:profile('orb','mirage','arcane','#b2e9ff'),
   hellspawn:profile('bite','swarm','organic','#e1b46c'),
@@ -48,7 +48,7 @@ function random(seed){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/
 
 /** A quadratic flight path gives real projectiles stable locations at any fps. */
 export function projectilePosition(effect,time,reducedMotion=false){
-  const p=clamp((time-effect.start)/effect.duration,0,1),curve=reducedMotion?0:(effect.curve||0);
+  const p=clamp((time-effect.start)/(effect.flight||effect.duration),0,1),curve=reducedMotion?0:(effect.curve||0);
   return {x:effect.x+(effect.x2-effect.x)*p,y:effect.y+(effect.y2-effect.y)*p-Math.sin(p*Math.PI)*curve,p};
 }
 
@@ -131,7 +131,11 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     spawn('cloud',cloud,cloud,{start:at,duration:1100,radius:pixels,rank,priority:3,overhead:a});
     lightning(cloud,a,{at:at+65,rank,overhead:a});
     // Arcs connect only simulation-provided damaged targets.
-    let previous=a;for(const target of targets.slice(0,6)){lightning(previous,target,{at:at+85,rank});previous=target;}
+    let previous=a,hop=0;
+    for(const target of targets.slice(0,6)){
+      lightning(previous,target,{at:at+85+(settings.reducedMotion?0:hop*24),rank});
+      previous=target;hop++;
+    }
   }
   function holdImpact(ev,at){
     const ids=[ev.targetId,...(ev.targets||[]).map(t=>t.id)].filter(id=>id!=null);
@@ -145,7 +149,8 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     const impactAt=at+duration;
     holdImpact(ev,impactAt);
     spawn(family,a,b,{start:at,duration,curve:['missile','emp','acid'].includes(family)?Math.min(cell*.9,distance*.12):0,color,rank,radius:cell*.1,priority:3,sourceId:ev.sourceId,targetId:ev.targetId,followUp:!!ev.followUp});
-    spawn('muzzle',a,a,{start:at,duration:ev.followUp?125:90,color,radius:cell*(ev.followUp?.17:.14),angle:Math.atan2(b.y-a.y,b.x-a.x),priority:2,sourceId:ev.sourceId,followUp:!!ev.followUp});
+    if(family==='ward-shot')ring(a,color,cell*.42,at,235);
+    else spawn('muzzle',a,a,{start:at,duration:ev.followUp?125:90,color,radius:cell*(ev.followUp?.17:.14),angle:Math.atan2(b.y-a.y,b.x-a.x),priority:2,sourceId:ev.sourceId,followUp:!!ev.followUp});
     if(ev.followUp)spawn('shot-cue',a,a,{start:at,duration:340,color,radius:cell*.2,priority:2,sourceId:ev.sourceId});
     if(family==='missile'){
       explosion(b,{radius:Math.max(.25,radius),at:impactAt,rank});audio.play('missile');
@@ -157,9 +162,42 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
       spawn('hit',b,b,{start:impactAt,duration:180,color,radius:cell*.24,priority:2});particles(b,color,5,{at:impactAt,radius:cell*.4});audio.play(family==='bullet'?'bullet':'magic');
     }
   }
+  function burrow(a,b,ev){
+    // The figure disappears at the first mouth and emerges at the second.
+    // The board never depicts a unit crossing the intervening occupied tiles.
+    const at=now(),exitAt=at+(settings.reducedMotion?0:150);
+    const shared={sourceId:ev.sourceId,depth:'ground',priority:3};
+    spawn('burrow',a,a,{...shared,start:at,duration:420,color:'#e18a3f',radius:cell*.52,mode:'entry'});
+    spawn('burrow',b,b,{...shared,start:exitAt,duration:560,color:'#ffb553',radius:cell*.58,mode:'exit'});
+    particles(a,'#c08b5f',5,{at,kind:'debris',radius:cell*.37});
+    particles(b,'#eeaa62',12,{at:exitAt,kind:'debris',radius:cell*.74});
+    ring(b,'#ffb35c',cell*.68,exitAt,395);
+    audio.play('swarm');audio.play('melee',{delay:(exitAt-at)/1000,power:.6});
+  }
+  function runeCast(a,b,ev,rank,color,attack){
+    // Cast and impact are separate from the live status. The cage is drawn by
+    // syncFields, so a dead, immune or freed target never stays shackled.
+    const at=now(),duration=settings.reducedMotion?60:clamp(120+Math.hypot(b.x-a.x,b.y-a.y)*.25,120,EFFECT_LIMITS.impactDelayMs);
+    const impactAt=at+duration,size=ev.targetSize||sizeFor(ev.targetId)||1;
+    if(attack)holdImpact(ev,impactAt);
+    spawn('rune-thread',a,b,{start:at,duration:duration+190,flight:duration,rank,color,
+      radius:cell*.18,sourceId:ev.sourceId,targetId:ev.targetId,priority:3});
+    if(ev.bindDuration!==0){
+      spawn('binding',b,b,{start:impactAt,duration:Math.min(435,ev.bindDuration||ev.duration||435),
+        targetId:ev.targetId,mode:'seal',size,rank,color,radius:cell*.53,priority:3});
+    }
+    particles(b,color,5,{at:impactAt,radius:cell*.39});
+    audio.play('magic');
+  }
   function melee(a,b,ev,{color,rank=1,family='slash'}={}){
-    spawn('slash',a,b,{duration:260,color,radius:cell*(rank===3?.8:.55),mode:family,rank,priority:2});
-    spawn('hit',b,b,{duration:170,color,radius:cell*.27,priority:2});particles(b,color,5);audio.play('melee');
+    const at=now();
+    const emergence=ev.unitType==='burrower'&&ev.sourceId!=null&&pool.active.find(e=>
+      e.family==='burrow'&&e.mode==='exit'&&e.sourceId===ev.sourceId&&e.start>at);
+    const start=emergence?emergence.start:at;
+    if(emergence)holdImpact(ev,start);
+    spawn('slash',a,b,{start,duration:260,color,radius:cell*(rank===3?.8:.55),mode:family,rank,priority:2});
+    spawn('hit',b,b,{start,duration:170,color,radius:cell*.27,priority:2});
+    particles(b,color,5,{at:start});audio.play('melee',{delay:(start-at)/1000});
   }
   function ability(kind,a,b,ev,style){
     const color=style.color,rank=clamp(finite(ev.rank??ev.battleRank,1),1,3),radius=Math.max(0,finite(ev.radius,kind==='storm'?1:0));
@@ -191,11 +229,16 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
       for(const ward of wards.slice(0,6)){const at=point(ward.x,ward.y);particles(at,'#abe7ff',10,{kind:'debris',radius:cell*.65});ring(at,'#a0deff',cell*.45,now(),360);}
       audio.play('shield');return;
     }
+    if(kind==='binding-orb'||kind==='binding'&&ev.unitType==='runebinder'){
+      runeCast(a,b,ev,rank,color,kind==='binding-orb');return;
+    }
+    if(kind==='ward-shot'){
+      projectile('ward-shot',a,b,ev,{color:'#72eeff',rank});return;
+    }
     if(['missile','emp','acid','orb','bullet'].includes(kind)){projectile(kind,a,b,ev,{color,radius,rank});return;}
-    if(['precision','foam','mark-shot','binding-orb','swarm-orb','blood-orb'].includes(kind)){
+    if(['precision','foam','mark-shot','swarm-orb','blood-orb'].includes(kind)){
       projectile(kind==='precision'?'bullet':'orb',a,b,ev,{color,radius,rank});
       if(kind==='foam')ring(b,'#afd8dd',cell*.38,now()+100,450);
-      if(kind==='binding-orb')spawn('binding',b,b,{start:now()+110,duration:600,color,priority:2});
       return;
     }
     if(['slash','bite','venom','sting','shield-slam'].includes(kind)){
@@ -223,6 +266,9 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
       spawn('toxic',b,b,{duration:Math.min(2400,ev.duration||ev.ttl||1300),color:kind==='wound'?'#a74262':'#8fce5e',radius:Math.max(cell*.5,radius*stride+cell*.4),depth:'ground',priority:2});particles(b,kind==='wound'?'#d45773':'#b4ef6a',9,{kind:'bubble',radius:cell*.6});audio.play('toxic');return;
     }
     if(kind==='ambush'){
+      if(ev.kind==='burrow'||ev.type==='burrow'||ev.unitType==='burrower'&&ev.kind!=='combo'){
+        burrow(a,b,ev);return;
+      }
       ring(a,'#9d825e',cell*.45);spawn('burrow',a,a,{duration:300,color:'#6f5844',radius:cell*.47,depth:'ground',priority:2});
       spawn('burrow',b,b,{duration:470,color:'#8b7156',radius:cell*.63,depth:'ground',priority:2});particles(b,'#a88b61',16,{kind:'debris',radius:cell*.8});audio.play('swarm');return;
     }
@@ -239,7 +285,11 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
       for(const recipient of recipients){spawn('unit-shield',recipient,recipient,{duration:700,color:'#a6deff',radius:cell*.37,priority:2,sourceId:recipient.id});if(recipient.id!==ev.sourceId)spawn('energy-link',a,recipient,{duration:350,color:'#a6deff',priority:1});}audio.play('shield');return;
     }
     if(['binding','ward','temporal','mark','suppression','charge'].includes(kind)){
-      const center=['charge','ward','shield','temporal'].includes(kind)?a:b;
+      const center=['charge','shield','temporal'].includes(kind)?a:b;
+      if(kind==='ward'){
+        spawn('energy-link',a,b,{duration:310,color,rank,priority:1});
+        ring(b,color,cell*.52,now(),450);
+      }
       spawn(kind,center,center,{duration:Math.min(3000,ev.duration||ev.ttl||700),color,radius:kind==='binding'||kind==='suppression'?cell*.32:Math.max(cell*.42,radius*stride+cell*.35),depth:['binding','ward','temporal','suppression'].includes(kind)?'ground':'air',rank,priority:2});audio.play('magic');return;
     }
     return false;
@@ -293,6 +343,7 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     const sourceX=ev.x1??ev.x??ev.cx??ev.targetX??ev.x2,sourceY=ev.y1??ev.y??ev.cy??ev.targetY??ev.y2;
     const targetX=ev.x2??ev.targetX??ev.x??ev.cx??sourceX,targetY=ev.y2??ev.targetY??ev.y??ev.cy??sourceY;
     if(![sourceX,sourceY,targetX,targetY].every(v=>Number.isFinite(Number(v))))return false;
+    // Attack events already report the nearest occupied point on a large unit.
     const a=point(sourceX,sourceY,ev.sourceSize||sizeFor(ev.sourceId)),b=point(targetX,targetY,ev.targetSize||1);
     currentSeed=hash(ev.id||`${raw}:${ev.sourceId}:${ev.targetId}:${ev.at}`);
     if(deferred.size>=192)deferred.delete(deferred.keys().next().value);
@@ -348,8 +399,10 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
       const states=[];
       if((unit.comboShield||0)>0&&(unit.comboShieldUntil||0)>wallTime||(unit.startShield||0)>0&&(unit.startShieldUntil||0)>wallTime)states.push(['unit-shield','#a6deff',.37]);
       if((unit.statusPoisonUntil||0)>wallTime||(unit.statusAcidUntil||0)>wallTime)states.push(['status-poison','#b7ec78',.18]);
-      if((unit.bindUntil||0)>wallTime)states.push(['status-bound','#d1afff',.31]);
-      if(Math.max(unit.statusShockUntil||0,unit.shockUntil||0)>wallTime)states.push(['status-shock','#98e6ff',.18]);
+      const bound=(unit.bindUntil||0)>wallTime,shockUntil=Math.max(unit.statusShockUntil||0,unit.shockUntil||0);
+      if(bound)states.push(['status-bound','#e185ff',.31]);
+      // Older snapshots mirror bindUntil into shock for the same disable.
+      if(shockUntil>wallTime&&(!bound||shockUntil!==unit.bindUntil))states.push(['status-shock','#98e6ff',.18]);
       if((unit.woundUntil||0)>wallTime)states.push(['status-wound','#ee7b99',.18]);
       if(Math.max(unit.suppressedUntil||0,unit.suppressUntil||0,unit.slowUntil||0)>wallTime)states.push(['status-slow','#b5e2e8',.25]);
       for(const [family,color,scale] of states.slice(0,3)){
@@ -400,7 +453,7 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     for(const effect of persistent.values())if(time>=effect.start)yield effect;
     for(const effect of pool.active)if(time>=effect.start)yield effect;
   }
-  return {event,step,visibleEffects,configure,syncFields,clear,destroy,unlockAudio:()=>audio.unlock(),impactDeadline:id=>deadlines.get(id)||0,get projectiles(){return pool.active.filter(e=>['bullet','missile','emp','acid','orb'].includes(e.family)).map(e=>({...e}));},get attachments(){return [...persistent.values()].filter(e=>e.attached).map(e=>({...e}));},get quality(){return quality();},get settings(){return {...settings};},get stats(){return {active:pool.active.length,free:pool.free.length,dropped:pool.dropped,persistent:persistent.size,seen:seen.size,voices:audio.activeVoices,quality:quality()};},pool};
+  return {event,step,visibleEffects,configure,syncFields,clear,destroy,unlockAudio:()=>audio.unlock(),impactDeadline:id=>deadlines.get(id)||0,get projectiles(){return pool.active.filter(e=>['bullet','missile','emp','acid','orb','ward-shot','rune-thread'].includes(e.family)).map(e=>({...e}));},get attachments(){return [...persistent.values()].filter(e=>e.attached).map(e=>({...e}));},get quality(){return quality();},get settings(){return {...settings};},get stats(){return {active:pool.active.length,free:pool.free.length,dropped:pool.dropped,persistent:persistent.size,seen:seen.size,voices:audio.activeVoices,quality:quality()};},pool};
 }
 
 function circle(ctx,x,y,r,fill,stroke){ctx.beginPath();ctx.arc(x,y,Math.max(.1,r),0,TAU);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}
@@ -411,7 +464,21 @@ function glow(ctx,x,y,r,color,alpha=.7){ctx.save();ctx.globalAlpha*=alpha;circle
 export function drawEffect(ctx,e,time,settings={}){
   const p=clamp((time-e.start)/e.duration,0,1),q=1-p,r=e.radius||24,color=e.color||'#c0dfff',motion=!settings.reducedMotion,phase=motion?(time-e.start)/1000:0;
   ctx.save();ctx.globalAlpha=clamp(q*1.5,0,1);ctx.lineCap='round';ctx.lineJoin='round';
-  if(['missile','bullet','emp','orb','acid','drain'].includes(e.family)){
+  if(e.family==='rune-thread'){
+    const v=projectilePosition(e,time,!motion),ang=Math.atan2(e.y2-e.y,e.x2-e.x);
+    const nx=Math.sin(ang),ny=-Math.cos(ang);
+    for(const sign of [-1,1]){
+      ctx.strokeStyle=sign===1?color:'#b376ff';ctx.lineWidth=2.3;ctx.beginPath();
+      for(let i=0;i<=20;i++){
+        const t=i/20,wave=sign*Math.sin(t*Math.PI)*Math.sin(t*TAU*2+phase*10)*8;
+        const x=e.x+(v.x-e.x)*t+nx*wave,y=e.y+(v.y-e.y)*t+ny*wave;
+        if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+      }
+      ctx.stroke();
+    }
+    ctx.translate(v.x,v.y);ctx.rotate(phase*4);
+    circle(ctx,0,0,r,null,color);ctx.strokeStyle='#ffefff';ctx.lineWidth=2;ctx.strokeRect(-r*.49,-r*.49,r*.98,r*.98);
+  }else if(['missile','bullet','emp','orb','acid','drain','ward-shot'].includes(e.family)){
     const v=projectilePosition(e,time,!motion),dx=e.x2-e.x,dy=e.y2-e.y,angle=Math.atan2(dy-Math.cos(p*Math.PI)*(e.curve||0)*Math.PI,dx);
     if(e.family==='missile'){
       // Trail samples follow the same curved path as the physical rocket body.
@@ -515,6 +582,14 @@ export function drawEffect(ctx,e,time,settings={}){
     }
   }else if(e.family==='teleport'||e.family==='charge'){
     ctx.globalAlpha=q*.5;ctx.lineWidth=2;circle(ctx,e.x,e.y,r*(e.family==='charge'?.7+p*.4:q*.8+.2),null,color);ctx.globalAlpha=q*.15;circle(ctx,e.x,e.y,r*.6,color);
+  }else if(e.family==='burrow'&&e.mode){
+    const emerge=e.mode==='exit',size=r*(motion?Math.min(1,.32+p*4,q*2):.78);
+    ctx.translate(e.x,e.y);ctx.scale(1,.72);
+    circle(ctx,0,0,size,'#22160d',color);circle(ctx,0,0,size*.71,'#05070a','#a55f29');
+    if(motion)for(let i=0;i<8;i++){
+      const angle=i*TAU/8,dist=size*(1+(emerge?p:q)*.42);
+      circle(ctx,Math.cos(angle)*dist,Math.sin(angle)*dist,2+i%3,'#b48d5f');
+    }
   }else if(e.family==='burrow'){
     ctx.globalAlpha=q*.6;ctx.beginPath();ctx.ellipse(e.x,e.y,r*(.5+p*.5),r*.25,0,0,TAU);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#c1a780';ctx.lineWidth=2;ctx.stroke();
   }else if(e.family==='label'){

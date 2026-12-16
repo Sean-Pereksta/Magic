@@ -2,7 +2,7 @@ import * as T from './three.module.js';
 import {createArmies,illuminate} from './foundry.js';
 import {buildArena} from './arena.js';
 import {createVolley} from './volley.js';
-import {evolutionFor} from './evolutions.js';
+import {createRegalia} from './regalia.js';
 
 const clamp=T.MathUtils.clamp;
 const colors=['#ff6559','#44dcff'];
@@ -62,6 +62,7 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
   canvas.addEventListener('webglcontextlost',lost);
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,240);
   const sun=illuminate(scene),troopArt=createArmies(scene,troops),marks=groundMarks(scene),volley=createVolley(T,scene);
+  const regalia=createRegalia(T,scene);
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.015;sun.shadow.bias=-.00025;
   const controls=doc.createElement('div');
@@ -123,9 +124,9 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
     ppu=Math.min(w/(cols+2.07),h/spanZ)*(focus?1.8:1);
     if(follow){
       let count=0,cx=0,cz=0;
-      for(const {unit} of records.values()){
-        if(unit.removing||unit.hp<=0)continue;
-        const middle=(unit.size||1)/2,location=world(unit.x+middle,unit.y+middle);
+      for(const {unit,burrow} of records.values()){
+        if(unit.removing||unit.hp<=0||burrow?.hidden)continue;
+        const middle=(unit.size||1)/2,location=world((burrow?.x??unit.x)+middle,(burrow?.y??unit.y)+middle);
         const weight=unit.actionClass?2:1;
         cx+=location.x*weight;cz+=location.z*weight;count+=weight;
       }
@@ -144,12 +145,27 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
     return true;
   }
 
-  function label(u,pos,size,death){
+  // Keep the board clear of long evolution names. The entire list (including
+  // multi-combo enhancements) remains available by pointing at a miniature.
+  const hints=[];
+  frame.onpointermove=e=>{
+    if(drag||e.target===zoom){frame.removeAttribute('title');return;}
+    const rect=frame.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    let match,distance=Infinity;
+    for(const h of hints){
+      const d=Math.hypot(h.x-x,h.y-y);
+      if(d<h.radius&&d<distance){match=h;distance=d;}
+    }
+    if(!match){frame.removeAttribute('title');return;}
+    const {type,gear}=match;
+    frame.title=[troops[type]?.name||type,gear.name,...gear.combos.map(c=>c.name)].filter(Boolean).join(' · ');
+  };
+  function label(u,pos,size,death,gear){
     if(death>0||u.hp<=0)return;
     projected.copy(pos);projected.y=size*.97;projected.project(camera);
     const x=Math.round((projected.x+1)*w/2),y=Math.round((1-projected.y)*h/2-.12*ppu);
     const bw=clamp(ppu*.55*size,11,68),bh=clamp(Math.round(ppu*.055),2,5),left=Math.round(x-bw/2);
-    const team=colors[u.p],tier=u.battleRank||u.lvl||1;
+    const team=colors[u.p],tier=gear?.rank||1;
     ctx.fillStyle='#040a12ee';ctx.fillRect(left-1,y-1,bw+2,bh+2);
     ctx.fillStyle=team;ctx.fillRect(left,y,bw*clamp(u.hp/Math.max(1,u.maxhp||u.hp),0,1),bh);
     if(tier>1){
@@ -161,11 +177,13 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
       ctx.font='bold '+sizePx+'px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffe09f';
       ctx.fillText((u.markedUntil>Date.now()?'◎':'')+(u.statusIcons||[]).join(''),x,y-6);
     }
-    if(u.evolution&&tier>=2&&ppu>63){
-      ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffdf95';
-      ctx.lineWidth=3;ctx.strokeStyle='#101521';
-      const mark=(evolutionFor(u.type,u.evolution)?.signature||'').replaceAll('-',' ').toUpperCase().slice(0,12);
-      ctx.strokeText(mark,x,y+bh+10,ppu*.88);ctx.fillText(mark,x,y+bh+10,ppu*.88);
+    if(gear){
+      const radius=ppu*size*.43;
+      hints.push({x,y:y+radius,radius,type:u.type,gear});
+      if(ppu>32){
+        ctx.fillStyle=gear.accent;
+        ctx.fillRect(left+bw-4,y-4,4,2);
+      }
     }
   }
   function draw(field,theme,records,reactions,effects,now){
@@ -178,10 +196,14 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
     ctx.clearRect(0,0,w,h);
     arena.update(now/1000,reduce);
     marks.begin(records.size);
+    regalia.begin(now/1000,reduce);hints.length=0;
     const wall=Date.now();
     for(const entry of records.values()){
       const u=entry.unit,size=u.size===2?2:1,id=entry.id,r=reactions.get(id)||{};
-      const pos=world(u.x+size*.5,u.y+size*.5);
+      const burrow=entry.burrow;
+      // Omit every layer while below ground, including rings, seals and HP.
+      if(burrow?.hidden)continue;
+      const pos=world((burrow?.x??u.x)+size*.5,(burrow?.y??u.y)+size*.5);
       const s=entry.figure??={phase:phaseOf(id),move:0};
       const waiting=now<effects.impactDeadline(id);
       s.fallen=(u.removing||u.hp<=0)&&!waiting?s.fallen||now:0;
@@ -193,8 +215,8 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
       }
       const progress=(end,ms)=>end>now?clamp(1-(end-now)/ms,.001,1):0;
       const hit=waiting?0:progress(Math.max(r.hitUntil||0,now+(entry.hitUntil||0)-wall),230);
-      const attack=progress(Math.max(r.attackUntil||0,s.attackEnd||0),480);
-      const cast=progress(Math.max(r.castUntil||0,s.castEnd||0),500);
+      const attack=!reduce&&r.attackStart>now?0:progress(Math.max(r.attackUntil||0,s.attackEnd||0),480);
+      const cast=burrow?0:progress(Math.max(r.castUntil||0,s.castEnd||0),500);
       let dx=0,dy=u.p===0?-1:1;
       if(r.faceUntil>now){dx=r.dx;dy=r.dy;}
       else if(entry.moving&&Math.hypot(u.targetX-u.x,u.targetY-u.y)>.01){dx=u.targetX-u.x;dy=u.targetY-u.y;}
@@ -203,9 +225,10 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
       const delta=target-yaw;
       yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(reduce?1:1-Math.exp(-dt*15));
       s.yaw=yaw;
-      s.move+=(Number(!!entry.moving)-s.move)*(1-Math.exp(-dt*16));
-      const stride=reduce?0:Math.sin(attack*Math.PI)*.115-Math.sin(hit*Math.PI)*.085;
-      const sink=!reduce&&r.burrowUntil>now?Math.sin(Math.PI*(r.burrowUntil-now)/400)*.9:0;
+      s.move=burrow?0:s.move+(Number(!!entry.moving)-s.move)*(1-Math.exp(-dt*16));
+      const depth=burrow?.depth||0;
+      const stride=reduce?0:Math.sin(attack*Math.PI)*.115*(1-depth)-(burrow?0:Math.sin(hit*Math.PI)*.085);
+      const sink=depth*1.16;
       const scale=(size===2?1.64:1.02)*(1-death**3*.76)*(r.swellingUntil>now&&!reduce?1.1:1);
       place.position.copy(pos);place.position.y=.026-sink-.25*death**2;
       place.position.x+=stride*Math.sin(yaw);place.position.z+=stride*Math.cos(yaw);
@@ -213,12 +236,19 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
       marks.add(pos,size===2?1.75:1,u.p);
       ink.copy(ivory);
       if(u.illusion)ink.setRGB(.45,.69,1.55);
-      if(u.statusShockUntil>wall||u.shockUntil>wall)ink.setRGB(.34,1,1.8);
-      if(hit&&settings.screenFlash&&!reduce)ink.setRGB(1+Math.sin(Math.PI*hit)*2,.9,.82);
-      troopArt.draw(entry.type,entry.tier,{time:now/1000,phase:s.phase,move:s.move,attack,cast,hit,death,reduce},place,ink);
-      label(u,pos,scale,death);
+      // Binding also disables attacks, but its rune light remains violet.
+      const bound=u.bindUntil>wall;
+      if(bound)ink.setRGB(1.72,.36,2.27);
+      else if(u.statusShockUntil>wall||u.shockUntil>wall)ink.setRGB(.34,1,1.8);
+      if(hit&&settings.screenFlash&&!reduce){
+        if(bound)ink.multiplyScalar(1+Math.sin(Math.PI*hit)*.65);
+        else ink.setRGB(1+Math.sin(Math.PI*hit)*2,.9,.82);
+      }
+      const pose={time:now/1000,phase:s.phase,move:s.move,attack,cast,hit,death,reduce};
+      pose.torso=troopArt.draw(entry.type,entry.tier,pose,place,ink);
+      label(u,pos,scale,death,regalia.draw(u,place,pose));
     }
-    marks.flush();troopArt.flush();
+    marks.flush();troopArt.flush();regalia.flush();
     volley.update(effects.visibleEffects(now),now,settings,quality,point);
     renderer.render(scene,camera);
     if(frame.hidden){
@@ -230,7 +260,7 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
   }
   function dispose(){
     hide();canvas.removeEventListener('webglcontextlost',lost);
-    arena?.dispose();marks.dispose();troopArt.dispose();volley.dispose();
+    arena?.dispose();marks.dispose();troopArt.dispose();regalia.dispose();volley.dispose();
     sun.shadow.dispose();renderer.dispose();frame.remove();
   }
   return {draw,hide,dispose,get visible(){return !frame.hidden;}};

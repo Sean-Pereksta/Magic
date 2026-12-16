@@ -66,7 +66,7 @@ export function createDraftPack({roster=[],faction,deck=starterDeck(faction),ava
   });
   const upgrades=owned.filter(r=>rank(r.lvl)<3).map(r=>({type:'special',special:'upgrade',for:r.type,name:'Upgrade '+name(r.type),draftCategory:'upgrade',desc:evolutionDescription(r.type,evolutions[r.type]||'a',rank(r.lvl)+1)||RANK_ENHANCEMENTS[r.type]?.[rank(r.lvl)+1]||'Improve this troop’s signature ability.'}));
   const paths=owned.filter(r=>!evolutions[r.type]&&EVOLUTIONS[r.type]).flatMap(r=>Object.values(EVOLUTIONS[r.type]).map(path=>({type:'evolution',key:r.type,for:r.type,path:path.id,name:`${name(r.type)} · ${path.name}`,draftCategory:'evolution',desc:path.description,tradeoff:path.tradeoff})));
-  const enhancements=relevant.filter(combo=>!(combo.missing||[]).length&&!comboEnhancements.includes(combo.id)).map(combo=>({type:'combo',key:combo.id,for:combo.units[0],name:'Enhance '+combo.name,draftCategory:'combo',desc:combo.description,comboId:combo.id,units:combo.units}));
+  const enhancements=relevant.filter(combo=>combo.level===1&&!comboEnhancements.includes(combo.id)).map(combo=>({type:'combo',key:combo.id,for:combo.units[0],name:'Enhance '+combo.name,draftCategory:'combo',desc:combo.description,comboId:combo.id,units:combo.units}));
   const legacy=LEGACY_DRAFT_CARDS.filter(card=>card.type==='relic'?!ownedRelics.includes(card.key):card.type==='tactic'?!ownedTactics.includes(card.key):card.key!==formation).map(card=>({...card,draftCategory:'legacy'}));
   const categories={troop:recruitment,upgrade:upgrades,evolution:paths,combo:enhancements,legacy};
   const selected=[],used=new Set();

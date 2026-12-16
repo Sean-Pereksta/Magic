@@ -1,7 +1,7 @@
 /** Extensions to Faction Forge's existing tile simulation. No clocks, random
  * numbers, DOM operations, or account writes: the browser and authoritative
  * replay invoke the same hooks with their simulation time and grid helpers. */
-import {afterComboAttack,tickCombos,noteComboDamage,noteComboAmbush} from './combos.js';
+import {afterComboAttack,tickCombos,noteComboDamage,noteComboAmbush,comboHit} from './combos.js';
 import {applyEvolution,afterEvolutionAttack,tickEvolutions} from './evolutions.js';
 import {COMBAT_LIMITS,calculateCounterDamage} from './combat-rules.js';
 export * from './combat-rules.js';
@@ -241,6 +241,11 @@ export function tickForgeAbilities(st,now,hooks={}) {
   }
 }
 
+export function swarmFrenzy(u,units,hooks={}) {
+  return u.type==='hellspawn'&&u.legendary&&units.some(v=>v.id!==u.id&&v.p===u.p&&
+    v.type==='hellspawn'&&alive(v)&&!v.illusion&&distance(u,v,hooks)<=2);
+}
+
 export function attackCooldown(u,now,st,hooks={}) {
   let haste=1, slow=1;
   for (const f of st.field.temporalFields||[]) {
@@ -249,6 +254,7 @@ export function attackCooldown(u,now,st,hooks={}) {
     if (u.p===f.p) haste=Math.min(haste,f.haste); else slow=Math.max(slow,f.slow);
   }
   if (isSwarm(u)) for (const herald of st.field.units) if (alive(herald)&&herald.p===u.p&&herald.type==='hiveherald'&&!disabled(herald,now)&&distance(herald,u,hooks)<=3) haste=Math.min(haste,.9);
+  if (swarmFrenzy(u,st.field.units,hooks)) haste=Math.min(haste,.85);
   if ((u.hiveFrenzyUntil||0)>now) haste=Math.min(haste,.82);
   if ((u.broodSurgeUntil||0)>now) haste=Math.min(haste,.8);
   if((u.slowUntil||0)>now)slow=Math.max(slow,1.2);
@@ -323,6 +329,15 @@ export function afterForgeAttack(u,t,now,st,hooks={}) {
   st.field._secondaryBudget={sourceId:u.id,remaining:rankDamageBudget(u)};
   try {
     afterEvolutionAttack(u,t,now,st,hooks);
+    if(u.type==='viper'&&u.legendary&&!u.apexVenomUsed&&u.apexTargetId&&u.apexTargetId===t.id){
+      u.apexVenomUsed=true;
+      // Ambush Fang already gives the opening hit its own follow-up.
+      if(alive(t)&&!(u.evolutionSignature==='opening'&&u.evolutionAttacks===1)){
+        const amount=comboHit(st,u,t,3,now,hooks);
+        if(amount)hooks.event?.({kind:'venom',unitType:u.type,sourceId:u.id,targetId:t.id,
+          x:u.x,y:u.y,targetX:t.x,targetY:t.y,amount,followUp:true,at:now});
+      }
+    }
     afterComboAttack(u,t,now,st,hooks);
   } finally {
     if(priorBudget)st.field._secondaryBudget=priorBudget;else delete st.field._secondaryBudget;

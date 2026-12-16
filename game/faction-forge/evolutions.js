@@ -12,7 +12,7 @@ export const EVOLUTIONS = Object.freeze({
   miner:pair(['Tunnel Duelist','Every third strike lands a quick second pick hit.','Less protection.',{armorAdd:-1,cd:.9},'burst'],['Saboteur','Strikes briefly bind a backline target on a cooldown.','Slower attacks.',{cd:1.15},'snare']),
   medic:pair(['Field Hospital','Healing reaches farther and pulses to nearby wounded troops.','More fragile medic.',{healRangeAdd:1,maxhp:.85},'heal-pulse'],['Trauma Specialist','Larger single heals with a slower recovery cycle.','Less frequent healing.',{healAmtAdd:2,healCd:1.25},'triage']),
   suppressor:pair(['Crossfire','Suppression spreads to one nearby enemy.','Weaker bullets.',{dmg:.85},'suppression-spread'],['Lockdown','Suppression also briefly reduces enemy range.','Longer reload.',{cd:1.18,suppressDur:1.25},'range-lock']),
-  shieldcap:pair(['Shield Network','Defensive pulses reach a wider shield network.','Lighter melee hits.',{auraRangeAdd:1,dmg:.85},'shield-pulse'],['Counterguard','After taking repeated hits, retaliate with a shield strike.','Narrower protection radius.',{auraRangeAdd:-1},'counter']),
+  shieldcap:pair(['Shield Network','Defensive pulses reach a wider shield network.','Lighter melee hits.',{auraRangeAdd:1,dmg:.85},'shield-pulse'],['Counterguard','After taking repeated hits, retaliate with a shield strike.','Loses the protective aura for allies.',{auraRangeAdd:-1},'counter']),
   marksman:pair(['Armor Piercer','Penetrates 85% armor with a deliberate heavy-target shot.','Longer reload.',{rangeAdd:1,cd:1.15,armorPenetration:.85},'pierce'],['Executioner','Hits on wounded enemies gain a bounded finishing follow-up.','Shorter firing range.',{rangeAdd:-1,cd:.9},'execute']),
   emp:pair(['EMP Field','Disruption spreads through a small pulsing electrical field.','Longer grenade reload.',{cd:1.2},'emp-field'],['Rapid Disruptor','Grenades cycle faster with shorter disruption.','Less control per grenade.',{cd:.82,shockDur:.75},'emp-echo']),
   railbreaker:pair(['Overpenetration','Charged shots pierce an additional aligned enemy.','Longer charge and reload.',{cd:1.18,railChargeMs:650,railPierceAdd:1},'rail-pierce'],['Quick Capacitor','Shorter rail charge for rapid precision fire.','Reduced rail damage.',{cd:.84,dmg:.9,railChargeMs:300},'quick-rail']),
@@ -26,7 +26,7 @@ export const EVOLUTIONS = Object.freeze({
   golem:pair(['Titan Sweep','Slow heavy blows sweep the frontline.','Slower attacks.',{cd:1.2,dmg:1.1},'sweep'],['Living Fortress','Repeated hits build a capped defensive shield.','Less attack damage.',{dmg:.85,rangedReduceAdd:1},'counter-shield']),
   runebinder:pair(['Binding Constellation','Binding chains reach one additional nearby enemy.','Longer cast cycle.',{cd:1.18},'bind-spread'],['Snap Runes','Rapid shorter binds create a damaging rune echo.','Shorter immobilization.',{cd:.82,bindDur:.7},'rune-echo']),
   chronoweaver:pair(['Temporal Horizon','Temporal fields cover a larger area.','Longer field recovery.',{temporalRadius:3,temporalCooldown:7200},'wide-time'],['Time Shatter','Short fields disrupt enemy tempo more strongly.','Shorter field duration.',{temporalDuration:1800,temporalSlow:1.35,temporalCooldown:5200},'strong-time']),
-  miragewarden:pair(['Mirror Legion','Maintains two fragile illusions.','Shorter illusion lifetime.',{mirageCap:2,mirageDuration:2600},'many-mirrors'],['Prismatic Guardian','A single durable decoy casts a protective pulse.','Slower decoy creation.',{mirageHp:7,mirageCooldown:6200},'shield-pulse']),
+  miragewarden:pair(['Mirror Legion','Casts a decoy more often. Shields a nearby ally when the summon limit is full.','Shorter illusion lifetime.',{mirageCooldown:3000,mirageDuration:2600},'many-mirrors'],['Prismatic Guardian','A durable decoy and periodic protective pulses cover nearby allies.','Slower decoy creation.',{mirageHp:7,mirageCooldown:6200},'shield-pulse']),
   hellspawn:pair(['Frenzied Swarm','Every third bite adds a quick follow-up.','Fragile swarm bodies.',{maxhp:.9,cd:.86},'burst'],['Brood Armor','Living swarms build small protective shields.','Slower bites.',{cd:1.15,armorAdd:1},'counter-shield']),
   roach:pair(['Corrosive Saliva','Attacks leave a small short toxic field.','Slower firing.',{cd:1.15},'toxic-field'],['Skirmish Brood','Third attacks echo a rapid acid shot.','Lighter saliva hits.',{dmg:.9,cd:.86},'burst']),
   defiler:pair(['Plague Engine','Toxic strikes leave a longer plague field.','Slower strikes.',{cd:1.2},'toxic-field'],['Venom Carapace','Toxic attacks spread wound to nearby foes.','Lighter direct damage.',{dmg:.88},'wound-spread']),
@@ -66,8 +66,8 @@ export function applySummonEvolution(parent,summon) {
   if(parent.summonDamage||parent.summonDamageAdd)summon.dmg+=parent.summonDamage||parent.summonDamageAdd;
   summon.parentEvolution=parent.evolution;return summon;
 }
-function secondary(st,u,t,now,hooks,kind,{radius=0,max=1,raw=1,outer=false,ignoreArmor=false,followUp=false}={}) {
-  const targets=st.field.units.filter(v=>alive(v)&&v.p!==u.p&&dist(t,v,hooks)<=radius&&(!outer||dist(t,v,hooks)>1)).sort((a,b)=>dist(t,a,hooks)-dist(t,b,hooks)).slice(0,max);
+function secondary(st,u,t,now,hooks,kind,{radius=0,max=1,raw=1,outer=false,ignoreArmor=false,followUp=false,excludePrimary=false}={}) {
+  const targets=st.field.units.filter(v=>alive(v)&&v.p!==u.p&&(!excludePrimary||v.id!==t.id)&&dist(t,v,hooks)<=radius&&(!outer||dist(t,v,hooks)>1)).sort((a,b)=>dist(t,a,hooks)-dist(t,b,hooks)).slice(0,max);
   const hits=targets.map(v=>({id:v.id,x:v.x,y:v.y,amount:comboHit(st,u,v,raw,now,hooks,ignoreArmor)}));
   if(hits.length)emit(hooks,kind,u,t,now,{targets:hits,radius,duration:900,evolution:u.evolution,followUp,sourceSize:u.size||1});return hits;
 }
@@ -87,7 +87,8 @@ export function afterEvolutionAttack(u,t,now,st,hooks={}) {
   u.evolutionAttacks=(u.evolutionAttacks||0)+1;const s=u.evolutionSignature,power=rank(u)>=3?2:1;
   if(['burst','salvo','emp-echo','rune-echo'].includes(s)&&u.evolutionAttacks%3===0)secondary(st,u,t,now,hooks,s==='salvo'?'rocket':s==='emp-echo'?'lightning':'evolution-echo',{radius:s==='salvo'?1:0,max:s==='salvo'?2:1,raw:power+1,followUp:true});
   if(s==='pierce'&&(u.type!=='marksman'||u.evolutionAttacks%3===0))secondary(st,u,t,now,hooks,'precision-hit',{raw:power,ignoreArmor:true});
-  if(s==='sweep')secondary(st,u,t,now,hooks,'slash',{radius:1,max:rank(u)>=3?3:2,raw:power+1,outer:false});
+  const tempest=u.type==='blade'&&rank(u)>=3&&u.evolutionAttacks%3===0;
+  if(s==='sweep'||tempest)secondary(st,u,t,now,hooks,'slash',{radius:1,max:tempest||(u.type!=='blade'&&rank(u)>=3)?3:2,raw:power+1,excludePrimary:u.type==='blade'});
   if(s==='outer-blast')secondary(st,u,t,now,hooks,u.type==='vrocket'?'rocket-explosion':'shockwave',{radius:2,max:4,raw:power+1,outer:true});
   if(s==='execute'&&t.hp<=t.maxhp*.5)secondary(st,u,t,now,hooks,'precision-hit',{raw:power+1,ignoreArmor:true});
   if(s==='opening'&&u.evolutionAttacks===1)secondary(st,u,t,now,hooks,'ambush',{raw:power+2,ignoreArmor:true});
@@ -95,7 +96,7 @@ export function afterEvolutionAttack(u,t,now,st,hooks={}) {
   if(s==='range-lock'&&alive(t))t.rangeDebuffUntil=Math.max(t.rangeDebuffUntil||0,now+Math.min(1200,u.suppressDur||900));
   if(['bind-spread','suppression-spread','wound-spread'].includes(s)&&now>=(u.nextEvolutionProc||0)){
     const v=st.field.units.find(v=>alive(v)&&v.p!==u.p&&v.id!==t.id&&dist(t,v,hooks)<=1);
-    if(v&&(s==='wound-spread'||now>=(v.comboControlReadyAt||0))){const key=s==='bind-spread'?'bindUntil':s==='suppression-spread'?'slowUntil':'woundUntil';v[key]=Math.max(v[key]||0,now+(s==='wound-spread'?1800:450));if(s!=='wound-spread')v.comboControlReadyAt=now+1800;emit(hooks,s==='bind-spread'?'binding':s==='wound-spread'?'wound':'suppression',u,v,now,{duration:900});u.nextEvolutionProc=now+3200;}
+    if(v&&(s==='wound-spread'||now>=(v.comboControlReadyAt||0))){const key=s==='bind-spread'?'bindUntil':s==='suppression-spread'?'slowUntil':'woundUntil';v[key]=Math.max(v[key]||0,now+(s==='wound-spread'?1800:450));if(s!=='wound-spread')v.comboControlReadyAt=now+1800;emit(hooks,s==='bind-spread'?'binding':s==='wound-spread'?'wound':'suppression',u,v,now,{duration:s==='bind-spread'?450:900});u.nextEvolutionProc=now+3200;}
   }
   if(s==='snare'&&alive(t)&&now>=(u.nextEvolutionProc||0)&&now>=(t.comboControlReadyAt||0)){t.bindUntil=Math.max(t.bindUntil||0,now+450);t.comboControlReadyAt=now+1800;u.nextEvolutionProc=now+4200;emit(hooks,'binding',u,t,now,{duration:450});}
   if(['storm-field','emp-field','toxic-field','blood-field','acid-field','rupture'].includes(s)&&now>=(u.nextEvolutionProc||0)){field(st,u,t,now,s==='storm-field'||s==='emp-field'?'lightning-field':s==='blood-field'?'blood-field':s==='rupture'?'rupture':'toxic-cloud',hooks);u.nextEvolutionProc=now+4200;}

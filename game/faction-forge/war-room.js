@@ -1,3 +1,4 @@
+import {troopGuide} from './strategy.js';
 // Original engraved insignia and the ambient layer of the title screen.
 const paths={
   Campaign:'M5 32V4m0 2c9-6 14 5 25 0l-4 7 4 7c-9 5-17-6-25 0M2 32h8M5 2v1m11 5-4 5 4 4 4-4Z',
@@ -63,6 +64,7 @@ export function openGallery({panel,troops,initial,button,element,portrait}){
   const name=element('h2',''),info=element('p',''),choices=element('div','ff-species'),list=element('div','ff-model-list'),
     tools=element('div','ff-model-tools'),tiers=element('div','ff-model-tiers');
   const prompt=element('span','ff-rotate','Drag to rotate');
+  const notes=element('div','ff-gallery-advice');
   name.setAttribute('aria-live','polite');
   const keys=Object.keys(troops);let key=initial||keys[0],tier=3,viewer,closed=false;
   const fallback=element('div','ff-model-fallback');
@@ -71,7 +73,10 @@ export function openGallery({panel,troops,initial,button,element,portrait}){
   function refresh(){
     const troop=troops[key];
     name.textContent=troop.name;
-    info.textContent=troop.faction+'  /  '+(troop.role==='front'?'Front line':'Back line');
+    const guide=troopGuide(key,troop);
+    info.textContent=(guide?.role||troop.faction)+'  /  '+(troop.role==='front'?'Front line':'Back line');
+    notes.textContent=guide?[guide.strength,guide.weakness].join(' '):'';
+    notes.hidden=!guide;
     if(viewer)viewer.choose(key,tier);
     else fallback.replaceChildren(portrait(key,tier));
     for(const child of choices.children)child.setAttribute('aria-pressed',String(troop.faction===child.textContent));
@@ -96,7 +101,7 @@ export function openGallery({panel,troops,initial,button,element,portrait}){
     tab.setAttribute('aria-label','Tier '+roman);tiers.appendChild(tab);
   });
   tools.append(tiers,perform);
-  side.append(choices,list);stage.append(fallback,info,name,prompt,tools);main.append(stage,side);panel.append(main);
+  side.append(choices,notes,list);stage.append(fallback,info,name,prompt,tools);main.append(stage,side);panel.append(main);
   faction(troops[key].faction,key);
   import('./inspect.js').then(({inspect})=>{
     if(closed)return;

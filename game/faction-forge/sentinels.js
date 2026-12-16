@@ -2,7 +2,7 @@
  * Vanir tree guard and Aesir sky court.
  *
  * Dimensions below are hundredths of a cell. Shells are individually profiled
- * plates with their own UV islands. Only the seven moving parts are bones.
+ * plates with their own UV islands. Only the moving parts are bones.
  * All smaller assemblies are flattened onto their parent before batching.
  */
 const PI = Math.PI, sides = [-1, 1];
@@ -83,21 +83,37 @@ export function buildSentinel(T,b,type,tier=1) {
   const captain=type==='shieldcap', shield=type==='vguard'||captain, miner=type==='miner';
   const knight=type==='guardian', swords=type==='blade', heavy=knight||titan||shield;
   const mage=blue&&!heavy&&!swords, mirror=type==='miragewarden';
-  const ceremonial=tier>=3||captain||type==='storm'||type==='chronoweaver';
+  const storm=type==='storm', clock=type==='chronoweaver', rune=type==='runebinder';
+  const maker=type==='wardmaker', architect=type==='architect', phaser=type==='phaser';
+  const rail=type==='railbreaker', volley=type==='suppressor', rocket=type==='vrocket', scope=type==='marksman';
+  const emp=type==='emp', hood=rune||scope;
+  const ceremonial=captain||clock||tier>=3&&!mage&&!titan&&!swords&&!scope;
+  // Keep the role's finish, crest and silhouette even under the rank III trim.
+  const tint={
+    runebinder:[0x242d85,0xe185ff,0x34218a], storm:[0x173591,0x87ccff,0x142159],
+    wardmaker:[0xb5edf8,0x37ffdc,0x105b83], architect:[0x276ec9,0x59caff,0x152758],
+    chronoweaver:[0x353578,0xffb33b,0x252556], miragewarden:[0x9f4299,0xff96ce,0x641067],
+    phaser:[0x284abc,0x99a2ff,0x27249d], blade:[0x2a4982,0x31deff,0x204681],
+    guardian:[0x244bb5,0x589eff,0x182963], golem:[0x47577e,0x3acaef,0x133263],
+    miner:[0xc3782c,0xffad32,0x643624], marksman:[0x1b4d39,0xb6e2fd,0x193929],
+    suppressor:[0x45573d,0xff7b25,0x184534], vrocket:[0x117059,0xff5f25,0x154533],
+    railbreaker:[0x226b72,0x23fcfb,0x15423f], emp:[0x355949,0x9afc2b,0x174122],
+    signalhawk:[0x2e8e6a,0xafff86,0x1b5c33], shieldcap:[0x147047,0xffdc62,0x106e39]
+  }[type];
   const dark=finish(blue?0x101b32:0x192328), steel=finish(blue?0x5279ae:0x657973);
   const armor=finish(blue?0x2750a5:0x197453), bright=finish(blue?0x63a2de:0x68b88c);
   const hide=finish(blue?0x242342:0x4b3428,'leather');
-  const cloth=finish(blue?0x213583:0x0d553e,'cloth');
-  const trim=finish(blue?0xcadbf5:0xe7b870), gold=finish(0xf0b75d);
+  const cloth=finish(tint?.[2]??0x0d553e,'cloth');
+  const gold=finish(0xf0b75d), trim=clock||captain?gold:finish(blue?0xcadbf5:0xe7b870);
   const edge=tier>1?gold:trim, pearl=finish(0xe5e9d9);
-  const enamel=medic?pearl:miner?finish(0xcd792e):mirror?finish(0x8a84db):armor;
-  const plate=titan?finish(0x475c82,'stone'):enamel;
-  const lumen=finish(blue?0x74eaff:type==='emp'?0xb6a5ff:miner?0xffd06a:0x92ffb0,'glow');
-  const ice=finish(blue?0x4aa2ff:0x42df90,'crystal');
+  const enamel=medic?pearl:tint?finish(tint[0]):armor;
+  const plate=titan?finish(0x55698c,'stone'):enamel;
+  const lumen=finish(tint?.[1]??0x92ffb0,'glow');
+  const ice=finish(tint?.[1]??0x42df90,'crystal');
   const white=finish(0xeaffff,'glow');
   const joint=(p,x,y,z)=>b.joint(p,x/100,y/100,z/100);
   const root=b.root, waist=joint(root,0,45,0), head=joint(waist,0,titan?29:32,2);
-  const shoulders=titan?25:heavy?22:mage?18:20;
+  const shoulders=titan?25:heavy||volley?22:mage?17:20;
   const arms=sides.map(s=>joint(waist,s*shoulders,26,0));
   const legs=sides.map(s=>joint(root,s*(titan?11:8.6),45,s*2));
   const mantle=joint(waist,0,29,-7);
@@ -114,6 +130,20 @@ export function buildSentinel(T,b,type,tier=1) {
     gem(p,trim,x,y,z,size*.72,size,.92);
     gem(p,m,x,y,z+.63,size*.43,size*.72,1.1);
     for(const s of sides) gem(p,m,x+size*.72*s,y,z,.23*size,.17*size,.45);
+  }
+  function path(p,m,points,w=1) {
+    for(let i=1;i<points.length;i++)rod(p,m,points[i-1],points[i],w,w,5);
+  }
+  function runeTile(p,index) {
+    const sigils=[
+      [[-3,0,1],[0,4,1],[3,0,1],[0,-4,1],[-3,0,1]],
+      [[-3,4,1],[1,1,1],[-1,-1,1],[3,-4,1]],
+      [[-3,-4,1],[-3,2,1],[0,-1,1],[3,2,1],[3,-4,1]]
+    ];
+    box(p,armor,0,0,0,9,10,1.5);
+    path(p,lumen,sigils[index%3],.78);
+    box(p,trim,0,5,0,9,.85,1.85);
+    box(p,trim,0,-5,0,9,.85,1.85);
   }
 
   // Splayed stance, overlapping sabatons, poleyns, greaves and utility belt.
@@ -180,7 +210,7 @@ export function buildSentinel(T,b,type,tier=1) {
     rod(head,dark,[s*8,10,-1],[s*11.75,10,-1],5.4);
     rod(head,trim,[s*11.5,10,-1],[s*12.4,10,-1],4.4,4.1);
     rod(head,plate,[s*12.4,10,-1],[s*12.9,10,-1],3.1);
-    if(blue||captain) {
+    if(swords||knight||clock||mirror||captain) {
       const length=ceremonial?1.4:1;
       shell(head,trim,s*11,10,-1,[[0,2,2],[4,3.4,4,-1,s*2],[10*length,2,4,-6,s*5],[15*length,.25,.5,-13,s*6]],6);
       gem(head,lumen,s*13,14,-2,1.25,4,1.8,s*.16);
@@ -192,7 +222,7 @@ export function buildSentinel(T,b,type,tier=1) {
   } else {
     shell(head,steel,0,0,10,[[0,3,1],[3,5.2,3],[6,4.6,3.3],[8,2,2]]);
     for(let i=-1;i<=1;i++)box(head,dark,2.1*i,4,13-.27*Math.abs(i),1.2,3.1,1);
-    if(miner||type==='marksman') {
+    if(miner||scope) {
       rod(head,dark,[0,14,10],[0,14,15],4.5,3.8);
       rod(head,lumen,[0,14,15],[0,14,15.6],2.6);
     }
@@ -209,11 +239,50 @@ export function buildSentinel(T,b,type,tier=1) {
   if(ceremonial) {
     shell(head,blue?trim:gold,0,18,0,[[0,2,12],[6,2.5,10,-2],[11,.8,8,-8],[13,.38,2,-13]],6);
   }
+  // The top and back of the head read from both sides of the board.
+  if(hood) {
+    shell(head,cloth,0,0,-5,[[-2,15,9],[9,15,14],[18,15,19],[25,11,14],[31,5,8,-9],[33,1,1,-15]],10);
+    for(const s of sides) {
+      const seam=[[s*14,0,5],[s*13,13,7],[s*9,19,13],[0,23,13]];
+      path(head,edge,seam,1.15);
+      if(rune)path(head,lumen,[[s*13,10,6],[s*15,18,0],[s*10,26,-6],[0,32,-17]],.85);
+    }
+  } else if(swords) {
+    // White horsehair sweeps backwards in three locks.
+    for(const i of [-1,0,1]) shell(head,pearl,i*2.8,19,-5,
+      [[0,2,6],[7,3,7,-3,i],[13,3.2,9,-13,i*2],[17,2,6,-24,i*3],[18,.2,.4,-34,i*4]],6);
+  } else if(titan) {
+    shell(head,plate,0,-3,0,[[0,11,12],[10,15,14],[22,15,15],[25,10,11]],6,PI/6);
+    box(head,dark,0,10,12,20,7,4);
+    gem(head,lumen,0,10,14,9,3,2);
+    for(const s of sides)gem(head,steel,s*6,18,13,8,7,3,s*.37);
+  } else if(storm||phaser||architect) {
+    for(const j of [-1,0,1]) {
+      const h=storm?19:architect?10:14;
+      const crest=mount(head,[j*9,17,-1],-.35,0,-j*(architect?.1:.45));
+      shell(crest,storm?trim:enamel,0,0,0,[[0,4,5],[5,4,4],[h+3-j*j*4,.2,.4,-4]],4);
+      gem(crest,lumen,0,4,3,1.8,h*.4,2);
+    }
+  } else if(maker) {
+    for(const j of [-2,-1,0,1,2])shell(head,pearl,j*4,-16,-8,
+      [[0,.5,.5,-12,j*2],[10,4,4,-5,j*2],[27,4,6],[36,2,4]],6);
+    ring(head,trim,0,22,-11,11,.95,-.23);
+  } else if(miner) {
+    shell(head,steel,0,14,0,[[0,16,17],[1.8,16,17],[3,11,12]],12);
+    rod(head,dark,[0,17,10],[0,17,17],5.5);
+    rod(head,lumen,[0,17,17],[0,17,18],4.4);
+  } else if(hawk||captain) {
+    for(const s of sides)for(let j=0;j<4;j++) {
+      const wing=mount(head,[s*11,12,-2],-.38,0,s*(-.69-.28*j));
+      shell(wing,gold,0,0,0,[[0,3,3],[10,2.5,3,-4],[22-j*2,.25,.3,-10]],5);
+    }
+    if(hawk)gem(head,gold,0,14,14,7,4,11);
+  }
 
   // The shoulder, bent elbow and gauntlet form one rigid joint per arm.
   const hands=[];
   for(const [i,s] of sides.entries()) {
-    const arm=arms[i], r=titan?15:heavy?12:10;
+    const arm=arms[i], r=titan?15:heavy||volley?12:mage||scope?8:10;
     const elbow=rifle?[s*1,-17,7]:[s*5,-18,3];
     const palm=rifle?(s<0?[9,-11,19]:[-22,-11,29]):
       s>0&&shield?[-7,-16,20]:[s*3,mage?-10:-20,21];
@@ -234,12 +303,24 @@ export function buildSentinel(T,b,type,tier=1) {
       box(badge,armor,0,0,.3,8,3,1.1);
       box(badge,armor,0,0,.4,3,8,1.1);
     } else tree(badge,0,0,0,4.3);
+    if(volley) {
+      const striped=finish(0xf7a544);
+      for(const x of [-4,0,4])box(doublet,striped,x,1,15.4,2.4,8,1.7,-.21,0,-.41);
+      shell(doublet,dark,0,8,0,[[0,10,11],[4,8,9],[7,7,7]],8);
+      rod(doublet,striped,[0,14,0],[0,16,0],6.5);
+    }
     for(let k=0;k<tier;k++) box(doublet,edge,s*(k-(tier-1)/2)*2.5,2,1.32*r,1.4,4.8,1,-.19);
     for(let j=0;j<10;j++){
       const a=j*PI/5;
       gem(doublet,trim,r*1.11*Math.sin(a),-3,r*1.32*Math.cos(a),.86);
     }
-    if(blue) {
+    if(titan) {
+      for(const j of [0,1,2]) {
+        const rock=mount(doublet,[s*(j*5-4),8,0],0,.23,-s*.27);
+        shell(rock,j===0?steel:plate,0,0,0,[[-5,8,13],[6,8,12],[13-j*3,5,8]],5);
+        gem(rock,ice,0,7,9,2,5,3);
+      }
+    } else if(knight||swords||mirror) {
       const h=heavy?16:9;
       for(const j of [0,1]) {
         shell(doublet,j?trim:bright,s*5,5,3-j*8,
@@ -266,8 +347,8 @@ export function buildSentinel(T,b,type,tier=1) {
   }
 
   // Folded lappets are wider at the hem and sweep back in long, weighted pleats.
-  if((blue&&!titan)||captain||type==='marksman'||tier===3) {
-    const fall=mage?65:captain?59:46;
+  if((blue&&!titan)||captain||scope||tier===3&&!titan) {
+    const fall=phaser?35:mage?65:captain?59:46;
     for(let i=-2;i<=2;i++){
       const j=Math.abs(i), h=fall-j*3.3;
       const fold=mount(mantle,[5.8*i,0,-3+j],.24,j?-.09*i:0,i*.049);
@@ -287,6 +368,34 @@ export function buildSentinel(T,b,type,tier=1) {
       rod(pack,edge,[s*9,h,4],[s*9,h+2,4],4,3.1);
       box(pack,lumen,s*9,0,7.6,1.6,14,1);
     }
+    if(rocket||rail||medic||emp) {
+      for(const s of sides) {
+        const pod=mount(pack,[s*(rocket?16:13),10,4],.12,0,-s*.16);
+        if(rail) {
+          box(pod,steel,0,8,0,7,33,7);
+          box(pod,lumen,0,10,0,8,19,8);
+          box(pod,dark,0,11,0,8.4,6,8.4);
+          gem(pod,lumen,0,25,0,3.3,5,3.3);
+        } else {
+          const r=rocket?7:emp?5:4.5;
+          rod(pod,dark,[0,-12,0],[0,20,0],r);
+          rod(pod,rocket?enamel:lumen,[0,0,0],[0,17,0],r+.4);
+          for(const y of [0,15,19])rod(pod,edge,[0,y,0],[0,y+1.8,0],r+.9);
+          if(rocket)rod(pod,lumen,[0,20,0],[0,29,0],r,.5);
+          else if(emp)ring(pod,lumen,0,25,0,6,1.5);
+        }
+      }
+    } else if(volley) {
+      for(const s of sides) {
+        const packDrum=mount(pack,[s*19,0,1],0,0,s*.18);
+        rod(packDrum,dark,[0,-8,0],[0,12,0],9);
+        for(let i=0;i<10;i++){
+          const t=i*PI/5;
+          rod(packDrum,trim,[9*Math.cos(t),-6,9*Math.sin(t)],[9*Math.cos(t),9,9*Math.sin(t)],1.55,1.55,5);
+        }
+        rod(packDrum,lumen,[0,12,0],[0,14,0],6);
+      }
+    }
     if(medic) {
       box(pack,armor,0,0,8,11,4,1);
       box(pack,armor,0,0,8,4,11,1.1);
@@ -294,7 +403,6 @@ export function buildSentinel(T,b,type,tier=1) {
   }
   const [right,left]=hands;
   if(rifle) {
-    const rail=type==='railbreaker', volley=type==='suppressor', rocket=type==='vrocket', scope=type==='marksman';
     const tool=mount(right,[0,5,1],0,.31);
     const reach=scope?41:rail?38:rocket?26:30;
     if(rocket) {
@@ -412,9 +520,7 @@ export function buildSentinel(T,b,type,tier=1) {
     } else ring(p,lumen,0,20,0,11,1.2);
   }
   if(mage) {
-    const storm=type==='storm', clock=type==='chronoweaver', rune=type==='runebinder';
-    const maker=type==='wardmaker', architect=type==='architect', phaser=type==='phaser';
-    if(!phaser) {
+    if(maker||storm||clock) {
       const staff=mount(right,[0,0,0],.07,0,.08);
       rod(staff,steel,[0,-46,0],[0,32,0],1.25,1.66);
       for(const h of [-45,-15,9,19,29])rod(staff,edge,[0,h,0],[0,h+2,0],2.25);
@@ -432,29 +538,102 @@ export function buildSentinel(T,b,type,tier=1) {
         }
         gem(focus,ice,0,2,0,5,13,5);
       } else {
-        ring(focus,edge,0,0,0,10,1.45,0,0,0,architect?4:rune?6:16);
-        if(architect) box(focus,ice,0,0,0,9,9,9,.53,.3,.62);
-        else star(focus,0,0,0,8);
+        for(const s of sides) {
+          shell(focus,trim,0,-10,0,[[0,4,3],[7,3,3,0,s*9],[14,2,2,0,s*9],[20,.2,.2,0,s*5]],5);
+        }
+        star(focus,0,0,0,7);
       }
     }
-    const radius=mirror?20:clock||maker?23:10;
-    orbit=mirror?joint(arms[1],1,-7,28):clock||maker?joint(waist,0,35,-14):joint(arms[1],3,3,24);
-    ring(orbit,clock?gold:trim,0,0,0,radius,1.15,0,0,0,mirror?8:rune?6:24);
-    if(clock||maker) {
+    if(rune) {
+      // A rotating seal is held between the gloves. Both binding chains
+      // return over the shoulders, readable even from the rear of the board.
+      const amethyst=finish(0x9c43ff,'glow');
+      orbit=joint(waist,0,22,31);
+      ring(orbit,amethyst,0,0,0,20,1.8,0,0,0,28);
+      ring(orbit,lumen,0,0,0,13,.68,0,0,0,20);
+      for(let i=0;i<8;i++){
+        const seal=mount(orbit,[0,0,0],0,0,i*PI/4);
+        runeTile(mount(seal,[0,18,0]),i);
+        gem(seal,i%2?lumen:white,0,5,0,1.75,i%2?4:7,1);
+      }
+      for(const s of sides){
+        const scroll=mount(waist,[s*23,30,-4],-.16,-s*.75,-s*.32);
+        for(let j=0;j<4;j++) {
+          const x=s*Math.sin(j*.73)*5, y=10*j-7, z=-j*4;
+          const tablet=mount(scroll,[x,y,z],-.4,0,-s*Math.cos(j*.73)*.33);
+          runeTile(tablet,j);
+          box(tablet,amethyst,0,0,-.9,2.2,9,.75,0,0,.47*s);
+        }
+      }
+    } else if(clock) {
+      orbit=joint(waist,0,34,-15);
+      ring(orbit,gold,0,0,0,28,2.2,0,0,0,24);
+      ring(orbit,lumen,0,0,0,23,.8,0,0,0,24);
       for(let i=0;i<12;i++) {
         const t=mount(orbit,[0,0,0],0,0,i*PI/6);
-        gem(t,i%3?trim:lumen,0,23,0,1.25,i%3?2.1:5,2);
+        box(t,gold,0,30,0,5,5,4);
+        gem(t,i%3?gold:lumen,0,25,0,2,i%3?3:6,2);
+      }
+      for(const s of sides)rod(left,gold,[s*4,6,0],[s*4,20,0],.8);
+      for(const h of [6,20])rod(left,ice,[0,h,0],[0,13,0],4,1);
+    } else if(maker) {
+      orbit=joint(arms[1],1,-7,29);
+      ring(orbit,lumen,0,0,0,22,1.6,0,0,0,32);
+      for(const n of [3,6])ring(orbit,ice,0,0,0,20,1,0,0,PI/6,n);
+      for(let i=0;i<6;i++){
+        const panel=mount(orbit,[0,0,0],0,0,i*PI/3);
+        gem(panel,ice,0,14,0,5,6,2);
+      }
+      star(orbit,0,0,0,10);
+    } else if(architect) {
+      orbit=joint(waist,0,22,29);
+      box(orbit,ice,0,0,0,12,12,12);
+      for(const s of sides)for(const j of sides) {
+        box(orbit,lumen,s*10,j*10,0,1.6,1.6,21);
+        box(orbit,trim,0,s*10,j*10,21,1.6,1.6);
+        box(orbit,lumen,s*10,0,j*10,1.6,21,1.6);
+      }
+      for(const s of sides) {
+        const tower=mount(waist,[s*23,33,-14],-.2,0,-s*.16);
+        shell(tower,enamel,0,-14,0,[[0,3],[12,9],[29,9],[31,7]],4,PI/4);
+        box(tower,ice,0,10,0,14,6,14);
+        for(const j of sides)box(tower,trim,j*5,15,0,3,18,12);
+        gem(tower,lumen,0,20,0,4.5,9,4.5);
       }
     } else if(mirror) {
+      orbit=joint(arms[1],1,-7,28);
+      ring(orbit,trim,0,0,0,20,1.4,0,0,0,8);
       rod(orbit,enamel,[0,0,-1],[0,0,1],19,19);
       ring(orbit,lumen,0,0,1,17,.85,0,0,.4,8);
       star(orbit,0,0,1.1,13);
+      for(const s of sides) {
+        const echo=mount(waist,[s*25,39,-15],0,s*.36,-s*.12);
+        shell(echo,cloth,0,0,0,[[-16,4,5],[-8,13,9],[0,10,7],[8,9,9],[15,6,6],[18,.5,.5]],7);
+        gem(echo,ice,0,7,8,9,10,3);
+        for(const j of sides){
+          gem(echo,lumen,j*4,7,10,4,1.1,1,j*.24);
+          gem(echo,trim,j*8,13,4,2,10,3,-j*.43);
+        }
+      }
+    } else if(storm) {
+      orbit=joint(arms[1],3,3,24);
+      gem(orbit,ice,0,0,0,7,9,7);
+      for(const s of sides){
+        const bolt=mount(waist,[s*18,32,-8],-.35,-s*.39,-s*.25);
+        path(bolt,lumen,[[0,0,0],[s*12,16,0],[s*4,14,0],[s*14,29,0]],1.75);
+        path(bolt,ice,[[s*4,14,0],[s*10,21,2],[s*5,24,4]],1.1);
+        path(orbit,lumen,[[0,0,0],[6*s,2,0],[9*s,-2,0],[12*s,4,0]],.88);
+      }
     } else {
-      gem(orbit,ice,0,0,0,6,9,6);
-      gem(orbit,white,0,0,0,3,11,3);
-      if(phaser) {
-        ring(right,edge,0,12,0,9,1);
-        gem(right,lumen,0,12,0,6,7,5);
+      orbit=joint(waist,0,39,0);
+      for(let i=0;i<5;i++) {
+        const shard=mount(orbit,[0,0,0],0,i*PI*2/5);
+        gem(shard,ice,0,i%2?4:-3,27,4.6,10,4.6);
+        gem(shard,lumen,0,i%2?4:-3,27,1.7,11,5);
+      }
+      for(const palm of hands) {
+        ring(palm,edge,0,12,0,8,1.35);
+        gem(palm,lumen,0,12,0,6,7,5);
       }
     }
   }
@@ -493,6 +672,15 @@ export function buildSentinel(T,b,type,tier=1) {
       arm.rotation.set(-lift*strike+.02*breath+(rifle?.07:s*.22)*gait+.26*death,
         swing*strike,s*(.13*flinch+.38*death));
     }
-    if(orbit) orbit.rotation.set(0,mirror||mage&&orbit.parent===waist?0:t*1.4+phase,t*.52+phase+strike*sweep*.79);
+    if(orbit) {
+      const power=strike*sweep;
+      if(rune||maker||mirror) {
+        orbit.rotation.set(rune?-.5:-.22,0,t*.48+phase+power*1.35);
+        orbit.scale.setScalar(1+power*.22);
+      } else if(clock) orbit.rotation.set(-.25,0,-t*.32+phase-power*1.57);
+      else if(architect)orbit.rotation.set(.79+t*.42,t*1.25+phase+power*1.57,.56);
+      else if(phaser)orbit.rotation.set(.2,t*.88+phase+power*1.27,.14);
+      else orbit.rotation.set(0,t*1.4+phase,t*.52+phase+power*.79);
+    }
   };
 }

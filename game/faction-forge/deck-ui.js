@@ -1,5 +1,6 @@
 import {STARTER_DECKS,normalizeDecks,validateDeck,deckAnalysis,DECK_SIZE} from './decks.js';
 import {COMBOS} from './combos.js';
+import {painting} from './painting.js';
 
 const FACTIONS=['Vanir','Aesir','Helions'];
 const FACTION_DETAILS={
@@ -46,10 +47,20 @@ export function mountDeckLibrary({container,profile={},getProfile, troops={},cou
   }
   function beginRender(){onBeforeRender();onViewChange(draft?'builder':'library');root.replaceChildren();root.className='ff-deck-library'+(draft?' ff-deck-editing':'');}
   function status(parent){const node=element('p','ff-deck-status',message);node.setAttribute('role','status');node.setAttribute('aria-live','polite');parent.appendChild(node);return node;}
-  function troopPortrait(key,{locked=false}={}){
+  function troopPortrait(key,{locked=false,selected=false}={}){
     const tier=player().troops?.[key]?.forgeTier||1;
-    if(portrait)return portrait(key,tier,{locked,animate:false});
-    const node=element('div','ff-portrait'+(locked?' ff-locked-portrait':''));node.appendChild(element('span','ff-portrait-symbol',troops[key]?.emoji||'◆'));node.appendChild(element('span',`ff-tier-badge ff-tier-${tier}`,['','I','II','III'][tier]||'I'));return node;
+    const art=painting(key);
+    // Use one art source per tile. Future troops can still use the game's
+    // portrait loader until their illustration is added to the atlas.
+    if(!art&&portrait)return portrait(key,tier,{locked,animate:false});
+    const node=element('span','ff-portrait ff-deck-art'+(locked?' ff-locked-portrait':''));
+    node.setAttribute('role','img');
+    node.setAttribute('aria-label',`${troops[key]?.name||key}, ${locked?'locked':'Forge tier '+tier}`);
+    if(art)node.innerHTML=art;
+    else node.appendChild(element('span','ff-portrait-symbol',troops[key]?.emoji||'◆'));
+    if(!locked)node.appendChild(element('span',`ff-tier-badge ff-tier-${tier}`,['','I','II','III'][tier]||'I'));
+    if(locked||selected)node.appendChild(element('span','ff-deck-included-mark',locked?'Locked':'✓ In deck'));
+    return node;
   }
   function role(key){return counters[key]?.roleLabel||troops[key]?.roleLabel||(troops[key]?.role==='front'?'Frontline':'Backline');}
   function roleIcon(key){const label=role(key).toLowerCase();return /support|heal|ward|recon|summon/.test(label)?ROLE_ICONS.support:/assassin|diver|ambush/.test(label)?ROLE_ICONS.assassin:/artillery/.test(label)?ROLE_ICONS.artillery:ROLE_ICONS[troops[key]?.role]||'◆';}
@@ -133,9 +144,23 @@ export function mountDeckLibrary({container,profile={},getProfile, troops={},cou
       for(const [key,troop] of Object.entries(troops).filter(([,troop])=>troop.faction===draft.faction)){
         if(text&&!`${troop.name} ${role(key)} ${counters[key]?.archetype||''}`.toLowerCase().includes(text))continue;
         const locked=!unlocked(key),selected=draft.troops.includes(key),card=button('',()=>addTroop(key),'ff-deck-troop-card'+(locked?' ff-deck-troop-locked':'')+(selected?' ff-deck-troop-added':''));card.dataset.troop=key;card.disabled=busy||isLocked()||locked;card.setAttribute('aria-label',`${troop.name}, ${role(key)}${locked?', locked':selected?', in deck. Tap to remove or swap':'. Add to deck'}`);card.setAttribute('aria-pressed',String(selected));
-        card.append(troopPortrait(key,{locked}),element('strong','',troop.name),element('span','ff-deck-troop-role',`${roleIcon(key)} ${role(key)}`));
-        if(locked){card.appendChild(element('small','ff-deck-unlock',unlockText(key)));card.title=unlockText(key);}else{const meta=counters[key]||troop;card.appendChild(element('small','ff-deck-troop-tip',meta.counterTip||meta.description||troop.description||'Protect its role and coordinate it with your team.'));if(meta.strongAgainst?.length)card.appendChild(element('small','ff-deck-troop-counter',`Strong: ${meta.strongAgainst.slice(0,2).join(', ')}`));if(meta.weakAgainst?.length)card.appendChild(element('small','ff-deck-troop-danger',`Weak: ${meta.weakAgainst.slice(0,2).join(', ')}`));dragSource(card,key);}
-        if(selected)card.appendChild(element('span','ff-deck-included-mark','✓ In deck'));grid.appendChild(card);
+        card.append(troopPortrait(key,{locked,selected}),element('strong','',troop.name),element('span','ff-deck-troop-role',role(key)));
+        if(locked){
+          card.title=unlockText(key);
+          card.appendChild(element('small','ff-deck-unlock',card.title));
+        }else{
+          const meta=counters[key]||troop;
+          const tip=meta.counterTip||meta.description||troop.description;
+          if(tip)card.appendChild(element('small','ff-deck-troop-tip',tip));
+          for(const [items,label,kind] of [[meta.strongAgainst,'Strong against','counter'],[meta.weakAgainst,'Weak against','danger']]){
+            if(!items?.length)continue;
+            const line=element('small',`ff-deck-troop-${kind}`);
+            line.append(element('b','',label),items.slice(0,2).join(', '));
+            card.appendChild(line);
+          }
+          dragSource(card,key);
+        }
+        grid.appendChild(card);
       }if(!grid.children.length)grid.appendChild(element('p','ff-deck-combo-empty','No troops match your search.'));
     }input.oninput=()=>{search=input.value;fill();};fill();collection.appendChild(grid);parent.appendChild(collection);
   }

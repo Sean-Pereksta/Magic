@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeAssetBase,safeAssetUrl,frameRectangle,animationDefinition,createAssetLoader,drawSpriteFrame,manifestImagePaths} from '../assets.js';
-import {MotionTrack,animationFrame,resolveAnimation} from '../renderer.js';
+import {MotionTrack,animationFrame,resolveAnimation,burrowPose,createBattleRenderer} from '../renderer.js';
 import {forgeEligibility,upgradeCount} from '../ui.js';
 import {ASSET_MANIFEST} from '../manifest.js';
 
@@ -41,6 +41,61 @@ test('ability/hurt aliases work and death holds its final frame',()=>{
   assert.equal(resolveAnimation({hp:3,animUntil:1200,animType:'cast'},1000,true),'cast');
   assert.equal(resolveAnimation({hp:3,hitUntil:1100},1000,false),'hit');
   assert.equal(resolveAnimation({hp:0,animUntil:1200,animType:'cast'},1000,true),'death');
+});
+
+test('a burrow descends at the entrance, disappears and emerges only at the exit',()=>{
+  const r={burrowStart:700,burrowUntil:980,burrowFromX:0,burrowFromY:9,burrowToX:4,burrowToY:0};
+  const pose=(ms,reduced=false)=>burrowPose(r,r.burrowStart+ms,reduced);
+  assert.deepEqual(pose(0),{x:0,y:9,hidden:false,depth:0});
+  assert.deepEqual(pose(50),{x:0,y:9,hidden:false,depth:.5});
+  for(const ms of [100,125,149])assert.equal(pose(ms).hidden,true);
+  assert.deepEqual(pose(150),{x:4,y:0,hidden:false,depth:1});
+  assert.deepEqual(pose(215),{x:4,y:0,hidden:false,depth:.5});
+  assert.equal(pose(280),null);
+  for(const ms of [0,99,125,160])assert.deepEqual(pose(ms,true),{x:4,y:0,hidden:false,depth:0});
+});
+
+test('burrowing cancels the pending walk and hides the complete classic piece, including HP',()=>{
+  for(const reducedMotion of [false,true]){
+    let time=0;
+    const renderer=createBattleRenderer({now:()=>time,reducedMotion,intensity:'off'});
+    const motion=renderer.createMotionTrack(0,9,0);
+    const node={style:{}},host={style:{},closest:()=>node,classList:{toggle(){}}};
+    const unit=Object.freeze({type:'burrower',id:'b',x:0,y:9,p:0,hp:10,motion});
+    renderer.renderUnit(host,unit);
+    motion.move(4,0,time,455);
+    const ev={type:'combat',unitType:unit.type,sourceId:'b',x:0,y:9,targetX:4,targetY:0};
+    renderer.event({...ev,kind:'burrow'});
+    renderer.event({...ev,kind:'attack',x:4,y:0,targetX:5});
+    time=50;renderer.renderUnit(host,unit);
+    assert.equal(node.style.transform,reducedMotion?'translate(272px,0px)':'translate(0px,612px)');
+    time=115;renderer.renderUnit(host,unit);
+    assert.equal(node.style.visibility,reducedMotion?'':'hidden');
+    time=200;renderer.renderUnit(host,unit);
+    assert.equal(node.style.transform,'translate(272px,0px)');
+    assert.equal(node.style.visibility,'');
+    time=290;renderer.renderUnit(host,unit);
+    assert.equal(host.style.clipPath,'');
+    assert.equal(host.style.translate,'');
+    assert.deepEqual(motion.sample(time),{x:4,y:0,moving:false,facing:1});
+    assert.deepEqual([unit.x,unit.y],[0,9]);
+    motion.move(4,1,300,300);
+    assert.equal(motion.sample(450).y,.5);
+    renderer.destroy();
+  }
+});
+
+test('binding retains its own status color when shock is also active',()=>{
+  const renderer=createBattleRenderer({now:()=>0}),classes={};
+  const host={style:{},ownerDocument:{},querySelector:()=>null,setAttribute(){},classList:{toggle(name,on){classes[name]=on;}}};
+  const unit={id:'target',type:'guardian',hp:5,p:0,x:1,y:1,statusShockUntil:Date.now()+10000};
+  renderer.renderUnit(host,{...unit,bindUntil:unit.statusShockUntil});
+  assert.equal(classes['ff-bound'],true);assert.equal(classes['ff-shocked'],false);
+  assert.match(host.style.filter,/#e185ff/);
+  renderer.renderUnit(host,unit);
+  assert.equal(classes['ff-bound'],false);assert.equal(classes['ff-shocked'],true);
+  assert.match(host.style.filter,/#8cdcff/);
+  renderer.destroy();
 });
 
 function mockImageFactory(){return ()=>{const image={width:768,height:768,onload:null,onerror:null};Object.defineProperty(image,'src',{set(value){image.source=value;queueMicrotask(()=>value.includes('missing')?image.onerror?.():image.onload?.());},get(){return image.source;}});return image;};}

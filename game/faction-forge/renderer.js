@@ -19,6 +19,24 @@ export class MotionTrack {
     this.sample(time);this.fromX=this.x;this.fromY=this.y;this.targetX=x;this.targetY=y;this.startedAt=time;this.duration=Math.min(500,Math.max(100,duration));
     if(Math.abs(x-this.x)>.001)this.facing=x>this.x?1:-1;
   }
+  snap(x,y,time){
+    this.x=this.fromX=this.targetX=x;this.y=this.fromY=this.targetY=y;this.startedAt=time;
+  }
+}
+
+// Both boards and attached effects use one transit clock. Only the endpoints
+// are ever visible, even when a frame skips the entire underground interval.
+const DESCEND=100,EMERGE=150,SURFACE=280;
+export function burrowPose(reaction,time,reducedMotion){
+  if(!(reaction?.burrowUntil>time))return null;
+  const elapsed=Math.max(0,time-reaction.burrowStart);
+  const arriving=reducedMotion||elapsed>=EMERGE;
+  const t=reducedMotion?0:arriving?(SURFACE-elapsed)/(SURFACE-EMERGE):Math.min(1,elapsed/DESCEND);
+  return {
+    x:arriving?reaction.burrowToX:reaction.burrowFromX,
+    y:arriving?reaction.burrowToY:reaction.burrowFromY,
+    hidden:!arriving&&elapsed>=DESCEND,depth:t*t*(3-2*t)
+  };
 }
 
 export function animationFrame(spec,state,elapsed){
@@ -70,7 +88,7 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     if(classic)table?.hide();else prepare();
     return effects.configure(settings);
   }
-  const effects=createBattleEffects({layer,cell,gap,now,reducedMotion,...effectOptions,sizeFor:id=>records.get(id)?.unit.size||troops[records.get(id)?.unit.type]?.size||1,positionFor:id=>{const entry=records.get(id);return entry?.node?entry.motion.sample(clock()):entry?.unit;},artFor:id=>{const entry=records.get(id);return entry?.sheet?{...entry.sheet,frame:animationFrame(entry.sheet.spec,entry.state,clock()-entry.stateAt),flip:entry.motion.facing<0}:null;}});
+  const effects=createBattleEffects({layer,cell,gap,now,reducedMotion,...effectOptions,sizeFor:id=>records.get(id)?.unit.size||troops[records.get(id)?.unit.type]?.size||1,positionFor:id=>{const entry=records.get(id);return entry?.burrow||(entry?.node?entry.motion.sample(clock()):entry?.unit);},artFor:id=>{const entry=records.get(id);return entry?.sheet?{...entry.sheet,frame:animationFrame(entry.sheet.spec,entry.state,clock()-entry.stateAt),flip:entry.motion.facing<0}:null;}});
   function record(unit,time){
     let entry=records.get(unit.id);
     if(!entry){entry={id:unit.id,type:unit.type,tier:unitArtTier(unit),unit:{...unit},motion:new MotionTrack(unit.x,unit.y,time),state:"idle",stateAt:time,frame:null,pending:false,loadAttempted:false,loadVersion:0,sheet:null,canvas:null,host:null,lastHp:unit.targetHp??unit.hp,lastActionUntil:unit.animUntil||0};entry.motion.facing=unit.p===1?-1:1;records.set(unit.id,entry);}
@@ -85,13 +103,43 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     entry.pending=false;
     if(entry.type===key && entry.tier===tier){entry.sheet=sheet||entry.sheet;entry.frame=null;}
   }
+  function positionBurrow(entry,reaction,time){
+    const pose=burrowPose(reaction,time,effects.settings.reducedMotion);
+    entry.burrow=pose;
+    if(!pose)return;
+    // The main game owns a visual MotionTrack. Standalone renderers own a
+    // second one. Cancel a pending walk to the exit on either track.
+    const motion=entry.unit.motion||entry.motion;
+    if(motion.targetX===reaction.burrowToX&&motion.targetY===reaction.burrowToY&&
+      (motion.fromX!==motion.targetX||motion.fromY!==motion.targetY)){
+      motion.snap?.(motion.targetX,motion.targetY,time);
+    }
+  }
+  function classicBurrow(entry,host){
+    const pose=entry.burrow;
+    if(!pose&&!entry.clipped)return;
+    const node=entry.node||host.closest?.('.vu')||host;
+    if(pose&&node!==host)node.style.transform=`translate(${pose.x*(cell+gap)}px,${pose.y*(cell+gap)}px)`;
+    node.style.visibility=pose?.hidden?'hidden':'';
+    host.style.translate=pose?.depth?`0 ${pose.depth*100}%`:'';
+    host.style.clipPath=pose?.depth?`inset(-100% -100% ${pose.depth*100}% -100%)`:'';
+    entry.clipped=!!pose;
+  }
   function renderUnit(host,unit,time=clock(),options={}){
     if(!host)return false;
     const entry=record(unit,time);entry.unit={...unit};entry.host=host;
+    const reaction=reactions.get(unit.id);
+    if(reaction?.burrowStart!=null||entry.clipped){
+      positionBurrow(entry,reaction,time);
+      classicBurrow(entry,host);
+    }
     const wallTime=Date.now(),labels=unitEffectLabels(unit,wallTime),evolution=unit.evolution&&evolutionFor(unit.type,unit.evolution);
+    const bound=unit.bindUntil>wallTime,shocked=unit.statusShockUntil>wallTime||unit.shockUntil>wallTime;
     const effectStamp=JSON.stringify([unit.type,unit.battleRank||unit.lvl,evolution?.id,labels]);
     if(host._ffEffectStamp!==effectStamp&&host.ownerDocument){
       host._ffEffectStamp=effectStamp;
+      // Put status light on the host so fallback illustrations keep it too.
+      host.style.filter=bound?"drop-shadow(0 0 4px #e185ff)":shocked?"drop-shadow(0 0 4px #8cdcff)":"";
       let badge=host.querySelector('.ff-unit-upgrade');
       if(evolution&&(unit.battleRank||unit.lvl||1)>=2){
         if(!badge){badge=host.ownerDocument.createElement('span');badge.className='ff-unit-upgrade';host.appendChild(badge);Object.assign(badge.style,{position:'absolute',right:'-5px',top:'-7px',zIndex:'8',padding:'2px 4px',border:'1px solid #dfc270',borderRadius:'3px',background:'#111b27ec',color:'#ffe8a7',font:'700 8px system-ui',lineHeight:'11px',letterSpacing:'.03em',maxWidth:'80px',pointerEvents:'none'});}
@@ -102,7 +150,7 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
       host.setAttribute('aria-label',[troops[unit.type]?.name||unit.type,evolution?.name,...labels].filter(Boolean).join(' · '));
     }
     host.classList.toggle("ff-illusion",!!unit.illusion);host.classList.toggle("ff-marked",(unit.markedUntil||0)>Date.now());
-    host.classList.toggle("ff-bound",(unit.bindUntil||0)>Date.now());host.classList.toggle("ff-shocked",(unit.statusShockUntil||unit.shockUntil||0)>Date.now());
+    host.classList.toggle("ff-bound",bound);host.classList.toggle("ff-shocked",shocked&&!bound);
     host.classList.toggle("ff-suppressed",(unit.suppressedUntil||unit.suppressUntil||0)>Date.now());
     if(entry.type!==unit.type || entry.tier!==unitArtTier(unit)){const previousSheet=entry.type===unit.type?entry.sheet:null;entry.type=unit.type;entry.tier=unitArtTier(unit);entry.sheet=previousSheet;entry.frame=null;entry.pending=false;entry.loadAttempted=false;entry.loadVersion++;}
     const waitingForImpact=time<effects.impactDeadline(unit.id),currentHp=unit.targetHp??unit.hp;
@@ -119,10 +167,11 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     }
     host.classList.add("ff-sprite");
     const moving=options.moving ?? (Math.hypot((unit.targetX??unit.x)-unit.x,(unit.targetY??unit.y)-unit.y)>.03);
-    const reaction=reactions.get(unit.id),alivePresentation=waitingForImpact?{...unit,hp:Math.max(1,unit.hp),removing:false}:unit;
+    const alivePresentation=waitingForImpact?{...unit,hp:Math.max(1,unit.hp),removing:false}:unit;
     let state=resolveAnimation({...alivePresentation,hitUntil:waitingForImpact?0:entry.hitUntil},Date.now(),moving);
     if(reaction && state!=="death"){
-      if(reaction.castUntil>time)state="cast";else if(reaction.attackUntil>time)state="attack";
+      if(reaction.attackStart>time&&!effects.settings.reducedMotion)state="idle";
+      else if(reaction.castUntil>time)state="cast";else if(reaction.attackUntil>time)state="attack";
       else if(reaction.hitUntil>time&&!waitingForImpact)state="hit";
     }
     if(state!==entry.state || ["cast","attack"].includes(state) && (unit.animUntil||0)>entry.lastActionUntil){entry.state=state;entry.stateAt=time;entry.frame=null;}
@@ -130,19 +179,15 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     const frame=animationFrame(entry.sheet.spec,state,effects.settings.reducedMotion && ["idle","move"].includes(state)?0:time-entry.stateAt);
     const facing=options.facing || entry.motion.facing || (unit.p===1?-1:1), stamp=JSON.stringify(frame)+"/"+facing;
     const pulse=reaction?.swellingUntil>time&&!effects.settings.reducedMotion?1+Math.sin((time-(reaction.swellingUntil-180))/180*Math.PI)*.12:1;
-    const burrow=reaction?.burrowUntil>time&&!effects.settings.reducedMotion?Math.abs((time-(reaction.burrowUntil-400))/200-1):1;
     const hit=!waitingForImpact&&entry.hitUntil>Date.now(),flash=effects.settings.screenFlash&&hit;
-    entry.canvas.style.filter=flash?"brightness(1.22)":(unit.statusShockUntil||unit.shockUntil||0)>Date.now()?"drop-shadow(0 0 4px #8cdcff)":(unit.bindUntil||0)>Date.now()?"drop-shadow(0 0 3px #c6a1ff)":"";
-    entry.canvas.style.opacity=burrow<1?String(.22+burrow*.78):"";
-    entry.canvas.style.transform=`translate(${-100*(entry.sheet.spec.pivot?.[0]??.5)}%, ${-100*(entry.sheet.spec.pivot?.[1]??.9375)}%) scale(${pulse},${pulse*(.3+burrow*.7)})`;
+    entry.canvas.style.filter=flash?"brightness(1.22)":"";
+    entry.canvas.style.transform=`translate(${-100*(entry.sheet.spec.pivot?.[0]??.5)}%, ${-100*(entry.sheet.spec.pivot?.[1]??.9375)}%) scale(${pulse})`;
     if(stamp===entry.frame)return true;
     const rect=frameRectangle(entry.sheet.spec,frame,entry.sheet.image),canvas=entry.canvas;
     canvas.width=rect.width;canvas.height=rect.height;
     const context=canvas.getContext("2d",{alpha:true});if(!context)return false;
     context.clearRect(0,0,rect.width,rect.height);context.imageSmoothingEnabled=false;
     drawSpriteFrame(context,entry.sheet.image,rect,{flip:facing<0});
-    const pivot=entry.sheet.spec.pivot || [.5,.9375];
-    canvas.style.transform=`translate(${-100*(pivot[0]??.5)}%, ${-100*(pivot[1]??.9375)}%) scale(${pulse},${pulse*(.3+burrow*.7)})`;
     canvas.style.width=`${(entry.sheet.spec.displayScale || 1.35)*100}%`;canvas.style.height="auto";
     entry.frame=stamp;return true;
   }
@@ -159,6 +204,10 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     for(const entry of records.values())if(!live.has(entry.id) && !entry.removingAt){entry.removingAt=time;entry.unit.removing=true;}
   }
   function step(time){
+    for(const [id,reaction] of reactions){
+      const entry=records.get(id);
+      if(entry&&reaction.burrowStart!=null)positionBurrow(entry,reaction,time);
+    }
     effects.step(time,!table?.visible||classic);
     if(field&&table&&!classic){
       try{table.draw(field,themeName,records,reactions,effects,time);}
@@ -179,14 +228,26 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
   function start(){if(running)return;const loop=t=>{step(t);running=requestAnimationFrame(loop);};running=requestAnimationFrame(loop);}
   function event(ev){
     const handled=effects.event(ev);if(!handled||!ev)return handled;
+    if(ev.kind==='ward-shot')return handled;
     const time=clock();
     if(ev.sourceId!=null){
       const reaction=reactions.get(ev.sourceId)||{};
       const dx=(ev.x2??ev.targetX)-(ev.x1??ev.x),dy=(ev.y2??ev.targetY)-(ev.y1??ev.y);
       if(Math.hypot(dx,dy)>.01){reaction.dx=dx;reaction.dy=dy;reaction.faceUntil=time+800;}
-      if(['attack','rocket','rail-shot','rail-overload','evolution-echo','precision-hit'].includes(ev.kind)){reaction.attackUntil=time+480;reaction.castUntil=0;if(ev.unitType==='blood')reaction.swellingUntil=time+180;}
+      if(ev.kind==='burrow'&&[ev.x,ev.y,ev.targetX,ev.targetY].every(Number.isFinite)){
+        reaction.burrowStart=time;reaction.burrowUntil=time+SURFACE;
+        reaction.burrowFromX=ev.x;reaction.burrowFromY=ev.y;
+        reaction.burrowToX=ev.targetX;reaction.burrowToY=ev.targetY;
+        const entry=records.get(ev.sourceId);
+        if(entry)positionBurrow(entry,reaction,time);
+      }
+      else if(['attack','rocket','rail-shot','rail-overload','evolution-echo','precision-hit'].includes(ev.kind)){
+        reaction.attackStart=!effects.settings.reducedMotion&&reaction.burrowUntil>time
+          ?Math.max(time,reaction.burrowStart+EMERGE):time;
+        reaction.attackUntil=reaction.attackStart+480;reaction.castUntil=0;
+        if(ev.unitType==='blood')reaction.swellingUntil=time+180;
+      }
       else if(!['death','hit','rail-impact','ward-break','rocket-explosion','shockwave','shield-hit'].includes(ev.kind)){reaction.castUntil=time+500;}
-      if(ev.kind==='burrow'||ev.kind==='ambush')reaction.burrowUntil=time+400;
       reactions.set(ev.sourceId,reaction);
     }
     if(ev.kind==='hit'&&ev.targetId!=null){const reaction=reactions.get(ev.targetId)||{};reaction.hitUntil=Math.max(time,effects.impactDeadline(ev.targetId))+220;reactions.set(ev.targetId,reaction);}

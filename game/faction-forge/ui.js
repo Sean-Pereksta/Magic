@@ -4,6 +4,7 @@ import {FORGE_PACKS,packEligibility,randomPackPool,ROUND_WIN_CARDS} from "./pack
 import {mountDeckLibrary,sameDeckOwner} from "./deck-ui.js";
 import {normalizeDecks,FACTION_TROOPS} from "./decks.js";
 import {decorateMenu,openGallery} from "./war-room.js";
+import {troopGuide} from "./strategy.js";
 
 const ROMAN=["","I","II","III"], TIER_NAMES=["","Recruit","Veteran","Elite"];
 const DEFAULT_COSTS={1:{cards:10,dust:100},2:{cards:30,dust:350}};
@@ -225,7 +226,8 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     const stats=element("div","ff-troop-stats");
     for(const [label,value] of [["Base HP",base.hp],["Damage",base.dmg],["Armor",base.armor],["Range",base.range],["Attack delay",base.cd?`${base.cd}ms`:undefined],["Footprint",troop.size===2?"2×2":"1×1"]])if(value!==undefined){const item=element("div","ff-troop-stat");item.append(element("strong","",value),element("span","",label));stats.appendChild(item);}
     if(stats.children.length)content.appendChild(stats);
-    for(const [label,values] of [["Strengths",meta.strongAgainst],["Weaknesses",meta.weakAgainst],["Pairs with",meta.bestWith]])if(values?.length){const row=element("div","ff-forge-counter");row.append(element("strong","",label+": "),document.createTextNode(Array.isArray(values)?values.join(", "):String(values)));content.appendChild(row);}
+    const guide=troopGuide(key,troop);
+    for(const [label,values] of [["Role",guide?.role],["Strengths",guide?.strength||meta.strongAgainst],["Weaknesses",guide?.weakness||meta.weakAgainst],["Resistance",guide?.resistance],["Pairs with",meta.bestWith]])if(values?.length){const row=element("div","ff-forge-counter");row.append(element("strong","",label+" · "),document.createTextNode(Array.isArray(values)?values.join(", "):String(values)));content.appendChild(row);}
     const legendary=legendaryAbilities[key]||troop.legendary;
     if(legendary){const row=element("div","ff-legendary");row.append(element("strong","",`Battle Rank III · ${legendary.name}`),element("p","",legendary.desc||legendary.description||""));content.appendChild(row);}
     return content;
@@ -286,13 +288,15 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     }
   }
   function announceBattleUpgrade(card,roster=[],options={}){
-    if(!(card?.type==="evolution"||card?.type==="special"&&card.special==="upgrade"||card?.type==="upgrade"))return;
+    const combo=card?.type==="combo";
+    if(!(combo||card?.type==="evolution"||card?.type==="special"&&card.special==="upgrade"||card?.type==="upgrade"))return;
     const presentation=draftCardPresentation(card,roster,{troops,...options});if(!troops[presentation.key])return;
     host.querySelector(".ff-battle-upgrade-toast")?.remove();
     const toast=element("aside","ff-battle-upgrade-toast"),art=portrait(presentation.key,Math.max(options.tier||1,presentation.resultingRank));
-    art.querySelector(".ff-tier-badge")?.remove();art.appendChild(element("span","ff-battle-rank",ROMAN[presentation.resultingRank]));
-    toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");toast.append(art,element("strong","",`${presentation.troopName} · ${presentation.rankLabel}`),element("span","",presentation.improvement));host.appendChild(toast);
-    setTimeout(()=>toast.remove(),2600);
+    art.querySelector(".ff-tier-badge")?.remove();art.appendChild(element("span","ff-battle-rank",combo?"✦":ROMAN[presentation.resultingRank]));
+    const title=combo?(presentation.comboPreview.find(c=>c.id===card.key)?.name||card.name)+" · Seal equipped":`${presentation.troopName} · ${presentation.rankLabel}`;
+    toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");toast.append(art,element("strong","",title),element("span","",presentation.improvement));host.appendChild(toast);
+    setTimeout(()=>toast.remove(),2000);
   }
   function updateProfile(){const count=upgradeCount(profile(),costs),indicator=fab.querySelector(".ff-upgrade-count");indicator.hidden=count===0;indicator.textContent=String(count);fab.title=`The Forge${count?` · ${count} upgrades ready`:""}`;if(currentView==="decks")deckUI?.refresh(profile());if(currentView==="menu"){const strip=shell.querySelector(".ff-menu-deck");if(strip&&strip.dataset.signature!==menuDeckState().signature)selectedDeckSummary(strip.parentNode,strip);}}
   function refresh(){if(currentView==="forge")showForge();else if(currentView==="campaign")showCampaign();else if(currentView==="menu")showMenu();updateProfile();}
