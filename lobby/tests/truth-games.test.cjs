@@ -44,7 +44,8 @@ test('Truth games join the shared catalog exactly once', async () => {
     for (const [key, slug] of Object.entries(expected)) {
       const matches = games.filter(game => game.key === key);
       assert.equal(matches.length, 1, key);
-      assert.equal(matches[0].route, `https://sean-pereksta.github.io/Truth/games/${slug}/`);
+      const entry = key === 'operationwhiskerfall' ? 'crossing.html' : '';
+      assert.equal(matches[0].route, `https://sean-pereksta.github.io/Truth/games/${slug}/${entry}`);
       const actions = key === 'acornrally' ? [
         {type: 'single', label: 'Play in Browser'},
         {type: 'online', label: 'Multiplayer'}
@@ -193,7 +194,8 @@ test('each Truth game has its own generated WebP tile, thumbnail and hero', asyn
   for (const key of Object.keys(expected)) {
     const game = games.find(item => item.key === key);
     const art = manifest.games[key];
-    assert.match(game.imagePath, /^\/lobby\/assets\/game-tiles\/[a-z-]+-v2\.webp$/);
+    if (key === 'operationwhiskerfall') assert.equal(game.imagePath, '/lobby/assets/game-tiles/operation-whiskerfall-v3.webp');
+    else assert.match(game.imagePath, /^\/lobby\/assets\/game-tiles\/[a-z-]+-v2\.webp$/);
     sources.add(game.imagePath);
     assert.equal(art.imagePath, game.imagePath);
     assert.equal(art.provenance, 'original-built-in-imagegen');
@@ -205,4 +207,29 @@ test('each Truth game has its own generated WebP tile, thumbnail and hero', asyn
     }
   }
   assert.equal(sources.size, Object.keys(expected).length);
+});
+
+test('Golden Crossing keeps the Whiskerfall library ID and ships matching artwork for all layouts', async () => {
+  const game = registry(await load()).find(item => item.key === 'operationwhiskerfall');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets/game-artwork.json'), 'utf8'));
+  const context = {};
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/game-artwork.js'), 'utf8'), context);
+  const script = JSON.parse(JSON.stringify(context.GameHubArtworkManifest));
+  const art = manifest.games[game.key];
+  assert.equal(game.title, 'Operation Whiskerfall · Golden Crossing');
+  assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html');
+  assert.equal(game.singleRoute || game.route, game.route);
+  assert.equal(game.imagePath, '/lobby/assets/game-tiles/operation-whiskerfall-v3.webp');
+  assert.ok(Number(core.match(/game-artwork\.js\?v=(\d+)/)?.[1]) >= 22, 'lobby must request the refreshed artwork manifest');
+  assert.deepEqual(script.games[game.key], art);
+  for (const k of ['title','route','desc','imagePath']) assert.equal(art[k], game[k]);
+  for (const [variant, directory, width, height] of [['hero','heroes',1280,720],['tile','tiles',640,360],['thumb','thumbnails',240,135]]) {
+    const filename = 'game-' + directory + '/operation-whiskerfall-v3.webp';
+    assert.equal(art[variant], filename);
+    const image = fs.readFileSync(path.join(root,'assets',filename));
+    const sha256 = require('node:crypto').createHash('sha256').update(image).digest('hex');
+    const metadata = {width, height, bytes:image.length, sha256};
+    assert.deepEqual(manifest.files[filename], metadata);
+    assert.deepEqual(script.files[filename], metadata);
+  }
 });

@@ -225,6 +225,7 @@ try{
   await page.locator('#gameSearch').fill('unmatched-search-87269');check('no results includes a clear next action',await page.locator('#singleGameGrid button,#singleGameGrid a').count()>0);
   await page.context().close();
 
+  const crossingUrl='https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html';
   const bannerlandsUrl='https://sean-pereksta.github.io/Truth/games/bannerlands/';
   const rallyUrl='https://sean-pereksta.github.io/Truth/games/acorn-rally/';
   const goldHousesUrl='https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/';
@@ -234,6 +235,8 @@ try{
     [1440,'single','Strategy','Bannerlands · The War of Crowns','bannerlands','bannerlands-v2.webp','Play in Browser',bannerlandsUrl],
     [360,'multi','Racing','Acorn Rally','acornrally','acorn-rally-v2.webp','Multiplayer',rallyUrl+'?room=join'],
     [1440,'single','Racing','Acorn Rally','acornrally','acorn-rally-v2.webp','Play in Browser',rallyUrl],
+    [360,'single','Adventure','Operation Whiskerfall · Golden Crossing','operationwhiskerfall','operation-whiskerfall-v3.webp','Play',crossingUrl],
+    [1440,'single','Adventure','Operation Whiskerfall · Golden Crossing','operationwhiskerfall','operation-whiskerfall-v3.webp','Play',crossingUrl],
     [360,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
     [1440,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
     [1440,'single','Strategy','Red Rising: War of the Gold Houses','warofthegoldhouses','war-of-the-gold-houses-v2.webp','Play',goldHousesUrl]

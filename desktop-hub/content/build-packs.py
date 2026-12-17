@@ -302,8 +302,11 @@ if not args.only or 'lastsignal' in args.only:
 build('hearthmouse',magic,'index.html',edition=hearthmouse)
 build('ironfield',magic,'game/ironfield/IRONFIELD.html',['game/ironfield/IRONFIELD.html'])
 for key,slug in [('pirates','pirates'),('monstermallexpanded','monster-mall-expanded'),
-    ('pacmanblackout','pacman'),('academystandards','academy-standards'),('operationwhiskerfall','operation-whiskerfall')]:
+    ('pacmanblackout','pacman'),('academystandards','academy-standards')]:
     build(key,truth,'index.html',edition=lambda p:copy_tree(truth/'games'/slug,p))
+# The original campaign remains reachable from Golden Crossing's settings.
+build('operationwhiskerfall',truth,'crossing.html',
+      edition=lambda p:copy_tree(truth/'games/operation-whiskerfall',p))
 for key in ['apestogetherstrong','balatlesolo','cardrealms','deepsea','microwars4','mountain','starcraft2','swarm']:
     entry = records[key]['route'].lstrip('/')
     shared_folders = {'balatlesolo': ['game/balatle'], 'cardrealms': ['game/cardrealms'],

@@ -74,10 +74,10 @@
   "operationwhiskerfall": {
     "type": "static",
     "root": "packs/operationwhiskerfall",
-    "entry": "index.html",
-    "bytes": 185939788,
-    "version": "796d19963f96000e55d71813d5559d3956008038",
-    "digest": "dd258227a27ef24dafdcc3ae0beb77ad6cc33515b0e52cb1eabb22ff74617e91"
+    "entry": "crossing.html",
+    "bytes": 283895780,
+    "version": "d1d0279e359abd9253ad545ae9d354dbb26e71de",
+    "digest": "bf203f5d2377e9f4041d461af076d4776f6bae55833d7cc21d43cbf703d65508"
   },
   "apestogetherstrong": {
     "type": "static",
