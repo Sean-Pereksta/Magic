@@ -25,6 +25,7 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
   const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
+    operationwhiskerfall: {route:'crossing.html'},
     stonefall: {multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}
