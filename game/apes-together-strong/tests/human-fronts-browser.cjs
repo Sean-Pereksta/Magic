@@ -18,16 +18,18 @@ for(const touch of [true,false]){
   g.update=()=>{};g.stats.peakCities=1;
   Object.assign(g.king,{x:4992,y:384});
   g.world.ensure(4992,384,1280);g.spawnSites();
-  for(let i=0;i<12;i++)g.makeApe(g.king.x+i,g.king.y,'follow');
+  for(let i=0;i<12;i++){const a=g.makeApe(g.king.x+i,g.king.y,'follow');a.species=i%2?'gorilla':'gibbon';g.siege.balance(a,true)}
   g.syncIndexes();g.apeGrid.rebuild(g.apes,g.king);
   g.world.reveal(4992,384,1000);
   const s=g.world.sites.get('site:6,0'),target=ATSHumanFronts.objectives(g,s).find(x=>x.kind==='commandHouse');
   ATSCityResponse.tick(g);
   Object.assign(ATS.renderer.camera,{x:target.x,y:target.y,zoom:1});
-  return {site:s.id,name:s.name,target:target.id};
+  const goals=ATSHumanFronts.objectives(g,s);
+  const scale=goals.find(o=>o.climb),breach=goals.find(o=>g.world.objects.get(o.id).breachPoint);
+  return {site:s.id,name:s.name,target:target.id,scale,breach};
  });
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
- await click(page.locator('#rvCrown'));await click(page.locator('#rvNav [data-tab="threats"]'));
+ await click(page.locator('#rvCrown'));await click(page.locator('#rvOrders'));await click(page.locator('#rvNav [data-tab="threats"]'));
  const panel=page.locator('#rvPanel');
  await panel.getByLabel('Human site').selectOption(setup.site);
  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -35,6 +37,19 @@ for(const touch of [true,false]){
  await click(panel.getByRole('button',{name:'Dispatch to objective',exact:true}));
  const sent=await page.evaluate(()=>{const g=ATS.game;return g.apes.map(a=>g.siege.groupFor(a)?.orders[0]?.targetId)});
  assert.equal(sent.filter(x=>x===setup.target).length,12);
+ assert.ok(setup.scale&&setup.breach);
+ const select=async name=>click(panel.getByRole('button',{name,exact:true}));
+ await select('Target '+setup.scale.name);await select('Scale this wall');
+ const tasks=await page.evaluate(()=>ATS.game.apes.map(a=>{
+  const o=ATS.game.siege.groupFor(a)?.orders[0];return [a.species,o?.targetId,o?.type];
+ }));
+ assert.equal(tasks.filter(([kind,id,type])=>kind==='gibbon'&&id===setup.scale.id&&type==='climb').length,6);
+ assert.equal(tasks.filter(([kind,id])=>kind==='gorilla'&&id===setup.target).length,6);
+ await select('Target '+setup.breach.name);await select('Breach this wall');
+ const broken=await page.evaluate(id=>ATS.game.apes.filter(a=>{
+  const o=ATS.game.siege.groupFor(a)?.orders[0];return o?.targetId===id&&o.breach;
+ }).length,setup.breach.id);
+ assert.equal(broken,12);
  assert.deepEqual(errors,[]);
  console.log((touch?'Touch':'Desktop')+' render, panel width and dispatch to '+setup.name+' passed');
  await page.close();

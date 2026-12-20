@@ -11,6 +11,9 @@ Object.defineProperty(P,'weather',{get(){
 P.weatherInfo=function(){return TYPES[this.weather.kind]||TYPES.clear};
 P.terrainPace=function(a,t){
  const wet=['rain','storm'].includes(this.weather.kind);
+ // A ford has a passable bed and no raised deck. A wet crossing
+ // shortens the stride, while every built bridge retains road speed.
+ if(t.crossingType==='ford')return a.species==='gibbon'?.94:wet?.76:.84;
  if(t.road||t.bridge)return 1;
  if(t.biome==='wetland')return wet?.88:.98;
  if(t.biome==='rocky')return a.species==='gibbon'?1:.9;

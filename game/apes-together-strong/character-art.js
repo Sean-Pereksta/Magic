@@ -23,13 +23,26 @@
       cache=r.characterFrameGeometry={registry,data,version:data.version,frames:data.frames,atlases:new Map((data.atlases||[]).map(a=>[a.id,a])),entries:new Map()};
       r.characterCoats?.clear();r.characterCoatSources?.clear();
     }
-    const key=pose.atlas+':'+pose.row+':'+pose.column+':'+slot;
-    let value=cache.entries.get(key);if(value)return value;
-    const atlas=cache.atlases.get('characters-'+pose.atlas),f=data.frames?.[pose.atlas]?.[pose.row+':'+pose.column];if(!atlas||!f)return null;
+    // Each frame record is unique within this registry. Avoid building an
+    // atlas-name string for every troop on every frame.
+    const f=data.frames?.[pose.atlas]?.[pose.row+':'+pose.column];if(!f)return null;
+    let value=cache.entries.get(f);
+    if(value&&value.slot===slot&&value.atlas===pose.atlas)return value;
+    const atlas=cache.atlases.get('characters-'+pose.atlas);if(!atlas)return null;
     const shadowUnit=slot/(f.scale||1)/(atlas.width/atlas.columns)*(atlas.drawScale||1),unit=shadowUnit*(pose.atlas==='kingactions'&&pose.row===0?.68:1),contacts=[];
-    let left=Infinity,right=-Infinity;for(const contact of f.groundContacts||[]){left=Math.min(left,contact.x-contact.width/2);right=Math.max(right,contact.x+contact.width/2);contacts.push({x:(contact.x-f.anchorX)*shadowUnit,width:Math.max(2,contact.width*shadowUnit*.62)})}
-    value={f,x:-f.anchorX*unit,y:-f.anchorY*unit,width:f.w*unit,height:f.h*unit,contacts,shadowX:contacts.length?((left+right)/2-f.anchorX)*shadowUnit:0,shadowWidth:contacts.length?(right-left)*shadowUnit*.54+3:0};
-    if(cache.entries.size>=512)cache.entries.delete(cache.entries.keys().next().value);cache.entries.set(key,value);return value;
+    let left=Infinity,right=-Infinity;
+    for(const contact of f.groundContacts||[]){
+      left=Math.min(left,contact.x-contact.width/2);right=Math.max(right,contact.x+contact.width/2);
+      contacts.push({x:(contact.x-f.anchorX)*shadowUnit,y:((contact.y??f.anchorY)-f.anchorY)*shadowUnit,
+        width:Math.max(2,contact.width*shadowUnit*(f.floor==null?.62:1))});
+    }
+    value={f,slot,atlas:pose.atlas,unit,x:-f.anchorX*unit,y:-f.anchorY*unit,width:f.w*unit,height:f.h*unit,contacts,
+      plant:f.floor==null?0:(f.anchorY-f.floor)*unit,
+      shadowX:contacts.length?((left+right)/2-f.anchorX)*shadowUnit:0,
+      shadowWidth:contacts.length?(right-left)*shadowUnit*.55+2:0};
+    // A full recall spans multiple outfits, eight directions and 12 beats.
+    if(cache.entries.size>=1536)cache.entries.delete(cache.entries.keys().next().value);
+    cache.entries.set(f,value);return value;
   }
 
   // World facing is first projected into the same isometric plane as movement.
@@ -48,10 +61,11 @@
     // Lock the illustrated facing and hand sequence to the crossing itself.
     // A new order, idle input or a save reload must not restart the climb.
     const crossing=a.palisadeClimb,wallPose=crossing&&window.ATSPalisadePose?.(a);
+    const climb=!crossing&&window.ATSClimbMotion?.handholds(a);
     const gesture=a.frontierGesture,gesturing=gesture&&time>=gesture.from&&time<gesture.until&&a.hp>0&&
       !a.moving&&!a.hitTimer&&!a.attackTimer&&!a.palisadeClimb;
     const facing=wallPose?Math.atan2(crossing.exitY-crossing.fromY,crossing.exitX-crossing.fromX):
-      gesturing&&Number.isFinite(gesture.angle)?gesture.angle:a.dir;
+      climb?.angle??(gesturing&&Number.isFinite(gesture.angle)?gesture.angle:(options.facing??a.dir));
     const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(facing||0),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),seed=(a.phase??hash(a.id)%628/100),
       hz=options.animationHz||18,clock=options.reducedMotion?0:Math.floor(time*hz)/hz,
@@ -60,7 +74,7 @@
       urgent=commandOrder==='charge'||commandOrder==='retreat'||commandOrder==='attack'||a.state==='charge'||a.sprinting||a.urgent||a.state==='retreat',
       commandTempo=commandOrder?window.ATSCommandAnimation.tempo(a,options.game,time,commandOrder):urgent?1.35:1,
       cycle=((clock*(human?1.9:tempos[index])*commandTempo+seed/TAU)%1+1)%1,
-      wallPhase=wallPose?(wallPose.phase==='climb'?wallPose.progress*.5:wallPose.phase==='crest' ? .5+wallPose.progress*.125:.625+wallPose.progress*.375):null,
+      wallPhase=climb?climb.phase:wallPose?(wallPose.phase==='climb'?wallPose.progress*.5:wallPose.phase==='crest' ? .5+wallPose.progress*.125:.625+wallPose.progress*.375):null,
       beat=Math.floor((wallPhase??cycle)*4),anim=a.animation,
       active=anim&&time>=anim.start&&time<anim.start+(anim.duration||.5),
       progress=active?clamp((time-anim.start)/(anim.duration||.5),0,1):0;
@@ -99,7 +113,7 @@
     else if(!king&&d.rear){column=3}
     if(options.reducedMotion&&RUN_STATES.has(state)){column=d.rear&&!king?(human?5:3):0;event=null}
     const common={state,direction:d.sector,directionName:d.name,mirror:d.mirror,rear:d.rear,phase,event,beat,king,human,
-      commandOrder,commandGuard:(commandOrder==='hold'||commandOrder==='defend')&&!a.moving,commandCry:event==='warCry',
+      climb,commandOrder,commandGuard:(commandOrder==='hold'||commandOrder==='defend')&&!a.moving,commandCry:event==='warCry',
       clipId:active?String(anim.start)+':'+anim.kind:state};
     if(art()?.manifest?.march)return paintedPose(a,common,options,time);
     // Source-only compatibility for isolated renderer fixtures without the directional bundle.
@@ -174,8 +188,17 @@
       case 'throw':column=still?16:clip([17,18,19,20,16,15,14,13,0]);break;
       case 'command':case 'victory':column=still?19:clip([17,18,19,20,20,19,18,17]);break;
       case 'climb':
-        // Reach, pull over the crest, release and return to planted feet.
-        column=still?15:a.palisadeClimb?clip([13,14,15,16,15,14,21,22,23,23,22,21,14,13,0,0])
+        if(p.climb){
+          const {stage,p:u,steps}=p.climb,beat=u*steps;
+          const seq=stage==='mount'?[0,13,14,17,18]:stage==='ascent'?[18,19,20,19,18,17,18,19,20,19]:
+            stage==='summit'?[20,19,18,16,15,14,13,0]:stage==='traverse'?[0,13,14,16,22]:
+            stage==='drop'?[22,23,23,22,21,14]:[14,13,0];
+          const local=stage==='ascent'?beat%1:u;
+          column=still?15:seq[Math.min(seq.length-1,Math.max(0,Math.floor(local*seq.length)))];
+          p.beat=stage==='ascent'?Math.floor(beat):0;
+          p.event=stage==='ascent'?p.beat%2?'gripRight':'gripLeft':stage;
+          p.clipId='wall:'+p.climb.wallId+':'+stage;
+        }else column=still?15:a.palisadeClimb?clip([13,14,15,16,15,14,21,22,23,23,22,21,14,13,0,0])
           :clip([13,14,15,16,15,14,13,21,22,23,22,21]);
         break;
       case 'chopping':case 'building':column=still?15:clip([17,18,19,18,16,15,14,13]);break;
@@ -188,24 +211,52 @@
   }
 
   const strides=new WeakMap();
+  const lengths=[82,66,87,62,63,48];
   function travel(r,a,p){
     if(!art()?.manifest?.march||!RUN_STATES.has(p.state))return p;
+    // Portraits, command cards and the arsenal gallery have no world position.
+    // Preserve their time-based painted cycle. Only walkers on the ground
+    // should advance from distance travelled.
+    if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return p;
     const actor=a._strideActor||a;
-    let column=0;
-    if(a.moving&&!r.reducedMotion){
-      const now=r.time||0;
-      let last=strides.get(actor);
-      if(!last){last={x:a.x,y:a.y,time:now,phase:(hash(a.id)%120)/120};strides.set(actor,last)}
-      const distance=Math.hypot(a.x-last.x,a.y-last.y),dt=now-last.time;
-      if(dt>0&&dt<.3){
-        const stride=p.human?69:p.king?88:[82,66,87,62,63,48][Math.max(0,species.indexOf(a.species))];
-        last.phase=(last.phase+Math.min(.16,Number.isFinite(distance)?distance/stride:dt*1.85))%1;
-      }
-      last.x=a.x;last.y=a.y;last.time=now;
-      column=1+Math.floor(last.phase*12);
-    }else strides.delete(actor);
-    if(p.frontierClip==='charge')column=4+Math.min(7,Math.floor(Math.max(0,column-1)*8/12));
-    return {...p,column};
+    if(!a.moving||r.reducedMotion){
+      strides.delete(actor);return {...p,column:p.frontierClip==='charge'?4:0,event:null};
+    }
+    const now=r.time||0,floor=r._floorLife,ground=floor?.poses.get(actor);
+    const terrain=ground?.frame===floor?.frame?ground:null;
+    let last=strides.get(actor);
+    if(!last){
+      const n=hash(a.id),type=Math.max(0,species.indexOf(a.species));
+      last={x:a.x,y:a.y,time:now,phase:(n%120)/120,speed:0,style:(n%17)/16,
+        length:p.human?69:p.king?88:lengths[type],heavy:p.king||type===0||type===2,variant:(n%3)};
+      strides.set(actor,last);
+    }
+    const distance=Math.hypot(a.x-last.x,a.y-last.y),dt=now-last.time;
+    const snow=terrain?.snow&&!terrain.road,marsh=terrain?.marsh&&!terrain.road;
+    const water=terrain?.sea||0,rock=clamp((terrain?.lift||0)/10,0,1),brush=terrain?.brush||0;
+    const fatigue=!!a.carrying||a._carryingWood||a.hp<a.maxHp*.25;
+    const big=last.heavy&&!p.human,walk=big?'knuckle':last.variant===0?'lope':last.variant===1?'quick':'pace';
+    if(dt>0&&dt<.3&&distance<65){
+      const rate=clamp(distance/dt,0,225);
+      // Tie the stride to covered ground. Wet feet lift sooner, carriers
+      // take shorter steps, and a closing sprint opens up the stride.
+      last.speed+=(rate-last.speed)*(1-Math.exp(-dt*12));
+      const stride=last.length*(.9+.13*last.style)*(p.state==='sprint'?1.115:1)*
+       (fatigue?.87:1)*(1-.23*water-.14*rock-.055*brush-(snow?.089:marsh?.078:0))*(a.state==='young'?.69:1);
+      last.phase=(last.phase+Math.min(.22,distance/stride))%1;
+    }else if(dt<0||dt>.3||distance>65)last.speed=0;
+    last.x=a.x;last.y=a.y;last.time=now;
+    // Two different support intervals per revolution. A quick capuchin
+    // recovers early. Large apes stay over the knuckle a little longer.
+    const t=last.phase*TAU;
+    const phase=(last.phase+(big?-.021:walk==='lope'?.014:-.009)*Math.sin(t*2)
+       +.013*(last.style-.5)*Math.sin(t)+1)%1;
+    const beat=Math.floor(phase*4);
+    const stride={walk,rate:last.speed,style:last.style,heavy:big,water,rock,brush,snow,marsh,
+      load:Number(fatigue),push:Math.sin(phase*TAU),drive:Math.sin(phase*TAU*2),
+      step:clamp(last.speed/60,0,1),lean:clamp((last.speed-52)/120,0,1)};
+    const column=p.frontierClip==='charge'?4+Math.min(7,Math.floor(phase*8)):1+Math.floor(phase*12);
+    return {...p,column,phase,beat,stride,event:last.speed<8?null:beat===0?'footLeft':beat===2?'footRight':null};
   }
 
   function atlasImage(r,name,a){
@@ -214,13 +265,14 @@
     // Four shared coat atlases, never one cache entry per member of the horde.
     const variant=clamp(a.coatVariant|0,0,2);if(!variant)return original;r.characterCoats=r.characterCoats||new Map();
     const key=name+':'+variant;if(!r.characterCoatSources)r.characterCoatSources=new Map();let image=r.characterCoats.get(key);if(image&&r.characterCoatSources.get(key)===original)return image;
-    image=document.createElement('canvas');image.width=original.naturalWidth||original.width;image.height=original.naturalHeight||original.height;
+    image=document.createElement('canvas');image.atsCoat=variant;image.width=original.naturalWidth||original.width;image.height=original.naturalHeight||original.height;
     const c=image.getContext('2d');c.filter=variant===1?'brightness(.82) sepia(.12)':'brightness(1.13) saturate(.82)';c.drawImage(original,0,0);c.filter='none';
     r.characterCoats.set(key,image);r.characterCoatSources.set(key,original);return image;
   }
   function frame(r,c,a,pose,slot,geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a)){
     if(!image||!geometry){if(art()?.manifest?.march)return false;const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
     const f=geometry.f;c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
+    window.ATSPrimateLight?.finish(r,c,pose,geometry,image,!!a.champion);
     r.characterArtworkDraws=(r.characterArtworkDraws||0)+1;return true;
   }
   function stamp(r,a,pose){
@@ -241,41 +293,67 @@
       const angle=p.direction*Math.PI/4;
       c.translate(Math.abs(Math.cos(angle))*reach*6,Math.sin(angle)*reach*3);
     }
-    if(['idle','aim','radio'].includes(p.state)){
+    if(p.stride){
+      const s=p.stride;
+      // The origin stays at the feet. Small changes in chest pitch and
+      // shoulder compression complement the twelve painted leg poses.
+      const side=[0,.68,1,.71,0][p.row]||0;
+      const press=(.5-.5*Math.cos(p.phase*TAU*2))*s.step;
+      const torque=(s.heavy?.016:.009)*s.drive*s.step;
+      const lean=side*(.049*s.lean+.027*s.brush+.031*s.load+.018*s.rock+(s.marsh?.021:s.snow?.012:0));
+      c.transform(1,0,-lean-torque,1-press*(s.heavy?.021:.012)-s.load*.019+s.water*.024,0,0);
+    }else if(['idle','aim','radio'].includes(p.state)){
       // Breathe around the planted-foot origin. Translating the whole cutout
       // would separate its contact foot from the ground and look like hovering.
       const breath=Math.sin(r.time*2+(a.phase||0));c.scale(1,1+breath*.006);
-    }else if(p.state==='climb'){
+    }else if(p.state==='climb'&&!p.climb){
       c.rotate(Math.sin(p.phase*TAU)*.045);
     }else if(p.state==='injured'||p.state==='rest')c.scale(1,.96);
   }
   const modern=()=>!!art()?.manifest?.march;
-  P.usesPaintedPrimate=function(a={},king=false){return !!metadata()&&!!art()?.get(king||a.id==='king'?'characters-king':'characters-apes')};
+  P.usesPaintedPrimate=function(a={},king=false){return modern()||!!metadata()&&!!art()?.get(king||a.id==='king'?'characters-king':'characters-apes')};
   P.drawPrimateGeometry=function(c,a={},options={}){
     if(!modern()&&(!art()?.get(options.king||a.id==='king'?'characters-king':'characters-apes')||!metadata()))return previousGeometry.call(this,c,a,options);
-    const p=travel(this,a,resolve(a,this.time||0,{king:options.king,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
-      index=Math.max(0,species.indexOf(a.species||'gorilla')),slot=p.king?84:sizes[index],outerFlip=Math.cos(a.dir||0)<-.15?-1:1;
-    stamp(this,a,p);c.save();
-    // Existing outer body wrappers use world-axis mirroring. Cancel that here
-    // before selecting the correctly projected authored facing.
-    c.scale(outerFlip*(p.mirror?-1:1),1);cosmeticMotion(this,c,a,p);
+    const p=travel(this,a,resolve(a,this.time||0,{king:options.king,facing:options.facing,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
+      index=Math.max(0,species.indexOf(a.species||'gorilla')),slot=p.king?84:sizes[index];
+    stamp(this,a,p);
+    // A crowded ground entry already owns a saved transform. Fold body size
+    // and facing into one operation there. Other callers mirror in world
+    // space, so undo their flip before applying the projected one.
+    if(options.marchScale){
+      const k=options.marchScale;
+      c.scale(p.mirror?-k:k,k);
+    }else{
+      c.save();
+      const outerFlip=Math.cos(a.dir||0)<-.15?-1:1;
+      c.scale(outerFlip*(p.mirror?-1:1),1);
+    }
+    cosmeticMotion(this,c,a,p);
     const geometry=frameGeometry(this,p,slot),image=atlasImage(this,p.atlas,a);
-    if(!['climb','knockback','death'].includes(p.state)){
-      // The support locations are measured from the opaque feet/knuckles in
-      // each authored frame. This stays aligned even when a stride spreads wide.
-
-      if(geometry){
+    if(!['climb','knockback','death'].includes(p.state)&&geometry){
+      // Translate the entire dressed pose, including its gripped items.
+      // Hand anchors and simulation coordinates remain unchanged.
+      c.translate(0,geometry.plant);
+      if(!options.mini)window.ATSBattlefield?.actorShadow(this,c,p,geometry,image);
+      if(geometry.f.floor!=null&&window.ATSPrimateLight)ATSPrimateLight.shadow(c,geometry);
+      else {
         if(geometry.contacts.length)ellipse(c,geometry.shadowX,1.5,geometry.shadowWidth,3.2,'rgba(0,6,7,.18)');
         for(const contact of geometry.contacts)ellipse(c,contact.x,.35,contact.width,1.5,'rgba(0,5,6,.44)');
       }
     }
+    if(p.king||a.champion)window.ATSPrimateLight?.honors?.(this,c,a,p,slot,geometry,'rear');
     this.drawChampionStandard?.(c,a,p,slot,'rear');
-    const held=window.ATSHeldItemArt,items=held?.ready()&&held.hasEquipment(a,p)?held.resolve(a,p):null;
+    const held=window.ATSHeldItemArt,items=(options.marchScale||held?.ready())&&held.hasEquipment(a,p)?held.resolve(a,p):null;
+    if(p.state==='climb'&&image&&window.ATSPrimateClimb?.draw(this,c,a,p,slot,image,items)){
+      this.characterArtworkDraws=(this.characterArtworkDraws||0)+1;
+      this.drawChampionStandard?.(c,a,p,slot,'front');if(!options.marchScale)c.restore();return true;
+    }
     const composed=items&&window.ATSOutfitArt?.actor(this,c,a,p,slot,geometry,image,items);
     if(composed)this.characterArtworkDraws=(this.characterArtworkDraws||0)+1;
     else {if(items)held.draw(this,c,a,p,slot,'rear',items);frame(this,c,a,p,slot,geometry,image);
       if(items){held.draw(this,c,a,p,slot,'front',items);held.restoreHands(this,c,a,p,slot,items,image)}}
     this.drawChampionStandard?.(c,a,p,slot,'front');
+    if(p.king||a.champion)window.ATSPrimateLight?.honors?.(this,c,a,p,slot,geometry,'front');
     if(!options.mini&&this.detailLevel<3){
       const n=hash(a.id),rear=p.rear;
       if(!p.king&&!rear&&n%7===0){line(c,8,-46,11,-41,'rgba(205,178,146,.66)',.9);line(c,7,-45,9,-44,'#6a6554',.65)}
@@ -288,7 +366,27 @@
         if(a.crownTier>1){ellipse(c,-7,crownY+2,1.6,2,'#eac776');ellipse(c,11,crownY+2,1.6,2,'#eac776')}
       }
     }
-    c.restore();return true;
+    if(!options.marchScale)c.restore();return true;
+  };
+  // Only for an ordinary marching or waiting unit. Keep the full overlay
+  // chain for anyone with a name, cargo, injuries, special abilities or a
+  // non-grounded pose. The painter still resolves every outfit, weapon,
+  // facing, contact, command animation and terrain response.
+  P.marchReady=function(){return modern()&&window.ATSOutfitArt?.ready()&&window.ATSHeldItemArt?.ready()};
+  P.plainMarcher=function(a){
+    return !(
+      a.champion||a.elite||a.legendName||a.general||a.kingdomMission||a.frontierGesture||
+      a.siegeTransition||a.palisadeClimb||a.blastReaction||a.onWallId||a.climbingWallId||
+      a.elevation||a.climbUntil>this.time||a.wallClimbUntil>this.time||a.rallyUntil>this.time||
+      a.staggerUntil>this.time||a.knockbackUntil>this.time||this.time-a._palisadeLandedAt<.15||
+      a.hitTimer>0||a.attackTimer>0||a.animation||a.carrying||a.activity||a._frontierSeated||
+      a.age<20||a.hp<=0||a.hp<a.maxHp*.9||a.state==='scout'||a.state==='young');
+  };
+  P.drawMarcher=function(c,a,prepared=false){
+    if(!prepared&&(!this.marchReady()||!this.plainMarcher(a)))return false;
+    return this.drawPrimateGeometry(c,a,{marchScale:(a.bodyScale||1)*.95,
+      facing:Number.isFinite(a.visualDir)?a.visualDir:a.dir,
+      mini:this.detailLevel>=3||this.quality==='low'||this.camera.zoom<.65});
   };
   // The painted sheet already batches every pose. Re-rasterizing actors into
   // old direction-agnostic crowd canvases would lose their rear views.
@@ -317,6 +415,7 @@
   const equipment=P.drawEquipment;
   if(equipment)P.drawEquipment=function(c,a,king=false){
     if(!modern()&&!art()?.get('characters-apes')||!a.equipment||a.hp<=0||a._atlas)return equipment.call(this,c,a,king);
+    if(window.ATSHeldItemArt?.ready()&&window.ATSOutfitArt?.ready())return;
     const gear=a.equipment,sockets=this.characterAttachment(a,king);
     // Torso armor remains on the original progression layer; items attached to
     // hands follow their authored pose independently of the chest.
@@ -349,22 +448,27 @@
     c.restore();
   }
   P.drawHuman=function(c,a){
-    if(!modern()&&(!art()?.get('characters-humans')||!metadata()||window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready()))return previousHuman.call(this,c,a);
+    if((!modern()&&(!art()?.get('characters-humans')||!metadata()))||(window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready()))return previousHuman.call(this,c,a);
     const p=travel(this,a,resolve(a,this.time||0,{human:true,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz})),
       size=a.role==='juggernaut'?1.12:a.role==='assault'?1.04:1;
-    stamp(this,a,p);ellipse(c,0,2,12*size,4.3,'rgba(0,5,8,.4)');c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
+    stamp(this,a,p);c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
     c.save();c.scale(p.mirror?-1:1,1);cosmeticMotion(this,c,a,p);
     if(!this.reducedMotion&&a.hitTimer>0)c.rotate(Math.sin(a.hitTimer*18)*-.07);
-    if(!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion)){
+    if(!window.ATSWatchArt?.draw(this,c,a,p)&&!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion)){
     const held=window.ATSHeldItemArt,items=held?.ready()?held.resolve(a,p):null;
+    const shape=frameGeometry(this,p,60),image=atlasImage(this,p.atlas,a);
+    if(shape?.f.floor!=null&&window.ATSPrimateLight){
+      c.translate(0,shape.plant);ATSPrimateLight.shadow(c,shape);
+      window.ATSBattlefield?.actorShadow(this,c,p,shape,image);
+    }else ellipse(c,0,2,12,4.3,'rgba(0,5,8,.4)');
     if(items)held.draw(this,c,a,p,60,'rear',items);
-    frame(this,c,a,p,60);
+    frame(this,c,a,p,60,shape,image);
     if(items){held.draw(this,c,a,p,60,'front',items);held.restoreHands(this,c,a,p,60,items,atlasImage(this,p.atlas,a))}
     humanEquipment(this,c,a,p);}
     c.restore();
     if(p.state==='fire'){
       const dx=(Math.cos(a.dir||0)-Math.sin(a.dir||0))*.8,dy=(Math.cos(a.dir||0)+Math.sin(a.dir||0))*.42,
-        len=a.kind==='pistol'?24:a.kind==='machine'?39:33,mx=dx*len,my=-34+dy*len;
+        len=a.kind==='pistol'?24:a.kind==='machine'?39:33,mx=p.muzzle?.x??dx*len,my=p.muzzle?.y??(-34+dy*len);
       if(!this.reducedMotion){this.glow(c,mx,my,13,'255,210,133',.36);line(c,mx,my,mx+dx*7,my+dy*7,'#ffe6ad',2);ellipse(c,mx,my,2.8,1.5,'#fff4d2')}
       if(this.detailLevel<2&&!this.reducedMotion){const t=p.phase;line(c,6+t*13,-28-t*12,8+t*13,-27-t*12,'#d1aa66',1.1)}
     }
@@ -395,7 +499,7 @@
       else if(t<.72){c.rotate(sign*ease*1.45);p.column=4}
       else {p.column=7;c.scale(1,.82)}
       const index=Math.max(0,species.indexOf(a.species||'gorilla')),young=(a.actorAge??240)<20||a.actorState==='young';
-      if(young)c.scale(.63,.63);if(!human||!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion,airborne?0:sign*ease))frame(this,c,a,p,human?60:sizes[index]);c.restore();
+      if(young)c.scale(.63,.63);if(!human||!window.ATSWatchArt?.draw(this,c,a,p,airborne?0:sign*ease)&&!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion,airborne?0:sign*ease))frame(this,c,a,p,human?60:sizes[index]);c.restore();
     }
   };
 

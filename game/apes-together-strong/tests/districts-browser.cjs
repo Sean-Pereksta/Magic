@@ -38,7 +38,7 @@ async function test(browser,mobile){
   await action(local,'Found district');
   assert.equal(await page.evaluate(()=>ATS.game.settlements[0].projects.length),2);
   await click('#closeBuild');await page.waitForFunction(()=>ATS.screen==='play');
-  await click('#rvCrown');await click('#rvNav [data-tab="build"]');
+  await click('#rvCrown');await click('#rvOrders');await click('#rvNav [data-tab="build"]');
   const panel=page.locator('#rvPanel');
   await panel.getByLabel('Tower priority').selectOption('armor');
   await panel.getByLabel('District',{exact:true}).selectOption('');

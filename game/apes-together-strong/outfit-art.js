@@ -71,6 +71,7 @@ function actor(r,c,a,p,slot,g,image,items){
   const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(Math.ceil(width*density),Math.ceil(height*density)):document.createElement('canvas');canvas.width=Math.ceil(width*density);canvas.height=Math.ceil(height*density);const cc=canvas.getContext('2d'),originX=-left,originY=-top;cc.scale(density,density);cc.translate(originX,originY);const f=g.f;
   if(items)held.draw(r,cc,a,pose,slot,'rear',items);
   cc.drawImage(image,f.x,f.y,f.w,f.h,g.x,g.y,g.width,g.height);
+  window.ATSPrimateLight?.finish(r,cc,p,g,image);
   if(items){held.draw(r,cc,a,pose,slot,'front',items);held.restoreHands(r,cc,a,pose,slot,items,image)}
   entry={baseKey,source:image,canvas:canvas.transferToImageBitmap?.()||canvas,pixels,x:-originX,y:-originY,width,height};cache.entries.set(key,entry);cache.pixels+=pixels;cache.misses++;
  }else cache.hits++;

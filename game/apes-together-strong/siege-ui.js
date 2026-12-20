@@ -60,7 +60,9 @@ class ArmyUI{
  action(cmd){const g=this.getGame(),s=g?.siege;if(!s)return;this.hint('');if(cmd==='finder'){this.find();return}if(cmd==='build'){this.build();return}
   if(['target','sabotage','climb','shield','defend','regroup','unit','finish'].includes(cmd)){if(!s.selected.length)s.select(ATSSiegeSpecies);if(cmd==='climb'&&!s.selectClimbers()){this.mode=null;this.hint(s.status);return}this.mode=cmd==='target'||cmd==='climb'?'route':cmd;this.root.classList.remove('expanded');if(cmd==='climb')this.root.classList.remove('mobile-open');return}
   if(cmd==='rally'){s.rally();return}if(cmd==='logs'){s.prepareShields();return}
-  this.command(cmd);if(['charge','spreadCharge','nearestTarget','nearestHuman'].includes(cmd))this.root.classList.remove('expanded');
+  // A touch target must be reachable as soon as its order is selected.
+  this.command(cmd);
+  if(['charge','spreadCharge','nearestTarget','nearestHuman','attackNearest'].includes(cmd))this.root.classList.remove('expanded','mobile-open');
  }
  key(e){const s=this.siege;if(!s||this.getScreen()!=='play')return false;const k=/^Digit[0-6]$/.test(e.code)?e.code.slice(-1):e.key.toLowerCase();
   if(e.ctrlKey&&!e.metaKey&&/^[1-4]$/.test(k)){if(e.repeat){e.preventDefault();return true}e.preventDefault();const i=Number(k)-1;if(e.shiftKey)s.presets[i]=s.selected.slice();else{s.select(s.presets[i]||[]);this.mode=s.selected.length?'route':null}this.update(true);return true}

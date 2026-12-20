@@ -14,5 +14,53 @@
   "settlements/woodland-village.png": {
     "file": "frontier/shared/woodland-village.webp",
     "originalSha256": "c038a32c0143211b62a4e57b1c1a780b20222d921f55a7267499d890debb12cc"
+  },
+  "environment/materials-atlas.webp": {
+    "file": "province/terrain.webp",
+    "originalSha256": "a8b88637621986486c0702ebcefe6448f7d0106abbf94b86b0b0c4c358a5d906"
+  },
+  "settlements/crossing-materials.webp": {
+    "file": "province/crossings.webp",
+    "originalSha256": "8fdd7a6e9433394f726c9323ad8d2364a0782f9e415fa724785ff1ea2c750b61"
+  },
+  "environment/forest-atlas.webp": {
+    "file": "province/woodland.webp",
+    "originalSha256": "5d07632d300473132300a69538059bcec074f24afe28c68301ba601ad0b27c49"
+  },
+  "environment/undergrowth-atlas.webp": {
+    "file": "province/understory.webp",
+    "originalSha256": "c740ef6fa600ea49a0ff9e8ccec92caf01a919f6fdc4989af6aaeff38eb72cfe"
+  },
+  "environment/structures-atlas.webp": {
+    "file": "province/structures-atlas.webp",
+    "originalSha256": "b7220e3bd20669eb06e371b34f203375bb1c8c43067eb1f714461f05fe75974d"
+  },
+  "environment/effects-atlas.webp": {
+    "file": "province/effects-atlas.webp",
+    "originalSha256": "c75a3bab742f9fc5fbd21c1e47c0b7fb578a3dfd28a04eaefccbbb2e921701af"
+  },
+  "settlements/human-structures.webp": {
+    "file": "province/human-structures.webp",
+    "originalSha256": "4ce2d07faf41b1c813ab7623e58e98d8624ce2e7fa6a7313cc922afb8568b277"
+  },
+  "settlements/construction-homes.webp": {
+    "file": "province/construction-homes.webp",
+    "originalSha256": "930d8243e0249b3849466c6de8153913930de7a33f3a2a4ac8dc0a324e08a740"
+  },
+  "settlements/construction-services.webp": {
+    "file": "province/construction-services.webp",
+    "originalSha256": "910fd562f17acfeb1494bf0a2a70380bdc41ae3e76e65465b1e779da8d75a6ce"
+  },
+  "settlements/construction-defense.webp": {
+    "file": "province/construction-defense.webp",
+    "originalSha256": "1e2fcc6eab69869f2a3810676670d1e03bb810127a784444ac59233ce80dcd12"
+  },
+  "settlements/construction-living.webp": {
+    "file": "province/construction-living.webp",
+    "originalSha256": "72c26cde6556463132bb8b1cda3c927849eeebe3d881c9e9ed9f445d3d07a92a"
+  },
+  "settlements/construction-civic.webp": {
+    "file": "province/construction-civic.webp",
+    "originalSha256": "cf0c127645aca49c94eeda0c495b326ca83fd04fd5ba26b29281e9916652534b"
   }
 }

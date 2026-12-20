@@ -25,6 +25,28 @@ function icon(i){
  if(!load()){let n=0;const timer=setInterval(()=>{if(!img.isConnected||load()||++n>30)clearInterval(timer)},250)}
  return img;
 }
+// A commission's thumbnail uses the same building and tier as the field.
+const buildingIcons=new Map();
+function buildingIcon(kind,tier,fallback){
+ // Commission IDs predate the corresponding field object names.
+ kind=({defense:'barrier',store:'storage',workshop:'workShelter'})[kind]||kind;
+ const defense={spearTower:'tower1',spearBattery:'tower2',spearBallista:'tower3',barrier:'wall1',perimeter:'gate1'}[kind];
+ if(defense&&window.ATSWallArt){
+  const c=defenseIcon(defense);
+  c.className='vc-icon';c.style.cssText='';
+  return c;
+ }
+ const art=window.ATSProvinceArt,frame=kind==='royalExpansion'?'treehall':
+   kind==='warlordExpansion'?'solarPalace':art?.homeSprite?.(kind,Math.min(3,tier/5));
+ if(!frame)return icon(fallback);
+ if(!buildingIcons.has(frame)){
+  const tile=art.sprite(frame,180);
+  if(!tile)return icon(fallback);
+  buildingIcons.set(frame,tile.toDataURL());
+ }
+ const img=el('img',null,'vc-icon');img.alt='';img.src=buildingIcons.get(frame);
+ return img;
+}
 function style(){
  if($('vc-style'))return;
  const e=el('style');e.id='vc-style';e.textContent=`
@@ -61,7 +83,24 @@ function style(){
  .vc .kingdom-controls{margin:10px 0}
  .vc .kingdom-controls button{margin:3px}
  .vc-note{color:#ffce81;padding:8px 0;font-weight:650}
- #build .build-card .vc-icon{width:86px;height:74px;float:right}
+ #build .build-card{
+  position:relative;isolation:isolate;
+  background:radial-gradient(ellipse 120px 95px at calc(100% - 74px) 58px,#7f87375c,#101d1700),
+             linear-gradient(120deg,#18362c,#11231f 80%);
+  border:1px solid #4d6650;border-top-color:#7b7f55;box-shadow:0 4px 12px #030c0b45;
+ }
+ #build .build-card .vc-icon{position:absolute;top:9px;right:12px;width:108px;height:94px;object-fit:contain;filter:drop-shadow(0 4px 3px #08090485)}
+ #build .build-card h3,#build .build-card p{width:calc(100% - 108px)}
+ #build .build-card h3{font:600 19px/1.17 Georgia,serif;color:#ffe5a8}
+ #build .build-card p{min-height:60px;line-height:1.48;color:#cbdbcb}
+ #build .build-card .build-cost{color:#f6d596}
+ #build .build-card .button:not(:disabled){border-color:#798a5a;background:linear-gradient(#335a3e,#24412f)}
+ #build .build-card .button:not(:disabled):hover{background:#466942;border-color:#e2c480}
+ @media(max-width:470px){
+  #build .build-card .vc-icon{top:12px;right:9px;width:86px;height:82px}
+  #build .build-card h3,#build .build-card p{width:calc(100% - 81px)}
+  #build .build-card h3{font-size:17px}
+ }
  #build #buildCatalog{gap:14px}
  #build .equipment-job,#build .equipment-card{border-radius:12px;background:#142e29}
  #build .equipment-notice{position:sticky;bottom:0;background:#163b33;padding:10px;border-radius:8px;z-index:3}
@@ -76,7 +115,7 @@ function header(g,s){
  copy.append(el('small',(info?.name||d.name)+'   /   '+(region?.habitat||g.world.districtAt(s.x,s.y).name)),el('strong',s.name));
  if(info?.bonus)copy.append(el('p',info.bonus));
  if(info?.next)copy.append(el('div',info.next.name+' at '+info.next.population+' residents · '+Math.max(0,info.next.population-s.population)+' to go'));
- hero.append(icon(tier),copy);
+ hero.append(buildingIcon('centre',tier,tier),copy);
  const stock=el('div',null,'vc-stock');
  for(const [i,k,v] of [[tier+1,'Residents',num(s.population)+' / '+num(s.housing)],[16,'Food',num(s.food)],[15,'Timber',num(s.wood)],[tier+2,'Builders',num(s.builders)]]){
   const n=el('div'),t=el('div');t.append(el('b',v),k);n.append(icon(i),t);stock.append(n)
@@ -351,7 +390,12 @@ function build(g,s,refresh){
  };
  choose.tabs=['Build','Governor','Districts','Frontier','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
  resources.append(navigation(choose.tabs,buildTab,choose));
- if(buildTab==='Build')resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
+ if(buildTab==='Build'){
+  resources.append(el('p',g.colonies.settlementSummary(s)));
+  const pending=g.colonies.commissioningSlots(s).active;
+  if(pending)resources.append(button(num(pending)+(pending===1?' queued commission':' queued commissions'),()=>choose('Queue')));
+  resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
+ }
  if(buildTab==='Governor')resources.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
  if(buildTab==='Districts')resources.append(ATSDistricts.panel(g,s,governorRefresh(resources,refresh)));
  if(buildTab==='Frontier')resources.append(ATSFrontierUI.panel(g,s,governorRefresh(resources,refresh),choose));
@@ -382,7 +426,7 @@ function build(g,s,refresh){
  for(const card of $('buildCatalog').children){
   if(card.querySelector('.vc-icon'))continue;
   const k=card.querySelector('[data-structure]')?.dataset.structure||'';
-  card.prepend(icon(tier+(/tower|watch|guard|wall|barrier|palisade|perimeter/i.test(k)?4:/storage|food|farm|garden/i.test(k)?3:/work|train|forge|mill/i.test(k)?2:/hut|home|house|nursery/i.test(k)?1:0)));
+  card.prepend(buildingIcon(k,tier,tier+(/tower|watch|guard|wall|barrier|palisade|perimeter/i.test(k)?4:/storage|food|farm|garden/i.test(k)?3:/work|train|forge|mill/i.test(k)?2:/hut|home|house|nursery/i.test(k)?1:0)));
  }
 }
 window.ATSVillageConsole={overview,build,send,limits};

@@ -690,6 +690,7 @@ class Game{
  }
  }
  damageObject(o,damage,attacker){
+ if(o?.repairBraces&&o.type==='wall'&&o.faction==='human'&&(attacker?.species||attacker===this.king))damage*=1.85;
  if(o.type==='apeBuilding'&&o.settlementId){const s=this.settlement(o.settlementId),hut=s?.huts?.find(h=>h.id+':collision'===o.id),building=hut||s?.structures?.find(h=>h.id+':collision'===o.id)||s?.facilities?.find(h=>h.id+':collision'===o.id);if(hut)this.colonies.damageHut?.(s,hut,damage,attacker);else if(building){building.hp=Math.max(0,building.hp-damage);building.lastHit=this.time;this.world.syncSettlementBuildings?.(s,this)}return}
  if(o.fortification&&this.world.damageFortification){if(this.world.damageFortification(o,damage,this.time)){this._lightsAt=-1;this.effect('smash',o.x,o.y,{color:'#c6ac7e',life:.35});this.noise(o.x,o.y,180,'smash');if(o.dead){this.stats.structures++;this.visibilityCache.clear();this.sound('smash',1,o.x);this.effect('smoke',o.x,o.y,{color:'#b29d78',life:1.4})}}return}
  if(o.dead||!(o.hp>0))return;this._lightsAt=-1;o.hp-=damage;this.effect('smash',o.x,o.y,{color:'#c6ac7e',life:.35});

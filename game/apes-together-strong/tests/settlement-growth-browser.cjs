@@ -29,8 +29,8 @@ const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
   if(process.env.QA_ARTIFACT_DIR){fs.mkdirSync(process.env.QA_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.QA_ARTIFACT_DIR,mobile?'settlement-growth-mobile.png':'settlement-growth-desktop.png')})}
   const impact=await page.evaluate(()=>{const g=ATS.game,{s,enemy,hp}=gallery;for(let i=0;i<140;i++){g.time+=1/60;g.colonies.updateDefenses(1/60)}return{hurt:enemy.hp<hp,impact:g.effects.some(e=>e.type==='spearImpact'),shafts:s.spears.length}});
   assert.equal(impact.hurt,true);assert.equal(impact.impact,true);assert.equal(impact.shafts,0);
-  if(mobile){await page.locator('#armyDock .army-expand').tap();await page.locator('[data-army-command=build]').tap()}else await page.keyboard.press('b');await page.waitForFunction(()=>ATS.screen==='build');
-  assert.match(await page.locator('#buildResources').innerText(),/166 housed.*Growing.*young\/min/);assert.match(await page.locator('#buildCatalog').innerText(),/900 units/);
+  if(mobile)await page.locator('#mobileSettlementButton').tap();else await page.keyboard.press('b');await page.waitForFunction(()=>ATS.screen==='build');
+  assert.match(await page.locator('#buildResources').innerText(),/40 \/ 166\s+Residents[\s\S]*Growing.*young\/min/);assert.match(await page.locator('#buildCatalog').innerText(),/900 units/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS: desktop/mobile village layout, visible long-range spear flight and impact, housing/growth labels, no overflow or browser errors.');

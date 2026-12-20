@@ -39,6 +39,27 @@ function snapshot(game){
  const towns=game.settlements.slice().sort((a,b)=>Number(!!b.attack)-Number(!!a.attack)||b.population-a.population);
  return {game,towns,sites,threats,hosts:ATSFieldArmies.list(game),routes:ATSTrade.routes(game),provinces:ATSRegions.overview(game)};
 }
+// Resolve a raid from real orders. A common objective can have several
+// banners, but tracking and dispatch always address one selected force.
+function raidReport(data,army){
+ const at=army?.target;
+ if(!at||!['Attacking','Securing area'].includes(army.order))return null;
+ const bands=data.hosts.filter(a=>a.target&&a.order===army.order&&Math.hypot(a.target.x-at.x,a.target.y-at.y)<1);
+ let title=army.order==='Attacking'?'Assault':'Area patrol',site=null;
+ for(const s of data.sites){
+  if(s.cleared||Math.hypot(s.x-at.x,s.y-at.y)>Math.max(1400,s.radius||0))continue;
+  const goal=ATSHumanFronts.objectives(data.game,s).find(o=>Math.hypot(o.x-at.x,o.y-at.y)<2);
+  if(!goal)continue;
+  site=s;title=goal.name;
+  if(goal.kind==='gate'){
+   const dx=goal.x-s.x,dy=goal.y-s.y;
+   const side=Math.abs(dx)>Math.abs(dy)?dx<0?'West':'East':dy<0?'North':'South';
+   title=(goal.facing?goal.facing[0].toUpperCase()+goal.facing.slice(1):side)+' Gate';
+  }
+  break;
+ }
+ return {site,title,at,bands:bands.length,count:bands.reduce((n,a)=>n+a.count,0)};
+}
 function install({getGame,show,save,setLive}){
  const screen=$('ruler'),panel=$('rvPanel'),nav=$('rvNav'),status=$('rvNotice');
  const atlas=new ATSRulerAtlas($('rvMap'),selectPin,()=>watch(null));
@@ -71,16 +92,51 @@ function install({getGame,show,save,setLive}){
    atlas.locate(army);
   }
  }
- function full(expanded){
-  screen.classList.toggle('rv-full',expanded);
-  pressed($('rvExpand'),expanded,expanded?'Show orders':'Expand map');
-  if(data)atlas.resize();
+ let report=null;
+ const brief=()=>screen.classList.contains('rv-brief');
+ function layout(mode){
+  screen.classList.toggle('rv-brief',mode==='brief');
+  screen.classList.toggle('rv-full',mode==='full');
+  pressed($('rvExpand'),mode==='full',mode==='full'?'Show orders':'Expand map');
+  if(data){updateBrief();atlas.set(mapData())}
+ }
+ function updateBrief(){
+  if(!brief()||!data)return;
+  const g=data.game;
+  const army=tab==='hosts'?current():tab==='realm'&&!kingSelected?data.hosts.find(a=>a.target&&a.order==='Attacking'):null;
+  const site=tab==='threats'?current():null;
+  const town=!army&&!site&&tab!=='hosts'&&!kingSelected?current():null;
+  const leader=town&&g.apesById.get(town.governorId);
+  const actor=army?ATSProvinceArt.actor(g,army):leader||g.king;
+  const raid=raidReport(data,army);
+  const subject=army||site||town||g.king;
+  const action=army?'hosts':site?'threats':town&&tab!=='realm'?tab:'realm';
+  report={army,subject,action,raid};
+  const text=(id,str)=>{const el=$(id);if(el.textContent!==str){el.textContent=str;el.title=str}};
+  const active=army&&tracked===army.id;
+  const commander=army?'Field force · '+army.name:site?(site.cleared?'Liberated':'Human territory'):
+   leader?(town.archGovernorId===leader.id?'Arch Governor':'Governor')+' · '+ATSLineage.name(leader):
+   window.ATSTribes?.[g.tribe?.id]?.name||'Ape kingdom';
+  const mission=raid?raid.title+(army.order==='Attacking'?' Raid':''):army?army.order:
+   site?site.name:town?locationName(town):'The King';
+  text('rvCommander',commander);
+  text('rvMission',mission);
+  text('rvCount',raid?raid.bands+(raid.bands===1?' band':' bands')+' · '+raid.count+' apes':
+   army?army.count+' apes · '+army.health+'% health':site?site.cleared?'Secured':site.city?'Fortified city':'Outpost':
+   town?town.population+' residents · '+(town.attack?'Under attack':Math.floor(town.food||0)+' food'):
+   data.towns.length+(data.towns.length===1?' village':' villages')+' · '+g.population+' apes');
+  text('rvFollow',active?'Stop watching':raid?'Watch Raid':army?'Follow':'Locate');
+  const portrait=$('rvPortrait'),key=actor.species||'gorilla';
+  if(portrait.dataset.species!==key){
+   const c=portrait.getContext('2d');c.clearRect(0,0,312,312);
+   if(ATSProvinceArt.portrait(c,key,156,156,145))portrait.dataset.species=key;
+  }
  }
  function census(g){
   $('rvCensus').textContent='Night '+g.day+'  ·  '+g.population.toLocaleString()+' / '+g.populationLimit.toLocaleString()+' apes';
  }
  function mapData(){
-  return {...data,tab,id:tab==='realm'?null:current()?.id,goal,live:playing};
+  return {...data,tab,id:tab==='realm'?null:current()?.id,goal,live:playing,brief:brief(),raid:brief()?report?.raid:null};
  }
  function summaryKey(){
   return [data.hosts.map(a=>a.id+'-'+a.blocked),data.towns.map(a=>a.id+'-'+a.population+'-'+!!a.attack),
@@ -91,7 +147,7 @@ function install({getGame,show,save,setLive}){
  function readMap(force=false){
   const game=getGame(),now=performance.now();
   if(!data||!game)return;
-  data=snapshot(game);census(game);
+  data=snapshot(game);census(game);updateBrief();
   nav.querySelector('[data-tab="threats"]').classList.toggle('rv-warning',!!data.threats.length||data.towns.some(t=>t.attack));
   const army=data.hosts.find(t=>t.id===forceId);
   if(tracked!=null&&!data.hosts.some(t=>t.id===tracked))watch(null);
@@ -136,7 +192,7 @@ function install({getGame,show,save,setLive}){
   }
   atlas.animate(mapData());
  }
- let data,tab='realm',townId,siteId,forceId,goal,picking,timer,scopeStamp;
+ let data,tab='realm',townId,siteId,forceId,goal,picking,timer,scopeStamp,kingSelected=false;
  const current=()=>tab==='hosts'?data.hosts.find(a=>a.id===forceId):
    tab==='threats'?data.sites.find(s=>s.id===siteId):data.towns.find(s=>s.id===townId);
  const clear=()=>{
@@ -151,10 +207,10 @@ function install({getGame,show,save,setLive}){
  function navigate(key,p,locate=false){
   clear();
   if(key!=='hosts'||p?.id!==tracked)watch(null);
-  tab=key;
+  tab=key;kingSelected=key==='realm'&&p===data.game.king;
   if(key==='hosts')forceId=p?.id;
   else if(key==='threats')siteId=p?.id;
-  else if(p)townId=p.id;
+  else if(p&&!kingSelected)townId=p.id;
   render();
   if(locate&&p)atlas.locate(p);
  }
@@ -188,7 +244,7 @@ function install({getGame,show,save,setLive}){
    requestAnimationFrame(()=>atlas.resize());return;
   }
   if(!pin)return;
-  if(screen.classList.contains('rv-full'))full(false);
+  if(screen.classList.contains('rv-full'))layout('brief');
   const p=pin.target;
   switch(pin.kind){
    case 'town':return navigate(['trade','provinces','build'].includes(tab)?tab:'build',p);
@@ -196,7 +252,7 @@ function install({getGame,show,save,setLive}){
    case 'site':return navigate('threats',p);
    case 'convoy':return navigate('trade',p);
    case 'danger':return navigate('threats',data.sites.find(s=>s.id===p.siteId));
-   case 'king':navigate('realm');return atlas.locate(data.game.king);
+   case 'king':navigate('realm',data.game.king);return atlas.locate(data.game.king);
   }
  }
  const context={
@@ -219,11 +275,17 @@ function install({getGame,show,save,setLive}){
   if(options.length){
    let id=options.find(row=>row[0]===g.fieldArmies?.scope)?.[0]||options[0][0];
    card.append(picker('Dispatch force',options,id,value=>id=value));
-   card.append(button('Dispatch to objective',()=>{
-    if(!ATSFieldArmies.order(g,id,'target',goal))return notify('Target or force unavailable. Check the site and try again.');
+   const breach=goal.kind==='wall';
+   if(goal.kind==='gate'||goal.kind==='cityTurret')card.append(node('p','The band will circle the perimeter and attack from the '+(goal.facing||'nearest')+' side.','rv-note'));
+   if(breach&&goal.climb)card.append(button('Scale this wall',()=>{
+    if(!ATSFieldArmies.order(g,id,'scale',goal))return notify('Select a force with gibbons, capuchins or chimpanzees and a clear climb.');
+    refresh('Climbers sent to '+goal.name+'. Other apes keep their orders.');
+   },'primary'));
+   card.append(button(breach?'Breach this wall':'Dispatch to objective',()=>{
+    if(!ATSFieldArmies.order(g,id,breach?'breach':'target',goal))return notify('Target or force unavailable. Check the site and try again.');
     const message=options.find(row=>row[0]===id)[1]+' → '+goal.name;
     refresh(message);
-   },'primary'));
+   },goal.climb?'':'primary'));
   }else{
    card.append(node('p','No independent field apes available.'),button('Raise a force',()=>navigate('hosts')));
   }
@@ -272,7 +334,7 @@ function install({getGame,show,save,setLive}){
    b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
    if(b.dataset.tab==='threats')b.classList.toggle('rv-warning',!!threats.length||towns.some(t=>t.attack));
   }
-  census(g);stamp=summaryKey();
+  census(g);stamp=summaryKey();updateBrief();
   panel.replaceChildren();panel.scrollTop=0;
   if(tab==='realm')realm(g);
   else if(goal)dispatch(g,p);
@@ -300,9 +362,9 @@ function install({getGame,show,save,setLive}){
   atlas.set(mapData());
  }
  function open(startLive=true){
-  clear();townId=siteId=forceId=null;tab='realm';watch(null);full(false);
+  clear();townId=siteId=forceId=null;tab='realm';kingSelected=false;watch(null);layout('brief');
   lastPaint=lastRead=lastPanel=0;clock(startLive);render();
-  atlas.resize(true);
+  atlas.resize(true);atlas.frameProvince();
  }
  for(const [key,title,path] of tabs){
   const b=button(null,()=>navigate(key,key==='hosts'?data.hosts.find(a=>a.id===forceId):key==='threats'?data.sites.find(s=>s.id===siteId):null));
@@ -313,17 +375,38 @@ function install({getGame,show,save,setLive}){
   b.append(icon,node('span',title));nav.append(b);
  }
  $('rvClock').onclick=toggleClock;
- $('rvTracking').onclick=()=>watch(null);
+ $('rvTracking').onclick=()=>{watch(null);updateBrief()};
+ $('rvFold').onclick=()=>{clear();layout('brief');render();$('rvMap').focus()};
+ $('rvFollow').onclick=()=>{
+  if(!report)return;
+  const {army,subject,raid}=report;
+  if(!army){watch(null);atlas.locate(subject);return}
+  if(tracked===army.id){watch(null);updateBrief();return}
+  navigate('hosts',army);watch(army);
+  atlas.camera.z=Math.max(.76,atlas.camera.z);
+  if(raid&&!playing)clock(true);
+  updateBrief();atlas.redraw();
+ };
+ $('rvOrders').onclick=()=>{
+  const focus=report;
+  layout('desk');
+  if(focus)navigate(focus.action,focus.subject);
+  nav.querySelector('[aria-pressed="true"]')?.focus();
+ };
  $('rvMap').addEventListener('keydown',e=>{
   if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggleClock()}
  });
- $('rvExpand').onclick=()=>full(!screen.classList.contains('rv-full'));
+ $('rvExpand').onclick=()=>layout(screen.classList.contains('rv-full')?'desk':'full');
  $('rvLabels').onclick=()=>{
   atlas.labels=!atlas.labels;
   pressed($('rvLabels'),atlas.labels,atlas.labels?'Hide map labels':'Show map labels');
   atlas.redraw();
  };
  $('rvFit').onclick=()=>{watch(null);atlas.fit()};
+ $('rvNorth').onclick=()=>{
+  const north=atlas.toggleNorth();
+  pressed($('rvNorth'),north,north?'Restore province angle':'Face north');
+ };
  $('rvZoomIn').onclick=()=>atlas.zoom(1.5);
  $('rvZoomOut').onclick=()=>atlas.zoom(1/1.5);
  $('rvCancel').onclick=cancelOrder;
@@ -365,14 +448,15 @@ function install({getGame,show,save,setLive}){
   enter.textContent=enter.disabled?'Ruler View · Grow one village to 100 residents ('+n+'/100)':'Open Ruler View';
  }
  function close(){
-  clear();playing=false;watch(null);panel.replaceChildren();data=null;
+  clear();playing=false;watch(null);panel.replaceChildren();data=report=null;
   atlas.release();pressed($('rvLabels'),true,'Hide map labels');
  }
- const resize=()=>{if(!screen.hidden&&data)atlas.resize(tracked==null)};
+ const resize=()=>{if(!screen.hidden&&data){atlas.resize(tracked==null);if(brief()&&tracked==null)atlas.frameProvince()}};
  window.addEventListener('resize',resize);
  return {open,close,tick,pause,live:()=>playing,overview,updateHud,ready,back(){
-  if(picking||goal)cancelOrder();else if(screen.classList.contains('rv-full'))full(false);else show('play');
+  if(picking||goal)cancelOrder();else if(tracked!=null){watch(null);updateBrief()}
+  else if(!brief())layout('brief');else show('play');
  }};
 }
-window.ATSRuler={install,ready,snapshot};
+window.ATSRuler={install,ready,snapshot,raidReport};
 })();

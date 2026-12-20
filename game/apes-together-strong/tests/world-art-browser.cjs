@@ -8,14 +8,7 @@ const root=path.resolve(__dirname,'..'),output=process.env.QA_ARTIFACT_DIR;
  try{
   const page=await browser.newPage({viewport:{width:1600,height:1100},deviceScaleFactor:1}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setContent('<style>html,body{margin:0;background:#101f1c}canvas{display:block;width:1600px;height:1100px}</style><canvas id="game"></canvas>');
-  const manifest={},sources={},assetRoot=path.join(root,'assets/visual');
-  for(const family of fs.readdirSync(assetRoot).filter(x=>fs.existsSync(path.join(assetRoot,x,'manifest.json')))){
-   manifest[family]=JSON.parse(fs.readFileSync(path.join(assetRoot,family,'manifest.json')));
-   for(const a of manifest[family].atlases)sources[a.id]='data:image/'+path.extname(a.file).slice(1)+';base64,'+fs.readFileSync(path.join(assetRoot,a.file)).toString('base64');
-  }
-  await page.evaluate(b=>window.ATS_VISUAL_BUNDLE=b,{manifest,sources});
-  const build=fs.readFileSync(path.join(root,'build.cjs'),'utf8'),parts=[...build.match(/const parts=\[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(n=>n!=='app'&&!n.endsWith('-ui'));
-  for(const name of parts)await page.addScriptTag({content:fs.readFileSync(path.join(root,name+'.js'),'utf8')});
+  await require('./render-fixture.cjs')(page);
   await page.evaluate(()=>ATSVisualAssets.ready);assert.equal(await page.evaluate(()=>ATSVisualAssets.status),'ready');
   await page.evaluate(()=>{
    window.worldQA={
@@ -78,8 +71,8 @@ const root=path.resolve(__dirname,'..'),output=process.env.QA_ARTIFACT_DIR;
    return{apes:g.apes.length,crossed:g.apes.filter(a=>a.y>b.maxY+18).length,waterEntries:qaCrossing.waterEntries,lanes:lanes.size,moved:g.apes.filter((a,i)=>Math.hypot(a.x-start[i][0],a.y-start[i][1])>50).length,renderPure:pure};
   });assert.equal(arrived.apes,50);assert.ok(arrived.crossed>=45,JSON.stringify(arrived));assert.equal(arrived.waterEntries,0);assert.ok(arrived.lanes>=2);assert.equal(arrived.renderPure,true);await screenshot('world-crossing-far-bank');
   const military=await page.evaluate(()=>{
-   const q=worldQA,g=q.game('military-bases'),w=g.world;let chosen=null;
-   for(let cy=-24;cy<=24&&!chosen;cy++)for(let cx=-24;cx<=24&&!chosen;cx++){const p=w._sitePlan(cx,cy);if(p?.type==='regionalCommand')chosen={p,cx,cy}}
+   const q=worldQA,g=q.game('JUNIPER'),w=g.world;let chosen=null;
+   for(let cy=-24;cy<=24&&!chosen;cy++)for(let cx=-24;cx<=24&&!chosen;cx++){const p=w._sitePlan(cx,cy);if(p?.type==='regionalCommand'&&!p.prisonKind)chosen={p,cx,cy}}
    if(!chosen)throw new Error('No regional command blueprint');w._generateChunk(chosen.cx,chosen.cy);const site=w.sites.get(chosen.p.id);w.ensure(site.x,site.y,1100);g.viewRadius=1100;
    Object.assign(g.king,{x:site.x,y:site.y+(site.extentY||site.radius-74)+160});
    for(let i=0;i<8;i++){const point=g.findOpen(site.x+80+i%4*32,site.y-30+Math.floor(i/4)*35);g.makeHuman(point.x,point.y,site)}

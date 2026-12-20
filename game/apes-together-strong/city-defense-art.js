@@ -109,9 +109,11 @@
     const dir = window.ATSVehicleArt.direction(angle);
     const f = window.ATSVehicleArt.frame('turret-repeater-' + dir.source);
     const im = f && assets?.get(f.atlas), paving = assets?.get('paving');
-    block(c, paving, -24, -24, 48, 48, 0, 10);
-    block(c, paving, -20, -20, 40, 40, 10, 20);
-    block(c, paving, -23, -23, 46, 46, 26, 6);
+    if(!window.ATSFortArt?.turret(c,o,target)){
+      block(c, paving, -24, -24, 48, 48, 0, 10);
+      block(c, paving, -20, -20, 40, 40, 10, 20);
+      block(c, paving, -23, -23, 46, 46, 26, 6);
+    }
     c.save();
     if (dir.mirror) c.scale(-1, 1);
     if (im) {
@@ -145,8 +147,8 @@
       const dx = o.x - king.x, dy = o.y - king.y, belowKing = (dx + dy) * .42;
       if (Math.abs((dx - dy) * .8) < (o.cityFortifiedGate ? 65 : 48) && belowKing > 0 && belowKing < h) c.globalAlpha *= .43;
     }
-    if (o.cityRampart) rampart(c, o);
-    else if (o.cityFortifiedGate) gate(c, o);
+    if (o.cityRampart) {if(!window.ATSFortArt?.wall(this,c,o))rampart(c,o)}
+    else if (o.cityFortifiedGate) {if(!window.ATSFortArt?.gate(this,c,o))gate(c,o)}
     else turret(c, o);
     c.restore();
     if (o.hp > 0 && o.hp < o.maxHp) this.health(c, o.hp / o.maxHp, -h, 30, '#e39771');

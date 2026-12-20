@@ -16,7 +16,7 @@ const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
    const s={id:'open-build-gallery',name:'Circlewood',x:0,y:0,population:1,level:1,radius:100,food:100000,wood:100000,livingFounding:true};g.settlements.push(s);
    g.makeApe(0,10,'settled',s.id);g.refreshSettlements();g.colonies.init(s);window.buildHome=s;
   });
-  if(mobile){await page.locator('#armyDock .army-expand').tap();await page.locator('[data-army-command=build]').tap()}else await page.keyboard.press('b');
+  if(mobile)await page.locator('#mobileSettlementButton').tap();else await page.keyboard.press('b');
   await page.waitForFunction(()=>ATS.screen==='build');
   for(let i=0;i<20;i++)await page.locator('[data-structure=spearTower]').click();
   for(let i=0;i<20;i++)await page.locator('[data-structure=hut]').click();

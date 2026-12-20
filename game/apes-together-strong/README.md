@@ -6,7 +6,8 @@ Grow a village to 100 residents, then tap the crown or press **Shift+M**.
 From the field, the map runs live. Tap **Live** to pause, then **Paused**
 to continue. Space does the same when the map has focus. Opening from the
 council starts paused. The game pauses if the King takes damage in Ruler View
-or the tab loses focus. Select **Field** to return to the King.
+or the tab loses focus. Select the crowned home button to return to the King.
+Open **Orders** from the province map to reveal the command panel.
 
 Each tiny formation represents a field force. Its position follows the actual
 members, its banner matches its color, and the label gives the full count.
@@ -23,7 +24,27 @@ tag button to hide labels. Tap an army on the expanded map to open its orders.
 - **Forces** lets you name, split, merge and command groups independently.
   Choose a force before issuing an order or recalling it in the field.
 - **Threats** shows discovered human sites and lets you send a force to
-  a specific objective.
+  a specific objective. Select the destination gate to approach along the
+  outside of the city. **Watch Raid** follows the actual force. For a direct
+  assault select a wall and choose **Breach this wall**. Timber patches mark
+  weak points. **Scale this wall** sends only the available gibbons,
+  capuchins and chimpanzees up a climbable section. Other troops keep their
+  current orders. An army that is already inside can fight through the streets.
+
+### Portable 2D build
+
+Run `node build.cjs` in this directory to rebuild the repository page.
+For a single file with the optional high-resolution frontier sets included,
+run `node build.cjs --offline path/to/Apes-Together-Strong.html` with an
+existing destination directory. The portable file exceeds the GitHub file size
+limit. Keep it outside the repository. Append `--check` to either command
+to compare the page with its current sources.
+
+The region artwork, buildings, emblems, people and equipment supporting this
+pass are documented in [the art prompt set](assets/visual/province/prompts.json).
+After changing a march or frontier sheet, run `node tools/measure-contacts.cjs`
+with Sharp available, then rebuild. The contact data aligns hands, soles
+and shadows between full and compact sheets.
 
 Each additional village with 100 residents increases the population ceiling
 by 250, up to 2,000. Mobilizing residents preserves capacity. Large campaigns

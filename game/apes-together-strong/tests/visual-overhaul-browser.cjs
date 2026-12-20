@@ -16,10 +16,31 @@ const screenshot = async (page, name) => { if (output) { fs.mkdirSync(output, { 
     await page.goto(url);
     await page.waitForFunction(() => window.ATSVisualAssets?.status === 'ready');
     const assets = await page.evaluate(async () => {
-      const decoded=[];
-      for(const atlas of Object.values(ATSVisualAssets.manifest).flatMap(family=>family.atlases)){
-        await ATSVisualAssets.preload([atlas.id]);const image=ATSVisualAssets.get(atlas.id);
-        decoded.push({id:atlas.id,width:image?.naturalWidth,height:image?.naturalHeight,declaredWidth:atlas.width,declaredHeight:atlas.height});
+      // A compact pose is a window into a shared packed file. Check each
+      // physical atlas once, including the province art and optional sets.
+      const decoded=[],assets=ATSVisualAssets,files=new Map();
+      for(const id of Object.keys(assets.images))files.set(id,{id});
+      for(const family of Object.values(assets.manifest)){
+        for(const a of family.atlases||family.sheets||[]){
+          if(!a.id.endsWith('-compact'))files.set(a.id,a);
+        }
+      }
+      window.previewSheets=[];
+      for(const atlas of files.values()){
+        assets.beginFrame();
+        await assets.preload([atlas.id]);const image=assets.get(atlas.id);
+        if(image){
+          const k=Math.min(360/image.naturalWidth,180/image.naturalHeight);
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.ceil(image.naturalWidth*k);
+          canvas.height=Math.ceil(image.naturalHeight*k);
+          // File-based equipment can be displayed in a canvas even when
+          // exporting that canvas to a data URL would be disallowed.
+          canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+          window.previewSheets.push({id:atlas.id,canvas});
+        }
+        decoded.push({id:atlas.id,width:image?.naturalWidth,height:image?.naturalHeight,
+          declaredWidth:atlas.width,declaredHeight:atlas.height});
       }
       return decoded;
     });
@@ -29,6 +50,21 @@ const screenshot = async (page, name) => { if (output) { fs.mkdirSync(output, { 
       if (atlas.declaredWidth) assert.equal(atlas.width, atlas.declaredWidth);
       if (atlas.declaredHeight) assert.equal(atlas.height, atlas.declaredHeight);
     }
+    const drawn=await page.evaluate(()=>{
+      const grid=document.createElement('div');grid.id='qa-grid';
+      Object.assign(grid.style,{position:'absolute',inset:'0 0 auto',zIndex:99999,background:'#12262a',color:'#eee',
+        display:'grid',gridTemplateColumns:'repeat(4,1fr)',padding:'16px',gap:'12px',font:'13px system-ui'});
+      for (const {id,canvas} of window.previewSheets){
+        const article=document.createElement('article');
+        canvas.style.cssText='display:block;max-width:100%;object-fit:contain;height:158px';
+        article.append(id,canvas);grid.append(article);
+      }
+      grid.style.pointerEvents='none';
+      document.body.append(grid);return grid.childElementCount;
+    });
+    assert.equal(drawn,assets.length);
+    await screenshot(page, 'visual-sprite-gallery');
+    await page.evaluate(()=>{document.getElementById('qa-grid').remove();delete window.previewSheets});
     await screenshot(page, 'visual-menu');
     for (const quality of ['low', 'medium', 'high', 'ultra']) {
       await page.locator('#menuSettings').click();
@@ -151,12 +187,7 @@ const screenshot = async (page, name) => { if (output) { fs.mkdirSync(output, { 
     await screenshot(page, 'visual-cage-contact-grid');
     await page.evaluate(() => document.getElementById('cageReview').remove());
 
-    const gallery = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const cards = await page.evaluate(async () => {const cards=[];for(const a of Object.values(ATSVisualAssets.manifest).flatMap(f=>f.atlases)){await ATSVisualAssets.preload([a.id]);cards.push({id:a.id,source:ATSVisualAssets.get(a.id).src})}return cards});
-    await gallery.setContent('<style>body{margin:28px;background:#12262a;color:#eee;font:16px system-ui}h1{font-size:26px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}article{padding:16px;background:#26383c;border:1px solid #61736c}img{width:100%;height:auto}h2{font-size:16px}</style><h1>Apes Together Strong — original sprite atlas review</h1><div class="grid"></div>');
-    await gallery.evaluate(cards => { for (const card of cards) { const article = document.createElement('article'), label = document.createElement('h2'), image = document.createElement('img'); label.textContent = card.id; image.src = card.source; article.append(label, image); document.querySelector('.grid').append(article); } }, cards);
-    await gallery.waitForFunction(() => [...document.images].every(image => image.complete && image.naturalWidth));
-    await screenshot(gallery, 'visual-sprite-gallery');
+    await page.close();
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     mobile.on('pageerror', e => errors.push(e.message));

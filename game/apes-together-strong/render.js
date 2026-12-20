@@ -39,26 +39,58 @@ class ATSRenderer {
  this.crowdResolution=!!game.performance?.crowdPressure&&(game.apes?.length||0)>=120;this.detailLevel=clamp(Math.max(game.performance?.qualityLevel||0,this.graphicsProfile?.detailFloor||0),0,5);if(this.dpr!==this.desiredDpr())this.resize();const c=this.ctx;this.time=game.time||this.time+dt;this.actorSpriteBudget=8;if(game.world!==this.lastWorld){this.floorCache.clear();this.lightCache.clear();this.groundChunks.clear();this.groundPixels=0;this.entryPool.length=0;this.mapTerrain=null;this.lastWorld=game.world;this.camera.x=game.king.x;this.camera.y=game.king.y;}
  const king=game.king,world=game.world,view=game.viewRadius||760;const smooth=1-Math.exp(-Math.min(dt,.08)*7);const focus=this.camera.armyFocus&&game.siege?.selected.length?this.camera.armyFocus:king;this.camera.x=lerp(this.camera.x,focus.x,smooth);this.camera.y=lerp(this.camera.y,focus.y,smooth);this.camera.zoom=clamp(this.camera.zoom,.38,1.8);
  this.shake=Math.max(this.shake,clamp(game.cannonShake||0,0,15));c.setTransform(this.dpr,0,0,this.dpr,0,0);c.fillStyle='#071216';c.fillRect(0,0,this.w,this.h);c.save();if(this.shake>0){if(!this.reducedMotion)c.translate((Math.random()-.5)*this.shake,(Math.random()-.5)*this.shake);this.shake=Math.max(0,this.shake-dt*35);}
+ this._castBudget=6;this._edgeBudget=this.busyScene?2:4;
+ if(!this.busyScene||this.w>(view+30)*1.5*this.camera.zoom||this.h>(view+30)*.8*this.camera.zoom)window.ATSBattlefield?.canopyEdge(this,c);
  this.drawGround(world,king,view);
  if(this.drawSettlementGround)this.drawSettlementGround(game,view);
+ window.ATSCompoundArt?.ground(this,game,view);
  const kp=this.project(king.x,king.y);this.glow(c,kp.x,kp.y-30,500*this.camera.zoom,'108,174,181',.07);
  const lights=game.getLights?game.getLights():[];this.drawLights(world,lights,game);
  this.useApeAtlas=(game.apes||[]).length>(this.quality==='low'?30:70);this.useHumanAtlas=(game.humans||[]).length>35;if(this.drawCorpses)this.drawCorpses(game);
  const entries=this.drawEntries||(this.drawEntries=[]);entries.length=0;let visibleActors=1;const objects=world.getObjects(king.x,king.y,view+170)||[];
- const add=(type,a,p,dist=0)=>{const i=entries.length,e=this.entryPool[i]||(this.entryPool[i]={p:{x:0,y:0}});const wall=(type==='ape'||type==='king'||type==='human')&&world.objects?.get(a.onWallId||a.climbingWallId||a.palisadeClimb?.wallId);e.depth=wall?Math.max(p.y,this.project(wall.x,wall.y).y+.2):p.y;
+ const add=(type,a,p,dist=0)=>{const i=entries.length,e=this.entryPool[i]||(this.entryPool[i]={p:{x:0,y:0}});const wall=(type==='ape'||type==='king'||type==='human')&&world.objects?.get(a.onWallId||a.climbingWallId||a.palisadeClimb?.wallId);e.depth=p.y;
+ if(wall){
+   const wallY=this.project(wall.x,wall.y).y;
+   // Once the climber goes over the far edge, let the parapet mask
+   // the legs and then the body. Keep the mantle visible on the lip.
+   const over=!!a.onWallId||a.palisadeClimb||a.siegeTransition?.stairs;
+   const axis=(wall.w||20)<(wall.h||20)?'x':'y';
+   const near=a[axis]>=wall[axis]-(axis==='x'?wall.w:wall.h)*.31;
+   e.depth=near||over?Math.max(p.y,wallY+.2):Math.min(p.y,wallY-.2);
+ }
  // A crossing can straddle two overlapping panels with different draw depths.
  // Lift only the sorting key. The actual feet stay on the simulated trajectory.
  if(a.palisadeClimb?.wallIds)for(const id of a.palisadeClimb.wallIds){
    const panel=world.objects?.get(id);if(panel)e.depth=Math.max(e.depth,this.project(panel.x,panel.y).y+.2);
  }
- e.type=type;e.a=a;e.p.x=p.x;e.p.y=p.y;e.dist=dist;entries.push(e);};
+ e.type=type;e.a=a;e.terrainPose=null;e.p.x=p.x;e.p.y=p.y;e.dist=dist;entries.push(e);};
  for(const o of objects){if(o.hiddenRender||o.type==='rock'&&o.dead&&o.clearedBy||o.type==='tree'&&o.dead&&!o.clearedBy)continue;const dx=o.x-king.x,dy=o.y-king.y,d2=dx*dx+dy*dy;if(d2>(view+70)**2)continue;const p=this.project(o.x,o.y);if(this.visible(p,240*this.camera.zoom))add('object',o,p,d2>view*view*.64?Math.sqrt(d2):0);}
  for(const s of game.settlements||[]){const dx=s.x-king.x,dy=s.y-king.y;if(dx*dx+dy*dy<(view+(s.radius||300))**2){const p=this.project(s.x,s.y);if(this.visible(p,(s.radius||300)*this.camera.zoom+100))add('settlement',s,p);for(const hut of s.huts||[]){const hp=this.project(hut.x,hut.y);if(this.visible(hp,65*this.camera.zoom))add('hut',hut,hp);}}}
  for(const s of game.settlements||[]){if(Math.hypot(s.x-king.x,s.y-king.y)>view+(s.radius||300))continue;const structureIds=this.structureIds||(this.structureIds=new Set()),hutIds=this.hutIds||(this.hutIds=new Set());structureIds.clear();hutIds.clear();for(const hut of s.huts||[])hutIds.add(hut.id);for(const collection of [s.structures||[],s.facilities||[]])for(const structure of collection){if(structureIds.has(structure.id)||structure.kind==='lodge'||structure.kind==='barrier'||structure.kind==='lookout'&&world.objects?.has(structure.id))continue;structureIds.add(structure.id);const p=this.project(structure.x,structure.y);if(this.visible(p,(structure.kind==='spearTower'||structure.kind==='spearBattery'||structure.kind==='spearBallista'?185:110)*this.camera.zoom))add('settlementProp',structure,p);}for(const project of s.projects||[]){if(project.awaitingPlot)continue;if(hutIds.has(project.structureId)||hutIds.has(project.id))continue;const p=this.project(project.x,project.y);if(this.visible(p,95*this.camera.zoom))add('construction',project,p);}}
  for(const [type,actors,padding]of [['ape',game.apes||[],95],['human',game.humans||[],100],['vehicle',game.vehicles||[],230]])for(const a of actors){if(a.hp<=0)continue;const dx=a.x-king.x,dy=a.y-king.y;if(dx*dx+dy*dy>(view+padding)**2)continue;const p=this.renderPoint(a);if(this.visible(p,(padding+(a.wallClimbHeight||0))*this.camera.zoom)){add(type,a,p);visibleActors++;}}
- add('king',king,kp);entries.at(-1).depth+=.1;entries.sort((a,b)=>a.depth-b.depth);
- for(const e of entries){c.save();c.translate(e.p.x,e.p.y);c.scale(this.camera.zoom,this.camera.zoom);if(e.dist>view*.8)c.globalAlpha=clamp((view+70-e.dist)/(view*.2+70),0,1);
- if(e.type==='object'){if(e.a.type==='tree'){const dx=Math.abs(e.p.x-kp.x),dy=e.p.y-kp.y;if(dx<70*this.camera.zoom&&dy>0&&dy<150*this.camera.zoom)c.globalAlpha*=.38;}this.drawObject(c,e.a);}
+ add('king',king,kp);entries.at(-1).depth+=.1;
+ window.ATSUnderstory?.prepare(this,game,king,view,entries,add,dt);
+ entries.sort((a,b)=>a.depth-b.depth);
+ // In dense columns most adjacent depth entries only change the actor
+ // transform. Preserve canvas state once per run, without reordering trees,
+ // weapons, opaque walls, wading units or the King.
+ const base=this.useApeAtlas&&this.drawMarcher&&this.marchReady?.()&&c.getTransform?.();
+ const z=this.camera.zoom;
+ let marching=false;
+ for(const e of entries){
+  if(base&&e.type==='ape'&&!e.terrainPose?.sea&&this.plainMarcher(e.a)){
+   if(!marching){c.save();marching=true}
+   c.setTransform(base.a*z,base.b*z,base.c*z,base.d*z,
+    base.a*e.p.x+base.c*e.p.y+base.e,base.b*e.p.x+base.d*e.p.y+base.f);
+   c.globalAlpha=e.dist>view*.8?clamp((view+70-e.dist)/(view*.2+70),0,1):1;
+   if(e.terrainPose)window.ATSUnderstory.before(c,e);
+   if(this.drawMarcher(c,e.a,true))continue;
+  }
+  if(marching){c.restore();marching=false}
+  c.save();c.translate(e.p.x,e.p.y);c.scale(this.camera.zoom,this.camera.zoom);if(e.dist>view*.8)c.globalAlpha=clamp((view+70-e.dist)/(view*.2+70),0,1);
+ if(e.terrainPose)window.ATSUnderstory.before(c,e);
+ if(e.type==='understory')window.ATSUnderstory.draw(this,c,e.a);
+ else if(e.type==='object'){if(e.a.type==='tree'){const dx=Math.abs(e.p.x-kp.x),dy=e.p.y-kp.y;if(dx<70*this.camera.zoom&&dy>0&&dy<150*this.camera.zoom)c.globalAlpha*=.38;}this.drawObject(c,e.a);}
  else if(e.type==='settlement')this.drawSettlement(c,e.a);
  else if(e.type==='hut')this.drawHut(c,e.a);
  else if(e.type==='settlementProp')this.drawSettlementProp(c,e.a);
@@ -66,7 +98,12 @@ class ATSRenderer {
  else if(e.type==='human'&&this.useHumanAtlas&&this.drawHumanSprite&&!(e.a.hitTimer>0)&&!(e.a.animation&&this.time<e.a.animation.start+e.a.animation.duration)&&e.a.state!=='radio')this.drawHumanSprite(c,e.a);else if(e.type==='human')this.drawHuman(c,e.a);
  else if(e.type==='vehicle')this.drawVehicle(c,e.a);
  else if(e.type==='ape'&&this.useApeAtlas&&!e.a.palisadeClimb&&!e.a.blastReaction&&!(e.a.attackTimer>0)&&!(e.a.hitTimer>0)&&!e.a.carrying&&!(e.a.climbUntil>this.time)&&!e.a.climbingWallId&&!e.a.onWallId&&!(e.a.wallClimbUntil>this.time)&&!(e.a.staggerUntil>this.time)&&!(e.a.knockbackUntil>this.time))this.drawApeSprite(c,e.a);else this.drawApe(c,e.a,e.type==='king',game.exposure||0);
- c.restore();}this.entryPool.length=entries.length;
+ if(e.terrainPose?.sea)window.ATSUnderstory.after(this,c,e);
+ c.restore();}
+ if(marching)c.restore();
+ this.entryPool.length=entries.length;
+ window.ATSBridgeArt?.foreground(this,c,world,entries);
+ window.ATSUnderstory?.canopy?.(this,c);
  for(const h of game.helis||[]){const dx=h.x-king.x,dy=h.y-king.y;if(h.hp<=0||dx*dx+dy*dy>(view+200)**2||!this.visible(this.renderPoint(h,125),200*this.camera.zoom))continue;this.drawHeli(c,h);visibleActors++;}if(game.performance?.counters)game.performance.counters.visibleActors=visibleActors;
  if(this.drawThreats)this.drawThreats(game);this.drawBullets(c,game.bullets||[]);if(this.drawSpears)this.drawSpears(game);if(this.drawSiege)this.drawSiege(game);this.drawEffects(c,game.effects||[]);this.drawAtmosphere(c,king,view,game);
  c.restore();if(this.callPreview)this.drawCallPreview(game);if(this.findSettlements)this.drawSettlementGuides(game);}
@@ -257,6 +294,7 @@ class ATSRenderer {
   if(king){line(c,-11,-33,10,-33,'#ac925b',2);ellipse(c,2,-33,2.2,2.7,'#8cb9b1');this.drawCrown(c,1,hy-hr+1,1.05);if(a.hp<a.maxHp*.25)line(c,9,hy+4,11,hy+8,'#bd8f72',1.5)}c.restore();
  }
  drawApe(c,a,king=false,exposure=0){
+  if(king&&a.hp>0&&!a.palisadeClimb&&!a.blastReaction)window.ATSBattlefield?.crownRing(c,this);
   const painted=!!this.usesPaintedPrimate?.(a,king),phase=painted?0:a.phase??hash(idHash(a.id))*TAU,young=a.state==='young'||a.age!=null&&a.age<20,size=king?1.36:young?.63:a.state==='scout'?1.1:.95,flip=Math.cos(a.dir||0)<-.15?-1:1,walk=painted||this.reducedMotion?0:a.moving?Math.sin(this.time*this.primateTempo(a)+phase):Math.sin(this.time*1.8+phase)*.1,progress=a.animation?clamp((this.time-a.animation.start)/(a.animation.duration||.3),0,1):.5,attack=(a.attackTimer||0)>0?(this.reducedMotion?6:Math.sin(Math.PI*progress)*14):0;
   if(!painted&&!a.palisadeClimb)ellipse(c,0,2,king?24:young?11:17,king?8:young?4:6,'rgba(0,5,8,.4)');if(king&&exposure>.1)ellipse(c,0,0,26,10,`rgba(220,91,53,${exposure*.2})`);
   if(!king&&(this.quality==='low'||this.camera.zoom<.65)&&!attack){c.save();c.scale(flip,1);this.drawApeMini(c,0,0,size,a);c.restore()}else {c.save();c.scale(size*flip,size);this.drawPrimateGeometry(c,a,{king,young,walk,attack,pose:a.animation?.kind,progress,mini:this.detailLevel>=3});c.restore()}
@@ -295,8 +333,10 @@ class ATSRenderer {
  else if(e.type==='muzzle'){this.glow(c,0,-22,34,'255,194,92',.7);path(c,[[0,-22],[11,-34],[8,-24],[22,-22],[9,-19],[12,-11]],'#ffe5a1');}
  else if(e.type==='smoke'){ellipse(c,Math.sin(t*5)*8+(this.reducedMotion?0:(this.campaignWeather?.wind||0)*t*22),-t*45,12+t*22,10+t*20,'rgba(109,120,112,.3)');}
  else{const col=e.color|| (e.type==='hit'?'#e3ac7e':'#b8ba8e'),particles=distant&&this.detailLevel>=1?4:7;for(let i=0;i<particles;i++){const a=i/particles*TAU+t;const d=8+t*28;line(c,Math.cos(a)*d*.55,Math.sin(a)*d*.35-17,Math.cos(a)*d,Math.sin(a)*d*.65-17,col,2*(1-t)+1);}}c.restore();}}
- drawAtmosphere(c,king,view,game){const p=this.project(king.x,king.y);c.save();c.translate(p.x,p.y);c.scale(1,.68);const r=view*.88*this.camera.zoom,g=c.createRadialGradient(0,0,r*.45,0,0,r);g.addColorStop(0,'rgba(5,14,18,0)');g.addColorStop(.75,'rgba(5,14,18,.15)');g.addColorStop(1,'rgba(5,14,18,.92)');c.fillStyle=g;c.fillRect(-this.w*2,-this.h*3,this.w*4,this.h*6);c.restore();
+ drawAtmosphere(c,king,view,game){if(window.ATSBattlefield)window.ATSBattlefield.atmosphere(this,c,view,king);
+ else{const p=this.project(king.x,king.y);c.save();c.translate(p.x,p.y);c.scale(1,.68);const r=view*.88*this.camera.zoom,g=c.createRadialGradient(0,0,r*.45,0,0,r);g.addColorStop(0,'rgba(5,14,18,0)');g.addColorStop(.75,'rgba(5,14,18,.15)');g.addColorStop(1,'rgba(5,14,18,.92)');c.fillStyle=g;c.fillRect(-this.w*2,-this.h*3,this.w*4,this.h*6);c.restore();
  const vign=c.createRadialGradient(this.w*.5,this.h*.5,Math.min(this.w,this.h)*.3,this.w*.5,this.h*.5,Math.max(this.w,this.h)*.75);vign.addColorStop(0,'rgba(2,8,13,0)');vign.addColorStop(1,'rgba(2,8,13,.72)');c.fillStyle=vign;c.fillRect(0,0,this.w,this.h);
+ }
  for(let i=0;i<(this.quality==='low'||this.reducedMotion?6:18);i++){const xx=(hash(i,7)*this.w+Math.sin(this.time*.09+i)*26)%this.w,yy=hash(i,13)*this.h+Math.sin(this.time*.15+i)*12;c.globalAlpha=.14+.12*Math.sin(this.time*.8+i);ellipse(c,xx,yy,hash(i,9)>.8?1.8:1,.7,'#b8c5a0');}c.globalAlpha=1;
  if(king.hp>0&&king.maxHp&&king.hp/king.maxHp<.3){const wound=c.createRadialGradient(this.w/2,this.h/2,Math.min(this.w,this.h)*.4,this.w/2,this.h/2,Math.max(this.w,this.h)*.7);wound.addColorStop(0,'rgba(120,23,19,0)');wound.addColorStop(1,`rgba(165,43,29,${.22+Math.sin(this.time*4)*.06})`);c.fillStyle=wound;c.fillRect(0,0,this.w,this.h);}}
  drawMenu(time=0){if(this.reducedMotion)time=0;const c=this.ctx;this.time=time;c.setTransform(this.dpr,0,0,this.dpr,0,0);const g=c.createLinearGradient(0,0,0,this.h);g.addColorStop(0,'#102b34');g.addColorStop(.65,'#122c2d');g.addColorStop(1,'#071417');c.fillStyle=g;c.fillRect(0,0,this.w,this.h);const moonX=this.w*.76,moonY=this.h*.2;this.glow(c,moonX,moonY,180,'122,177,183',.12);ellipse(c,moonX,moonY,21,21,'#acc4b8');ellipse(c,moonX+8,moonY-5,19,19,'#193942');

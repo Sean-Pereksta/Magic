@@ -213,3 +213,128 @@
  #ruler .rv-force-choice{gap:4px}
  #ruler .rv-force-choice button{padding:6px}
 }
+
+/* PROVINCE_PANEL */
+/* The report, hidden-order view and order desk share one live canvas. */
+#ruler{
+ --atlas-gold:#ffda87;--atlas-edge:#725635;--atlas-muted:#d5c69e;
+ --wood:linear-gradient(175deg,#49321e,#241910 60%,#1b130e);
+ --rim:inset 0 1px 0 #ffe7a9aa,inset 0 0 0 2px #50331a,0 2px 5px #140a05bb;
+ background:#20180f;color:#fff0d3;
+}
+#ruler .rv-header{background:var(--wood);border-color:#b48a47}
+#ruler h2{font:650 26px/1.1 'Segoe UI',sans-serif;color:#fff0cd;text-shadow:0 2px 2px #100802}
+#ruler #rvCensus{color:#e5cca2}
+#ruler .rv-head-actions>button,#ruler #rvTools button,#ruler #rvZoom button,#ruler #rvTracking,
+#ruler #rvFold,#ruler #rvOrder,#ruler #rvNotice{
+ background:var(--wood);border:1px solid #d2a151;color:#f9dda1;box-shadow:var(--rim)
+}
+#ruler #rvLegacy{display:flex;align-items:center;gap:6px}
+#rvLegacy svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#ruler #rvLeave{border:2px solid #f3c267;border-radius:50%;width:50px;height:50px;display:grid;place-content:center;background:radial-gradient(#412e1d,#181009)}
+#rvLeave svg{width:30px;height:33px;fill:#efbf5c;filter:drop-shadow(0 1px 1px #000)}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) .rv-header{
+ position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));
+ z-index:2;pointer-events:none;border:0;padding:0;background:none;align-items:flex-start
+}
+#ruler .rv-head-actions{pointer-events:auto}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) .rv-plaque{
+ background:var(--kingdom-panel) center/100% 100% no-repeat;
+ padding:10px 41px 12px;filter:drop-shadow(0 4px 4px #100903aa);text-align:center
+}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) h2{font-size:clamp(22px,2.2vw,35px)}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvCensus{font-size:12px;line-height:1.15}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvLeave{width:clamp(50px,4.6vw,72px);height:clamp(50px,4.6vw,72px)}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvLeave svg{width:clamp(26px,2.7vw,41px);height:clamp(29px,3vw,47px)}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvStage{grid-column:1/-1;grid-row:1/-1}
+#ruler #rvMap:focus{outline:none}
+#ruler #rvMap:focus-visible{outline:1px solid #dfb26075;outline-offset:-1px}
+#ruler #rvTools,#ruler #rvZoom{display:flex;flex-direction:column;gap:4px;right:12px;left:auto;top:15px}
+#ruler #rvTools{top:162px}
+#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvZoom{top:94px}
+#ruler:is(.rv-brief,.rv-full) #rvTools{top:240px}
+#ruler #rvTools button,#ruler #rvZoom button{border-radius:50%;height:44px;min-height:44px;width:44px;opacity:.94}
+#ruler #rvTools button[aria-pressed=true]{background:linear-gradient(#70512b,#412b16);color:#ffeaac}
+#ruler #rvKey,#ruler.rv-picking #rvTools{display:none}
+#ruler #rvDesk{background:linear-gradient(108deg,#2c2015,#15110f);border-color:#bd914c;z-index:1}
+#ruler #rvNav{background:#22180e;flex:none}
+#ruler #rvNav button{color:#dbc69f}
+#ruler #rvNav button[aria-pressed=true]{color:#ffe9b1;background:#52391f}
+#ruler #rvPanel{flex:1;min-height:0;scrollbar-color:#916c3d transparent}
+#ruler #rvPanel :is(button,select,input:not([type=range],[type=checkbox])){background:#302519;color:#ffedcd;border-color:#866441}
+#ruler #rvPanel .rv-card{background:#342619;border-color:#725635}
+#ruler #rvPanel button.rv-entry{background:#473620;border:0;border-left:3px solid #d5a861}
+#ruler #rvPanel button.danger{background:#4a261d;border-left-color:#fe9164}
+#ruler #rvPanel .rv-entry span{color:#dfccad}
+#ruler #rvPanel button.primary{background:linear-gradient(#506f25,#2e490f);border-color:#e6bc6b;color:#fff7d8}
+#ruler #rvFold{flex:none;min-height:44px;margin:5px 10px 10px}
+#rvBrief,#ruler.rv-brief :is(#rvNav,#rvPanel,#rvFold){display:none}
+#ruler.rv-brief #rvDesk{
+ position:absolute;left:max(8px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
+ width:min(clamp(390px,36vw,590px),calc(100% - 16px));border:0;background:none;box-shadow:none;
+ filter:drop-shadow(0 4px 5px #120a03ad)
+}
+#ruler.rv-brief #rvBrief{
+ display:flex;gap:3.4%;background:var(--kingdom-panel) center/100% 100% no-repeat;
+ padding:4.1% 5.4% 4.7% 4.2%;align-items:center;font:600 clamp(16px,1.28vw,22px)/1.25 'Segoe UI',sans-serif;
+ color:#ffefcc;text-shadow:0 2px 2px #060300
+}
+#rvPortrait{display:block;width:31%;height:auto;filter:drop-shadow(0 3px 3px #010100cc)}
+.rv-caption{flex:1;min-width:0}
+#rvCommander,#rvMission,#rvCount{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+#rvCommander{font-size:.91em;border-bottom:1px solid #eac27783;margin-bottom:4px;padding-bottom:3px}
+#rvMission{font:650 1.44em/1.18 'Segoe UI',sans-serif;margin:0;color:#fff1d4}
+#rvCount{margin-top:4px}
+.rv-decisions{display:flex;gap:5%;margin-top:6%}
+#ruler .rv-decisions button{
+ min-height:clamp(44px,3.45vw,56px);flex:1 0 auto;padding:4px 12px;border:2px solid #dfb05b;border-radius:9px;
+ background:linear-gradient(#463523,#241c12);color:#fff0cd;font:650 1.02em/1.07 'Segoe UI',sans-serif;
+ box-shadow:var(--rim);text-shadow:0 2px 2px #130e09
+}
+#ruler .rv-decisions #rvFollow{background:linear-gradient(#548324,#234607 83%);border-color:#f4c96b;flex-grow:2}
+#ruler #rvTracking{max-width:42%;top:14px;z-index:1}
+#ruler:is(.rv-brief,.rv-full) #rvNotice{bottom:20px;left:auto;right:12px;max-width:53%;transform:none}
+#ruler #rvOrder{z-index:3}
+#ruler button:is(:hover,:focus-visible):enabled{filter:brightness(1.25)}
+@media(max-width:900px){
+ #ruler .rv-head-actions{gap:5px}
+ #ruler #rvTracking{max-width:36%;top:80px}
+ #ruler #rvLegacy span{display:none}
+ #ruler #rvLegacy{width:44px;justify-content:center}
+ #ruler #rvZoom,#ruler #rvTools{right:7px}
+ #ruler:is(.rv-brief,.rv-full,.rv-picking) #rvZoom{top:76px}
+ #ruler:is(.rv-brief,.rv-full) #rvTools{top:221px}
+}
+@media(max-width:600px){
+ #ruler .rv-header{padding:5px}
+ #ruler h2,#ruler:is(.rv-brief,.rv-full,.rv-picking) h2{font-size:clamp(16px,4.6vw,22px)}
+ #ruler:is(.rv-brief,.rv-full,.rv-picking) .rv-plaque{padding:9px 18px 10px}
+ #ruler #rvClock{min-width:44px;width:44px}
+ #ruler #rvClock #rvTimeState{display:none}
+ #ruler #rvClock svg{width:16px}
+ #ruler .rv-head-actions{gap:3px}
+ #ruler #rvCensus,#ruler:is(.rv-brief,.rv-full,.rv-picking) #rvCensus{font-size:clamp(8px,2.35vw,11px)}
+ #ruler.rv-brief #rvBrief{font-size:clamp(13px,4vw,16px);padding:4.6% 5.8% 5% 4%}
+ #ruler.rv-brief #rvDesk{width:calc(100% - 12px);left:6px;bottom:max(5px,env(safe-area-inset-bottom))}
+ #ruler .rv-decisions button{padding:4px 6px;font-size:1em}
+ #ruler #rvTracking{left:9px;transform:none;max-width:calc(100% - 80px);top:74px}
+ #ruler:is(.rv-brief,.rv-full) #rvNotice{bottom:190px;max-width:calc(100% - 24px)}
+ #ruler #rvFold{margin:1px 6px 5px}
+}
+@media(max-height:560px){
+ #ruler.rv-brief #rvDesk{width:min(315px,calc(100% - 80px))}
+ #ruler.rv-brief #rvBrief{font-size:12px}
+ #ruler #rvTools,#ruler:is(.rv-brief,.rv-full) #rvTools{top:auto;bottom:8px;flex-direction:row}
+ #ruler #rvTracking{top:70px}
+ #ruler .rv-decisions button{padding:3px 6px}
+ #ruler #rvFold{margin:1px 6px 4px}
+}
+
+#ruler #rvNorth svg{width:24px;height:24px;stroke:none}
+#rvNorth[aria-pressed=false] svg{transform:rotate(-1.26rad)}
+#rvNorth[aria-pressed=true] svg{transform:none}
+@media(max-height:440px){
+ #ruler #rvTools{top:auto;bottom:6px;flex-direction:row}
+ #ruler #rvZoom{flex-direction:row;top:5px}
+ #ruler:is(.rv-brief,.rv-full,.rv-picking) #rvZoom{top:64px}
+}

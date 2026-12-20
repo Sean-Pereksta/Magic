@@ -1438,7 +1438,7 @@
         const t = this.terrain(x, y);
         const road = this._roadInfo(x, y);
         if (x * x + y * y < 172 * 172 || t.water || t.bridge || road.dx < 52 || road.dy < 52 || this.crossingAt(x, y, 102)) continue;
-        if (nearbySites.some(s => s.military ? Math.abs(x - s.x) < (s.footprintX || s.radius) + 23 && Math.abs(y - s.y) < (s.footprintY || s.radius) + 23
+        if (nearbySites.some(s => s.military || s.boroughBlocks ? Math.abs(x - s.x) < (s.footprintX || s.radius) + 23 && Math.abs(y - s.y) < (s.footprintY || s.radius) + 23
           : dist2(x, y, s.x, s.y) < (s.radius + 23) ** 2)) continue;
         if(nearbySites.some(s=>(s.approach||[]).some((a,index,points)=>{if(!index)return false;const b=points[index-1],dx=b.x-a.x,dy=b.y-a.y,t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);return dist2(x,y,a.x+t*dx,a.y+t*dy)<(s.military?64:32)**2})))continue;
         if (occupied.some(o => dist2(x, y, o.x, o.y) < 45 * 45)) continue;

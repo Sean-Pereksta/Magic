@@ -1,4 +1,4 @@
-/* A north-up miniature of the explored world. The surface is sampled from
+/* An upright miniature of the explored world. The surface is sampled from
    deterministic terrain only. No object queries or chunk loads during a pan. */
 (()=>{
 'use strict';
@@ -7,7 +7,12 @@ const land={
  forest:[60,106,68],farmland:[143,137,70],rocky:[90,105,92],
  wetland:[44,99,90],ruins:[119,111,84]
 };
-const trees=['oak','conifer','fig','ancient','oak','conifer'];
+const artSet=window.ATSProvinceArt;
+function jitter(x,y,s=0){
+ let v=Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(s,83492791);
+ v=Math.imul(v^v>>>16,0x7feb352d);v=Math.imul(v^v>>>15,0x846ca68b);
+ return ((v^v>>>16)>>>0)/4294967296;
+}
 const posts={
  communications:'radio',research:'control',experimental:'control',transport:'garage',
  logging:'tent',hunter:'tent',checkpoint:'guardhouse',prison:'prison',detention:'prison',
@@ -33,7 +38,7 @@ function art(name){
 class Landscape {
  constructor(){this.reset()}
  reset(){
-  this.sprites=new Map();this.pattern=null;this.raster=null;
+  this.sprites=new Map();this.raster=null;
  }
  // Reduce the original 512-pixel paintings once so the smallest canopies
  // and rooflines keep their shapes on both standard and high DPI screens.
@@ -63,49 +68,80 @@ class Landscape {
   c.fillStyle='#183831';c.fillRect(0,0,atlas.w,atlas.h);
   c.imageSmoothingEnabled=true;
   c.drawImage(raster,x0+left*step,y0+top*step,cols*step,rows*step);
-  if(!this.pattern){
-   const source=art('meadow');
-   if(source){
-    const im=tile(192);
-    im.getContext('2d').drawImage(source.im,...source.rect,0,0,192,192);
-    this.pattern=c.createPattern(im,'repeat');
-   }
-  }
-  if(this.pattern){
-   const u=clamp(step*5,80,256);
-   c.save();c.translate(x0%u,y0%u);c.scale(u/192,u/192);
-   c.globalAlpha=.26;c.fillStyle=this.pattern;
-   c.fillRect(-192,-192,atlas.w*192/u+384,atlas.h*192/u+384);c.restore();
-  }
+  // A common anchored tree line ties the cells together. Preserve the
+  // distribution of rocky, marshy and open districts under the canopy.
+  // The texture's tree line always grows upward, even with a rotated map.
+  const cs=Math.cos(this.bearing),sn=Math.sin(this.bearing);
+  const dx=x0-atlas.w/2,dy=y0-atlas.h/2;
+  c.save();c.translate(atlas.w/2,atlas.h/2);c.rotate(-this.bearing);
+  const side=Math.max(atlas.w,atlas.h)*1.42;
+  c.translate(-side/2,-side/2);
+  artSet?.texture(c,'jungle',dx*cs-dy*sn+side/2,dx*sn+dy*cs+side/2,side,side,clamp(step*10,470,1150),.9);
+  c.restore();
+  c.globalAlpha=.13;c.drawImage(raster,x0+left*step,y0+top*step,cols*step,rows*step);
+  c.globalAlpha=1;
  }
- relief(c,visible,x0,y0,step){
+ scenery(c,name,x,y,w,h,anchor){
+  if(!artSet)return false;
+  c.save();c.translate(x,y);c.rotate(-this.bearing);
+  const drawn=artSet.draw(c,name,0,0,w,h,anchor);c.restore();return drawn;
+ }
+ relief(c,atlas,visible,x0,y0,step){
   if(step<5)return;
+  const scale=clamp(step,10,165),world=atlas.owner,plants=[];
+  const cs=Math.cos(this.bearing),sn=Math.sin(this.bearing);
+  // Sample in world space. Sort from back to front in camera space, even
+  // when the user switches bearings. A road never sprouts from a trunk.
+  const plant=(name,x,y,w,h,base=.89)=>{
+   plants.push({name,x,y,w,h,base,depth:x*sn+y*cs});
+  };
   for(const p of visible){
-   const x=x0+p.x*step,y=y0+p.y*step,b=p.biome;
-   let seed=p.seed;
-   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-   if(b==='farmland'&&step>=12&&p.seed%3){
-    c.save();c.translate(x+step*.5,y+step*.5);c.rotate((p.seed%5-2)*.075);
-    c.fillStyle=p.seed%2?'#d8af5a38':'#69783777';
-    c.fillRect(-step*.45,-step*.43,.9*step,.86*step);
-    c.fillStyle='#463c203e';
-    for(let i=0;i<6;i++)c.fillRect(-step*.38,step*(i*.136-.36),step*.76,step*.042);
+   const x=x0+(p.x+.5)*step,y=y0+(p.y+.56)*step,b=p.biome;
+   const n=jitter(p.x,p.y,12),m=jitter(p.x,p.y,3);
+   if(b==='farmland'&&step>=22&&n>.47){
+    c.save();c.translate(x,y);c.rotate((m-.45)*.5);
+    c.fillStyle='#a2a23b29';c.fillRect(-step*.45,-step*.32,.9*step,.64*step);
+    c.fillStyle='#45380e1e';
+    for(let i=0;i<7;i++)c.fillRect(-step*.42,step*(i*.09-.29),step*.84,step*.035);
     c.restore();
    }
-   // Larger scales add fine detail without changing the position of the
-   // first grove. Sparse cells break up forest into glades and ridges.
-   const density=b==='forest'?1:b==='wetland'?.62:b==='rocky'?.75:.19;
-   const budget=clamp(step*step/315,.075,38)*density*(.25+(seed&255)/164);
-   const n=Math.floor(budget+rand());
-   for(let i=0;i<n;i++){
-    const u=rand(),v=rand(),size=clamp(step*.64,7,32)*(.66+rand()*.65);
-    const name=b==='rocky'&&rand()<.76?'mossRock':b==='ruins'&&rand()<.72?'rubble':
-      b==='wetland'&&rand()<.6?'fern':trees[Math.floor(rand()*trees.length)];
-    const im=this.sprite(name);
-    if(!im)continue;
-    const px=x+u*step,py=y+v*step;
-    c.drawImage(im,px-size*.5,py-size*.62,size,size);
+   const road=world._roadInfo?.((p.x+.5)*atlas.cell,(p.y+.56)*atlas.cell);
+   if(((b==='rocky'&&n>.76)||(b!=='wetland'&&n>.952))&&(!road||Math.min(road.dx,road.dy)>135)){
+    const size=scale*(1.6+2.2*m);
+    plant('ridge',x,y,size,size*(.51+n*.18),.78);
+    continue;
    }
+   if((b==='ruins'||b==='rocky')&&n>.76){
+    const im=this.sprite(b==='rocky'?'mossRock':'rubble');
+    if(im)c.drawImage(im,x-scale*.26,y-scale*.23,scale*.53,scale*.45);
+   }
+   const number=step<22?1:b==='forest'||b==='wetland'?3:2;
+   for(let i=0;i<number;i++){
+    const density=jitter(p.x,p.y,i*5+19);
+    if(density<(b==='forest'?.25:b==='wetland'?.23:.61))continue;
+    const u=jitter(p.x,p.y,i*5+21),v=jitter(p.x,p.y,i*5+22);
+    const px=p.x+u,py=p.y+v,wx=px*atlas.cell,wy=py*atlas.cell;
+    const channel=world._riverInfo?.(wx,wy);
+    if(channel&&channel.distance<channel.width*2.4+58)continue;
+    const k=jitter(p.x,p.y,i*5+20),q=jitter(p.x,p.y,i*5+23);
+    let w=scale*(.35+.76*k);
+    const path=world._roadInfo?.(wx,wy);
+    if(path){
+     const clearance=Math.min(path.dx,path.dy)*atlas.camera.z;
+     w=Math.min(w,Math.max(0,clearance-13*atlas.camera.z)*1.67);
+    }
+    if(w<8)continue;
+    const name=q<.26?'grove':q<.5?'flowering':q<.65?'bamboo':q<.78||b==='wetland'?'coconuts':
+      q<.9?'palm':q<.97?'banyan':'canopy';
+    plant(name,x0+px*step,y0+py*step,w,w*(.7+.23*jitter(p.x,p.y,46+i)));
+   }
+  }
+  plants.sort((a,b)=>a.depth-b.depth);
+  for(const t of plants){
+   c.save();c.translate(t.x,t.y);c.rotate(-this.bearing);
+   ellipse(c,t.w*.04,-t.h*.076,t.w*.37,t.h*.14,'#081a1255');
+   artSet?.draw(c,t.name,0,0,t.w,t.h,t.base);
+   c.restore();
   }
  }
  // Follow the simulation's curved roads, river channels and crossings.
@@ -125,43 +161,87 @@ class Landscape {
    roads.addPath(path);
   }
   c.lineJoin='round';
-  const width=clamp(33*z,1.4,22);
-  stroke(c,roads,'#342c1fa8',width+2);
-  stroke(c,roads,'#9a8055',width);
-  stroke(c,roads,'#e7c5906b',width*.48);
-  if(width>6)stroke(c,roads,'#977a51',width*.25);
-  for(let row=Math.ceil((y1-1550)/2304);row*2304+1090<y2;row++){
-   const axis=row*2304+1320,river=new Path2D(),lower=[],glints=new Path2D(),shore=new Path2D();
-   const stride=Math.max(48,10/z);
-   for(let i=Math.floor(x1/stride)-1;i<=Math.ceil(x2/stride)+1;i++){
-    const x=i*stride,info=world._riverInfo(x,axis);
-    const px=x0+x*z,py=y0+info.centerY*z,r=Math.max(1.2,info.width*z);
-    river.lineTo(px,py-r);shore.lineTo(px,py-r*.86);lower.push(px,py+r);
-    const wave=py+Math.sin(i*3.73)*r*.62;
-    glints.moveTo(px,wave);glints.lineTo(px+stride*z*.53,wave+Math.sin(i)*r*.09);
-   }
-   for(let i=lower.length-2;i>=0;i-=2)river.lineTo(lower[i],lower[i+1]);
-   river.closePath();
-   stroke(c,river,'#193629bf',clamp(33*z,3,16));
-   stroke(c,river,'#9caa72',clamp(14*z,1.2,10));
-   c.fillStyle='#27657b';c.fill(river);
-   stroke(c,river,'#52a69b',clamp(10*z,.8,8));
-   stroke(c,shore,'#b8debb91',clamp(4*z,.5,2));
-   stroke(c,glints,'#92d9dc8a',clamp(3*z,.6,1.5));
-   if(z<.027||!world.crossing)continue;
-   for(let j=Math.ceil((x1-740)/768);560+j*768<=x2+180;j++){
-    const crossing=world.crossing(row,j),x=x0+crossing.x*z,y=y0+crossing.minY*z;
-    const w=clamp(crossing.width*z*.67,3,36),h=(crossing.maxY-crossing.minY)*z;
-    if(crossing.type==='ford'){
-     c.fillStyle='#afdbbc34';c.fillRect(x-w/2,y,w,h);
-     for(let k=1;k<=5;k++)ellipse(c,x+(k%2-.5)*w*.35,y+h*k/6,w*.16,w*.067,'#c0c2a8');
-     continue;
+  const width=clamp(18*z,1.2,15);
+  stroke(c,roads,'#1c220f60',width+3);
+  stroke(c,roads,'#866138aa',width+1);
+  stroke(c,roads,'#cba566b0',width*.83);
+  stroke(c,roads,'#ecd0987d',width*.42);
+  // Keep the path visible through the groves. Irregular stone and grass
+  // shoulders follow the road spline without lining up rows of trees.
+  if(z>.075){
+   for(let k=0;k<2;k++){
+    const u=k?y1:x1,v=k?y2:x2,t=k?x1:y1,end=k?x2:y2,base=k?120:560;
+    for(let a=base+Math.ceil((u-base-75)/1536)*1536;a<v+75;a+=1536){
+     for(let i=Math.floor(t/33);i<end/33+1;i++){
+      const n=jitter(a,i,26),b=i*33+n*26,r=world._roadInfo(k?b:a,k?a:b);
+      const offset=(i%2?1:-1)*(14+n*17),s=clamp(32*z*(.44+n),2,28);
+      const x=x0+(k?b:r.x+offset)*z,y=y0+(k?r.y+offset:b)*z;
+      this.scenery(c,n>.76?'crag':'thicket',x,y,s,s*.65,.63);
+     }
     }
-    c.fillStyle='#2f2a26';c.fillRect(x-w/2-1,y-1,w+2,h+2);
-    c.fillStyle=crossing.type==='stone'?'#b1ad94':'#b78d59';c.fillRect(x-w/2,y,w,h);
-    c.fillStyle='#453123a6';
-    if(w>4)for(let v=1;v<h;v+=Math.max(2,h/12))c.fillRect(x-w/2,y+v,w,.8);
-    c.fillStyle='#e2cd92';c.fillRect(x-w/2,y,1,h);c.fillRect(x+w/2-1,y,1,h);
+   }
+  }
+  for(let row=Math.ceil((y1-1670)/2304);row*2304+1000<y2;row++){
+   const axis=row*2304+1320,river=new Path2D(),deep=new Path2D(),lower=[],glints=new Path2D(),stones=[];
+   const stride=Math.max(14,7/z);
+   for(let i=Math.floor(x1/stride)-1;i<=Math.ceil(x2/stride)+1;i++){
+    const x=i*stride,info=world._riverInfo(x,axis),n=jitter(i,row,9);
+    const px=x0+x*z,py=y0+info.centerY*z,r=Math.max(2,info.width*z*2.15)+n*Math.min(z*10,6);
+    river.lineTo(px,py-r);deep.lineTo(px,py-r*.7);lower.push({px,py,r});
+    const wave=py+Math.sin(i*3.73)*r*.62;
+    glints.moveTo(px,wave);glints.lineTo(px+stride*z*(.28+n),wave+Math.sin(i)*r*.09);
+    if(n>.52&&z>.05)stones.push({x:px,y:py+(i%2?1:-1)*r,w:(.34+n)*clamp(z*49,5,32)});
+   }
+   for(let i=lower.length-1;i>=0;i--){
+    const {px,py,r}=lower[i];river.lineTo(px,py+r);deep.lineTo(px,py+r*.73);
+   }
+   river.closePath();deep.closePath();
+   stroke(c,river,'#15281599',clamp(48*z,4,35));
+   stroke(c,river,'#bfa879',clamp(15*z,1.2,12));
+   c.fillStyle='#3eac9c';c.fill(river);
+   c.save();c.clip(river);
+   c.fillStyle='#268578';c.fill(deep);
+   artSet?.texture(c,'current',x0,y0,atlas.w,atlas.h,clamp(536*z,120,430),.54,.64);
+   c.restore();
+   stroke(c,river,'#d7eed0ba',clamp(4*z,.75,2.5));
+   stroke(c,glints,'#d8fff098',clamp(3*z,.5,1.5));
+   for(const {x,y,w} of stones){
+    ellipse(c,x,y+w*.08,w*.49,w*.17,'#ddf7d75c');
+    this.scenery(c,'crag',x,y,w*1.2,w*.73,.67);
+    if(w>15)this.scenery(c,'grove',x+w*.35,y-w*.17,w*1.76,w*1.23);
+   }
+   if(z<.027||!world.crossing)continue;
+   for(let j=Math.ceil((x1-810)/768);560+j*768<=x2+230;j++){
+    const crossing=world.crossing(row,j),x=x0+crossing.x*z,y=y0+crossing.y*z;
+    const r=world._riverInfo(crossing.x,axis);
+    const w=clamp(crossing.width*z*.39,3,46),h=Math.max(8,(r.width*4.65+27)*z);
+    if(z>.095&&jitter(row,j,5)>.55){
+     const fx=crossing.x+356,at=world._riverInfo(fx,axis),size=clamp(385*z,52,270);
+     const shore=this.bearing?1:-1;
+     this.scenery(c,'falls',x0+fx*z,y0+(at.centerY+shore*at.width*1.55)*z,size*1.21,size,.93);
+    }
+    c.save();c.translate(x,y-h/2);
+    if(crossing.type==='ford'){
+     c.fillStyle='#abdcb622';c.fillRect(-w/2,0,w,h);
+     for(let k=1;k<10;k++)ellipse(c,(k%2-.5)*w*.47,h*k/10,w*.26,w*.105,k%3?'#cdc49b':'#706951');
+    }else{
+     if(window.ATSBridgeArt?.miniature(c,crossing,w,h,this.bearing===0)){c.restore();continue}
+     const timber=crossing.type==='wood';
+     c.fillStyle='#1127229c';c.fillRect(-w*.12,3,w,h);
+     c.fillStyle='#332d25';c.fillRect(-w/2-1,-1,w+2,h+3);
+     c.fillStyle=timber?'#ab7843':'#938675';c.fillRect(-w/2,0,w,h);
+     c.fillStyle=timber?'#432e20a6':'#d4cabb80';
+     if(w>4)for(let v=1;v<h;v+=Math.max(3,h/13))c.fillRect(-w/2,v,w,.8);
+     for(const side of [-1,1]){
+      c.fillStyle='#e8d3ac';c.fillRect(side*w/2-1,0,1.9,h);
+      for(let k=0;k<=3;k++){
+       const u=side*w*.5,v=h*k/3;
+       c.fillStyle='#594732';c.fillRect(u-1.5,v-1,4,4);
+       c.fillStyle='#f9d394';c.fillRect(u-2,v-2,3,3);
+      }
+     }
+    }
+    c.restore();
    }
   }
  }
@@ -189,7 +269,7 @@ class Landscape {
   }
   c.save();c.clip(mask);
   this.ground(c,atlas,visible,x0,y0,step);
-  this.relief(c,visible,x0,y0,step);
+  this.relief(c,atlas,visible,x0,y0,step);
   this.network(c,atlas,x0,y0,z);
   c.restore();
  }
@@ -198,6 +278,35 @@ class Landscape {
   if(!town&&pin.kind!=='site')return false;
   const tier=town?window.ATSMetropolis?.info(p)?.tier||0:0;
   const city=!town&&p.city,large=town?p.population>=100||tier>=2:!!city;
+  const compact=pin.compact,scale=clamp(Math.sqrt(zoom/.4),.33,1.52);
+  const width=(city?488+Math.max(0,(p.tier||3)-3)*54:large?208:town?151:p.military?104:85)*scale*(compact?.78:1)*(pin.density||1);
+  const height=width*(city?.73:town?.82:.78);
+  if(!p.cleared&&artSet?.sprite(town?'village':city?'city':'fort',width)){
+   const key=town?(large?'capital':'village'):city?'city':'fort';
+   c.save();c.translate(x,y);
+   const shade=c.createRadialGradient(0,0,0,0,0,width*.54);
+   shade.addColorStop(0,'#15210dd4');shade.addColorStop(.62,'#17201080');shade.addColorStop(1,'#06131200');
+   c.save();c.scale(1.1,.49);c.fillStyle=shade;c.fillRect(-width*.55,-width*.55,width*1.1,width*1.1);c.restore();
+   if(selected||p.attack){
+    ellipse(c,0,0,width*.52,height*.36,'#ffcf6b22');
+    c.strokeStyle=p.attack?'#ff7854':'#ffdb70';c.lineWidth=2.5;c.stroke();
+   }
+   const mirror=pin.gate&&pin.gate.x>x;
+   c.save();if(mirror)c.scale(-1,1);
+   artSet.draw(c,key,0,0,width,height,city?.61:.75);c.restore();
+   if(city&&pin.gate)pin.door={x:x+(mirror?1:-1)*width*.312,y:y+height*.119};
+   pin.bounds={x:x-width*.47,y:y-height*(city?.59:.7),w:width*.94,h:height*.93};
+   pin.gap=height*(city?.35:.22)+12;
+   if(town&&p.population>=25&&!window.ATS?.renderer?.reducedMotion){
+    const t=game.time*.27+(p.x%45);
+    for(let i=0;i<5;i++){
+     const u=(t+i/5)%1;
+     c.globalAlpha=(1-u)*.35;
+     ellipse(c,width*(.2+u*.06+.014*Math.cos(11*u)),height*(-.42-u*.37),width*(.01+.022*u),height*(.035+.026*u),'#fff6dc');
+    }
+   }
+   c.restore();return true;
+  }
   const size=clamp(19+Math.sqrt(zoom)*49,24,51)*(large?1.05:town?.9:.77);
   const key=town?(large?'warLodge':p.population>=40?'lodge':'hut'):
    p.cleared?'rubble':posts[p.type]||(p.military?'command':'guardhouse');

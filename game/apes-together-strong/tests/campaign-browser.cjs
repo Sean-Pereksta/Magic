@@ -43,7 +43,10 @@ function installHeldTargetFixture(){
   await page.evaluate(()=>{const g=ATS.game;g.spawnSites=()=>{};g.nextDirectorAt=g.nextConvoyAt=g.heliTimer=1e9;g.world.getSites=()=>[];g.world.terrain=()=>({biome:'forest',water:false,road:false});for(let i=0;i<24;i++)g.makeApe(g.king.x+i%5*6,g.king.y+Math.floor(i/5)*6,'follow');g.food=500;g.commandCD=0;g.command('settleAll');const s=g.settlements[0];s.food=500;s.wood=200;for(let i=0;i<40;i++)g.makeApe(g.king.x+50+i%7*9,g.king.y+Math.floor(i/7)*9,'follow');const a=g.apes.at(-1);a.species='gorilla';g.siege.balance(a,true);g.champions.promote(a,{archetype:'wallbreaker',name:'Flint Wallbreaker'});g.world.reveal(g.king.x,g.king.y,900);g.syncIndexes();});
   await page.keyboard.press('m');await page.getByLabel('Division',{exact:true}).selectOption('vanguard');await page.getByRole('button',{name:'Form division',exact:true}).click();
   await page.getByLabel('Stance',{exact:true}).selectOption('assault');await page.getByLabel('Formation',{exact:true}).selectOption('line');
-  await page.locator('.settlement-row select[aria-label$=" specialization"]').selectOption('sanctuary');await page.getByRole('button',{name:'Set rally point',exact:true}).click();
+  await page.locator('#overview .vc-nav').getByRole('button',{name:'Council',exact:true}).click();
+  await page.locator('.settlement-row select[aria-label$=" specialization"]').selectOption('sanctuary');
+  await page.locator('#overview .vc-nav').getByRole('button',{name:'Defense',exact:true}).click();
+  await page.getByRole('button',{name:'Set rally point',exact:true}).click();
   assert.equal(await page.evaluate(()=>ATS.game.champions.divisions.vanguard.stance),'assault');assert.equal(await page.evaluate(()=>ATS.game.settlements[0].specialization),'sanctuary');
   await page.locator('#championCouncil summary').click();await page.locator('#championCouncil').scrollIntoViewIfNeeded();await shot(page,'campaign-council');
   await page.locator('#closeOverview').click();await page.keyboard.press('Escape');await page.locator('#saveRun').click();await page.reload();await page.locator('#continueRun').click();

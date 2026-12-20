@@ -106,6 +106,11 @@ class ApeTactics{
   else if(t<1.85){x=c.crestX;y=c.crestY;z=c.height;a.onWallId=wall.id;delete a.climbingWallId;
    if(a.attackCD<=0){a.attackCD=.65;g.animateAttack(a,wall,'overhead');g.damageObject(wall,g.apeDamage(a,20),a)}
   }else{const p=Math.min(1,(t-1.85)/.65);x=lerp(c.crestX,c.exitX,p);y=lerp(c.crestY,c.exitY,p);z=c.height*(1-p);a.climbingWallId=wall.id;delete a.onWallId}
+  if(this.g&&window.ATSClimbMotion&&(t<.85||t>=1.85)){
+   const u=t<.85?t/1.7:.5+(t-1.85)/1.3;
+   ({x,y,z}=ATSClimbMotion.wallMotion({x:c.fromX,y:c.fromY},{x:c.exitX,y:c.exitY},
+    {x:c.crestX,y:c.crestY},wall,c.height,ATSClimbMotion.climbBeat(u),2));
+  }
   if(!g.navigation.clearSegment(a.x,a.y,x,y,10,'ape',wall.id)){this.detach(a);return true}
   a.x=x;a.y=y;a.wallClimbHeight=z;a.dir=Math.atan2(c.exitY-c.fromY,c.exitX-c.fromX);a.moving=true;
   if(t>=2.5)this.detach(a);

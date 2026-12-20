@@ -8,7 +8,7 @@ const point=o=>({x:o.x,y:o.y});
 const labels={
  commandHouse:'Command court',radio:'Signal post',depot:'Supply depot',generator:'Power works',barracks:'Garrison',
  alarm:'Alarm post',gate:'Gatehouse',cityTurret:'Guard tower',gateControl:'Gate control',
- prisonControl:'Cell controls',cage:'Captives'
+ prisonControl:'Cell controls',cage:'Captives',wall:'Rampart'
 };
 const priority=Object.keys(labels);
 const typeOf=o=>o.commandCenter?'commandHouse':o.type;
@@ -42,6 +42,7 @@ function effect(s,o){
   case 'depot':return s.city?'Halt resupply and reduce future banners.':'Stop supplies and allied departures.';
   case 'generator':return s.prison?'Cut power to cell locks.':'Limit the city to district alert and stop resupply.';
   case 'barracks':return s.city?'Stop city reserves and reduce muster strength.':'Reduce local reserves and prevent allied departures.';
+  case 'wall':return o.climbAccess?'Send gibbons, capuchins and chimpanzees over the wall, or break it open for the full force.':o.weak||o.breachPoint?'A patched section. Break through here to bypass the gate.':'Concentrate blows on this section to open a passage.';
   case 'gate':return s.city?'Break every gate to cancel the next muster.':'Open a passage through this perimeter.';
   case 'gateControl':return 'Open the linked gate.';
   case 'alarm':return s.city?'Delay local mobilization.':'Silence local alerts.';
@@ -55,13 +56,13 @@ function objectives(g,s){
  const rows=[],counts={};
  for(const id of s.objects||[]){
   const o=g.world.objects.get(id);
-  if(!visible(g,o,s))continue;
+  if(!visible(g,o,s)||o.type==='wall'&&!o.climbAccess&&!o.breachPoint&&!o.weak&&(!o.cityRampart||o.gateReturn))continue;
   const kind=typeOf(o),ordinal=counts[kind]=(counts[kind]||0)+1;
-  const facing=o.cityFortificationFacing;
-  const name=labels[kind]+(facing?' · '+facing:ordinal>1?' '+ordinal:'');
+  const facing=o.cityFortificationFacing||(['wall','gate'].includes(kind)?window.ATSCityApproach?.facing(s,o):null);
+  const name=(o.climbAccess?(o.accessKind==='vines'?'Vines':'Scaffolding'):o.breachPoint?'Patched wall':labels[kind])+(facing?' · '+facing:'')+(ordinal>1&&(kind==='wall'||!facing)?' '+ordinal:'');
   const down=!alive(o)||(o.type==='gate'&&!o.solid)||(o.type==='cage'&&!o.count);
   const locked=!down&&!usable(g,o,s);
-  rows.push({id,objectId:id,siteId:s.id,...point(o),name,kind,type:o.type,down,locked,hp:Math.ceil(o.hp),maxHp:o.maxHp,
+  rows.push({id,objectId:id,siteId:s.id,...point(o),name,kind,facing,climb:!!o.climbAccess,type:o.type,down,locked,hp:Math.ceil(o.hp),maxHp:o.maxHp,
    effect:locked&&o.type==='cage'?'Release the cell locks first.':effect(s,o)});
  }
  return rows.sort((a,b)=>Number(a.down)-Number(b.down)||priority.indexOf(a.kind)-priority.indexOf(b.kind));

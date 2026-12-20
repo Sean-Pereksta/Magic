@@ -292,7 +292,7 @@ function handleMobileTap(start,end){
 }
 window.addEventListener('keydown',e=>{
  if(screen==='coronation'){if(e.key==='Tab'){e.preventDefault();$('continueCoronation').focus()}if(e.key==='Escape')e.preventDefault();return}
- if(screen==='build'&&e.key==='Tab'){const focusable=[...$('build').querySelectorAll('button:not(:disabled),input,select')],first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}
+ if(screen==='build'&&e.key==='Tab'){const focusable=[...$('build').querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]')].filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length),first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}
  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&e.key!=='Escape')return;
  if(document.activeElement?.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return;
  if(screen==='play'&&game&&['q','r','t'].includes(e.key.toLowerCase())&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();const key=e.key.toLowerCase();if(!e.repeat){cancelNearestKey();pointer.aiming=false;hordeInput.press(key,'key:'+key,performance.now())}return}

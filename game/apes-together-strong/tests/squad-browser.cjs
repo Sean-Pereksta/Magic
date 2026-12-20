@@ -5,6 +5,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  const p=await b.newPage({viewport:touch?{width:412,height:850}:{width:1400,height:900},hasTouch:touch,isMobile:touch});
  p.setDefaultTimeout(7000);const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack.slice(0,350))});
  await p.goto(require('url').pathToFileURL(require('path').resolve(__dirname,'../../apes-together-strong.html')).href);
+ await p.waitForFunction(()=>window.ATSVisualAssets?.status==='ready',null,{timeout:60000});
  await p.click('#newRun');await p.waitForFunction(()=>ATS.screen==='play');
  const [x,y,id]=await p.evaluate(()=>{let g=ATS.game;g.update=()=>{};let a=g.makeApe(g.king.x+30,g.king.y,'follow');g.syncIndexes();let q=ATS.renderer.project(a.x,a.y);return [q.x,q.y,a.id]});
  const click=async l=>touch?l.tap():l.click();

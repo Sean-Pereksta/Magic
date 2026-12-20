@@ -127,7 +127,7 @@ class Miniatures {
   canvas=document.createElement('canvas');canvas.width=canvas.height=48;
   const c=canvas.getContext('2d');
   c.imageSmoothingQuality='high';c.shadowColor='#ffe5abce';c.shadowOffsetY=-1.4;
-  c.drawImage(image,f.x,f.y,f.w,f.h,24-48*f.anchorX/f.w,43-48*f.anchorY/f.h,48,48);
+  c.drawImage(image,f.x,f.y,f.w,f.h,24-48*f.anchorX/f.w,43-48*(f.floor??f.anchorY)/f.h,48,48);
   c.shadowColor='transparent';c.globalCompositeOperation='source-atop';c.fillStyle='#ffead416';c.fillRect(0,0,48,48);
   if(this.frames.size>=384)this.frames.delete(this.frames.keys().next().value);
   this.frames.set(key,canvas);return canvas;
@@ -139,7 +139,16 @@ class Miniatures {
   const king=kind==='king',small=zoom<.09,close=zoom>.28;
   const list=members(pin,g,Math.min(close?9:small?4:6,Math.ceil(Math.sqrt(p.count||9))));
   if(!list.length)return false;
-  const m=this.track(pin,g.time),dir=(m.sector%8+8)%8;
+  // The portrait belongs to a surviving roster member. At close zoom
+  // the original directional marches and their equipment take over.
+  if(kind==='host'&&zoom<.61&&window.ATSProvinceArt){
+   const member=list[0],radius=pin.compact?17:24;
+   if(ATSProvinceArt.portrait(c,member.species,pin.x,pin.y,radius,selected)){
+    pin.gap=radius+19;return true;
+   }
+  }
+  const movement=this.track(pin,g.time),m={...movement,angle:movement.angle+(pin.bearing||0)};
+  const dir=(Math.round(m.angle*8/TAU)%8+8)%8;
   const motion=!window.ATS?.renderer?.reducedMotion,marching=motion&&g.time-m.last<.18;
   const size=(17+clamp(zoom*21,0,10))*(king?1.4:kind==='convoy'?.82:1);
   const slots=arrange(list,p.formation,m.angle,size);

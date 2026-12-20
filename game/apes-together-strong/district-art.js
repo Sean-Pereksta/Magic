@@ -5,6 +5,7 @@
 const R=ATSRenderer.prototype,api=ATSDistricts;
 const paint=(c,...args)=>window.ATSPainted?.draw(c,...args);
 function wing(c,key,x,y,width){
+ if(window.ATSProvinceArt?.home(c,key,x,y,width))return;
  const assets=window.ATSVisualAssets,f=assets?.manifest?.settlements?.village?.[key],im=f&&assets.get(f.atlas);
  if(!im)return;
  const k=width/f.rect[2];
@@ -104,8 +105,8 @@ R.drawSettlement=function(c,s){
  if(active>=3){
   const rank=active>=10?2:active>=6?1:0;
   for(const side of [-1,1]){
-   paint(c,rank*5+1,side*78,-16,88,102);
-   if(rank>0)paint(c,rank*5+4,side*96,-19,52,106);
+   if(!window.ATSProvinceArt?.home(c,'hut',side*78,-16,88,102,rank+1,1))paint(c,rank*5+1,side*78,-16,88,102);
+   if(rank>0&&!window.ATSProvinceArt?.home(c,'lookout',side*96,-19,56,108))paint(c,rank*5+4,side*96,-19,52,106);
   }
  }
  lodge.call(this,c,s);

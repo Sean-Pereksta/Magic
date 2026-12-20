@@ -178,6 +178,7 @@ R.drawSettlementGround=function(g,view){
  c.restore();
 };
 function village(c,key,x,y,w){
+ if(window.ATSProvinceArt?.home(c,key,x,y,w))return true;
  const assets=window.ATSVisualAssets,f=assets?.manifest?.settlements?.village?.[key],im=f&&assets.get(f.atlas);
  if(!im)return false;
  const k=w/f.rect[2];

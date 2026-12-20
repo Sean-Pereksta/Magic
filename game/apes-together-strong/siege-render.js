@@ -6,7 +6,9 @@ P.siegeApeDetails=function(c,a){
  if(a.shield?.hp>0&&!this.drawLogShield?.(c,a)){const ratio=a.shield.hp/a.shield.maxHp,flip=Math.cos(a.dir||0)<0?-1:1;c.save();c.scale(flip,1);c.translate(10,-24);line(c,-18,-6,20,5,'#57432d',14);line(c,-18,-9,20,2,'#a18a55',5);ellipse(c,20,5,6,8,'#c7af77');ellipse(c,20,5,3,5,'#7a623b');line(c,-12,-5,13,1,'#d0ac69',1);if(ratio<.65){line(c,-5,-10,-8,-3,'#312b24',2);line(c,-8,-3,1,1,'#312b24',2)}if(ratio<.3){line(c,10,-4,7,4,'#2c241e',3);line(c,7,4,14,9,'#2c241e',2)}c.restore()}
  if(a.rallyUntil>this.time){line(c,-13,3,-5,7,'#d2b779',1.5);line(c,5,7,13,3,'#d2b779',1.5)}
 };
-P.drawApe=function(c,a,king,exposure){c.save();if(a.siegeTransition&&!a.onWallId)c.translate(0,-(a.elevation||0));baseApe.call(this,c,a,king,exposure);if(!king){if(a.onWallId)c.translate(0,-(a.elevation||0));this.siegeApeDetails(c,a)}c.restore()};
+P.drawApe=function(c,a,king,exposure){
+ if(!a.siegeTransition&&!a.onWallId&&!(a.shield?.hp>0)&&!(a.rallyUntil>this.time))return baseApe.call(this,c,a,king,exposure);
+ c.save();if(a.siegeTransition&&!a.onWallId)c.translate(0,-(a.elevation||0));baseApe.call(this,c,a,king,exposure);if(!king){if(a.onWallId)c.translate(0,-(a.elevation||0));this.siegeApeDetails(c,a)}c.restore()};
 P.drawApeSprite=function(c,a){if(a.siegeTransition||a.elevation||a.rallyCast)return this.drawApe(c,a,false);const result=baseSprite.call(this,c,a);if(result!==false)this.siegeApeDetails(c,a);return result};
 P.drawHuman=function(c,h){c.save();c.translate(0,-(h.elevation||0));baseHuman.call(this,c,h);c.restore()};
 P.drawHumanSprite=function(c,h){if(h.elevation||h.siegeTransition)return this.drawHuman(c,h);return baseHumanSprite.call(this,c,h)};
