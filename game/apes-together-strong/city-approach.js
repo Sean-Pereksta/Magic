@@ -13,6 +13,8 @@
   return Math.abs(x)>Math.abs(y)?x<0?'west':'east':y<0?'north':'south';
  }
  function bounds(s){
+  if(s.metroVersion)return {left:s.x-s.footprintX,right:s.x+s.footprintX,
+   top:s.y-124*s.northBlocks,bottom:s.y+124*s.southBlocks};
   const w=(s.cityCoreBlocks||s.cityHalfBlocks||0)*124;
   const side=(n,i)=>s.wardFacings?.includes(i)?s.cityHalfBlocks*124:w||n||s.radius||366;
   const x=s.boroughBlocks?124*s.boroughBlocks:0;

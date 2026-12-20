@@ -62,5 +62,21 @@
   "settlements/construction-civic.webp": {
     "file": "province/construction-civic.webp",
     "originalSha256": "cf0c127645aca49c94eeda0c495b326ca83fd04fd5ba26b29281e9916652534b"
+  },
+  "vehicles/light.webp": {
+    "file": "province/vehicles-light.webp",
+    "originalSha256": "0fee3c2d91d274789407fd46fd5c7d6558155568d3b4231aded9a6075ed124b9"
+  },
+  "vehicles/heavy.webp": {
+    "file": "province/vehicles-heavy.webp",
+    "originalSha256": "4b2da60395bed827433c5d5b914de63c6c6ffbc33a318dd7d903196f0531a828"
+  },
+  "outfits/shields-tools.webp": {
+    "file": "province/outfits-shields-tools.webp",
+    "originalSha256": "c69744c946b6ebc1435adf5be4a4b8e87d7595a1c4bfa863cc44da5fcfee8fda"
+  },
+  "outfits/tribal-structures.webp": {
+    "file": "province/outfits-tribal-structures.webp",
+    "originalSha256": "71dc87c76d6013ab41fc98f9494b1013add3ce01d314ee02b7bf79af3ce3a3d2"
   }
 }

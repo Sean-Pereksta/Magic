@@ -129,7 +129,8 @@ function honors(r,c,a,p,slot,g,layer){
   }
   return;
  }
- if(p.king&&loose){
+ // The founders wear crowns painted into all five turnarounds.
+ if(p.king&&loose&&!/^march-(ironback|shadowhand|emberwood)$/.test(p.atlas)){
   const head=power?'regent':shadow||p.atlas.includes('-age1')?'circlet':'laurel';
   const height=slot*(power?.174:shadow?.092:.114);
   c.save();c.translate(headX,headY);c.rotate([0,.056,.107,.09,0][row]);

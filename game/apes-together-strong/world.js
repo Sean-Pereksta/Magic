@@ -146,6 +146,14 @@
       return { row, distance: Math.abs(y - centerY), width: 37 + Math.sin(x / 370 + row) * 8, centerY };
     }
 
+    // The navigable channel has a shallow shelf on both sides. The outer
+    // wet edge varies up to 78 units beyond the deep channel. Reserve a
+    // little more room for the slope of the bank across the root ball.
+    dryBank(x, y, radius = 0) {
+      const r = this._riverInfo(x, y);
+      return r.distance > r.width + 80 + radius * 1.3;
+    }
+
     // A small deterministic river graph works before chunks are loaded. Every
     // river has a crossing at most 768 world units away along either bank.
     crossing(row, column) {
@@ -302,6 +310,12 @@
           if (!corridors.has(key) || score < corridors.get(key).score) corridors.set(key, { cx: point.cx, cy: point.cy, score });
         }
       }
+      // A far borough can appear several chunks before its central plaza.
+      // Stream only the owners intersecting the view, under the same budget.
+      this._cityPlans?.(x-radius,y-radius,x+radius,y+radius,(city,cx,cy)=>{
+        const key = cx+','+cy;
+        if (!this.chunks.has(key)) corridors.set(key,{cx,cy,score:1});
+      });
       for (const [key, request] of this._streamQueue) {
         if (!corridors.has(key) && (request.cx < minX - 1 || request.cx > maxX + 1 || request.cy < minY - 1 || request.cy > maxY + 1)) this._streamQueue.delete(key);
       }
@@ -1365,10 +1379,11 @@
       const parked = command ? ['tank', 'apc', 'truck', 'ifv'] : depot ? ['tank', 'apc', 'truck'] : ['apc', 'truck'];
       for (let i = 0; i < parked.length; i++) {
         const column = command || depot ? i % 2 : 0, row = command || depot ? Math.floor(i / 2) : i;
-        const x = column ? Math.min(238, extentX - 64) : 126, y = extentY - 160 + row * 90;
+        const x = column ? Math.min(238, extentX - 64) : 126, y = extentY - 222 + row * 83;
         add('vehicle', x, y,
           { r: parked[i] === 'tank' ? 35 : 29, w: parked[i] === 'tank' ? 84 : 71, h: parked[i] === 'tank' ? 51 : 40,
-            height: parked[i] === 'tank' ? 38 : 31, angle: Math.PI / 2, vehicleType: parked[i], parked: true });
+            height: parked[i] === 'tank' ? 38 : 31, angle: site.layout === 1 ? 0 : Math.PI,
+            dir: site.layout === 1 ? 0 : Math.PI, vehicleType: parked[i], parked: true, motorBay: true });
       }
       add('berry', -42, extentY - 58, { r: 17, solid: false, height: 16, food: 310 + site.tier * 45, count: 310 + site.tier * 45, supply: true });
     }
@@ -1388,6 +1403,9 @@
         const p = this._sitePlan(sx, sy);
         if (p) nearbySites.push(p);
       }
+      this._cityPlans?.(chunk.x-25,chunk.y-25,chunk.x+CHUNK+25,chunk.y+CHUNK+25,city=>{
+        if (!nearbySites.includes(city)) nearbySites.push(city);
+      });
       const centerTerrain = this.terrain(chunk.x + CHUNK / 2, chunk.y + CHUNK / 2);
       const attempts = { forest: 112, wetland: 76, rocky: 58, farmland: 46, ruins: 54 }[centerTerrain.biome];
       const job = { chunk, r, nearbySites, attempts, occupied: [], index: 0 };
@@ -1453,8 +1471,11 @@
           height: type === 'tree' ? 65 + r() * 53 : type === 'rock' ? 20 + r() * 27 : 15,
           solid: type !== 'berry', angle: r() * TAU };
         if (type === 'berry') { obj.food = int(r, 18, 42); obj.count = obj.food; }
-        this._object(chunk, obj);
+        // Keep the roll and spacing reservation even for a rejected tree.
+        // A streamed chunk must generate exactly the same subsequent IDs.
         if (type !== 'berry') occupied.push({ x, y });
+        if (type === 'tree' && !this.dryBank(x, y, obj.r + 9)) continue;
+        this._object(chunk, obj);
       }
       job.index = end;
       if (end < attempts) return chunk;
@@ -1517,6 +1538,10 @@
           if (site && dist2(x, y, site.x, site.y) <= (radius + site.radius) ** 2) out.push(site);
         }
       });
+      this._cityPlans?.(x-radius,y-radius,x+radius,y+radius,(site,cx,cy)=>{
+        if (this.chunks.has(cx+','+cy) && !out.includes(site) &&
+            dist2(x,y,site.x,site.y) <= (radius+site.radius)**2) out.push(site);
+      },true);
       return out;
     }
 
@@ -1636,7 +1661,13 @@
           object.visualHeight = height;
           object.climbable = object.type === 'gate' ? false : object.climbable ?? object.wallTier <= 2;
         }
-        if(object.type==='tree')object.moveRadius=7.5*(object.size||1);
+        if (object.type === 'tree') {
+          object.moveRadius = 7.5 * (object.size || 1);
+          // Preserve saved work-order references, with no invisible collider.
+          if (!object.dead && !world.dryBank(object.x, object.y, (object.r || 16) + 9)) {
+            object.hp = 0; object.dead = true; object.solid = false;
+          }
+        }
         if (!object.siteId || !coldSites.has(object.siteId)) world._indexObject(object);
       }
       world.stats.coldChunks = world._coldChunks.size;

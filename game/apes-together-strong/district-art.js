@@ -21,6 +21,7 @@ function poly(c,color,points){
  c.closePath();c.fillStyle=color;c.fill();
 }
 function pennant(c,x,y,color,phase,time){
+ if(window.ATSStandards)return ATSStandards.pole(c,x,y,39+5*phase,28,15,color,phase,time*5+x);
  c.save();c.translate(x,y);
  const wave=1.3*Math.sin(time*2.4+x),h=39+5*phase;
  c.fillStyle='#423225';c.fillRect(-2,-h,4,h);
@@ -113,7 +114,7 @@ R.drawSettlement=function(c,s){
  if(active>=3){
   const land=window.ATSFrontierLand,t=land?.at(g.world,s.x,s.y);
   for(const side of [-1,1]){
-   if(t)land.drawBanner(c,t.id,side*82,15,1.6);
+   if(t)land.drawBanner(c,t.id,side*82,15,1.6,this);
    else pennant(c,side*82,15,'#eab05f',Math.min(3,Math.floor(active/3)),this.reducedMotion?0:this.time);
   }
  }

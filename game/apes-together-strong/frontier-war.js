@@ -374,8 +374,10 @@
     window.ATSCityArt.cloth(cc,-9,-14,1.1,color,this.reducedMotion?0:this.time*3);
     cc.restore();return;
    }
+   if(window.ATSStandards)ATSStandards.pole(cc,0,0,36,28,16,color,'city',this.reducedMotion?0:this.time*5);
+   else{
    cc.beginPath();cc.moveTo(0,0);cc.lineTo(0,-37);cc.stroke();cc.fillStyle=color;
-   cc.beginPath();cc.moveTo(0,-37);cc.lineTo(22,-34);cc.lineTo(14,-28);cc.lineTo(0,-26);cc.fill();cc.stroke();
+   cc.beginPath();cc.moveTo(0,-37);cc.lineTo(22,-34);cc.lineTo(14,-28);cc.lineTo(0,-26);cc.fill();cc.stroke()}
    if(label){cc.font='bold 10px system-ui';cc.textAlign='center';cc.lineWidth=3;cc.strokeText(label,0,-42);cc.fillStyle='#fff2d4';cc.fillText(label,0,-42)}
    cc.restore();
   };

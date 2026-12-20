@@ -452,11 +452,12 @@ class Forces {
   // A cannon commits to a warned position rather than tracking a dodge.
   const observed=target&&g.time-(v.lastSeen?.time??-100)<.7;if(!observed)target=null;
   const aimPoint=v.cannonTarget||target;if(aimPoint){const aim=Math.atan2(aimPoint.y-v.y,aimPoint.x-v.x);v.turretDir=turn(v.turretDir,aim,(v.vehicleClass==='tank'?.7:1.5)*v.turretMultiplier*dt)}
-  const positioned=this.positionOperationArmor(v,target,dt)||this.positionTank(v,target,dt)||this.positionCarrier(v,target,dt);
+  const leaving=v.motorDispatch&&window.ATSMotorPools?.drive(this,v,dt);
+  const positioned=leaving||this.positionOperationArmor(v,target,dt)||this.positionTank(v,target,dt)||this.positionCarrier(v,target,dt);
   if(!positioned&&v.target&&distance(v,v.target)>85){
    if(!v.dismounting)this.vehicleMove(v,v.target,dt);
   }else if(v.state==='raid')v.state='combat';
-  if(v.troops&&(target&&distance(v,target)<300||v.target&&distance(v,v.target)<170||v.dismounting))this.dismount(v,dt);
+  if(!leaving&&v.troops&&(target&&distance(v,target)<300||v.target&&distance(v,v.target)<170||v.dismounting))this.dismount(v,dt);
   if(spec.weapon&&target&&v.weaponDamage<100&&v.shootTimer<=0){const align=Math.cos(Math.atan2(target.y-v.y,target.x-v.x)-v.turretDir);if(align>.88){const kind=v.kind,dir=v.dir;v.kind=spec.weapon;v.dir=v.turretDir;g.shoot(v,target);v.kind=kind;v.dir=dir;v.shootTimer=spec.reload*(1+v.weaponDamage*.018)}}
   if(spec.cannonReload&&v.weaponDamage<100&&!v.overrun){
    if(v.cannonTarget){const aim=Math.atan2(v.cannonTarget.y-v.y,v.cannonTarget.x-v.x);if(g.time>=v.cannonTarget.until&&Math.cos(aim-v.turretDir)>.96){const sight=g.lineVisible(v,v.cannonTarget);if(sight){this.fireShell(v,v.cannonTarget,spec);v.cannonTarget=null}else if(sight===false){v.cannonTarget=null;v.cannonTimer=1.5}}}

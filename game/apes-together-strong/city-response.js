@@ -149,7 +149,7 @@ function tick(g){
 const update=P.update;
 P.update=function(dt,...args){
  const out=update.call(this,dt,...args);
- if(!this.ended&&this.time>=(this._cityClock||0)){this._cityClock=this.time+.5;tick(this)}
+ if(!this.ended&&this.time>=(this._cityClock||0)){this._cityClock=this.time+.5;tick(this);window.ATSMotorPools?.tick(this)}
  return out;
 };
 // City alarms use their own finite roster. Keep explicit campaign operations

@@ -20,6 +20,7 @@
  const art=window.ATSCityArt;
  const courts=new Map();
  function cloth(c,x,y,k,color,phase){
+  if(window.ATSStandards)return window.ATSStandards.pole(c,x,y,57*k,38*k,22*k,color,'city',phase*1.8);
   const bend=Math.sin(phase)*2;
   c.save();c.translate(x,y);c.scale(k,k);
   c.fillStyle='#382c25';c.fillRect(-2,-56,4,57);

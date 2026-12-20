@@ -13,16 +13,22 @@ function part(image,f,x,y,w,h,outline){
  if(outline){
   c.moveTo(...outline[0]);for(let i=1;i<outline.length;i++)c.lineTo(...outline[i]);c.closePath();
  }else c.roundRect(x,y,w,h,Math.min(6,w/2,h/2));
- c.clip();c.drawImage(image,f.x,f.y,f.w,f.h,0,0,112,112);
+ c.clip();if(f.tile)c.drawImage(f.tile,0,0,112,112);
+ else c.drawImage(image,f.x,f.y,f.w,f.h,0,0,112,112);
  return cv;
 }
 function rig(image,p){
- const f=window.ATSVisualAssets.manifest.characters.frames[p.atlas],back=f?.['4:0'],front=f?.['0:0'];
+ const f=window.ATSVisualAssets.manifest.characters.frames[p.atlas];
+ let back=f?.['4:0'],front=f?.['0:0'];
  if(!front||!back)return null;
- const key=p.atlas+':'+(image.atsCoat||0),old=pieces.get(key);
+ const key=p.atlas+':'+(p.coat?.style||image.atsCoat||0),old=pieces.get(key);
  // The immutable atlas ID identifies the crop. Never pin a full equipment
  // sheet when the visual LRU releases it during an extended campaign.
  if(old)return old;
+ if(p.coat?.style){
+  front={...front,tile:ATSCoats.tile(p,image,front,0,0)};
+  back={...back,tile:ATSCoats.tile(p,image,back,4,0)};
+ }
  const strong=p.king||/gorilla|orangutan|tier3|sovereign|glacier|ironwood/.test(key);
  const a=strong?23:19;
  const torso=part(image,back,19,2,74,77,[[19,9],[92,3],[92,30],[79,40],[56+a,54],[56+a,63],[70,70],[57,76],[40,70],[56-a,57],[34,41],[22,35]]);

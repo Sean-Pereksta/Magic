@@ -141,7 +141,9 @@
     c.save();
     c.translate(point.x - 18 * z, point.y - 32 * z - 99 * scale);
     c.scale(scale, scale);
-    if (renderer.reducedMotion || renderer.detailLevel >= 3) {
+    if(window.ATSStandards){
+      window.ATSStandards.standard(renderer,c,image,actor,color);
+    } else if (renderer.reducedMotion || renderer.detailLevel >= 3) {
       c.drawImage(image, 0, 0, 70, 105);
     } else {
       c.drawImage(image, 0, 0, 20, 210, 0, 0, 10, 105);

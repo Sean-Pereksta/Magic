@@ -31,6 +31,21 @@ tag button to hide labels. Tap an army on the expanded map to open its orders.
   capuchins and chimpanzees up a climbable section. Other troops keep their
   current orders. An army that is already inside can fight through the streets.
 
+### Reinforcements and motor pools
+
+Larger cities generate on new sites. Cities that already exist in a save
+keep their streets, walls and breaches. New motor pools hold parked vehicles.
+A sustained alert sends the available vehicles out in sequence. Destroying a
+parked vehicle denies that reinforcement. Cutting power and targeting supply
+buildings also limit how many defenders can deploy. At military installations,
+watch the vehicle gate during a sortie. A group can rush the opening.
+
+Foliage parts around moving units in each region. The river keeps a clear
+bank around tree trunks. The three founding Kings have individual, jointed
+walks. Faces, fur patterns and helmet crests stay with each follower and
+leave the equipment properties unchanged. See [Directional characters](MARCH-ART.md)
+for the sprite and contact data.
+
 ### Portable 2D build
 
 Run `node build.cjs` in this directory to rebuild the repository page.

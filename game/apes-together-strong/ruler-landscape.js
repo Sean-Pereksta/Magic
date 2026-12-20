@@ -122,9 +122,12 @@ class Landscape {
     const u=jitter(p.x,p.y,i*5+21),v=jitter(p.x,p.y,i*5+22);
     const px=p.x+u,py=p.y+v,wx=px*atlas.cell,wy=py*atlas.cell;
     const channel=world._riverInfo?.(wx,wy);
-    if(channel&&channel.distance<channel.width*2.4+58)continue;
+    // At low zoom the map river is at least four screen pixels across.
+    // Leave the whole clump on its own bank at any camera bearing.
+    const z=atlas.camera.z;
+    const room=channel?(channel.distance*z-Math.max(2,channel.width*z*2.15)-Math.min(z*10,6)):Infinity;
     const k=jitter(p.x,p.y,i*5+20),q=jitter(p.x,p.y,i*5+23);
-    let w=scale*(.35+.76*k);
+    let w=Math.min(scale*(.35+.76*k),room*1.87);
     const path=world._roadInfo?.(wx,wy);
     if(path){
      const clearance=Math.min(path.dx,path.dy)*atlas.camera.z;
@@ -208,7 +211,6 @@ class Landscape {
    for(const {x,y,w} of stones){
     ellipse(c,x,y+w*.08,w*.49,w*.17,'#ddf7d75c');
     this.scenery(c,'crag',x,y,w*1.2,w*.73,.67);
-    if(w>15)this.scenery(c,'grove',x+w*.35,y-w*.17,w*1.76,w*1.23);
    }
    if(z<.027||!world.crossing)continue;
    for(let j=Math.ceil((x1-810)/768);560+j*768<=x2+230;j++){

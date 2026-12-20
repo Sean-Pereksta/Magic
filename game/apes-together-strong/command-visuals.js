@@ -90,6 +90,22 @@
     const frame = this.reducedMotion ? 0 : Math.floor(this.time * 9) % 4;
     const alpha = clamp(options.alpha ?? 1, 0, 1), isTarget = kind === 'attack';
     c.save(); c.globalAlpha = alpha;
+    if (window.ATSStandards) {
+      if(isTarget)c.drawImage(asset('scratch'),p.x-48*z,p.y-96*z,96*z,112*z);
+      const size=z*(options.climbing?.55:isTarget?.62:options.selected?.7:.9);
+      // The marker for a climb belongs beside the three climbing lanes.
+      // Keep the actual route destination and the cursor in world space.
+      const offset=(options.climbing?61:isTarget?clamp(options.footprint||30,25,65):-13)*z;
+      c.translate(p.x+offset,p.y+(options.climbing?1:5)*z);
+      c.scale(size,size);
+      const phase=this.reducedMotion?0:this.time*5.5+.002*(x+y);
+      c.fillStyle='#14140e77';c.beginPath();c.ellipse(0,0,11,3,0,0,Math.PI*2);c.fill();
+      ATSStandards.pole(c,0,0,74,47,31,INK[kind],brush=>{
+        brush.scale(1.45,1.45);
+        emblem(brush,kind,kind==='movement'||kind==='follow'?'#422912':'#fff0b9');
+      },phase,kind);
+      c.restore();return true;
+    }
     if (isTarget) {
       c.drawImage(asset('scratch'), p.x - 48 * z, p.y - 96 * z, 96 * z, 112 * z);
       // A target's compact standard sits beside its footprint, never over the
@@ -133,7 +149,7 @@
       const kind = e.commandKind || (e.type === 'charge' ? 'charge' : 'follow'), subject = target(game, e);
       let x = subject?.x ?? e.x, y = subject?.y ?? e.y;
       if (e.type === 'charge' || e.type === 'wave' && (kind === 'charge' || kind === 'attack')) { const dir = e.dir ?? Math.atan2(e.dy || 0, e.dx || 1); x += Math.cos(dir) * 570; y += Math.sin(dir) * 570; }
-      const alpha = Math.min(1, (1 - t) * 2.8), drawn = this.drawCommandMarker(kind, x, y, { alpha, footprint: subject?.r || 30 });
+      const alpha = Math.min(1, (1 - t) * 2.8), drawn = this.drawCommandMarker(kind, x, y, { alpha, climbing: !!subject?.climbAccess, footprint: subject?.r || 30 });
       if (drawn && t < .6 && kind !== 'attack' && TRAVEL_ORDERS.has(kind)) {
         const origin = { x: e.originX ?? e.x, y: e.originY ?? e.y }, dir = e.dir ?? 0;
         this.drawCommandFootprints(origin, { x: origin.x + Math.cos(dir) * 95, y: origin.y + Math.sin(dir) * 95 }, alpha * .7, 5);
@@ -176,7 +192,7 @@
         if (seen.has(key)) { previous = order; continue; } seen.add(key);
         if (routes++ >= 8) break;
         const kind = window.ATSCommandAnimation?.canonical(order.type) || order.type, subject = target(game, order), at = subject || order;
-        if ((this.commandMarkerDraws || 0) < 4) this.drawCommandMarker(kind, at.x, at.y, { selected: true, alpha: group?.blocked ? .9 : .6, footprint: subject?.r });
+        if ((this.commandMarkerDraws || 0) < 4) this.drawCommandMarker(kind, at.x, at.y, { selected: true, climbing: order.type==='climb'||!!subject?.climbAccess, alpha: group?.blocked ? .9 : .6, footprint: subject?.r });
         if (routes <= 4 && !group?.blocked) this.drawCommandFootprints(previous, at, .28, 4);
         previous = at;
       }

@@ -262,7 +262,7 @@
   P.drawGround=function(world,king,radius){
     ground.call(this,world,king,radius);
     const g=init(this).game,c=this.ctx,z=this.camera.zoom;
-    if(!window.ATSHabitats||!g||!world.sites)return;
+    if(!window.ATSHabitats||!g||!world.sites||window.ATSUnderstory&&window.ATSProvinceArt?.source('groves'))return;
     for(const s of world.sites.values()){
       if(Math.abs(s.x-king.x)>radius+400||Math.abs(s.y-king.y)>radius+400)continue;
       const k=window.ATSHabitats.growth(s,g.time);
@@ -327,6 +327,7 @@
     if (!available('bramble')) return base.drawBerry.call(this, c, o);
     c.save(); if (o.amount === 0) c.globalAlpha *= .53;
     ellipse(c, 0, 2, 22, 8, 'rgba(0,8,11,.25)');
+    if (window.ATSUnderstory?.berry?.(this,c,o)) { c.restore(); return; }
     if (!this.reducedMotion && profile(this).foliage > 1) c.rotate(Math.sin(this.time * 1.1 + hash(seed(o.id)) * 6) * .016);
     art(c, 'bramble', 59, 51); c.restore();
   };

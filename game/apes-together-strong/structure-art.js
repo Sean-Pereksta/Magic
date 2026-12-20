@@ -33,6 +33,10 @@
   function standard(r, c, width) {
     const tribe = window.ATSTribes?.[r._tribalGame?.tribe?.id];
     if (!tribe) return;
+    if(window.ATSStandards){
+      const k=width/125;
+      return ATSStandards.pole(c,-width*.36,6,44*k,29*k,17*k,tribe.color,tribe.symbol,r.reducedMotion?0:r.time*5);
+    }
     const wave = r.reducedMotion ? 0 : Math.sin(r.time * 2.5) * 1.5;
     c.save(); c.translate(-width * .36, 6); c.scale(width / 125, width / 125);
     line(c, 0, 0, 0, -43, '#332820', 3);

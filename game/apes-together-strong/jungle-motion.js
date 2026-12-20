@@ -12,6 +12,91 @@ function hash(x,y,offset){
 // Pair local cell coordinates without allocating a string per foot sample.
 const keyOf=(x,y)=>Math.abs(x)<0x1000000&&Math.abs(y)<0x1000000?
  (y+0x1000000)*0x2000000+x:x+','+y;
+// Ground textures contain only low cover. A bush is a depth-sorted actor
+// even along a verge, under a canopy or on a reclaimed city block.
+function leaf(x,y,name,w,h,source,seeds){
+ return {x,y,name,w,h,source,phase:seeds*turn,bend:0,spread:0,speed:0,pressed:0,target:0};
+}
+function species(h,b){
+ if(h==='Snow country')return 'snowberry';
+ if(h==='Orchard meadows'||h==='Orchard Viaduct')return b<.74?'poppy':'ginger';
+ if(h==='Flooded marsh'||h==='Tidemill Delta')return b<.79?'rushes':'thicket';
+ if(h==='Bamboo groves')return b<.52?'cane':b<.78?'bamboo':'ginger';
+ if(h==='Mountain valley'||h==='Emberglass Caldera')return b<.75?'poppy':'thicket';
+ if(h==='Lost city'||h==='Lantern Karst')return b<.72?'thicket':'ginger';
+ return b<.4?'thicket':b<.86?'ginger':'bamboo';
+}
+function verge(world,i,j){
+ const x=(i+.5)*span,y=(j+.5)*span,land=world._roadInfo?.(x,y);
+ const water=world._riverInfo?.(x,y),distance=water?water.distance-water.width:Infinity;
+ const bridge=distance<320&&world.crossingAt?.(x,y,285);
+ if(!bridge&&distance>175&&(!land||Math.min(land.dx,land.dy)>104))return null;
+ const list=[];
+ for(let n=0;n<3;n++){
+  const a=hash(i,j,50+n),b=hash(i,j,60+n),c=hash(i,j,70+n);
+  const wx=(i+(n+a)/3)*span,wy=(j+(n+b)/3)*span;
+  const add=(x,y,source,w)=>{
+   if(Math.floor(x/span)!==i||Math.floor(y/span)!==j||world.dryBank&&!world.dryBank(x,y,w*.24))return;
+   const t=world.terrain(x,y);if(t.water||t.road||t.compound||t.bridge)return;
+   const h=window.ATSHabitats?.label(world,x,y,t);
+   list.push(leaf(x,y,species(h,b),w,w*(.52+.23*a),source,c));
+  };
+  if(bridge&&bridge.type!=='ford'){
+   const bank=wy<bridge.y?-1:1,run=bridge.column%2?106:148;
+   const apron=bridge.type==='wood'?59:bridge.type==='stone'?84:104;
+   const l=(wy-(bank<0?bridge.minY:bridge.maxY))*bank-apron;
+   if(l>=-34&&l<=run){
+    const k=limit(l/run,0,1),ease=k*k*(3-2*k);
+    const mid=bridge.column%2?bridge.x+13*Math.sin(k*Math.PI)*ease:
+      bridge.x+(world._roadInfo(bridge.x,wy).x-bridge.x)*ease;
+    const half=bridge.width/2*(1-ease)+(bridge.column%2?12:23)*ease;
+    for(const side of [-1,1])add(mid+side*(half+7+10*a),wy,'ramp',16+20*c);
+   }
+  }
+  if(distance<180&&water){
+   const r=world._riverInfo(wx,water.centerY),bank=y<water.centerY?-1:1;
+   const v=r.centerY+bank*(r.width+96+b*19);
+   if(!world.crossingAt?.(wx,v,36))add(wx,v,'bank',23+28*a);
+  }
+  if(land&&c>.24){
+   for(const side of [-1,1]){
+    const offset=side*(32+6*a),width=14+10*b;
+    if(land.dx<99){
+     const u=world._roadInfo(x,wy).x+offset;
+     if(!world.crossingAt?.(u,wy,253))add(u,wy,'road',width);
+    }
+    if(land.dy<99){
+     const v=world._roadInfo(wx,y).y+offset;
+     if(!world.crossingAt?.(wx,v,253))add(wx,v,'road',width);
+    }
+   }
+  }
+ }
+ return list.length?list:null;
+}
+function cluster(world,i,j){
+ const base=patch(world,i,j),extra=verge(world,i,j);
+ if(!extra)return base?[base]:null;
+ if(base)extra.push(base);
+ return extra;
+}
+function around(world,o){
+ if(o.type==='berry')return leaf(o.x,o.y,'bramble',59,51,'berry',hash(o.x,o.y,116));
+ const b=hash(o.x,o.y,102);if(b<.24)return null;
+ const x=o.x+(b>.62?1:-1)*(11+o.r*.71)+8,y=o.y-(b>.62?1:-1)*(11+o.r*.71)+8;
+ if(world.dryBank&&!world.dryBank(x,y,11))return null;
+ const t=world.terrain(x,y);if(t.water||t.road||t.compound)return null;
+ const n=hash(o.x,o.y,103),w=23+23*n;
+ return leaf(x,y,species(window.ATSHabitats?.label(world,x,y,t),hash(o.x,o.y,104)),w,w*.72,'roots',b);
+}
+function regrowth(world,s,i){
+ const t=i*2.4,r=Math.min(360,s.radius||180)*Math.sqrt(hash(s.x,s.y,i));
+ const x=s.x+r*Math.cos(t),y=s.y+r*Math.sin(t),seed=hash(s.x,s.y,i+101);
+ if(world.dryBank&&!world.dryBank(x,y,16))return null;
+ const tile=world.terrain(x,y);if(tile.water||tile.bridge)return null;
+ const name=species(window.ATSHabitats?.label(world,x,y,tile),seed);
+ return leaf(x,y,name,1,1,'regrowth',seed);
+}
 function patch(world,i,j){
  const a=hash(i,j,0),b=hash(i,j,1),n=hash(i,j,2);
  if(n<.36)return null;
@@ -19,17 +104,14 @@ function patch(world,i,j){
  const t=world.terrain(x,y);
  if(t.water||t.compound||t.road||world._roadInfo?.(x,y).road)return null;
  const water=world._riverInfo?.(x,y);
- if(water&&water.distance<water.width+76)return null;
- if(water&&water.distance<water.width+200&&world.crossingAt(x,y,115))return null;
+ if(water&&water.distance<water.width+101)return null;
+ if(water&&water.distance<water.width+280&&world.crossingAt?.(x,y,150))return null;
  const habitat=window.ATSHabitats?.label(world,x,y,t),snow=habitat==='Snow country';
- const alpine=snow||habitat==='Mountain valley',meadow=habitat==='Orchard meadows'||habitat==='Orchard Viaduct',
-       wet=habitat==='Flooded marsh'||habitat==='Tidemill Delta';
  const stone=n<.45||t.biome==='rocky'&&n<.7;
- const name=stone?(snow?'glacierRock':alpine||b>.61?'slate':'crag'):
-    snow?'snowberry':wet&&b>.12?'rushes':meadow&&b>.2?'poppy':
-    alpine?'poppy':b<.42?'thicket':b<.82?'ginger':b<.92?'bamboo':'grove';
+ const name=stone?(snow?'glacierRock':habitat==='Mountain valley'||b>.61?'slate':'crag'):species(habitat,b);
  const w=stone?24+35*a:27+45*a,h=stone?w*(.32+b*.21):w*(.54+b*.28+(name==='rushes'?.14:0));
- return {x,y,name,stone,w,h,phase:hash(i,j,3)*turn,bend:0,spread:0,speed:0,pressed:0,target:0};
+ const p=leaf(x,y,name,w,h,'wild',hash(i,j,3));p.stone=stone;
+ return p;
 }
 // The visibility grid is in projected coordinates. It only affects the
 // intervening crown, never the placement or collision of the trunk.
@@ -193,7 +275,7 @@ function canopy(r,c){
  c.restore();
 }
 function clear(r,w){
- r._floorLife={world:w,cache:new Map(),poses:new WeakMap(),crowns:new WeakMap(),marks:[],next:0,frame:0,pressed:0,steppers:0,wading:0};
+ r._floorLife={world:w,cache:new Map(),cells:new Map(),active:[],roots:new WeakMap(),sites:new WeakMap(),poses:new WeakMap(),crowns:new WeakMap(),marks:[],next:0,frame:0,pressed:0,steppers:0,wading:0};
  return r._floorLife;
 }
 function prepare(r,g,focus,radius,entries,add,dt){
@@ -208,24 +290,54 @@ function prepare(r,g,focus,radius,entries,add,dt){
  state.ease=1-Math.exp(-step*8);
  const reach=Math.min(radius,Math.ceil((r.w/3.2+r.h/1.68)/z)+span);
  const center=r.camera,v=radius*radius;
+ const {active,cells,roots,sites}=state;
+ cells.clear();active.length=0;
+ function register(p,special=false){
+  if(!p||p.frame===id)return;
+  if(!special&&window.ATSCompoundArt?.cleared(r,p.x,p.y))return;
+  const d=(p.x-focus.x)**2+(p.y-focus.y)**2;
+  if(d>v)return;
+  const pos=r.project(p.x,p.y);
+  if(!r.visible(pos,p.w*z+8))return;
+  if(p.frame!==id-1){p.spread=p.speed=p.bend=0}
+  p.frame=id;p.pressed=p.target=0;p.walked=false;
+  // Push onto a small per-cell list. A berry, a root fern and an
+  // ordinary wild patch can all move in the very same step.
+  const key=keyOf(Math.floor(p.x/span),Math.floor(p.y/span));
+  p.peer=cells.get(key);cells.set(key,p);
+  active.push(p);
+  if(p.source==='berry')return; // use the existing harvestable's draw call
+  add('understory',p,pos,d>v*.64?Math.sqrt(d):0);
+  entries.at(-1).depth+=(p.stone?-17:5)*z;
+ }
  for(let x=Math.floor((center.x-reach)/span);x<=(center.x+reach)/span;x++)
  for(let y=Math.floor((center.y-reach)/span);y<=(center.y+reach)/span;y++){
-  if(low&&hash(x,y,0)<.37)continue;
   const key=keyOf(x,y);
   if(!cache.has(key)){
    if(cache.size>=2304)cache.delete(cache.keys().next().value);
-   cache.set(key,patch(world,x,y));
+   cache.set(key,cluster(world,x,y));
   }
-  const p=cache.get(key);if(!p||window.ATSCompoundArt?.cleared(r,p.x,p.y))continue;
-  const d=(p.x-focus.x)**2+(p.y-focus.y)**2;
-  if(d>v)continue;
-  const pos=r.project(p.x,p.y);
-  if(!r.visible(pos,p.w*z+8))continue;
-  if(p.frame!==id-1){p.spread=p.speed=p.bend=0}
-  p.frame=id;p.pressed=p.target=0;p.walked=false;
-  add('understory',p,pos,d>v*.64?Math.sqrt(d):0);
-  // Put low stones below planted soles, taller foreground leaves in front.
-  entries.at(-1).depth+=(p.stone?-17:5)*z;
+  const list=cache.get(key);
+  if(list)for(const p of list)register(p);
+ }
+ for(let i=0;i<count;i++){
+  const e=entries[i],o=e.a;
+  if(e.type!=='object'||o.dead||o.type!=='berry'&&(o.type!=='tree'||low))continue;
+  if(!roots.has(o))roots.set(o,around(world,o));
+  register(roots.get(o),o.type==='berry');
+ }
+ if(world.sites&&window.ATSHabitats?.growth)for(const site of world.sites.values()){
+  if(!site.cleared&&!site.liberated||Math.abs(site.x-focus.x)>radius+400||Math.abs(site.y-focus.y)>radius+400)continue;
+  const k=ATSHabitats.growth(site,g.time);
+  if(k<=0)continue;
+  let list=sites.get(site);
+  if(!list){list=[];sites.set(site,list)}
+  for(let i=0;i<Math.ceil(96*k);i++){
+   if(i===list.length)list.push(regrowth(world,site,i));
+   const p=list[i];if(!p)continue;
+   p.w=(18+29*k)*(.67+.07*p.phase);p.h=p.w*(i%7===0?1.2:.69);
+   register(p,true);
+  }
  }
  for(let i=0;i<count;i++){
   const e=entries[i],a=e.a;
@@ -259,21 +371,33 @@ function prepare(r,g,focus,radius,entries,add,dt){
    }
   }
   const ix=Math.floor(x/span),iy=Math.floor(y/span);
-  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-   const p=cache.get(keyOf(ix+dx,iy+dy));
-   if(p?.frame!==id)continue;
-   const sx=(x-p.x-y+p.y)*.8,sy=(x-p.x+y-p.y)*.42;
-   const dist=(sx/(p.w*.43+9))**2+(sy/(p.w*.15+7))**2;
-   if(dist>=1)continue;
-   const pressure=(1-dist)**2*(1+dist*2);
-   if(!p.stone)pose.brush=Math.max(pose.brush,pressure);
-   if(p.stone){
-    lift=Math.max(lift,p.h*.56*pressure);
-   }else if(p.pressed<pressure){
-    p.pressed=pressure;
-    p.walked=last&&a.moving&&Math.abs(x-pose.x)+Math.abs(y-pose.y)>.15;
-    const vx=last?limit((x-pose.x-y+pose.y)*.11,-.5,.5):0;
-    p.target=limit(-sx*.055+vx,-1,1)*pressure;
+  const dx=last?x-pose.x:0,dy=last?y-pose.y:0;
+  const vx=(dx-dy)*.8,vy=(dx+dy)*.42;
+  const groundStep=last&&a.moving&&Math.abs(dx)+Math.abs(dy)>.08&&dx*dx+dy*dy<50*50;
+  const feet=(e.type==='king'?17:a.species==='capuchin'?9:a.species==='orangutan'||a.species==='gorilla'?15:12)*(a.bodyScale||1);
+  for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+   for(let p=cells.get(keyOf(ix+u,iy+v));p;p=p.peer){
+    const sx=(x-p.x-y+p.y)*.8,sy=(x-p.x+y-p.y)*.42;
+    const rx=p.w*.43+(p.stone?9:feet),ry=p.w*.15+(p.stone?7:feet*.69);
+    if(Math.abs(sx)>rx+Math.abs(vx)||Math.abs(sy)>ry+Math.abs(vy))continue;
+    let px=sx/rx,py=sy/ry;
+    if(groundStep&&!p.stone){
+     // Sweep the stride so thin stems still respond at low frame rates.
+     const a=vx/rx,b=vy/ry;
+     const t=limit((a*px+b*py)/(a*a+b*b||1),0,1);
+     px-=a*t;py-=b*t;
+    }
+    const dist=px*px+py*py;
+    if(dist>=1)continue;
+    const pressure=(1-dist)**2*(1+dist*2);
+    if(p.stone){lift=Math.max(lift,p.h*.56*pressure);continue}
+    pose.brush=Math.max(pose.brush,pressure);
+    p.walked||=groundStep;
+    if(p.pressed<pressure){
+     p.pressed=pressure;
+     const sweep=groundStep?limit(vx*.16,-.55,.55):0;
+     p.target=limit(-px*1.2+sweep,-1,1)*pressure;
+    }
    }
   }
   if(last&&a.moving&&step>0&&!r.reducedMotion&&!low){
@@ -294,25 +418,39 @@ function prepare(r,g,focus,radius,entries,add,dt){
   e.terrainPose=pose;
  }
  if(!r.reducedMotion&&!low&&state.marks.length)traces(state,r);
- for(let i=count;i<entries.length;i++){
-  const p=entries[i].a;if(p.stone)continue;
+ for(const p of active){
+  if(p.stone)continue;
   if(p.pressed>.1)state.pressed++;
   if(r.reducedMotion){p.bend=p.spread=p.speed=0;continue}
-  if(!low&&r.quality!=='low'&&step>0&&r.detailLevel<2)flush(r,state,p,r.busyScene);
+  if(p.source==='wild'&&!low&&r.quality!=='low'&&step>0&&r.detailLevel<2)flush(r,state,p,r.busyScene);
   p.speed=(p.speed+(p.target-p.bend)*step*252)*Math.exp(-11*step);
   p.bend=limit(p.bend+p.speed*step,-1,1);
   p.spread+=(p.pressed-p.spread)*(1-Math.exp(-step*(p.pressed>p.spread?23:6)));
  }
 }
-function draw(r,c,p){
+function berry(r,c,o){
+ const s=r._floorLife,p=s?.roots.get(o);
+ if(!p||p.frame!==s.frame)return false;
+ const f=window.ATSVisualAssets?.manifest.environment?.frames?.bramble;
+ const src=f&&ATSVisualAssets.get(f.atlas);if(!src)return false;
+ const [u,v,w,h]=f.rect;
+ if(!s.berries||s.berries.source!==src){
+  const cv=document.createElement('canvas');cv.width=144;cv.height=124;
+  cv.getContext('2d').drawImage(src,u,v,w,h,0,0,144,124);
+  s.berries={source:src,cv};
+ }
+ draw(r,c,p,s.berries.cv,f.anchor[1]/h);
+ return true;
+}
+function draw(r,c,p,source=null,anchor=.87){
  const {w,h,name,stone,spread}=p;
- const image=art.sprite(name,w*r.camera.zoom*r.dpr);
+ const image=source||art.sprite(name,w*r.camera.zoom*r.dpr);
  if(!image)return;
  c.save();c.globalAlpha*=stone?.93:.99;
  const breeze=r.reducedMotion||stone?0:Math.sin(r.time*1.42+p.x*.009+p.y*.005+p.phase*.38)*.034;
  if(stone||spread<.016&&Math.abs(p.bend)<.018){
   if(breeze)c.transform(1,0,breeze,1,0,0);
-  c.drawImage(image,-w*.5,-h*.87,w,h);
+  c.drawImage(image,-w*.5,-h*anchor,w,h);
  }else{
   // Each half pivots at the root. Leaves have independent drag and recover
   // after the final pair of knuckles has gone through the same clump.
@@ -320,7 +458,7 @@ function draw(r,c,p){
    const half=image.width*.5;
    c.save();c.translate(side*w*.055*spread,0);
    c.transform(1,0,breeze-side*spread*.41-p.bend*.61,1-spread*.46,0,0);
-   c.drawImage(image,side<0?0:half,0,half,image.height,side<0?-w/2:0,-h*.87,w*.5,h);
+   c.drawImage(image,side<0?0:half,0,half,image.height,side<0?-w/2:0,-h*anchor,w*.5,h);
    c.restore();
   }
  }
@@ -349,5 +487,5 @@ function after(r,c,e){
  }
  c.restore();
 }
-window.ATSUnderstory={prepare,draw,before,after,shade,canopy};
+window.ATSUnderstory={prepare,draw,berry,before,after,shade,canopy};
 })();

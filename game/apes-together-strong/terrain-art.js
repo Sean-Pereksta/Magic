@@ -126,7 +126,7 @@ function roads(c,w,cx,cy,span){
      const x=a.v+d*sign*(30+6*a.n),y=a.t+.42*sign*(30+6*a.n),size=7+a.n*10;
      const h=ATSHabitats.label(w,a.x,a.y);
      const plant=h==='Snow country'?'glacierRock':h==='Orchard meadows'?'poppy':h==='Flooded marsh'?'rushes':a.n>.84?'slate':'ginger';
-     art.draw(c,plant,x,y,size,size*.59);
+     if(!window.ATSUnderstory||plant==='slate'||plant==='glacierRock')art.draw(c,plant,x,y,size,size*.59);
     }
    }
    if(a.i%2===0&&a.cross>34)line(0,1.6,'#e9c47cad');

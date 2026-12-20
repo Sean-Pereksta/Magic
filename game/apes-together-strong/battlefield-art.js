@@ -66,9 +66,7 @@ function tree(r,c,o,seed,habitat,s,focus){
  const k=noise(seed,3),lush=habitat==='Rainforest',wet=habitat==='Flooded marsh'||habitat==='Tidemill Delta';
  const bamboo=habitat==='Bamboo groves';
  const snow=habitat==='Snow country',valley=habitat==='Mountain valley',orchard=habitat==='Orchard meadows'||habitat==='Orchard Viaduct';
- const shore=r.lastWorld?._riverInfo?.(o.x,o.y);
- const mangrove=shore&&shore.distance<shore.width+54;
- const name=mangrove?'cypress':snow||valley&&k<.62?
+ const name=snow||valley&&k<.62?
    (k<.31?'fir':k<.55?'cedar':k<.78?'pine':'birch'):
    orchard&&k<.53?'citrus':orchard&&k<.69?'birch':
    bamboo&&k<.51?'cane':bamboo&&k<.74?'bamboo':wet&&k<.3?'coconuts':wet&&k<.63?'cypress':
@@ -100,9 +98,8 @@ function tree(r,c,o,seed,habitat,s,focus){
  if(noise(seed,5)>.5)c.scale(-1,1);
  if(root)c.translate(-width*root,0);
  if(image)c.drawImage(image,-width*.5,-height*.921,width,height);
- if(mangrove){oval(c,0,0,width*.3,5,'#26584785');line(c,-22,2,24,1,'#c3ede193',1.25)}
  c.restore();
- if(quality.foliage&&r.detailLevel<3&&noise(seed,6)>.28){
+ if(!window.ATSUnderstory&&quality.foliage&&r.detailLevel<3&&noise(seed,6)>.28){
   const w=(36+noise(seed,8)*43)*s;
   art.draw(c,snow?'snowberry':valley?'slate':orchard?'poppy':wet?'rushes':k>.43?'ginger':'thicket',(k-.5)*width*.68,7,w,w*.74);
  }
@@ -141,7 +138,7 @@ function stream(c,world,cx,cy,span){
     oval(c,u,t+1,size*.65,size*.18,'#161f15a5');
     art.draw(c,'crag',u,t,size,size*.65,.76);
    }
-   if(m>.58){
+   if(m>.58&&(m<=.84||!window.ATSUnderstory)){
     const [a,b]=iso(x,y+side*(w+87+n*26)),size=19+39*n;
     art.draw(c,m>.84?'thicket':'crag',a,b,size,size*(m>.84?.7:.46));
    }
@@ -344,6 +341,33 @@ function cage(r,c,o){
  c.restore();r.drawArtworkDamage?.(c,o,w*.73,h*.65);
  return true;
 }
+// A port works as a district. Commerce belongs by traffic, loading piers
+// face the water and workshops flank motor yards. The grid offsets keep
+// adjacent plots from repeating a facade, even on long straight avenues.
+const docks=['freight','grain','pumps','repair','mill','containers','transit','firehouse',
+ 'depot','cafe','transformer','cargoCrane','shop','brick','freight','repair','deco'];
+const fronts=['brick','shop','suites','cafe','terrace','deco','glass','awning','suites','brick','firehouse','terrace','shop','cafe'];
+function streetscape(o,site,k){
+ if(!site?.city||!window.ATSProvinceArt.source('port'))return null;
+ const u=Math.floor((o.x-site.x)/124),v=Math.floor((o.y-site.y)/124);
+ const n=Math.abs(4000+u*7+v*3+Math.floor(u/6)*2+site.tier);
+ if(o.repairBay)return v%2?'repair':'garage';
+ if(o.borough==='industry'){
+  const style=docks[n%docks.length];
+  if(style==='cargoCrane'&&v<2)return 'transit';
+  return style;
+ }
+ if(o.highRise)return null;
+ if(o.borough==='residential'){
+  if(o.cityArt===1)return n%3?'glass':'spire';
+  if(o.cityArt===6&&n%5===0)return 'medical';
+  return fronts[n%fronts.length];
+ }
+ if(o.cityArt===6)return n%4===0?'medical':n%3===0?'cafe':'brick';
+ if(o.cityArt===11&&n%4===1)return 'cafe';
+ if(o.cityArt===5&&k>.82)return 'pumps';
+ return null;
+}
 function facade(r,c,o,kind,w,h){
  if(!art?.source('district'))return false;
  const site=r._structureWorld?.sites.get(o.siteId);
@@ -353,7 +377,8 @@ function facade(r,c,o,kind,w,h){
    o.securityStation?'guardhouse':o.workShelter?'kitchen':kind==='prison'?'checkpoint':
    kind==='tent'?(o.x>site?.x?'tent':'kitchen'):
    kind==='tower'&&(o.floodlight||site?.military&&k>.55||site?.type==='hunter')?'post':
-   o.commandCenter?(site?.city?'townhall':'command'):o.repairBay?'garage':
+   o.commandCenter?(site?.city?'townhall':'command'):
+   (kind==='house'&&streetscape(o,site,k))|| (o.repairBay?'garage':
    o.highRise?(k<.49?'glass':'spire'):
    o.borough==='industry'?(k<.34?'transit':k<.62?'freight':k<.81?'depot':'garage'):
    kind==='tower'?'watch':kind==='barracks'?'barracks':
@@ -364,12 +389,12 @@ function facade(r,c,o,kind,w,h){
    o.cityArt===3?apartment:o.cityArt===5?(k<.52?'transit':'freight'):
    o.cityArt===6?(k>.49?'medical':'brick'):o.cityArt===10?(k<.36?'shop':apartment):
    o.cityArt===11?(k<.48?'awning':'shop'):o.cityArt===15?'medical':
-   kind==='house'&&!Number.isInteger(o.cityArt)?(site?.type==='checkpoint'?'checkpoint':'guardhouse'):null;
+   kind==='house'&&!Number.isInteger(o.cityArt)?(site?.type==='checkpoint'?'checkpoint':'guardhouse'):null);
  if(!name)return false;
- const street=['terrace','awning','suites','spire','townhall','freight','shop','brick','transit','medical','glass','deco'].includes(name),tower=name==='watch';
+ const street=['firehouse','pumps','cargoCrane','grain','transformer','mill','repair','containers','cafe','terrace','awning','suites','spire','townhall','freight','shop','brick','transit','medical','glass','deco'].includes(name),tower=name==='watch';
  const width=name==='post'?Math.min(h*.757,103):name==='relay'?Math.min(h*.635,112):
    street?w*.91:tower?h*.62:name==='command'?w*1.04:name==='guardhouse'?w*.88:w;
- const ratio={post:1.24,relay:1.5,kitchen:.95,diesel:.91,deco:1.12,shop:.87,transit:.87,medical:1.12,glass:1.38,brick:1.23,spire:1.676,suites:1.32,townhall:.998,freight:.85,terrace:1.43,awning:1.23,guardhouse:1.1,checkpoint:.88,command:.98,garage:.93,
+ const ratio={firehouse:1.02,pumps:.84,cargoCrane:.92,grain:1.069,transformer:.88,mill:.94,repair:.86,containers:.78,cafe:.95,post:1.24,relay:1.5,kitchen:.95,diesel:.91,deco:1.12,shop:.87,transit:.87,medical:1.12,glass:1.38,brick:1.23,spire:1.676,suites:1.32,townhall:.998,freight:.85,terrace:1.43,awning:1.23,guardhouse:1.1,checkpoint:.88,command:.98,garage:.93,
    tent:.98,barracks:1.02,depot:.76};
  const height=tower?h*1.09:width*(ratio[name]||.95);
  const base=tower?.91:name==='post'?.848:name==='relay'?.881:street?.835:name==='command'?.83:.8;

@@ -194,6 +194,10 @@
   c.save();if(o.h>o.w)c.scale(-1,1);
   c.drawImage(im.buf,-im.x,-im.y,im.buf.width/2,im.buf.height/2);
   c.restore();
+  if(o.cityCurtain&&!o.breachPoint&&!o.climbAccess&&hash(o)%5===0){
+   const phase=r.reducedMotion?0:r.time*5.12+(o.x+o.y)*.013;
+   window.ATSStandards?.pole(c,0,-height,33,37,20,'#a5311c','city',phase);
+  }
   if(o.hp<o.maxHp)r.drawArtworkDamage?.(c,o,(w+d)*.76,height);
   return true;
  }
@@ -221,6 +225,11 @@
    c.restore();
   }
   c.drawImage(art.sprite('gatehouse',w*r.camera.zoom),0,0,1,1);c.restore();c.restore();
+  // The tower roof is the far corner of the sheared gate artwork.
+  const post=w*(vertical?-.286:.286),base=-h*.682+w*.286*.21;
+  circle(c,post,base,2.45,'#35261b');
+  window.ATSStandards?.pole(c,post,base,h*.374,w*.326,h*.187,'#a42c19','city',
+    r.reducedMotion?0:r.time*5+(o.x+o.y)*.021);
   if(r.camera.zoom>.62&&r.detailLevel<3){
    const sign=vertical?1:-1;
    for(const [x,y] of [[-.058,-.354],[.247,-.381]]){

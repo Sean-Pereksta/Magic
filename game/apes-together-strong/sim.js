@@ -184,10 +184,10 @@ class Game{
  const basePeople=major?(n>=850?96+this.warProgress*24:n>=650?68+this.warProgress*20:40):options.intercept?24+this.warIntensity*6:settlementRaid?24+this.warIntensity*12:war?n>=850?105+this.warProgress*24:n>=650?80+this.warProgress*20:n>=450?60+this.warProgress*16:40:[0,5,9,14,20,24][stage],people=Math.min(Math.floor(site.strength||0),Math.max(3,Math.floor(basePeople*logistics*(site.barracksDown||site.tier>=2&&capacity.barracks===false?.5:1)*(this.difficulty==='wanderer'?.85:this.difficulty==='relentless'?1.1:1))));
  return {name:settlementRaid?'Settlement Assault':major?'Major Offensive':platoon?'Tank Platoon':options.intercept?'Armored Intercept':column?'Search & Destroy':vehicles.includes('tank')?'Armored Response':vehicles.includes('apc')?'Mechanized Squad':stage>=3?'Military Squad':stage===2?'Tactical Squad':'Search Team',people,vehicles,stage,capacity};
  }
- makeMilitaryVehicle(site,kind,target,troops=0,operationId=null,index=0){
+ makeMilitaryVehicle(site,kind,target,troops=0,operationId=null,index=0,bay=null){
  const {variant,spec}=this.militaryVehicleProfile(kind,index),staging=site.staging||site.approach||[{x:site.x+140,y:site.y+80}];
- const origin=staging[index%staging.length]||staging[0],p=this.world.vehicleStaging?this.world.vehicleStaging(site,kind,index):this.findOpen(origin.x+(index%2)*65,origin.y+Math.floor(index/2)*65,spec.radius||21);
- if(!p||(this.world.vehicleBlocked?this.world.vehicleBlocked(p.x,p.y,spec.radius||21,kind):this.world.blocked(p.x,p.y,spec.radius||21)))return null;
+ const origin=staging[index%staging.length]||staging[0],p=bay|| (this.world.vehicleStaging?this.world.vehicleStaging(site,kind,index):this.findOpen(origin.x+(index%2)*65,origin.y+Math.floor(index/2)*65,spec.radius||21));
+ if(!p||(this.world.vehicleBlocked?this.world.vehicleBlocked(p.x,p.y,spec.radius||21,kind,bay?.id):this.world.blocked(p.x,p.y,spec.radius||21)))return null;
  const v={id:'vehicle-'+this.nextId++,x:p.x,y:p.y,dir:Math.atan2(target.y-p.y,target.x-p.x),kind,vehicleClass:kind,variant,hp:spec.hp,maxHp:spec.hp,siteId:site.id,state:'raid',target:{x:target.x,y:target.y,id:target.id},shootTimer:2,phase:0,operationId,troopRoles:Array.from({length:troops},(_,i)=>this.forces.militaryRole(i))};
  this.forces.initVehicle?.(v,kind,troops);v.troops=troops;if(['tank','apc','ifv'].includes(kind)&&operationId)v.platoonId=operationId;this.vehicles.push(v);return v;
  }
@@ -408,12 +408,12 @@ class Game{
  s.spawned=true;s.nextOperation=this.time+55+Math.random()*45;const guards=[];for(let i=0;i<count;i++){let a=i/count*TAU;const h=this.makeHuman(s.x+Math.cos(a)*90,s.y+Math.sin(a)*90,s),cost=this.humanWeight(h.role);if(this.humans.length+this.vehicles.reduce((n,v)=>n+(v.troops||0),0)>this.activeHumanCapacity()||budget<cost){this.humans.pop();(s.sleepingHumans||(s.sleepingHumans=[])).push(h)}else{budget-=cost;guards.push(h)}}
  if(s.tier>=2&&guards.length)this.forces.createSquad?.(guards,{x:s.x,y:s.y},{order:'Defend Base',siteId:s.id});
  this.world.militaryCapacity?.(s);const kind=this.mobilized&&this.tier===5&&s.vehicleInventory?.tank?'tank':this.tier>=4&&s.vehicleInventory?.apc?'apc':s.tier>=4?'armored':'jeep';
- const cost=this.militaryVehicleProfile(kind).spec.budget,heavy=['tank','ifv','apc'].includes(kind);if(s.tier>=3&&this.vehicleRoom(kind)&&budget>=cost&&!s.depotDown&&!s.fuelDown&&(s.vehicleInventory?.[kind]||0)>0&&(!heavy||s.armorCapacity>=cost)){const v=this.makeMilitaryVehicle(s,kind,{x:s.x,y:s.y});if(v){v.state='idle';s.vehicleInventory[kind]--;if(heavy&&Number.isFinite(s.armorCapacity))s.armorCapacity=Math.max(0,s.armorCapacity-cost)}}}
+ const cost=this.militaryVehicleProfile(kind).spec.budget,heavy=['tank','ifv','apc'].includes(kind);if(!s.motorPool&&s.tier>=3&&this.vehicleRoom(kind)&&budget>=cost&&!s.depotDown&&!s.fuelDown&&(s.vehicleInventory?.[kind]||0)>0&&(!heavy||s.armorCapacity>=cost)){const v=this.makeMilitaryVehicle(s,kind,{x:s.x,y:s.y});if(v){v.state='idle';s.vehicleInventory[kind]--;if(heavy&&Number.isFinite(s.armorCapacity))s.armorCapacity=Math.max(0,s.armorCapacity-cost)}}}
  }
  sleepDistantForces(){
  // Preserve each garrison rather than letting old, inactive guards consume the
  // entire population budget as the player explores new regions.
- const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(a.frontierBanner||!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
+ const sleep=(a,key)=>{const s=this.world.sites.get(a.siteId);if(a.frontierBanner||a.motorDispatch?.phase==='departing'||!s||this._regionalSites?.has(s)||a.hp<=0||a.raidTarget||a.state==='raid'||dist(a,this.king)<2300||this.settlements.some(st=>st.population>0&&dist(a,st)<850))return true;for(const key in a)if(key.startsWith('_')||key==='navCohort')delete a[key];a.aiming=null;(s[key]||(s[key]=[])).push(a);return false};
  this.humans=this.humans.filter(a=>sleep(a,'sleepingHumans'));
  this.vehicles=this.vehicles.filter(a=>sleep(a,'sleepingVehicles'));
  }
@@ -484,7 +484,7 @@ class Game{
  this.focusGrid.rebuild(focus);this.noiseGrid.rebuild(this.noises);
  }
  actorTier(a){
- const d=distance2(a,this.king);if(a.scoutMission||a.villageReport)return d<750**2?0:1;if(a.armyOrder||a.siegeTransition||a.onWallId)return d<1200**2?0:1;if(d<750**2)return 0;
+ const d=distance2(a,this.king);if(a.scoutMission||a.villageReport)return d<750**2?0:1;if(a.armyOrder||a.siegeTransition||a.onWallId||a.motorDispatch?.phase==='departing')return d<1200**2?0:1;if(d<750**2)return 0;
  if(this.focusGrid.any(a.x,a.y,900,insideFocus))return 0;
  if(d<(this.performance.qualityLevel>=5?1300:1650)**2)return 1;return 2;
  }
@@ -784,7 +784,7 @@ class Game{
  this.followSpread=Math.max(1,Math.sqrt(this.followCount/12));if(this.time>=(this._formationAt||0)){this._formationAt=this.time+2;let rank=0;for(const a of this.apes)if(a.hp>0&&a.state==='follow'&&!a.armyOrder){const angle=rank*2.399963229728653,radius=24+Math.sqrt((rank+.5)/Math.max(1,this.followCount))*66;a.offsetX=Math.cos(angle)*radius;a.offsetY=Math.sin(angle)*radius;rank++}};this.siege?.tick(dt);this.updateCohorts();
  for(const a of this.apes)if(a.hp>0){const elapsed=this.simulateActor(a,dt,'ape');if(elapsed)this.updateApe(a,elapsed)}
  this.spreadApes(dt);
- this.humanUpdateOffset=((this.humanUpdateOffset||0)+1)%Math.max(1,this.humans.length);for(let i=0;i<this.humans.length;i++){const h=this.humans[(i+this.humanUpdateOffset)%this.humans.length];if(h.hp>0){const elapsed=this.simulateActor(h,dt,'human');if(elapsed&&!this.updateBlastReaction(h,elapsed)&&!this.siege?.updateHuman(h,elapsed)&&!this.colonies.scoutHuman(h,elapsed)&&!this.forces.update(h,elapsed))this.updateHuman(h,elapsed)}}
+ this.humanUpdateOffset=((this.humanUpdateOffset||0)+1)%Math.max(1,this.humans.length);for(let i=0;i<this.humans.length;i++){const h=this.humans[(i+this.humanUpdateOffset)%this.humans.length];if(h.hp>0){const elapsed=this.simulateActor(h,dt,'human');if(elapsed&&!this.updateBlastReaction(h,elapsed)&&!(h._motorClear&&window.ATSMotorPools?.yieldLane(this,h,elapsed))&&!this.siege?.updateHuman(h,elapsed)&&!this.colonies.scoutHuman(h,elapsed)&&!this.forces.update(h,elapsed))this.updateHuman(h,elapsed)}}
  this.vehicleUpdateOffset=((this.vehicleUpdateOffset||0)+1)%Math.max(1,this.vehicles.length);for(let i=0;i<this.vehicles.length;i++){const v=this.vehicles[(i+this.vehicleUpdateOffset)%this.vehicles.length];if(v.hp>0){const elapsed=this.simulateActor(v,dt,'vehicle');if(elapsed)this.updateVehicle(v,elapsed)}}
  for(const h of this.helis){if(distance2(h,this.king)>1650**2&&!this.focusGrid.any(h.x,h.y,600)){h._lodElapsed=(h._lodElapsed||0)+dt;if(h._lodElapsed<.25)continue;const elapsed=h._lodElapsed;h._lodElapsed=0;this.updateHeli(h,elapsed)}else this.updateHeli(h,dt)}
  this.compact(this.helis,h=>h.hp>0&&Math.abs(h.x-this.king.x)<3500&&Math.abs(h.y-this.king.y)<3500);

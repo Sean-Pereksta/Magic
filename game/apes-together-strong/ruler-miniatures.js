@@ -27,6 +27,7 @@ function standard(c,pin,x,y,phase){
   polygon(c,[-6,-8,6,-8,6,1,-6,1],'#b27a3c',ink,1.5);
   c.fillStyle=color;c.fillRect(-1,-8,2,9);c.fillRect(-6,-6,12,1);c.restore();return;
  }
+ if(window.ATSStandards){ATSStandards.pole(c,0,8,22,17,10,color,1,phase);c.restore();return}
  c.fillStyle=ink;c.fillRect(-1.5,-11,3,19);c.fillStyle='#ffdc97';c.fillRect(-.6,-11,1.2,18);
  polygon(c,[0,-10,6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave,0,-2],color,ink,1.5);
  polygon(c,[6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave],'#12273336');

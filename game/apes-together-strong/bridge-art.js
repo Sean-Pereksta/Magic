@@ -77,7 +77,7 @@ function ramps(c,b,cx,cy,world,apron){
    const x=b.x+p.x+side*(p.r+5+12*m),y=y0+bank*p.y;
    const u=(x-cx-y+cy)*.8,v=(x-cx+y-cy)*.42;
    const size=(14+29*m)*(1-i/rows.length*.62);
-   art.draw(c,n%3?'thicket':'crag',u,v,size,size*.58);
+   if(!window.ATSUnderstory||n%3===0)art.draw(c,n%3?'thicket':'crag',u,v,size,size*.58);
   }
  }
 }
@@ -125,7 +125,7 @@ function paint(c,b,cx,cy,layer='all',world){
   // Battered banks cover the ends of the vertical faces.
   for(let k=-2;k<4;k++){
    const at=t+(t?-1:1)*k*.031,sz=31+12*Math.cos(4.4*k+t);
-   art.draw(c,k===2?'thicket':'crag',u+x*at+4,v+y*at+12+Math.max(0,k)*9,sz,sz*.72);
+   if(!window.ATSUnderstory||k!==2)art.draw(c,k===2?'thicket':'crag',u+x*at+4,v+y*at+12+Math.max(0,k)*9,sz,sz*.72);
   }
  }
  c.restore();return true;

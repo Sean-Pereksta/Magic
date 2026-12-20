@@ -30,6 +30,15 @@ function measure(image,sheet,n,x0=0,y0=0,compact=false){
    if(count>=(n>48?2:1)){if(floor<0)floor=y;top=y}
   }
   if(floor<0)throw Error('Empty frame '+sheet.id+'/'+row+'/'+col);
+  if(!compact&&sheet.steps&&col>=1&&col<=12){
+   // An articulated stride carries its actual support limbs. Use the
+   // fixed stance plane even while a forward hand projects past it.
+   const hits=sheet.steps[row*12+col-1];
+   if(!hits?.length||hits.length>3)throw Error('Invalid support phase '+sheet.id+'/'+row+'/'+col);
+   out.push(Math.round(100*n/112),top,hits.length);
+   for(const [x,y,w] of hits)out.push(x,y,w);
+   continue;
+  }
   const bands=[],depth=Math.ceil(n*.135),gap=Math.floor(n*.015);
   let start=-1,end=-1,peak=-1;
   for(let x=0;x<=n+gap;x++){

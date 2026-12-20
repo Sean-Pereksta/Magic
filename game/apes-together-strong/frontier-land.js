@@ -77,8 +77,10 @@ function plan(w,x,y,tier) {
     footprintX:halfExtent,footprintY:halfExtent,radius:Math.ceil(halfExtent*1.31),
     name:'City of '+t.city,districts};
 }
-function drawBanner(c,id,x,y,scale=1){
+function drawBanner(c,id,x,y,scale=1,r){
   const t=themes[id];if(!t)return;
+  if(window.ATSStandards)return ATSStandards.pole(c,x,y,33*scale,25*scale,15*scale,t.tint,id,
+   !r||r.reducedMotion?0:r.time*4.91+x*.04);
   c.save();c.translate(x,y);c.scale(scale,scale);
   c.fillStyle='#5a4438';c.fillRect(-1,-28,2,31);
   c.fillStyle=t.tint;c.beginPath();c.moveTo(0,-28);c.lineTo(18,-26);c.lineTo(16,-12);c.lineTo(2,-15);c.closePath();c.fill();

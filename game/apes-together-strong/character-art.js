@@ -207,6 +207,7 @@
       case 'run':case 'sprint':column=still?0:1+Math.floor(t*12)%12;break;
     }
     return {...p,state,worker,atlas,column,row:DIRECTIONS[p.direction].row,tribe:opts.tribeId,
+      coat:!p.human&&!p.king?window.ATSCoats?.profile(a):null,
       illustratedArmor:!p.human,sourceDirectionCount:8};
   }
 
@@ -241,7 +242,10 @@
       // Tie the stride to covered ground. Wet feet lift sooner, carriers
       // take shorter steps, and a closing sprint opens up the stride.
       last.speed+=(rate-last.speed)*(1-Math.exp(-dt*12));
-      const stride=last.length*(.9+.13*last.style)*(p.state==='sprint'?1.115:1)*
+      // In the bare orangutan cycle the forehand travels 42 source pixels
+      // over five ticks. Match the cadence to that shorter support interval.
+      const length=p.atlas==='march-orangutan'?61:last.length;
+      const stride=length*(.9+.13*last.style)*(p.state==='sprint'?1.115:1)*
        (fatigue?.87:1)*(1-.23*water-.14*rock-.055*brush-(snow?.089:marsh?.078:0))*(a.state==='young'?.69:1);
       last.phase=(last.phase+Math.min(.22,distance/stride))%1;
     }else if(dt<0||dt>.3||distance>65)last.speed=0;
@@ -249,7 +253,7 @@
     // Two different support intervals per revolution. A quick capuchin
     // recovers early. Large apes stay over the knuckle a little longer.
     const t=last.phase*TAU;
-    const phase=(last.phase+(big?-.021:walk==='lope'?.014:-.009)*Math.sin(t*2)
+    const phase=p.atlas==='march-orangutan'?last.phase:(last.phase+(big?-.021:walk==='lope'?.014:-.009)*Math.sin(t*2)
        +.013*(last.style-.5)*Math.sin(t)+1)%1;
     const beat=Math.floor(phase*4);
     const stride={walk,rate:last.speed,style:last.style,heavy:big,water,rock,brush,snow,marsh,
@@ -271,7 +275,9 @@
   }
   function frame(r,c,a,pose,slot,geometry=frameGeometry(r,pose,slot),image=atlasImage(r,pose.atlas,a)){
     if(!image||!geometry){if(art()?.manifest?.march)return false;const fallback=pose.king?'king':pose.human?'humans':'apes';if(pose.atlas!==fallback)return frame(r,c,a,{...pose,atlas:fallback,row:pose.king?direction(a.dir||0).row:pose.row,column:0},slot);return false}
-    const f=geometry.f;c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
+    const f=geometry.f,coat=window.ATSCoats?.tile(pose,image,f);
+    if(coat)c.drawImage(coat,geometry.x,geometry.y,geometry.width,geometry.height);
+    else c.drawImage(image,f.x,f.y,f.w,f.h,geometry.x,geometry.y,geometry.width,geometry.height);
     window.ATSPrimateLight?.finish(r,c,pose,geometry,image,!!a.champion);
     r.characterArtworkDraws=(r.characterArtworkDraws||0)+1;return true;
   }
@@ -320,16 +326,20 @@
     // A crowded ground entry already owns a saved transform. Fold body size
     // and facing into one operation there. Other callers mirror in world
     // space, so undo their flip before applying the projected one.
+    if(p.coat&&p.state!=='climb'&&!a.champion&&this.camera.zoom<=1.23&&(this.useApeAtlas||this.busyScene))p.fieldCoat=true;
+    const shape=p.coat||(!p.king&&modern()&&window.ATSCoats?.profile(a));
+    const width=shape?.width||1,height=shape?.height||1;
     if(options.marchScale){
       const k=options.marchScale;
-      c.scale(p.mirror?-k:k,k);
+      c.scale((p.mirror?-k:k)*width,k*height);
     }else{
       c.save();
       const outerFlip=Math.cos(a.dir||0)<-.15?-1:1;
-      c.scale(outerFlip*(p.mirror?-1:1),1);
+      c.scale(outerFlip*(p.mirror?-1:1)*width,height);
     }
     cosmeticMotion(this,c,a,p);
     const geometry=frameGeometry(this,p,slot),image=atlasImage(this,p.atlas,a);
+    const held=window.ATSHeldItemArt,items=(options.marchScale||held?.ready())&&held.hasEquipment(a,p)?held.resolve(a,p):null;
     if(!['climb','knockback','death'].includes(p.state)&&geometry){
       // Translate the entire dressed pose, including its gripped items.
       // Hand anchors and simulation coordinates remain unchanged.
@@ -343,7 +353,6 @@
     }
     if(p.king||a.champion)window.ATSPrimateLight?.honors?.(this,c,a,p,slot,geometry,'rear');
     this.drawChampionStandard?.(c,a,p,slot,'rear');
-    const held=window.ATSHeldItemArt,items=(options.marchScale||held?.ready())&&held.hasEquipment(a,p)?held.resolve(a,p):null;
     if(p.state==='climb'&&image&&window.ATSPrimateClimb?.draw(this,c,a,p,slot,image,items)){
       this.characterArtworkDraws=(this.characterArtworkDraws||0)+1;
       this.drawChampionStandard?.(c,a,p,slot,'front');if(!options.marchScale)c.restore();return true;
@@ -499,6 +508,7 @@
       else if(t<.72){c.rotate(sign*ease*1.45);p.column=4}
       else {p.column=7;c.scale(1,.82)}
       const index=Math.max(0,species.indexOf(a.species||'gorilla')),young=(a.actorAge??240)<20||a.actorState==='young';
+      if(p.coat)c.scale(p.coat.width,p.coat.height);
       if(young)c.scale(.63,.63);if(!human||!window.ATSWatchArt?.draw(this,c,a,p,airborne?0:sign*ease)&&!window.ATSPainted?.actor(c,a,p,this.time,this.reducedMotion,airborne?0:sign*ease))frame(this,c,a,p,human?60:sizes[index]);c.restore();
     }
   };

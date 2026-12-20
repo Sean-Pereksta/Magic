@@ -30,6 +30,9 @@ const cells={
  treehall:['canopy-homes',0,475,510,543], workshop:['canopy-homes',531,530,477,456],
  granary:['canopy-services',31,9,460,492], smithy:['canopy-services',530,14,483,479],
  training:['canopy-services',21,515,471,506], clinic:['canopy-services',534,511,470,503],
+ firehouse:['port',2,4,405,396], pumps:['port',422,78,383,319], cargoCrane:['port',814,39,440,366],
+ grain:['port',0,421,410,395], transformer:['port',415,470,398,342], mill:['port',816,417,438,397],
+ repair:['port',0,892,417,334], containers:['port',425,888,385,322], cafe:['port',825,838,429,398],
  spire:['skyline',62,2,405,525], suites:['skyline',560,0,420,532],
  freight:['skyline',8,608,510,387], townhall:['skyline',527,541,494,441],
  guardhouse:['outpost',47,0,445,509], tent:['outpost',513,0,511,509],
@@ -49,7 +52,9 @@ const cells={
  ridge:['ridges',0,0,598,516], falls:['ridges',598,0,538,516],
  banyan:['ridges',0,516,617,607], palm:['ridges',617,516,519,607],
  current:['river',1,1,509,509], shoal:['river',514,1,509,509],
- grass:['river',1,514,509,509], earth:['river',514,514,509,509]
+ // Only the low moss belongs in the ground tile. Upright ferns use the
+ // spring layer so they can bend beneath a moving troop.
+ grass:['river',104,532,244,449], earth:['river',514,514,509,509]
 };
 ['powder','talus','prairie','fen','clover','leaves','asphalt','sand','pavers'].forEach((name,i)=>{
  cells[name]=['climates',i%3*320+4,Math.floor(i/3)*320+4,312,312];
