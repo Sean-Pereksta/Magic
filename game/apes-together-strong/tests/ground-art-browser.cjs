@@ -13,30 +13,35 @@ const {chromium}=require('playwright');
    const cv=document.createElement('canvas');cv.width=cv.height=112;
    const c=cv.getContext('2d',{willReadFrequently:true});
    const check=(yes,why)=>{if(!yes)throw Error(why)};
-   const bytes=()=>c.getImageData(0,0,112,112).data;
+   const bytes=()=>c.getImageData(0,0,cv.width,cv.height).data;
    function crop(atlas,row,col,look){
     const f=F[atlas][row+':'+col],im=A.get('characters-'+atlas);
-    c.clearRect(0,0,112,112);
+    c.clearRect(0,0,cv.width,cv.height);
     const tint=ATSCoats.tile({atlas,row,column:col,coat:look},im,f);
-    if(tint)c.drawImage(tint,0,0,112,112);
-    else c.drawImage(im,f.x,f.y,f.w,f.h,0,0,112,112);
+    if(tint)c.drawImage(tint,0,0,cv.width,cv.height);
+    else c.drawImage(im,f.x,f.y,f.w,f.h,0,0,cv.width,cv.height);
     return bytes();
    }
    let plants=0,walkFrames=0;
-   for(const atlas of ['march-orangutan','march-ironback','march-shadowhand','march-emberwood']){
-    const sheet=A.manifest.march.atlases.find(s=>s.id==='characters-'+atlas);
-    const scaled=112*sheet.columns/sheet.width;
+   for(const sheet of A.manifest.march.atlases){
+    if(sheet.id.startsWith('characters-march-human'))continue;
+    const atlas=sheet.id.slice('characters-'.length);
+    await A.preload([sheet.id]);
+    // Read native atlas pixels. Bilinear resizing at this step can turn
+    // a one-pixel wisp into an apparent second shape on the 96px sheets.
+    const n=sheet.width/sheet.columns,stride=n+2;
+    cv.width=cv.height=n;
+    const neighbours=[1,-1,stride-1,1-stride,stride,-stride,stride+1,-stride-1];
     for(let row=0;row<5;row++)for(let col=1;col<=12;col++){
      const data=crop(atlas,row,col),body=new Set(),parts=[];
-     for(let y=0;y<112;y++)for(let x=0;x<112;x++)if(data[(y*112+x)*4+3]>=80){
-      check(x>0&&x<111&&y>0&&y<111,'Cut off at '+atlas+' '+row+':'+col);
-      body.add(y*120+x);
+     for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(data[(y*n+x)*4+3]>=80){
+      check(x>0&&x<n-1&&y>0&&y<n-1,'Cut off at '+atlas+' '+row+':'+col);
+      body.add(y*stride+x);
      }
-     check(body.size>1000,'Missing pose');
-     for(const [u,v] of sheet.steps[row*12+col-1]){
-      const x=Math.round(u*scaled),y=Math.round(v*scaled);
+     check(body.size>1000*n*n/(112*112),'Missing pose');
+     for(const [x,y] of sheet.steps[row*12+col-1]){
       let touches=false;
-      for(let i=-4;i<=4;i++)for(let j=-3;j<=2;j++)if(body.has((y+j)*120+x+i))touches=true;
+      for(let i=-4;i<=4;i++)for(let j=-3;j<=2;j++)if(body.has((y+j)*stride+x+i))touches=true;
       check(touches,'Empty foot contact '+atlas+' '+row+':'+col);plants++;
      }
      while(body.size){
@@ -44,7 +49,7 @@ const {chromium}=require('playwright');
       let count=0;
       while(stack.length){
        const p=stack.pop();count++;
-       for(const d of [1,-1,119,-119,120,-120,121,-121])if(body.delete(p+d))stack.push(p+d);
+       for(const d of neighbours)if(body.delete(p+d))stack.push(p+d);
       }
       if(count>1)parts.push(count);
      }
@@ -52,6 +57,8 @@ const {chromium}=require('playwright');
     }
     walkFrames+=60;
    }
+   check(walkFrames===3600,'Missing directional strides');
+   cv.width=cv.height=112;
    let variants=0,images=0;
    const names=ATSCharacterArt.species;
    for(const species of names){

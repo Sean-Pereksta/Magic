@@ -78,5 +78,13 @@
   "outfits/tribal-structures.webp": {
     "file": "province/outfits-tribal-structures.webp",
     "originalSha256": "71dc87c76d6013ab41fc98f9494b1013add3ce01d314ee02b7bf79af3ce3a3d2"
+  },
+  "vehicles/aircraft.webp": {
+    "file": "province/vehicles-aircraft.webp",
+    "originalSha256": "63115a2c99bc525574c8a59067182880891f876a867b86f79e49976e1017d46d"
+  },
+  "vehicles/turrets.webp": {
+    "file": "province/vehicles-turrets.webp",
+    "originalSha256": "c725fb100ca88d646e890c685f5c5fb828e8a8d045e3ca0b3fd861955ec10a05"
   }
 }

@@ -212,7 +212,7 @@
   }
 
   const strides=new WeakMap();
-  const lengths=[82,66,87,62,63,48];
+  const lengths=[57,52,61,54,47,36];
   function travel(r,a,p){
     if(!art()?.manifest?.march||!RUN_STATES.has(p.state))return p;
     // Portraits, command cards and the arsenal gallery have no world position.
@@ -229,7 +229,7 @@
     if(!last){
       const n=hash(a.id),type=Math.max(0,species.indexOf(a.species));
       last={x:a.x,y:a.y,time:now,phase:(n%120)/120,speed:0,style:(n%17)/16,
-        length:p.human?69:p.king?88:lengths[type],heavy:p.king||type===0||type===2,variant:(n%3)};
+        length:p.human?69:p.king?82:lengths[type],heavy:p.king||type===0||type===2,variant:(n%3)};
       strides.set(actor,last);
     }
     const distance=Math.hypot(a.x-last.x,a.y-last.y),dt=now-last.time;
@@ -242,10 +242,9 @@
       // Tie the stride to covered ground. Wet feet lift sooner, carriers
       // take shorter steps, and a closing sprint opens up the stride.
       last.speed+=(rate-last.speed)*(1-Math.exp(-dt*12));
-      // In the bare orangutan cycle the forehand travels 42 source pixels
-      // over five ticks. Match the cadence to that shorter support interval.
-      const length=p.atlas==='march-orangutan'?61:last.length;
-      const stride=length*(.9+.13*last.style)*(p.state==='sprint'?1.115:1)*
+      // Five ticks of knuckle support and six of rear-foot support.
+      // Scale the stride with the animal so a small scout takes shorter steps.
+      const stride=last.length*(p.human||p.king?1:clamp(a.bodyScale||1,.83,1.16))*(.9+.13*last.style)*(p.state==='sprint'?1.115:1)*
        (fatigue?.87:1)*(1-.23*water-.14*rock-.055*brush-(snow?.089:marsh?.078:0))*(a.state==='young'?.69:1);
       last.phase=(last.phase+Math.min(.22,distance/stride))%1;
     }else if(dt<0||dt>.3||distance>65)last.speed=0;
@@ -253,7 +252,7 @@
     // Two different support intervals per revolution. A quick capuchin
     // recovers early. Large apes stay over the knuckle a little longer.
     const t=last.phase*TAU;
-    const phase=p.atlas==='march-orangutan'?last.phase:(last.phase+(big?-.021:walk==='lope'?.014:-.009)*Math.sin(t*2)
+    const phase=!p.human&&big?last.phase:(last.phase+(walk==='lope'?.008:-.007)*Math.sin(t*2)
        +.013*(last.style-.5)*Math.sin(t)+1)%1;
     const beat=Math.floor(phase*4);
     const stride={walk,rate:last.speed,style:last.style,heavy:big,water,rock,brush,snow,marsh,
