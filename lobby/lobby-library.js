@@ -215,7 +215,7 @@
   const COPY = "Every game in one place. Play solo, create a multiplayer lobby, or enter a shared online world.";
   const STYLES = `<style id="gameLibraryStyles">
     .game-card[data-has-trailer] .game-art{position:relative;isolation:isolate}
-    .game-card .game-art .watch-trailer{position:absolute;left:12px;bottom:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 13px;color:#fff4d9;background:#101911ec;border:1px solid #d4a153;border-radius:20px;box-shadow:0 3px 14px #070a06a6;font:750 13px/1.1 'Segoe UI',sans-serif;letter-spacing:.1px;text-decoration:none;cursor:pointer;pointer-events:auto;white-space:nowrap}
+    .game-card .game-art .watch-trailer{position:absolute;left:12px;bottom:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 13px;color:#fff4d9;background:#101911ec;border:1px solid #d4a153;border-radius:20px;box-shadow:0 3px 14px #070a06a6;font:750 13px/1.1 'Segoe UI',sans-serif;letter-spacing:.1px;text-decoration:none;cursor:pointer;pointer-events:auto;white-space:nowrap}
     .game-card .watch-trailer::before{content:"";border-left:10px solid #ffd576;border-top:6px solid transparent;border-bottom:6px solid transparent}
     .game-card .watch-trailer span{color:#f5ce83;font-size:12px;font-variant-numeric:tabular-nums}
     .game-card .game-art .watch-trailer:hover{background:#29412d;border-color:#fff0b1}
@@ -224,12 +224,12 @@
     .game-trailer::backdrop{background:#010805e8}
     .game-trailer header,.game-trailer footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 18px;position:static}
     .game-trailer h2{margin:0;font:700 clamp(17px,2.3vw,25px)/1.15 Georgia,serif;letter-spacing:0;text-transform:none;color:inherit}
-    .game-trailer button{display:grid;place-items:center;background:#19312a;color:#fbe9bf;min-width:42px;height:42px;border-radius:50%;border:1px solid #567361;cursor:pointer;font:26px/1 sans-serif}
+    .game-trailer button{display:grid;place-items:center;background:#19312a;color:#fbe9bf;min-width:44px;height:44px;border-radius:50%;border:1px solid #567361;cursor:pointer;font:26px/1 sans-serif}
     .game-trailer video{display:block;width:100%;aspect-ratio:16/9;background:#050807;max-height:calc(100dvh - 112px);object-fit:contain}
     .game-trailer footer{padding-block:12px;color:#bacac3;font:14px/1.4 'Segoe UI',sans-serif}
     .game-trailer footer a{color:#f5ce83;white-space:nowrap}
     body:has(dialog.game-trailer[open]){overflow:hidden}
-    @media(max-width:600px){.game-card .game-art .watch-trailer{left:9px;bottom:9px;min-height:44px}.game-trailer footer{font-size:12px;align-items:flex-start;flex-direction:column;gap:6px}}
+    @media(max-width:600px){.game-card .game-art .watch-trailer{left:9px;bottom:9px}.game-trailer footer{font-size:12px;align-items:flex-start;flex-direction:column;gap:6px}}
     @media(max-height:490px) and (orientation:landscape){
       dialog.game-trailer{width:min(96vw, calc(96dvh*16/9));overflow:hidden}
       .game-trailer header{position:absolute;top:0;right:0;z-index:1;padding:6px}
