@@ -1,0 +1,77 @@
+{
+  "characters-march-armor-ironback-age1": {
+    "file": "armor-ironback-age1.avif",
+    "original": "fa525dd2eb693ca6ff0680b3e9ba1a86cdf1139420ce1d750c0b273ce7ca8172",
+    "sha256": "de05720468e90376b5fe4d9850458d29e2bd376d90dd9f029f4886929cdebb02"
+  },
+  "characters-march-armor-ironback-age2": {
+    "file": "armor-ironback-age2.avif",
+    "original": "96b9f3d72b00ce47c619420984671cd6b1f488ba68446310b81f382af12db538",
+    "sha256": "0f82860b97d370a1c7bc192beecf96b6d1a37eaf90392503e56ffe695e4da98a"
+  },
+  "characters-march-armor-ironback-command": {
+    "file": "armor-ironback-command.avif",
+    "original": "436e351b6422e294f66d2ae83683c22a2bd6ecba48dac26bff852175ca344606",
+    "sha256": "0e03d33fd79cf8b201f36730247ad5e53bda8db34cba959c8d675a65359e8853"
+  },
+  "characters-march-armor-ironback-power": {
+    "file": "armor-ironback-power.avif",
+    "original": "2d3f8bb341d5235e9e93b6a21ddf45a7656d9f7e1c76f09112872a178e7db49e",
+    "sha256": "5ed8643cc26d33f6a07e9d083a0b77763855c36c2dded923c4e32f219a687881"
+  },
+  "characters-march-armor-ironback-shadow": {
+    "file": "armor-ironback-shadow.avif",
+    "original": "e265483a6a509e00580cc89d59899773f17c11cc23f3370186972b19af18b6b1",
+    "sha256": "70752163d9c4489b951c84214df772c66e3edeee17d5dade3513958a3b8ac0a4"
+  },
+  "characters-march-armor-shadowhand-age1": {
+    "file": "armor-shadowhand-age1.avif",
+    "original": "f35516e85a57595a31ce2a5141656feae93bf55155487c24c96104657cf3946f",
+    "sha256": "3221b6dfeab7d04223b503c5e7f0c2079c20897a103e03b35a2095f45c0b08a0"
+  },
+  "characters-march-armor-shadowhand-age2": {
+    "file": "armor-shadowhand-age2.avif",
+    "original": "c54bf4ecbaad1dc25ae160abfe4301f48bbda2e731b31f6de03a494ddaf11a07",
+    "sha256": "92746267ce00253b800e6fad708f59931ca0c918c2f91fed687a71ab9c66960f"
+  },
+  "characters-march-armor-shadowhand-command": {
+    "file": "armor-shadowhand-command.avif",
+    "original": "c96432c413b49c5de8ec8bc112d4dde928c73e247c2e19b40fdd9f75750a1c32",
+    "sha256": "7206a71622a173a106af6a6fd76a55f687a85e7fdd49987762e1f643abe62a0c"
+  },
+  "characters-march-armor-shadowhand-power": {
+    "file": "armor-shadowhand-power.avif",
+    "original": "e2d9c0e2ad8174cab2e09fae25bb5270205b446505cdccf5fcd0122e043a9653",
+    "sha256": "be277cef60c482192c3daffa1d3297466cc7f9a99f3bd9da65ae35aefa644f02"
+  },
+  "characters-march-armor-shadowhand-shadow": {
+    "file": "armor-shadowhand-shadow.avif",
+    "original": "31313486cc944fec6b6ae66f2d23bf95195cd9984961f438fd96dd809a621a16",
+    "sha256": "9e45c99c08c25e069480573832ba203e9bd91a244472a771c5c01b4c15a22d9d"
+  },
+  "characters-march-armor-emberwood-age1": {
+    "file": "armor-emberwood-age1.avif",
+    "original": "f9aa1d79106bb3a0fe887e4270497459ff3e57e3aaff861e3a09d72105795620",
+    "sha256": "be00c0d6b773707261ef6cc78e30f78a1a52affdf70fb9b642d771f4162567b7"
+  },
+  "characters-march-armor-emberwood-age2": {
+    "file": "armor-emberwood-age2.avif",
+    "original": "4c9b543cf3e219dfec1631db2c3682f4e2e7d5853af90d7135f00b2cc7f1c27d",
+    "sha256": "eee1aa083616416c91620472c2f36f2bf23933a3f8ba0aabc867a07a1e14f9a9"
+  },
+  "characters-march-armor-emberwood-command": {
+    "file": "armor-emberwood-command.avif",
+    "original": "d0514c37f1e8cae8ff92ee9daf654e05337b7a8d84f7746228242a7347daf331",
+    "sha256": "081de43eb0a53dc74846af025ba72cea7b6c2b8db1c1866317707398883a426c"
+  },
+  "characters-march-armor-emberwood-power": {
+    "file": "armor-emberwood-power.avif",
+    "original": "eb4397e17037db602f4c35ba1142faf80911e1ec6a1c4411e8c5552cc3b3b7bc",
+    "sha256": "e5592ec580f77e69589563d1a7a93144325bfe15427b83145d1a365e74b5d15c"
+  },
+  "characters-march-armor-emberwood-shadow": {
+    "file": "armor-emberwood-shadow.avif",
+    "original": "799cc84b4104f813996c09989c1e035c838b54cb90fdfeade80f9fba59d5f385",
+    "sha256": "a842e61faef9526a19b3c2243018035fa12e37c77f55562405dc678215a5091a"
+  }
+}

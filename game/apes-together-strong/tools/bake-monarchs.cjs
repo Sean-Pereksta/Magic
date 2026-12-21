@@ -6,19 +6,20 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {createCanvas,loadImage}=require('@napi-rs/canvas'),sharp=require('sharp');
 const {leg,add,length,turn,strip,bone}=require('./march-rig.cjs');
-const root=path.resolve(__dirname,'../assets'),unit=112,cell=140,ss=3;
+const regalia=process.argv.includes('--regalia');
+const root=path.resolve(__dirname,'../assets'),unit=112,cell=regalia?144:140,ss=3;
 const file=path.join(root,'visual/march/manifest.json');
 const manifest=JSON.parse(fs.readFileSync(file,'utf8'));
 const names=['ironback','shadowhand','emberwood'];
 // Inclusive pixel extents of each source painting, ordered by camera angle.
-const bounds=[
+const founderBounds=[
  [[23,24,283,314],[327,26,593,315],[637,29,895,311],[945,31,1210,311],[1267,25,1518,312]],
  [[35,357,282,637],[337,356,597,636],[645,360,889,634],[946,357,1206,633],[1270,357,1512,632]],
  [[17,676,288,988],[319,677,602,986],[629,678,896,986],[930,678,1211,984],[1263,677,1520,988]]
 ];
 // Masks overlap under the fur and the mantle. The far hip is hidden by the
 // chest in the front views. Reuse the same King's rear legs there.
-const parts=[
+const founderParts=[
  {back:'12 50 16 10 95 9 100 50 82 48 71 59 65 70 57 72 46 69 35 57 28 47',
   arm:leg('16 44 31 37 40 43 43 68 42 77 45 88 55 101 18 105 10 66',[34,46],[30,63],[33,87],[35,99]),
   farArm:leg('70 43 84 37 100 46 100 103 57 103 68 88 69 82 69 65',[78,46],[83,63],[79,87],[76,99])},
@@ -39,13 +40,14 @@ const parts=[
   hind:leg('36 49 45 43 55 52 56 72 51 81 53 103 26 104 32 89 34 73 37 65',[47,52],[45,72],[41,90],[41,99]),
   farHind:leg('56 52 66 42 76 48 76 60 77 73 81 87 83 104 59 102 62 84 56 72',[65,52],[67,72],[73,90],[73,99])}
 ];
-const lanes=[
+const founderLanes=[
  [[35,95,0,6],[76,95,0,6],[45,84,0,6],[67,84,0,6]],
  [[53,94,14,5],[81,90,12,5],[29,86,10,5],[52,82,10,5]],
  [[74,98,19,0],[76,88,18,0],[36,97,14,0],[43,87,14,0]],
  [[81,88,12,-5],[62,83,12,-5],[51,96,10,-5],[30,91,10,-5]],
  [[27,87,0,-6],[85,87,0,-6],[41,96,0,-6],[73,96,0,-6]]
 ];
+const {parts,bounds,lanes,fit}=regalia?require('./regalia-rig.cjs'):{parts:founderParts,bounds:founderBounds,lanes:founderLanes};
 const round=n=>Math.round(n*100)/100;
 function illustration(image,[x,y,X,Y],mask){
  const c=createCanvas(unit*ss,unit*ss).getContext('2d');
@@ -60,7 +62,8 @@ function illustration(image,[x,y,X,Y],mask){
  c.drawImage(image,x-6,y-6,w+12,h+12,56-(w/2+6)*k,14-6*k,(w+12)*k,(h+12)*k);
  return c.canvas;
 }
-function prepare(image,tribe){
+function prepare(image,tribe,style){
+ fit?.(tribe,style);
  for(const [i,v] of parts.entries()){
   const art=mask=>illustration(image,bounds[tribe][i],mask);
   v.whole=art();v.torso=art(v.back);
@@ -86,7 +89,7 @@ function paintLimb(c,source,root,joint,wrist,pitch,shade){
 // Every ground stroke has an initial load, a flat planted interval, a
 // bent-elbow recovery and an independently rotated palm at contact.
 function pose(row,col,tribe){
- const pad=col>=13?66:0,size=unit+2*pad,cv=createCanvas(size*ss,size*ss);
+ const pad=col>=13?66:regalia?10:0,size=unit+2*pad,cv=createCanvas(size*ss,size*ss);
  const c=cv.getContext('2d');c.scale(ss,ss);c.translate(pad,pad);
  const p=parts[row],walking=col>0&&col<13,phase=(col-1)/12;
  const side=Math.sin(row*Math.PI/4),swing=walking?Math.sin(turn*phase):0;
@@ -97,6 +100,13 @@ function pose(row,col,tribe){
  const roll=(walking?.023*Math.sin(turn*(phase+.13)):0)-.05*hurt;
  const tumble=fall*fall*1.51-.118*hurt;
  const sources=[p.arm,p.farArm||p.arm,p.hind||parts[4].hind,p.farHind||p.hind||parts[4].farHind];
+ if(regalia){
+  // Take occluded feet and hands from unobstructed views of the same
+  // costume. Otherwise a second bracer can travel on the end of a foot.
+  if(row===1)sources[3]=parts[4].farHind;
+  if(row===2)sources[1]=parts[1].farArm;
+  if(row===3){sources[1]=parts[1].farArm;sources[3]=parts[2].hind}
+ }
  const grips=[],support=[];
  c.translate(56,62);c.rotate(tumble);c.translate(-56,-62);
  function limb(index){
@@ -104,8 +114,9 @@ function pose(row,col,tribe){
   const source=sources[index],{hip,knee,ankle,foot}=source;
   const origin=add(hip,drift),[x,y,ext,depth]=lanes[row][index];
   if(row===0&&!arm)origin[1]-=7;
-  if(row===1&&index===3){origin[0]=51;origin[1]=42}
-  if(row===2&&far){origin[0]+=5;origin[1]-=5}
+  if(row===1&&index===3){origin[0]=51;origin[1]=regalia?53:42}
+  if(row===2&&far){origin[0]+=regalia&&arm?-10:5;origin[1]-=5}
+  if(regalia&&row===3&&index===3)origin[0]=26;
   if(row===3&&index===1){origin[0]=61;origin[1]-=1}
   let pitch=0,lift=0,hit,elbow;
   if(walking){
@@ -158,7 +169,7 @@ function pose(row,col,tribe){
   for(let i=0;i<2;i++)grips.push([...(i===1&&!p.farArm?lanes[row][i].slice(0,2):sources[i].foot)]);
   grips.forEach(v=>v[1]-=5);
  }else{
-  const order=[[3,2,1,0,-1],[3,1,2,-1,0],[3,1,2,-1,0],[1,3,0,-1,2],[1,0,-1,3,2]][row];
+  const order=regalia&&walking?[[3,2,1,0,-1],[3,1,2,0,-1],[3,1,2,0,-1],[1,3,0,2,-1],[1,0,3,2,-1]][row]:[[3,2,1,0,-1],[3,1,2,-1,0],[3,1,2,-1,0],[1,3,0,-1,2],[1,0,-1,3,2]][row];
   for(const j of order){
    if(j!==-1){limb(j);continue}
    c.save();c.translate(56+drift[0],53+drift[1]);c.rotate(roll);
@@ -189,11 +200,13 @@ function pack({cv,pad,grips,support},tribe,row,col){
  }
  if(!x||!y||X>=w-1||Y>=w-1)throw Error('Cropped pose '+tribe+'/'+row+'/'+col+' '+[x,y,X,Y]);
  for(let j=0;j<src.length;j+=4)if(src[j+3]&&!m[j/4])src[j+3]=0;
- const scale=pad?Math.min(1,105*ss/Math.max(X-x+1,Y-y+1)):1;
- const tx=pad?(unit-(X+x+1)*scale/ss)/2:0,ty=pad?(unit-(Y+y+1)*scale/ss)/2:0;
+ const scale=pad===66?Math.min(1,105*ss/Math.max(X-x+1,Y-y+1)):1;
+ const tx=pad===66?(unit-(X+x+1)*scale/ss)/2:-pad,ty=pad===66?(unit-(Y+y+1)*scale/ss)/2:-pad;
+ if(pad===10&&(x<pad*ss||y<pad*ss||X>=(unit+pad)*ss||Y>=(unit+pad)*ss))
+  throw Error('Walk exceeds frame '+[tribe,row,col,x/ss-pad,y/ss-pad,X/ss-pad,Y/ss-pad]);
  const map=v=>v.map((n,j)=>round(((n+pad)*scale+(j%2?ty:tx))*cell/unit));
  const hands=map(grips);
- const origin=pad?[...map([56,col>=24?(Y+1)/ss-pad:100]),Math.round(scale*1e5)/1e5]:null;
+ const origin=pad===66?[...map([56,col>=24?(Y+1)/ss-pad:100]),Math.round(scale*1e5)/1e5]:null;
  const input=sharp(Buffer.from(src.buffer),{raw:{width:w,height:w,channels:4}});
  if(pad){
   const size=Math.round(unit*ss/scale),left=Math.round(-tx*ss/scale),top=Math.round(-ty*ss/scale);
@@ -202,17 +215,55 @@ function pack({cv,pad,grips,support},tribe,row,col){
  }
  return {buffer:input.resize(cell,cell).raw().toBuffer(),hands,origin,support};
 }
-async function bake(image,tribe){
- const name=names[tribe],sheet=manifest.atlases.find(s=>s.id==='characters-march-'+name);
+// The source mesh is connected at 3x, but reducing thin fur or a metal
+// spur can leave a tiny island. Keep the silhouette attached at the final
+// resolution, preserving the translucent fringe around the main body.
+function fitStance(buf,support){
+ const size=cell*cell,mask=new Uint8Array(size),queue=new Int32Array(size);
+ const middle=Math.floor(cell/2)*(cell+1);
+ const solid=i=>buf[4*i+3]>=80;
+ if(!solid(middle))throw Error('Missing center of stance');
+ const near=[-1,1,-cell,cell,-cell-1,-cell+1,cell-1,cell+1];
+ let end=1;queue[0]=middle;mask[middle]=1;
+ for(let j=0;j<end;j++){
+  const i=queue[j];
+  for(const d of near){
+   const n=i+d;
+   if(!mask[n]&&solid(n)){mask[n]=1;queue[end++]=n}
+  }
+ }
+ let lost=0;
+ for(let i=0;i<size;i++){
+  if(mask[i]||!buf[i*4+3])continue;
+  if(solid(i))lost++;
+  else if(near.some(d=>mask[i+d]))continue;
+  buf[i*4+3]=0;
+ }
+ if(lost>32)throw Error('Disconnected stance piece '+lost);
+ // Regalia is fitted to three different body shapes. Set the plant just
+ // under the visible foot rather than at the model's nominal ankle height.
+ return support.map(([x,y,width])=>{
+  let best=Infinity,bx=x,by=y;
+  for(let j=y-13;j<=y+7;j++)for(let i=x-9;i<=x+9;i++){
+   if(!mask[j*cell+i]||mask[(j+1)*cell+i])continue;
+   const cost=(x-i)**2*1.6+(y-j-1)**2;
+   if(cost<best){best=cost;bx=i;by=j+1}
+  }
+  return [bx,by,width];
+ });
+}
+async function bake(image,tribe,style){
+ const name=style?'armor-'+names[tribe]+'-'+style:names[tribe];
+ const sheet=manifest.atlases.find(s=>s.id==='characters-march-'+name);
  const columns=34,width=columns*cell,height=5*cell;
  const data=Buffer.alloc(width*height*4),origins=[],hands=[],steps=[];
- prepare(image,tribe);
+ prepare(image,tribe,style);
  for(let row=0;row<5;row++)for(let col=0;col<columns;col++){
   const f=pack(pose(row,col,tribe),tribe,row,col),buf=await f.buffer;
   hands.push(f.hands);
   if(f.origin)origins.push(f.origin);
-  if(f.support.length)steps.push(f.support);
   for(let j=3;j<buf.length;j+=4)buf[j]=Math.round(buf[j]/51)*51;
+  if(f.support.length)steps.push(regalia?fitStance(buf,f.support):f.support);
   for(let i=0;i<cell;i++)
    buf.copy(data,((row*cell+i)*width+col*cell)*4,i*cell*4,(i+1)*cell*4);
  }
@@ -223,7 +274,11 @@ async function bake(image,tribe){
  console.log(name,bytes.length,'bytes',sha256);
 }
 (async()=>{
- const image=await loadImage(path.join(root,'march/monarchs.webp'));
- for(let i=0;i<3;i++)await bake(image,i);
+ const styles=['age1','age2','command','power','shadow'];
+ const filters=process.argv.slice(2).filter(s=>styles.includes(s));
+ for(const style of regalia?(filters.length?filters:styles):[null]){
+  const image=await loadImage(path.join(root,style?'march/regalia/'+style+'.webp':'march/monarchs.webp'));
+  for(let i=0;i<3;i++)await bake(image,i,style);
+ }
  fs.writeFileSync(file,JSON.stringify(manifest)+'\n');
 })().catch(e=>{console.error(e);process.exitCode=1});

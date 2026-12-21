@@ -461,7 +461,8 @@ class Game{
  const beforeX=Math.floor(a.x/size),beforeY=Math.floor(a.y/size),force=Math.sqrt(force2);const dx=a._separationX/force,dy=a._separationY/force,speed=Math.min(70,force);
  const moving=a.moving,dir=a.dir;
  this.navigation.move(a,dx*40,dy*40,speed,(a._simTier===1||a._crowdActive)?Math.min(.1,a._lodInterval||dt):dt,true,false);
- a.moving=a.moving||moving;if(a.attackTimer>0)a.dir=dir;
+ // Being jostled by a neighbour is neither a new stride nor an aim order.
+ a.moving=moving;a.dir=dir;
  if(!crossed&&(Math.floor(a.x/size)!==beforeX||Math.floor(a.y/size)!==beforeY))crossed=true;
  }
  // Buckets hold live actor references, so moves inside a cell need no rebuild.
@@ -607,7 +608,12 @@ class Game{
  if(!scan?.heap||this.time-scan.time>.4){
    const targets=this.apeGrid.near(h.x,h.y,light.range);
    scan=h._sense={time:this.time,targets,heap:[],ds:[]};
-   for(let i=0;i<targets.length;i++){scan.heap.push(i);scan.ds.push(distance2(targets[i],h))}
+   // Prefer a still-visible opponent over a virtually tied newcomer. This
+   // only changes scan order. Every candidate still needs range and sight.
+   for(let i=0;i<targets.length;i++){
+    const d2=distance2(targets[i],h),tracking=h.state==='combat'&&targets[i].id===h.targetId;
+    scan.heap.push(i);scan.ds.push(tracking?d2*.67:d2);
+   }
    for(let i=(targets.length>>1)-1;i>=0;i--)siftSight(scan,i);
  }
  const ux=Math.cos(h.dir),uy=Math.sin(h.dir),angle=Math.cos(light.angle),range2=light.range*light.range;
@@ -628,7 +634,12 @@ class Game{
  h._sense=null;return{seen:null};
  }
  animateAttack(a,target,kind){
- const variants=['hook','slam','backhand','tackle','overhead','uppercut'];a.attackSerial=(a.attackSerial||0)+1;a.animation={kind:kind||variants[(ATSUtil.hash(a.id)+a.attackSerial)%variants.length],start:this.time,duration:a.id==='king'?.42:.5};a.attackTimer=a.animation.duration;if(target)a.dir=Math.atan2(target.y-a.y,target.x-a.x);
+ const variants=['hook','slam','backhand','tackle','overhead','uppercut'];a.attackSerial=(a.attackSerial||0)+1;a.animation={kind:kind||variants[(ATSUtil.hash(a.id)+a.attackSerial)%variants.length],start:this.time,duration:a.id==='king'?.42:.5};a.attackTimer=a.animation.duration;
+ if(target)a.dir=Math.atan2(target.y-a.y,target.x-a.x);
+ // Plant the feet through impact and recovery even when navigation is
+ // already pursuing the next opponent. Do not freeze the actual actor.
+ a.animation.facing=a.visualDir=a.dir;
+ a._strideX=a._strideY=0;
  }
  objectDistance(a,o){const x=Math.max(o.x-(o.w||o.r*2)/2,Math.min(a.x,o.x+(o.w||o.r*2)/2)),y=Math.max(o.y-(o.h||o.r*2)/2,Math.min(a.y,o.y+(o.h||o.r*2)/2));return Math.hypot(a.x-x,a.y-y)}
  hurt(a,damage,source){
@@ -682,12 +693,12 @@ class Game{
  return a.hp>0?this.blastActive(a):reaction.stage==='flight';
  }
  attack(aim=this.aim){
- if(this.ended||this.attackCD>0||this.blastActive(this.king))return;this.attackCD=.48;this.animateAttack(this.king);this.king.dir=Math.atan2(aim.y,aim.x);this.sound('attack');
+ if(this.ended||this.attackCD>0||this.blastActive(this.king))return;this.attackCD=.48;this.king.dir=Math.atan2(aim.y,aim.x);this.animateAttack(this.king);this.sound('attack');
  const wall=this.world.objects.get(this.king.onWallId);if(wall&&!wall.dead&&wall.hp>0){this.damageObject(wall,55,this.king);return}
  let candidates=this.humanGrid.near(this.king.x,this.king.y,75).filter(h=>this.world.lineClear(this.king.x,this.king.y,h.x,h.y)).concat(this.vehicles.filter(v=>v.hp>0&&dist(v,this.king)<85));let nearest=null;
  for(const h of candidates){if(!nearest||dist(h,this.king)<dist(nearest,this.king))nearest=h}
  let objs=this.world.getObjects(this.king.x,this.king.y,95).filter(o=>!o.dead&&o.hp>0&&!o.civilian&&o.combatTarget!==false&&!['tree','rock','berry','apeBuilding'].includes(o.type)&&!(o.fortification&&o.team==='ape'));
- if(nearest){this.king.dir=Math.atan2(nearest.y-this.king.y,nearest.x-this.king.x);this.hurt(nearest,65,this.king);this.noise(this.king.x,this.king.y,200,'fight')}else{
+ if(nearest){this.king.animation.facing=this.king.visualDir=this.king.dir=Math.atan2(nearest.y-this.king.y,nearest.x-this.king.x);this.hurt(nearest,65,this.king);this.noise(this.king.x,this.king.y,200,'fight')}else{
  let obj=objs.sort((a,b)=>this.objectDistance(this.king,a)-this.objectDistance(this.king,b))[0];if(obj&&this.objectDistance(this.king,obj)<53)this.damageObject(obj,55,this.king);else this.effect('hit',this.king.x+Math.cos(this.king.dir)*38,this.king.y+Math.sin(this.king.dir)*38,{life:.25,color:'#e6ce96'});
  }
  }
@@ -786,7 +797,7 @@ class Game{
  this.followSpread=Math.max(1,Math.sqrt(this.followCount/12));if(this.time>=(this._formationAt||0)){this._formationAt=this.time+2;let rank=0;for(const a of this.apes)if(a.hp>0&&a.state==='follow'&&!a.armyOrder){const angle=rank*2.399963229728653,radius=24+Math.sqrt((rank+.5)/Math.max(1,this.followCount))*66;a.offsetX=Math.cos(angle)*radius;a.offsetY=Math.sin(angle)*radius;rank++}};this.siege?.tick(dt);this.updateCohorts();
  for(const a of this.apes)if(a.hp>0){const elapsed=this.simulateActor(a,dt,'ape');if(elapsed)this.updateApe(a,elapsed)}
  this.spreadApes(dt);
- this.humanUpdateOffset=((this.humanUpdateOffset||0)+1)%Math.max(1,this.humans.length);for(let i=0;i<this.humans.length;i++){const h=this.humans[(i+this.humanUpdateOffset)%this.humans.length];if(h.hp>0){const elapsed=this.simulateActor(h,dt,'human');if(elapsed&&!this.updateBlastReaction(h,elapsed)&&!(h._motorClear&&window.ATSMotorPools?.yieldLane(this,h,elapsed))&&!this.siege?.updateHuman(h,elapsed)&&!this.colonies.scoutHuman(h,elapsed)&&!this.forces.update(h,elapsed))this.updateHuman(h,elapsed)}}
+ this.humanUpdateOffset=((this.humanUpdateOffset||0)+1)%Math.max(1,this.humans.length);for(let i=0;i<this.humans.length;i++){const h=this.humans[(i+this.humanUpdateOffset)%this.humans.length];if(h.hp>0){const elapsed=this.simulateActor(h,dt,'human');if(elapsed)this.stepGuard(h,elapsed)}}
  this.vehicleUpdateOffset=((this.vehicleUpdateOffset||0)+1)%Math.max(1,this.vehicles.length);for(let i=0;i<this.vehicles.length;i++){const v=this.vehicles[(i+this.vehicleUpdateOffset)%this.vehicles.length];if(v.hp>0){const elapsed=this.simulateActor(v,dt,'vehicle');if(elapsed)this.updateVehicle(v,elapsed)}}
  for(const h of this.helis){if(distance2(h,this.king)>1650**2&&!this.focusGrid.any(h.x,h.y,600)){h._lodElapsed=(h._lodElapsed||0)+dt;if(h._lodElapsed<.25)continue;const elapsed=h._lodElapsed;h._lodElapsed=0;this.updateHeli(h,elapsed)}else this.updateHeli(h,dt)}
  this.compact(this.helis,h=>h.hp>0&&Math.abs(h.x-this.king.x)<3500&&Math.abs(h.y-this.king.y)<3500);
@@ -841,6 +852,34 @@ class Game{
  this.move(a,a.x+Math.sin(this.time*.5+a.phase)*20-a.x,a.y+Math.cos(this.time*.5+a.phase)*20-a.y,22,dt);
  }
  }
+ stepGuard(h,dt){
+  if(this.updateBlastReaction(h,dt))return;
+  // Patrol, pathfinding, squad and weapon logic can each request a heading.
+  // Commit just one physical turn. Sight, flashlight and weapon share it.
+  const from=h.dir;
+  h._turnStart=from;
+  h._turnLimit=Math.min(.72,dt*(h.state==='combat'||h.onWallId?8.2:5.6));
+  if(!(h._motorClear&&window.ATSMotorPools?.yieldLane(this,h,dt))&&
+     !this.siege?.updateHuman(h,dt)&&!this.colonies.scoutHuman(h,dt)&&!this.forces.update(h,dt))this.updateHuman(h,dt);
+  const recoil=h.animation?.kind==='recoil'&&this.time-h.animation.start<.115;
+  const aim=h.aiming||h.scoped;
+  let wanted=recoil&&Number.isFinite(h.animation.facing)?h.animation.facing:
+   aim&&Number.isFinite(aim.x)?Math.atan2(aim.y-h.y,aim.x-h.x):h.dir;
+  if(h.state==='investigate'&&!recoil&&this.time-h.reportAt<.38&&
+     (h.lastX-h.x)**2+(h.lastY-h.y)**2>16)wanted=Math.atan2(h.lastY-h.y,h.lastX-h.x);
+  const delta=angleDiff(wanted,from);
+  // A wall slide can give alternating orthogonal motion on successive
+  // ticks. Keep facing through a single deflection while feet keep moving.
+  if(!recoil&&h.moving&&h.state!=='combat'&&Math.abs(delta)>.85){
+   if(h._turnWanted==null||Math.abs(angleDiff(wanted,h._turnWanted))>.65)h._turnSince=this.time;
+   h._turnWanted=wanted;
+   if(this.time-h._turnSince<.065)h._turnLimit=0;
+  }else h._turnWanted=null;
+  let heading=from+clamp(delta,-h._turnLimit,h._turnLimit);
+  if(heading>Math.PI)heading-=TAU;else if(heading< -Math.PI)heading+=TAU;
+  h.dir=h.visualDir=heading;
+  h._turnStart=null;
+ }
  updateHuman(h,dt){
  h.shootTimer-=dt;h.perceptionTimer-=dt;h.attackTimer=Math.max(0,(h.attackTimer||0)-dt);h.moving=false;
  if(h._simTier===2)return;
@@ -872,10 +911,15 @@ class Game{
  }
  }
  shoot(h,target){
+ const base=Math.atan2(target.y-h.y,target.x-h.x);
+ // Don't fire backwards while turning toward a newly acquired target.
+ if(h._turnStart!=null&&Math.abs(angleDiff(base,h._turnStart))>h._turnLimit+.055){
+  h.dir=base;return;
+ }
  if(this.siege&&!this.siege.clearRay(h,target))return;
  const difficulty=this.difficulty==='wanderer'?.7:this.difficulty==='relentless'?1.15:1;
- const config={sniper:[2.8,300,1],pistol:[1.25,38,1],rifle:[.9,54,1],assault:[.32,35,1],shotgun:[1.8,22,4],machine:[.2,35,1]}[h.kind]||[1.2,38,1];h.shootTimer=config[0]/difficulty+Math.random()*.12;h.attackTimer=.14;h.animation={kind:'recoil',start:this.time,duration:.2};
- const d=dist(h,target),base=Math.atan2(target.y-h.y,target.x-h.x),error=(Math.random()-.5)*(h.kind==='sniper'?.025+d/6000:.07+d/3800)*(h.accuracyMultiplier||1);
+ const config={sniper:[2.8,300,1],pistol:[1.25,38,1],rifle:[.9,54,1],assault:[.32,35,1],shotgun:[1.8,22,4],machine:[.2,35,1]}[h.kind]||[1.2,38,1];h.shootTimer=config[0]/difficulty+Math.random()*.12;h.attackTimer=.14;h.animation={kind:'recoil',start:this.time,duration:.2,facing:base};
+ const d=dist(h,target),error=(Math.random()-.5)*(h.kind==='sniper'?.025+d/6000:.07+d/3800)*(h.accuracyMultiplier||1);
  for(let i=0;i<config[2];i++){const angle=base+error+(i-(config[2]-1)/2)*.06;this.bullets.push(this.bulletPool.take({x:h.x+Math.cos(angle)*18,y:h.y+Math.sin(angle)*18,px:h.x,py:h.y,vx:Math.cos(angle)*550,vy:Math.sin(angle)*550,damage:config[1]*difficulty,life:h.kind==='sniper'?1.2:.7,owner:h.id,z:(h.elevation||h.wallClimbHeight||0)+30,pz:(h.elevation||h.wallClimbHeight||0)+30,vz:((target.elevation||target.wallClimbHeight||0)+18-((h.elevation||h.wallClimbHeight||0)+30))/Math.max(.05,dist(h,target)/550)}))}
  this.sound('gun',.65,h.x);this.effect('muzzle',h.x+Math.cos(base)*23,h.y+Math.sin(base)*23,{life:.1,color:'#f8da9a',dir:base,z:(h.elevation||0)+22});this.noise(h.x,h.y,300,'gun');
  }

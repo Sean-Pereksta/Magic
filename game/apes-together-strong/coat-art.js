@@ -90,7 +90,7 @@
   capuchin:  [[57,34],[70,31],[76,29],[71,27],[57,29]]
  };
  const offset={gorilla:0,chimpanzee:6,orangutan:12,gibbon:18,mandrill:24,capuchin:30};
- function details(c,size,f,kind,style,row,col,gear,atlas){
+ function details(c,size,f,kind,style,row,col,gear,atlas,pixels){
   if(!gear&&row>2||col>23||gear&&!/-(tier2|tier3)(-compact)?$/.test(atlas))return;
   const im=window.ATSProvinceArt?.source('lineages');if(!im||!faces[kind])return;
   const s=f.scale||1,phase=col&&col<=12?Math.sin((col-1)*Math.PI/6):0;
@@ -122,9 +122,32 @@
     const crest=style-1,id=36+crest*3+(side?1:row===4?2:0);
     const w=(side?[21,17,22,17]:[16,28,17,23])[crest];
     const h=[16,14,14,14][crest];
-    const backShift=side?[6,-2,6,1][crest]:0;
-    c.globalCompositeOperation='source-over';c.globalAlpha=.96;
-    place(id,u-backShift,v-h*.5+[4,8,3,6][crest],w,h);
+    // Anchor the socket itself to the painted helmet in THIS pose. A
+    // borrowed idle height makes a plume hover as the wearer takes a step.
+    // Side views have the base near the right edge of the artwork.
+    const k=size/112,scale=s*k;
+    const aim=(x+(u-56)*s)*k,top=(y+(v-100)*s)*k;
+    const radius=Math.max(2,Math.round(6*scale));
+    const left=Math.max(1,Math.round(aim)-radius);
+    const right=Math.min(size-2,Math.round(aim)+radius);
+    const low=Math.max(0,Math.floor(top-(core?8:12)*scale));
+    const high=Math.min(size-2,Math.ceil(top+19*scale));
+    let score=Infinity,socket=0,ridge=0;
+    for(let i=left;i<=right;i++){
+     for(let j=low;j<=high;j++){
+      const a=(j*size+i)*4+3;
+      if(pixels[a]<142||pixels[a+4]+pixels[a-4]<185||pixels[a+size*4]<140)continue;
+      const d=j+Math.abs(i-aim)*.68;
+      if(d<score){score=d;socket=i+.5;ridge=j+.5}
+      break;
+     }
+    }
+    if(score<Infinity){
+     const dx=w*scale,dy=h*scale,origin=side?[.79,.70,.80,.80][crest]:.5;
+     const seat=ridge+Math.max(1,[3,5,3,4][crest]*scale);
+     c.globalCompositeOperation='source-over';c.globalAlpha=1;
+     c.drawImage(im,id%6*96,Math.floor(id/6)*96,96,96,socket-dx*origin,seat-dy*.94,dx,dy);
+    }
    }
   }
   c.restore();
@@ -138,8 +161,8 @@
    scratch.set(key,c);
   }
   c.globalCompositeOperation='copy';c.drawImage(image,f.x,f.y,f.w,f.h,0,0,w,h);
-  colorize(c,w,h,kind,style,row,gear,atlas);
-  details(c,w,f,kind,style,row,col,gear,atlas);
+  const pixels=colorize(c,w,h,kind,style,row,gear,atlas);
+  details(c,w,f,kind,style,row,col,gear,atlas,pixels);
   if(c.canvas.transferToImageBitmap)return c.canvas.transferToImageBitmap();
   const result=canvas(w,h);result.getContext('2d').drawImage(c.canvas,0,0);return result;
  }
@@ -150,7 +173,7 @@
   // Preserve the muzzle and the mandrill's brilliant nose and rump. Feather
   // the hood into the dorsal guard hairs, leaving darker forearms and feet.
   const headX=[56,72,85][row]||0,headY=cap?48:man?40:pale?35:37;
-  const open=atlas.endsWith('-tier1'),sleeveless=pale&&(open||atlas.endsWith('-tier2'));
+  const open=/-tier1(-compact)?$/.test(atlas),sleeveless=pale&&(open||/-tier2(-compact)?$/.test(atlas));
   const strength=[0,-.25,.065,-.125,.16][style];
   for(let y=0,i=0;y<h;y++){
    const v=y*py,dy=(v-headY)/(cap?14:16),skin=Math.max(0,Math.min(1,(94-v)*.12));
@@ -166,7 +189,13 @@
      // Restrict changes to the open face, bare forelimbs and exposed tails.
      // The gorilla cuirass has a dark fur collar, gibbons have bare arms.
      if(cap&&v<34&&r>g&&g>b&&lum<122)a=.8;
-     else if(sleeveless&&v<78&&v>37&&r>g&&g>b&&lum>114&&r-g<50&&g-b>17)a=.9;
+     else if(sleeveless){
+      // Smoothly isolate light fur, preserving leaf green and brass. Hard
+      // RGB cuts leave conspicuous specks along the seams of a leather vest.
+      const warm=Math.min(1,(r-g+6)/15,(g-b+2)/22,(58-r+g)/21);
+      const area=Math.min(1,(v-35)/11,(84-v)/13,(lum-75)/76);
+      a=.81*Math.max(0,warm)*Math.max(0,area);
+     }
      else if(open&&kind==='gorilla'&&v<67&&v>17&&r-g<29&&b>g*.74&&lum<157)a=.88;
      else if(open&&ginger&&v<72&&r>g*1.67&&g>1.29*b&&Math.abs(u-55)>22)a=.68;
      else a=0;
@@ -191,7 +220,7 @@
     data[i]=r+(lut[j]-r)*a+shade;data[i+1]=g+(lut[j+1]-g)*a+shade;data[i+2]=b+(lut[j+2]-b)*a+shade;
    }
   }
-  c.putImageData(block,0,0);
+  c.putImageData(block,0,0);return data;
  }
  function tile(p,image,f,row=p.row,col=p.column){
   const look=p.coat;

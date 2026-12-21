@@ -95,68 +95,23 @@ function shadow(c,g){
   c.drawImage(softShadow,foot.x-fw,foot.y-.15-fh,fw*2,fh*2);
  }
 }
-// Dress after the shared body cache so a personal distinction cannot leak
-// into another ape wearing the same armour. The crown sits on the forehead,
-// below any helmet horns. Rear figures wear the brooch on the harness.
-function honors(r,c,a,p,slot,g,layer){
+// A champion's small insignia is personal. All royal regalia, including
+// the crown, shoulders and mantle, is already part of the painted body.
+function honors(c,a,p,slot,g){
+ if(p.king||!a.champion||p.human||a.hp<=0||g?.f.top==null||
+    !(p.stride||['idle','injured','prepare'].includes(p.state)))return;
  const art=window.ATSProvinceArt;
- if(!art?.source('honors')||!g||g.f.top==null||a.hp<=0||!p.king&&!a.champion||
-    p.human||p.state==='death'||p.state==='knockback'||p.state==='climb')return;
- const row=Math.min(4,p.row),f=g.f;
- const march=p.stride,step=march?.push||0;
- const loose=p.state==='idle'||p.state==='injured'||p.state==='prepare'||!!march;
- const shift=step*slot*.009;
- const peak=g.y+f.top*g.unit;
- const power=p.atlas.includes('-power'),shadow=p.atlas.includes('-shadow');
- const right=[0,.138,.225,.139,0][row]*slot;
- const headX=right+shift,headY=peak+slot*(row===4?.049:.082);
- const fixed=peak+slot*.26,sway=r.reducedMotion?0:Math.sin(r.time*3.4+(a.phase||0));
- const armX=slot*[-.215,-.051,.101,.132,-.201][row]+shift;
- if(layer==='rear'){
-  if(!loose)return;
-  const plume=a.champion&&!a.champion.prisonChampion;
-  if(plume){
-   const key=['orangutan','gibbon','capuchin'].includes(a.species)?'jade':'plumes';
-   const x=right-slot*(row===0||row===4?.043:.084);
-   c.save();c.translate(x,peak+slot*.107);
-   c.rotate(-.2+.05*sway-.061*step);
-   art.draw(c,key,0,0,slot*.297,slot*.237,.95);c.restore();
-  }
-  if(p.king&&/power|command/.test(p.atlas)&&!p.rear){
-   c.save();c.translate(-slot*(row===2?.22:.111),fixed);
-   c.rotate(.04*sway+.06*step);
-   art.draw(c,'mantle',0,0,slot*(row===0?.81:.57),slot*.426,.25);c.restore();
-  }
-  return;
+ if(!art?.source('honors'))return;
+ const row=Math.min(4,p.row),step=p.stride?.push||0;
+ const x=slot*([-.175,-.072,.086,.113,-.149][row]+step*.009);
+ const y=g.y+g.f.top*g.unit+slot*(p.rear?.286:.267);
+ const size=slot*(a.species==='gibbon'||a.species==='capuchin'?.099:.116);
+ c.save();c.translate(x,y);c.rotate(-.07*step);
+ if(!a.champion.prisonChampion){
+  art.draw(c,'ribbon',0,0,size*1.38,size*1.26,.35);
  }
- // The founders wear crowns painted into all five turnarounds.
- if(p.king&&loose&&!/^march-(ironback|shadowhand|emberwood)$/.test(p.atlas)){
-  const head=power?'regent':shadow||p.atlas.includes('-age1')?'circlet':'laurel';
-  const height=slot*(power?.174:shadow?.092:.114);
-  c.save();c.translate(headX,headY);c.rotate([0,.056,.107,.09,0][row]);
-  art.draw(c,head,0,0,slot*(power?.283:.255),height,.82);c.restore();
-  if(power){
-   for(const x of row===0||row===4?[-.237,.237]:[row===1?-.094:.072]){
-    c.save();c.translate(x*slot+shift,peak+slot*(row===4?.246:.251));
-    if(x<0||row===2)c.scale(-1,1);
-    art.draw(c,'pauldron',0,0,slot*.26,slot*.23,.57);c.restore();
-   }
-  }
-  if(p.rear&&p.atlas.includes('-command'))art.draw(c,'mantle',0,fixed,slot*.54,slot*.37,.34);
- }
- if(a.champion&&loose){
-  const elite=a.champion.prisonChampion,agile=a.species==='gibbon'||a.species==='capuchin';
-  const size=slot*(agile?.179:.205);
-  const y=fixed+slot*(p.rear?.032:.045);
-  c.save();c.translate(armX,y);
-  if(!p.rear&&a.species==='gorilla'){
-   c.scale(-1,1);art.draw(c,'pauldron',0,0,size*1.19,size*1.12,.56);
-  }else if(!elite&&p.rear){
-   c.rotate(-.18-.07*step);art.draw(c,'ribbon',-slot*.084,0,size*1.55,size*.82,.24);
-  }
-  art.draw(c,'badge',0,0,size*.719,size*.719,.45);
-  c.restore();
- }
+ art.draw(c,'badge',0,0,size,size,.54);
+ c.restore();
 }
 window.ATSPrimateLight={finish,shadow,honors,size:()=>ink.size};
 })();

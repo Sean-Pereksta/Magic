@@ -35,8 +35,20 @@ function getLook(a){
  if(scouts.has(a.role)||a.kind==='sniper')return 3;
  return 1;
 }
-function foot(c,x,y,w,ink){
- c.fillStyle=ink;c.beginPath();c.ellipse(x,y,w,1.44,0,0,2*PI);c.fill();
+function boot(c,f,i,width,swing=0){
+ const sole=f.boots?.[i];
+ if(!sole)return;
+ const unit=f.height/f.h;
+ const x=(sole[0]-f.ox)*unit*width+swing,y=(sole[1]-f.floor)*unit;
+ const radius=clamp(sole[2]*.61*unit*width,2.35,6.9);
+ c.fillStyle='#0a0b08a6';c.beginPath();c.ellipse(x,y-.47,radius,1.21,0,0,2*PI);c.fill();
+}
+function fitBoots(f,id,index){
+ f.boots=window.ATSVisualAssets?.manifest?.boots?.[id]?.[index];
+ const depth=Math.max(f.boots?.[0]?.[1]||0,f.boots?.[1]?.[1]||0);
+ f.floor=depth||f.h;
+ f.trim=(f.h-f.floor)*f.height/f.h;
+ return f;
 }
 function stride(c,f,look,col,phase,travel,still){
  const {im,x,y,w,h,ox}=f,side=[0,.73,1,.73,0][col];
@@ -56,9 +68,8 @@ function stride(c,f,look,col,phase,travel,still){
   const kneeSlope=px*.47+side*step*2.4;
   const h1=Math.floor((h-hip)*.5),h2=h-hip-h1;
   const head=hipY-shoulder,mid=hipY*.5-lift*.3-shoulder*.52;
-  const base=-lift-.45*Math.abs(swing)*(1-side);
-  const toe=(dx+width*.5)*.77+px;
-  if(lift<1.1)foot(c,toe,base,look===2?5:4,'#10150da8');
+  const base=f.trim-lift;
+  if(lift<1.05)boot(c,f,i,W,px);
   c.save();c.translate(dx,head);c.transform(1,0,kneeSlope/(mid-head),1,0,0);
   c.drawImage(im,x+offset,y+hip,sw,h1,0,0,width,mid-head+.6);c.restore();
   c.save();c.translate(dx+kneeSlope,mid);c.transform(1,0,(px-kneeSlope)/(base-mid),1,0,0);
@@ -75,7 +86,7 @@ function specialist(a,p,col){
  const key='special-'+job+'-'+col;
  const prev=cache.get(key);if(prev?.im===im)return prev;
  const [x,y,w,h,ox]=specialists[job][col];
- const f={im,x,y,w,h,ox,height:job===3?60:56,shield:job===3};
+ const f=fitBoots({im,x,y,w,h,ox,height:job===3?60:56,shield:job===3},'province-specialists',job*5+col);
  cache.set(key,f);return f;
 }
 function source(a,p,look,col){
@@ -90,10 +101,10 @@ function source(a,p,look,col){
  if(!im)return null;
  const key=id+':'+(regional?row:look)+':'+col;
  const prev=cache.get(key);if(prev?.im===im)return prev;
- const frame=regional?assets.manifest.ascendant?.frames?.[25+5*row+col]?.r:(aim?shouldered:atRest)[look][col];
+ const frame=regional?assets.manifest.ascendant?.frames?.[25+5*row+col]:(aim?shouldered:atRest)[look][col];
  if(!frame)return null;
  const [x,y,w,h,ox=w*.5]=frame,height=regional?row===3?62:52:look===2?63:look===0?58:56;
- const f={im,x,y,w,h,ox,height,regional,key};
+ const f=fitBoots({im,x,y,w,h,ox,height,regional,key},id,(regional?row:look)*5+col);
  cache.set(key,f);return f;
 }
 function draw(r,c,a,p,fallen){
@@ -116,12 +127,13 @@ function draw(r,c,a,p,fallen){
    g.addColorStop(0,'#100e0be0');g.addColorStop(.52,'#090c0b68');g.addColorStop(1,'#08090b00');
    b.fillStyle=g;b.fillRect(-1,-1,2,2);return cv;
   })();
-  c.drawImage(shadow,-17,-6,39,12);
+  c.save();c.globalAlpha*=.71;c.drawImage(shadow,-15,-5.8,33,9.3);c.restore();
+  if(!moving){boot(c,f,0,1);boot(c,f,1,1)}
  }
  if(!reduced&&p.state==='fire')c.transform(1,0,.045*(1-p.phase),1,0,0);
  if(!moving){
   const x=-f.ox*f.height/f.h,w=f.w*f.height/f.h;
-  c.drawImage(f.im,f.x,f.y,f.w,f.h,x,-f.height,w,f.height);
+  c.drawImage(f.im,f.x,f.y,f.w,f.h,x,-f.height+f.trim,w,f.height);
  }else stride(c,f,look,col,p.phase,p.stride,false);
  if(p.state==='fire'&&!f.regional&&col!==4){
   const dx=col===0?4:(f.w-f.ox-3)*f.height/f.h,dy=-f.height*.815;

@@ -201,17 +201,39 @@ class ATSRenderer {
  drawLights(world,lights,game){const c=this.ctx,visible=[],jobs=[],revision=(world.navRevision||0)+':'+(world.chunkRevision||0);let losBudget=96,rayCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];if(l.active===false||!l.range)continue;const p=this.project(l.x,l.y,4);if(!this.visible(p,l.range*this.camera.zoom*1.2))continue;const key=l.id||i+':'+l.kind,dir=l.dir||0;let cache=this.lightCache.get(key);if(!cache){cache={time:-Infinity,x:l.x,y:l.y,dir,range:l.range,points:[],queuedAt:this.time};this.cacheSet(this.lightCache,key,cache,512);}const dx=l.x-cache.x,dy=l.y-cache.y,expiry=.14+(idHash(key)>>>0)%5*.012;
  // Rendering has a separate ray budget from gameplay exposure/detection. A cold
  // patrol cannot trigger hundreds of obstruction tests in one render frame.
- if(!cache.job&&(this.time-cache.time>expiry||dx*dx+dy*dy>144||Math.abs(dir-cache.dir)>.12||cache.range!==l.range||cache.angle!==(l.angle||.38)||cache.revision!==revision)){cache.job={index:0,points:[],created:this.time,steps:this.quality==='low'||this.detailLevel>=4?6:(l.kind==='tower'||l.kind==='heli'?18:10)};}
+ if(!cache.job&&(this.time-cache.time>expiry||dx*dx+dy*dy>144||Math.cos(dir-cache.dir)<.993||cache.range!==l.range||cache.angle!==(l.angle||.38)||cache.revision!==revision)){cache.job={index:0,points:[],created:this.time,steps:this.quality==='low'||this.detailLevel>=4?6:(l.kind==='tower'||l.kind==='heli'?18:10)};}
  const entry={l,p,cache,key};visible.push(entry);if(cache.job){const kdx=l.x-game.king.x,kdy=l.y-game.king.y,d2=kdx*kdx+kdy*kdy;entry.priority=(l.kind==='tower'||l.kind==='heli'?45:l.kind==='alarm'?25:0)+(d2<260*260?20:0)+(cache.points.length?0:10)+(this.time-cache.job.created)*25-d2/1000000;jobs.push(entry);}}
  jobs.sort((a,b)=>b.priority-a.priority);
  for(const {l,cache}of jobs){if(losBudget<6)break;const job=cache.job;if(!job.index){job.x=l.x;job.y=l.y;job.dir=l.dir||0;job.range=l.range;job.angle=l.angle||.38;job.revision=revision;}
  while(job.index<=job.steps&&losBudget>=6){const angle=job.dir-job.angle+job.angle*2*job.index/job.steps,ux=Math.cos(angle),uy=Math.sin(angle);let range=job.range;
  if(world.lineClear){losBudget--;if(!world.lineClear(job.x,job.y,job.x+ux*range,job.y+uy*range)){let lo=10,hi=range;for(let k=0;k<5;k++){const mid=(lo+hi)/2;losBudget--;if(world.lineClear(job.x,job.y,job.x+ux*mid,job.y+uy*mid))lo=mid;else hi=mid;}range=lo;}}
- job.points.push({x:job.x+ux*range,y:job.y+uy*range});job.index++;rayCount++;}
+ // Cache occlusion distances, never world-space beam tips. Otherwise
+ // expensive ray jobs make a moving lamp snap to its old position.
+ const old=cache.points[job.index];
+ const before=old?lerp(old.from,old.range,clamp((this.time-cache.time)*9,0,1)):0;
+ job.points.push({range,from:Math.min(range,before)});
+ job.index++;rayCount++;}
  if(job.index>job.steps){cache.points=job.points;cache.time=this.time;cache.x=job.x;cache.y=job.y;cache.dir=job.dir;cache.range=job.range;cache.angle=job.angle;cache.revision=job.revision;cache.job=null;}}
- for(const {l,p,cache}of visible){const dir=l.dir||0;if(!cache.points.length){this.glow(c,p.x,p.y,17*this.camera.zoom,l.kind==='heli'?'172,214,221':'238,225,163',.45);continue;}
+ // Hundreds of overlapping search cones should not bleach a firefight.
+ // Preserve the normal contrast when sneaking past a handful of guards.
+ const torchAlpha=clamp(1/(1+Math.max(0,visible.length-6)*.045),.23,1);
+ for(const {l,p,cache}of visible){
+ const dir=l.dir||0,handheld=l.kind==='flashlight',strength=handheld?torchAlpha:1;if(!cache.points.length){this.glow(c,p.x,p.y,17*this.camera.zoom,l.kind==='heli'?'172,214,221':'238,225,163',.45);continue;}
  const far=this.project(l.x+Math.cos(dir)*l.range,l.y+Math.sin(dir)*l.range),col=l.kind==='heli'?'172,214,221':l.kind==='alarm'?'235,85,59':'238,225,163';let beam=this.beamSprites.get(col);if(!beam){beam=document.createElement('canvas');beam.width=128;beam.height=8;const sc=beam.getContext('2d'),g=sc.createLinearGradient(0,0,128,0);g.addColorStop(0,`rgba(${col},.27)`);g.addColorStop(.55,`rgba(${col},.13)`);g.addColorStop(1,`rgba(${col},.025)`);sc.fillStyle=g;sc.fillRect(0,0,128,8);this.cacheSet(this.beamSprites,col,beam,8);}
- c.save();if(!this.busyScene)c.globalCompositeOperation='screen';c.beginPath();c.moveTo(p.x,p.y);for(const q of cache.points){const v=this.project(q.x,q.y);c.lineTo(v.x,v.y);}c.closePath();c.strokeStyle=`rgba(${col},.07)`;c.lineWidth=1;c.stroke();c.clip();c.translate(p.x,p.y);const len=Math.hypot(far.x-p.x,far.y-p.y);c.rotate(Math.atan2(far.y-p.y,far.x-p.x));c.drawImage(beam,0,-l.range*this.camera.zoom*2,len,l.range*this.camera.zoom*4);c.restore();this.glow(c,p.x,p.y,17*this.camera.zoom,col,.45);}if(game.performance?.counters){game.performance.counters.renderLosTests=96-losBudget;game.performance.counters.renderRays=rayCount;}}
+ c.save();
+ if(!handheld&&!this.busyScene)c.globalCompositeOperation='screen';
+ c.globalAlpha*=strength;
+ c.beginPath();c.moveTo(p.x,p.y);
+ const spread=l.angle||.38,step=2*spread/(cache.points.length-1),cos=Math.cos(step),sin=Math.sin(step);
+ let u=Math.cos(dir-spread),v=Math.sin(dir-spread);
+ const mix=clamp((this.time-cache.time)*9,0,1);
+ for(const q of cache.points){
+  // Obstructions close immediately. New patches of open ground fade in.
+  const len=Math.min(l.range,lerp(q.from,q.range,mix)),tip=this.project(l.x+u*len,l.y+v*len);
+  c.lineTo(tip.x,tip.y);
+  const next=u*cos-v*sin;v=v*cos+u*sin;u=next;
+ }
+ c.closePath();c.strokeStyle=`rgba(${col},.07)`;c.lineWidth=1;c.stroke();c.clip();c.translate(p.x,p.y);const len=Math.hypot(far.x-p.x,far.y-p.y);c.rotate(Math.atan2(far.y-p.y,far.x-p.x));c.drawImage(beam,0,-l.range*this.camera.zoom*2,len,l.range*this.camera.zoom*4);c.restore();this.glow(c,p.x,p.y,17*this.camera.zoom,col,.45*strength);}if(game.performance?.counters){game.performance.counters.renderLosTests=96-losBudget;game.performance.counters.renderRays=rayCount;}}
  makeTree(seed){const cv=document.createElement('canvas');cv.width=166;cv.height=205;const c=cv.getContext('2d');const n=hash(seed);ellipse(c,83,185,38,12,'rgba(0,7,10,.28)');path(c,[[75,184],[77,103],[88,101],[93,187]],'#344641','#142829',2);line(c,84,181,83,116,'#526456',2);line(c,82,146,62,129,'#344b42',6);line(c,86,143,108,114,'#344b42',5);
  const g=c.createLinearGradient(0,35,0,163);g.addColorStop(0,seed%3?'#294f49':'#29484d');g.addColorStop(.5,'#1e3e3b');g.addColorStop(1,'#112b2d');
  const pts=[];for(let i=0;i<23;i++){const a=i/23*TAU,r=.8+hash(seed*13,i)*.24;pts.push([83+Math.cos(a)*65*r,96+Math.sin(a)*65*r]);}path(c,pts,g,'#0d2427',3);

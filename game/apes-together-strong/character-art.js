@@ -46,9 +46,17 @@
   }
 
   // World facing is first projected into the same isometric plane as movement.
-  function direction(angle=0){
+  function direction(angle=0,history,time){
     const dx=(Math.cos(angle)-Math.sin(angle))*.8,dy=(Math.cos(angle)+Math.sin(angle))*.42;
-    const sector=(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8;
+    const projected=Math.atan2(dy,dx),sector=(Math.round(projected/(Math.PI/4))+8)%8;
+    // Let a planted actor look a little past the 22.5-degree boundary
+    // before changing the illustrated view. Avoid east / diagonal flicker.
+    const previous=history?.sector;
+    if(previous!=null&&previous!==sector){
+      if(sector===history.fromSector&&time>=history.turnedAt&&time-history.turnedAt<.08)return DIRECTIONS[previous];
+      const gap=Math.abs(projected-previous*Math.PI/4)%TAU;
+      if(Math.min(gap,TAU-gap)<Math.PI/8+.13)return DIRECTIONS[previous];
+    }
     return DIRECTIONS[sector];
   }
   function humanRow(a){
@@ -64,9 +72,12 @@
     const climb=!crossing&&window.ATSClimbMotion?.handholds(a);
     const gesture=a.frontierGesture,gesturing=gesture&&time>=gesture.from&&time<gesture.until&&a.hp>0&&
       !a.moving&&!a.hitTimer&&!a.attackTimer&&!a.palisadeClimb;
+    const planted=a.animation&&Number.isFinite(a.animation.facing)&&(MELEE_ANIMATIONS.has(a.animation.kind)||a.animation.kind==='throw')&&
+      time>=a.animation.start&&time<a.animation.start+a.animation.duration;
     const facing=wallPose?Math.atan2(crossing.exitY-crossing.fromY,crossing.exitX-crossing.fromX):
-      climb?.angle??(gesturing&&Number.isFinite(gesture.angle)?gesture.angle:(options.facing??a.dir));
-    const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(facing||0),
+      climb?.angle??(planted?a.animation.facing:gesturing&&Number.isFinite(gesture.angle)?gesture.angle:(options.facing??a.dir));
+    const king=!!options.king||a.id==='king',human=!!options.human||a.type==='human',d=direction(facing||0,
+        planted||climb||wallPose||a.hp<=0?null:options.history,time),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),seed=(a.phase??hash(a.id)%628/100),
       hz=options.animationHz||18,clock=options.reducedMotion?0:Math.floor(time*hz)/hz,
       commandOrder=human||king?null:window.ATSCommandAnimation?.orderFor(a,options.game,time),
@@ -284,9 +295,12 @@
     if(a._atlas||typeof a!=='object')return;
     r.characterEvents=r.characterEvents||new WeakMap();
     const token=pose.clipId+':'+pose.event+':'+pose.beat,prior=r.characterEvents.get(a);
+    if(prior&&prior.sector!==pose.direction){
+      prior.fromSector=prior.sector;prior.sector=pose.direction;prior.turnedAt=r.time;
+    }
     if(!prior||prior.token!==token){
       const event=pose.event&&(!prior||prior.event!==pose.event||prior.clipId!==pose.clipId);
-      r.characterEvents.set(a,{token,event:pose.event,clipId:pose.clipId,at:r.time,pose:pose.state});
+      r.characterEvents.set(a,{token,sector:pose.direction,fromSector:prior?.fromSector,turnedAt:prior?.turnedAt,event:pose.event,clipId:pose.clipId,at:r.time,pose:pose.state});
       if(event&&typeof r.onVisualAnimationEvent==='function')r.onVisualAnimationEvent({actorId:a.id,event:pose.event,time:r.time,state:pose.state});
     }
   }
@@ -319,7 +333,7 @@
   P.usesPaintedPrimate=function(a={},king=false){return modern()||!!metadata()&&!!art()?.get(king||a.id==='king'?'characters-king':'characters-apes')};
   P.drawPrimateGeometry=function(c,a={},options={}){
     if(!modern()&&(!art()?.get(options.king||a.id==='king'?'characters-king':'characters-apes')||!metadata()))return previousGeometry.call(this,c,a,options);
-    const p=travel(this,a,resolve(a,this.time||0,{king:options.king,facing:options.facing,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
+    const p=travel(this,a,resolve(a,this.time||0,{king:options.king,history:this.characterEvents?.get(a),facing:options.facing,tribeId:a.tribeId||this._tribalGame?.tribe.id,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame})),
       index=Math.max(0,species.indexOf(a.species||'gorilla')),slot=p.king?84:sizes[index];
     stamp(this,a,p);
     // A crowded ground entry already owns a saved transform. Fold body size
@@ -350,7 +364,6 @@
         for(const contact of geometry.contacts)ellipse(c,contact.x,.35,contact.width,1.5,'rgba(0,5,6,.44)');
       }
     }
-    if(p.king||a.champion)window.ATSPrimateLight?.honors?.(this,c,a,p,slot,geometry,'rear');
     this.drawChampionStandard?.(c,a,p,slot,'rear');
     if(p.state==='climb'&&image&&window.ATSPrimateClimb?.draw(this,c,a,p,slot,image,items)){
       this.characterArtworkDraws=(this.characterArtworkDraws||0)+1;
@@ -361,10 +374,10 @@
     else {if(items)held.draw(this,c,a,p,slot,'rear',items);frame(this,c,a,p,slot,geometry,image);
       if(items){held.draw(this,c,a,p,slot,'front',items);held.restoreHands(this,c,a,p,slot,items,image)}}
     this.drawChampionStandard?.(c,a,p,slot,'front');
-    if(p.king||a.champion)window.ATSPrimateLight?.honors?.(this,c,a,p,slot,geometry,'front');
+    if(a.champion&&!p.king)window.ATSPrimateLight?.honors?.(c,a,p,slot,geometry);
     if(!options.mini&&this.detailLevel<3){
       const n=hash(a.id),rear=p.rear;
-      if(!p.king&&!rear&&n%7===0){line(c,8,-46,11,-41,'rgba(205,178,146,.66)',.9);line(c,7,-45,9,-44,'#6a6554',.65)}
+      if(!p.atlas.startsWith('march-')&&!p.king&&!rear&&n%7===0){line(c,8,-46,11,-41,'rgba(205,178,146,.66)',.9);line(c,7,-45,9,-44,'#6a6554',.65)}
       if(a.state==='scout'&&!held?.ready()){line(c,-12,-35,11,-18,'#c8b47e',2);ellipse(c,10,-18,2,2,'#e4d09b')}
       if(p.king&&a.crownTier>0&&p.atlas==='king'){
         // The laurel is painted into every frame. Reign jewels attach to the
@@ -410,7 +423,7 @@
   };
 
   P.characterAttachment=function(a,king=false){
-    const p=resolve(a,this.time||0,{king,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame});
+    const p=resolve(a,this.time||0,{king,history:this.characterEvents?.get(a),reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz,game:this._commandGame});
     let left={x:-24,y:-15},right={x:24,y:-15};
     if(p.state==='climb'){left={x:-10,y:p.beat%2?-40:-65};right={x:12,y:p.beat%2?-65:-40}}
     else if(p.commandGuard){left={x:-18,y:-34};right={x:20,y:-29}}
@@ -457,7 +470,7 @@
   }
   P.drawHuman=function(c,a){
     if((!modern()&&(!art()?.get('characters-humans')||!metadata()))||(window.ATSHeldItemArt&&!window.ATSHeldItemArt.ready()))return previousHuman.call(this,c,a);
-    const p=travel(this,a,resolve(a,this.time||0,{human:true,reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz})),
+    const p=travel(this,a,resolve(a,this.time||0,{human:true,history:this.characterEvents?.get(a),reducedMotion:this.reducedMotion,animationHz:this.graphicsProfile?.animationHz})),
       size=a.role==='juggernaut'?1.12:a.role==='assault'?1.04:1;
     stamp(this,a,p);c.save();c.translate(0,-(a.elevation||0));c.scale(size,size);
     c.save();c.scale(p.mirror?-1:1,1);cosmeticMotion(this,c,a,p);

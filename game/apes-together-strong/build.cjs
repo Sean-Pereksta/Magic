@@ -42,6 +42,7 @@ for(const [name,record] of Object.entries(contacts)){
 const packed=fs.readFileSync(path.join(assetRoot,compact.file));
 if(require('node:crypto').createHash('sha256').update(packed).digest('hex')!==compact.sha256)throw Error('Rebuild armor artwork with tools/compact-armor.py');
 sources['characters-march-compact']='data:image/webp;base64,'+packed.toString('base64');
+manifest.boots=JSON.parse(fs.readFileSync(path.join(assetRoot,'province/boots.json'),'utf8'));
 manifest.ascendant=JSON.parse(fs.readFileSync(path.join(assetRoot,'ascendant.json'),'utf8'));
 sources.ascendant='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'ascendant.webp')).toString('base64');
 sources.paving='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'paving.webp')).toString('base64');
@@ -59,12 +60,27 @@ const {manifest,sources}=visualBundle();
 // The repository build loads larger optional frontier sheets from its
 // neighbouring directory. A portable copy can also embed those 36 files.
 const standalone=process.argv.indexOf('--offline');
+const regalia={};
 if(standalone>=0){
  for(const {id,file} of manifest.frontierArmor.sheets){
   sources[id]='data:image/webp;base64,'+fs.readFileSync(path.join(assetRoot,'frontier',file)).toString('base64');
  }
+}else{
+ // The online game streams only the selected royal outfit at full quality.
+ // Include a same-dimension backup for a detached copy of the game page.
+ const dir=path.join(assetRoot,'march/fitted');
+ const backups=JSON.parse(fs.readFileSync(path.join(dir,'index.json'),'utf8'));
+ for(const sheet of manifest.march.atlases){
+  if(!/^characters-march-armor-(ironback|shadowhand|emberwood)-/.test(sheet.id))continue;
+  const copy=backups[sheet.id];
+  if(copy?.original!==sheet.sha256||path.basename(copy.file)!==copy.file)throw Error('Run tools/pack-regalia.cjs for '+sheet.id);
+  const bytes=fs.readFileSync(path.join(dir,copy.file));
+  if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==copy.sha256)throw Error('Invalid '+copy.file);
+  sources[sheet.id]='data:image/avif;base64,'+bytes.toString('base64');
+  regalia[sheet.id]='apes-together-strong/assets/visual/'+sheet.file+'?v='+sheet.sha256.slice(0,12);
+ }
 }
-const bundle='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest,sources}).replace(/</g,'\\u003c')+';</script>\n';
+const bundle='<script>window.ATS_VISUAL_BUNDLE='+JSON.stringify({manifest,sources,regalia}).replace(/</g,'\\u003c')+';</script>\n';
 const commandRoot=path.join(__dirname,'assets','command-sounds');
 const commandSounds=JSON.parse(fs.readFileSync(path.join(commandRoot,'manifest.json'),'utf8')).map(file=>{
  const ext=path.extname(file).toLowerCase(),target=path.resolve(commandRoot,file);

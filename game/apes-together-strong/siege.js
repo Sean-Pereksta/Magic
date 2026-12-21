@@ -58,6 +58,29 @@ function wallMotion(from,to,topPoint,wall,height,beat,steps=3){
  }
  return vertical?{x,y,z}:{x:y,y:x,z};
 }
+// The garrison and the renderer use the same rise, run and top landing.
+// Old saves may only carry a wall id and the two world coordinates.
+function stairFlight(o,w){
+ const dx=(w?.x??o.topX)-o.x,dy=(w?.y??o.topY)-o.y;
+ const length=Math.hypot(dx,dy)||1,ux=dx/length,uy=dy/length;
+ const height=w?.walkHeight||w?.visualHeight||w?.height||o.height||45;
+ const landing=Math.min(length*.32,(Math.abs(ux)*(w?.w||22)+Math.abs(uy)*(w?.h||22))/2+2);
+ const run=length-landing,count=clamp(Math.round(height/5),7,16);
+ return {ux,uy,height,length,run,count,rise:height/count,tread:run/count};
+}
+function stairPoint(from,o,w,u){
+ const f=stairFlight(o,w),mount=Math.min(.22,Math.hypot(from.x-o.x,from.y-o.y)/110);
+ if(u<mount)return {x:mix(from.x,o.x,u/mount),y:mix(from.y,o.y,u/mount),z:0};
+ const stride=(u-mount)/(.89-mount);
+ if(stride>=1){
+  const z=mix(f.run,f.length,clamp((u-.89)/.11,0,1));
+  return {x:o.x+f.ux*z,y:o.y+f.uy*z,z:f.height};
+ }
+ const step=stride*f.count,n=Math.floor(step);
+ // Take the weight on each tread before the next foot lifts.
+ const z=(n+ease((step-n)*1.64))*f.rise;
+ return {x:o.x+f.ux*stride*f.run,y:o.y+f.uy*stride*f.run,z};
+}
 function handholds(a){
  const t=a.siegeTransition,w=a.wallClimb;
  if(t&&!t.stairs&&t.duration>0&&t.from&&t.to){
@@ -79,7 +102,7 @@ const singleLane=Object.freeze([0]),broadLanes=Object.freeze([0,-37,37]);
 function handholdLanes(w){
  return w.cityCurtain&&Math.max(w.w||0,w.h||0)>=112?broadLanes:singleLane;
 }
-window.ATSClimbMotion={climbBeat,wallMotion,handholds,handholdLanes};
+window.ATSClimbMotion={climbBeat,wallMotion,handholds,handholdLanes,stairFlight,stairPoint};
 
 // This hook runs only while creating a new blueprint. Restoring explored sites
 // uses their persisted objects and never replenishes damage or reserves.
@@ -251,7 +274,7 @@ class Siege {
   const g=this.g;if(a.species!=='capuchin'||a.siegeTransition||a.wallClimb||g.blastActive(a))return false;
   if(a.throwWindup)return true;if(g.time<(a.nextThrowAt||0))return true;
   if(!this.clearRay(a,t,{ignore:kind==='object'?t.id:null}))return false;
-  a.throwWindup={targetId:t.id,kind,release:g.time+.42};a.nextThrowAt=g.time+1.25;a.animation={kind:'throw',start:g.time,duration:.8};a.attackTimer=.8;a.dir=Math.atan2(t.y-a.y,t.x-a.x);return true;
+  a.throwWindup={targetId:t.id,kind,release:g.time+.42};a.nextThrowAt=g.time+1.25;a.visualDir=a.dir=Math.atan2(t.y-a.y,t.x-a.x);a.animation={kind:'throw',start:g.time,duration:.8,facing:a.dir};a.attackTimer=.8;return true;
  }
  releaseThrow(a){const w=a.throwWindup;if(!w)return;const g=this.g;if(a.hp<=0||g.blastActive(a)||a.siegeTransition||a.hitTimer>.15){delete a.throwWindup;return}if(g.time<w.release)return;delete a.throwWindup;const t=this.resolve({targetId:w.targetId,targetKind:w.kind});if(!t||t.hp<=0||!this.clearRay(a,t,{ignore:w.kind==='object'?t.id:null})||dist(a,t)>185||this.stones.length>=256)return;
   this.stones.push({id:'stone-'+ ++this.serial,owner:a.id,from:point(a),to:point(t),x:a.x,y:a.y,age:0,duration:Math.max(.25,dist(a,t)/250),z0:altitude(a)+28,z1:altitude(t)+18,targetId:t.id,kind:w.kind,damage:g.apeDamage(a,6)});
@@ -349,7 +372,15 @@ class Siege {
  transition(a,dt){const t=a.siegeTransition;if(!t)return false;const w=this.g.world.objects.get(t.wallId);if(!w||w.dead||a.hp<=0){const lift=altitude(a);this.detach(a);if(lift>35&&a.hp>0)this.g.hurt(a,(lift-35)*.25,{x:a.x,y:a.y,type:'fall'});return false}
   a.dir=Math.atan2(t.to.y-t.from.y,t.to.x-t.from.x);a.visualDir=a.dir;t.elapsed+=dt;const u=Math.min(1,t.elapsed/t.duration);a.moving=true;
   if(t.stairs){
-   a.x=mix(t.from.x,w.x,u);a.y=mix(t.from.y,w.y,u);a.elevation=t.height*u;
+   const stair=this.g.world.objects.get(t.stairs);
+   if(stair?.dead){this.detach(a);return false}
+   if(stair){
+    const q=stairPoint(t.from,stair,w,u);
+    a.x=q.x;a.y=q.y;a.elevation=q.z;
+    a.dir=a.visualDir=Math.atan2(w.y-stair.y,w.x-stair.x);
+   }else{
+    a.x=mix(t.from.x,w.x,u);a.y=mix(t.from.y,w.y,u);a.elevation=t.height*u;
+   }
   }else{
    const q=wallMotion(t.from,t.to,finite(t.crest)?t.crest:w,w,t.height,climbBeat(u,t.top),t.steps||3);
    a.x=q.x;a.y=q.y;a.elevation=q.z;
@@ -511,7 +542,12 @@ class Siege {
   if((observer.hasRadio||tower)&&!site?.radioDown&&g.time-r.regionalSentAt>3){r.regionalSentAt=g.time;this.deliveries.push({id:r.id,at:g.time+1.5,source:observer.id,siteId:observer.siteId});if(this.deliveries.length>32)this.deliveries.shift()}
   return r;
  }
- receive(h,r){if(h.hp<=0)return;h.lastX=r.x;h.lastY=r.y;h.reportId=r.id;h.reportAt=r.at;h.dir=Math.atan2(r.y-h.y,r.x-h.x);h.searchTime=18;h.suspicion=Math.max(h.suspicion||0,.6);if(h.state!=='combat'&&h.state!=='radio'&&h.state!=='alarm')h.state='investigate';const id=h.squadId||h.id;if(!r.recipients.includes(id)&&r.recipients.length<128)r.recipients.push(id);h.perceptionTimer=0;const squad=this.g.forces.squads?.get(h.squadId);if(squad&&(!squad.reportAt||r.at>=squad.reportAt)){squad.objective={x:r.x,y:r.y};squad.reportAt=r.at;squad.nextThink=this.g.time;}}
+ receive(h,r){
+  if(h.hp<=0)return;
+  // A radio call conveys a position. It cannot swivel every listener's
+  // weapon away from an opponent or override a shot between simulation ticks.
+  h.lastX=r.x;h.lastY=r.y;h.reportId=r.id;h.reportAt=r.at;
+  h.searchTime=18;h.suspicion=Math.max(h.suspicion||0,.6);if(h.state!=='combat'&&h.state!=='radio'&&h.state!=='alarm')h.state='investigate';const id=h.squadId||h.id;if(!r.recipients.includes(id)&&r.recipients.length<128)r.recipients.push(id);h.perceptionTimer=0;const squad=this.g.forces.squads?.get(h.squadId);if(squad&&(!squad.reportAt||r.at>=squad.reportAt)){squad.objective={x:r.x,y:r.y};squad.reportAt=r.at;squad.nextThink=this.g.time;}}
  scanTowers(){const g=this.g;if(g.time<this.nextScan)return;this.nextScan=g.time+.15;const towers=g.world.getObjects(g.king.x,g.king.y,Math.max(1300,g.viewRadius||700)).filter(o=>o.type==='tower'&&!o.dead&&o.powered!==false&&o.staffed!==false);let checks=0;
   for(let i=0;i<Math.min(4,towers.length);i++){const t=towers[this.scanCursor++%towers.length];const angle=t.trackUntil>g.time?t.trackAngle:(t.angle||0)+Math.sin(g.time*(t.sweep||.2))*1.2;
    for(const a of g.apeGrid.nearest(t.x,t.y,t.scanRange||t.lightRange||500,6)){if(checks>=12||g.performance.losRemaining<=48)break;const d=dist(a,t),facing=Math.cos(Math.atan2(a.y-t.y,a.x-t.x)-angle);if(facing<Math.cos(.48)&&d>90)continue;if(d>90&&d>(t.scanRange||t.lightRange||500)*(g.stealthFactor?.(a)||1))continue;checks++;g.performance.losRemaining--;g.performance.counters.losTests++;if(!this.clearRay({...t,elevation:t.height||95},a))continue;

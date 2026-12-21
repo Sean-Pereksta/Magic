@@ -133,7 +133,10 @@
    const leg=g.navigation.strategicTarget(leader,goal,10,'human');
    g.world.requestCorridor?.(leader,leg,{id:c.id+'/'+id,profile:'human',radius:10});
    g.navigation.setCohortRoute(id,leader,leg,10,4);
+   // Contact reports can move the firing target independently of the
+   // march. Preserve this leg for the next short advance between shots.
    q.objective=point(leg);
+   q._marchLeg=c.phase==='march'?q.objective:null;
    if(!['Fallback','Regroup'].includes(q.order))q.order='Search';
    for(const actorId of q.members){
     const h=g.humansById.get(actorId);

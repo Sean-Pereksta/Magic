@@ -128,7 +128,19 @@
     else{frontierBytes-=frontierCosts.get(id)||0;failures.push(id);if(!frontierCosts.has(id))assets.status='degraded'}
     if(!lazy(id)){assets.completed++;assets.progress=assets.completed/Math.max(1,assets.total)}pending.delete(id);resolve(ok&&im.naturalWidth&&im.naturalHeight?im:null);notify();
    };
-   const timer=setTimeout(()=>finish(false),20000);im.onload=()=>finish(true);im.onerror=()=>finish(false);im.src=config.sources[id];
+   // Keep the fitted backup at the same dimensions. Grips and ground
+   // contacts remain valid if the original sheet is missing or offline.
+   // A neighbouring file:// image taints a local canvas even on the same
+   // disk. Local downloads must always use the bundled contact-matched sheet.
+   let preferred=/^https?:$/.test(window.location?.protocol)?config.regalia?.[id]:null;
+   const retry=()=>{
+    if(!preferred){finish(false);return}
+    preferred=null;clearTimeout(timer);
+    timer=setTimeout(()=>finish(false),20000);im.src=config.sources[id];
+   };
+   let timer=setTimeout(retry,preferred?6500:20000);
+   im.onload=()=>finish(true);im.onerror=retry;
+   im.src=preferred||config.sources[id];
   });pending.set(id,promise);return promise;
  }
  assets.ready=Promise.all(initial.map(([id])=>decode(id))).then(()=>{assets.status=failures.some(id=>!frontierCosts.has(id))?'degraded':'ready';assets.progress=1;delete window.ATS_VISUAL_BUNDLE;notify();return assets});

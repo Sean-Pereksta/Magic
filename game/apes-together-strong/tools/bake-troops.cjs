@@ -220,6 +220,8 @@ async function bake(){
  const stats={sheets:0,trim:[0],cut:[0],error:[0],total:0,before:0};
  for(const sheet of manifest.atlases){
   const id=path.basename(sheet.file,'.webp'),armor=id.startsWith('armor-');
+  // The royal turnarounds have their own fitted articulated rig.
+  if(/^armor-(ironback|shadowhand|emberwood)-/.test(id))continue;
   if(filter.length&&!filter.includes(id)&&!(filter.includes('bare')&&!armor)&&!(filter.includes('armor')&&armor))continue;
   if(bare[id])await write(sheet,bare[id],id,false,stats);
   if(armor){
