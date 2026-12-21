@@ -109,3 +109,10 @@ test('the shared shell keeps one chat control and the existing game permissions'
   assert.match(html,/allowfullscreen="true"/);
   assert.match(html,/event\.key==="Escape"&&chatContainer\.classList\.contains\("open"\)/);
 });
+
+test('the game frame delegates autoplay to the Truth host without a wildcard',()=>{
+  const policy=html.match(/<iframe\b[^>]*id="contentFrame"[^>]*allow="([^"]+)"/)[1];
+  const origins=policy.match(/\bautoplay\s+([^;]+)/)[1].split(/\s+/);
+  assert.ok(origins.includes('https://sean-pereksta.github.io'));
+  assert.ok(!origins.includes('*'));
+});
