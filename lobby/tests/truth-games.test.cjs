@@ -52,7 +52,7 @@ test('Truth games join the shared catalog exactly once', async () => {
       ] : key === 'bannerlands' ? [
         {type: 'single', label: 'Play in Browser'},
         {type: 'live', label: 'Live Multiplayer', href: '#live-lobbies'}
-      ] : [{type: 'single', label: 'Play'}];
+      ] : [{type: 'single', label: key === 'operationwhiskerfall' ? 'Play Solo / Local Co-op' : 'Play'}];
       assert.deepEqual(library.getActions(matches[0]), actions);
       assert.ok(!matches[0].requiresUser, `${key} remains playable as a guest`);
     }
@@ -209,20 +209,20 @@ test('each Truth game has its own generated WebP tile, thumbnail and hero', asyn
   assert.equal(sources.size, Object.keys(expected).length);
 });
 
-test('Golden Crossing keeps the Whiskerfall library ID and ships matching artwork for all layouts', async () => {
+test('The Last Train Home keeps the Whiskerfall library ID and ships matching artwork for all layouts', async () => {
   const game = registry(await load()).find(item => item.key === 'operationwhiskerfall');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets/game-artwork.json'), 'utf8'));
   const context = {};
   vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/game-artwork.js'), 'utf8'), context);
   const script = JSON.parse(JSON.stringify(context.GameHubArtworkManifest));
   const art = manifest.games[game.key];
-  assert.equal(game.title, 'Operation Whiskerfall · Golden Crossing');
+  assert.equal(game.title, 'Operation Whiskerfall · The Last Train Home');
   assert.equal(game.route, 'https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html');
   assert.equal(game.singleRoute || game.route, game.route);
   assert.equal(game.imagePath, '/lobby/assets/game-tiles/operation-whiskerfall-v3.webp');
-  assert.ok(Number(core.match(/game-artwork\.js\?v=(\d+)/)?.[1]) >= 22, 'lobby must request the refreshed artwork manifest');
+  assert.ok(Number(core.match(/game-artwork\.js\?v=(\d+)/)?.[1]) >= 23, 'lobby must request the refreshed artwork manifest');
   assert.deepEqual(script.games[game.key], art);
-  for (const k of ['title','route','desc','imagePath']) assert.equal(art[k], game[k]);
+  for (const k of ['title','route','desc','imagePath','singleLabel']) assert.equal(art[k], game[k]);
   for (const [variant, directory, width, height] of [['hero','heroes',1280,720],['tile','tiles',640,360],['thumb','thumbnails',240,135]]) {
     const filename = 'game-' + directory + '/operation-whiskerfall-v3.webp';
     assert.equal(art[variant], filename);
