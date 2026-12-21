@@ -1509,15 +1509,16 @@
     },
     "operationwhiskerfall": {
       "key": "operationwhiskerfall",
-      "title": "Operation Whiskerfall · Golden Crossing",
+      "title": "Operation Whiskerfall · The Last Train Home",
       "emoji": "🐈",
       "imagePath": "/lobby/assets/game-tiles/operation-whiskerfall-v3.webp",
-      "desc": "Battle through nine regions with Nyx and Pearl, solo or in local co-op.",
+      "desc": "Follow the golden paws with Nyx and Pearl. Free nine regions and bring the family home.",
       "route": "https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html",
       "category": "Adventure",
       "modes": [
         "single"
       ],
+      "singleLabel": "Play Solo / Local Co-op",
       "featured": false,
       "originalImagePath": "/lobby/assets/game-tiles/operation-whiskerfall-v3.webp",
       "tier": "playable",
