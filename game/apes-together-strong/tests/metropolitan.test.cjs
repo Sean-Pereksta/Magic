@@ -143,3 +143,48 @@ test('a military gate opens for outgoing armor, stays open during a crossing and
  g.siege.openGate(gate);gate.motorUntil=g.time-1;
  c.ATSMotorPools.tick(g);assert.equal(gate.solid,false);
 });
+
+test('six dispatched hulls split across adjacent streets, keep clearance through combat and unload',()=>{
+ const {g,s}=start(-24,0);g.mobilized=true;
+ let closest=Infinity;
+ for(let i=0;i<52*24;i++){
+  g.update(1/24,{});
+  const fleet=g.vehicles.filter(v=>v.hp>0&&v.siteId===s.id&&v.motorDispatch);
+  for(const [j,a] of fleet.entries())for(let k=0;k<j;k++){
+   const b=fleet[k];closest=Math.min(closest,near(a,b)-a.radius-b.radius);
+  }
+ }
+ const fleet=g.vehicles.filter(v=>v.siteId===s.id&&v.motorDispatch);
+ assert.equal(fleet.length,6);assert.ok(closest>=0,'overlapping vehicles at the handoff to combat');
+ assert.ok(fleet.some(v=>v.motorDispatch.path.length>3));
+ assert.ok(fleet.every(v=>!v.troops),'passengers should unload near the reported gate');
+ assert.ok(fleet.some(v=>v.deployedTroops>0));
+});
+
+test('sentries at both jambs clear the closing door even when a tower prevents a straight retreat',()=>{
+ for(const hz of [24,60]){
+  const {c,g,s,w}=start(-5,-6);
+  const gate=s.gates.map(id=>w.objects.get(id)).find(o=>o.y>s.y);
+  gate.gateState='open';gate.solid=false;gate.motorUntil=-1;
+  g.humans=[];
+  for(const dx of [-78.5,78.5]){
+   const h={id:'human-'+g.humans.length,hp:100,x:gate.x+dx,y:gate.y-16};
+   assert.equal(w.actorBlocked(h.x,h.y,10,'human'),false);
+   assert.ok(w._touches(gate,h.x,h.y,11));
+   g.humans.push(h);
+  }
+  for(let i=0;i<hz&&!gate.solid;i++){
+   g.time+=1/hz;c.ATSMotorPools.tick(g);
+   if(gate.solid)break;
+   for(const h of g.humans){
+    const x=h.x,y=h.y;
+    assert.ok(h._motorClear);
+    c.ATSMotorPools.yieldLane(g,h,1/hz);
+    assert.ok(Math.hypot(h.x-x,h.y-y)<=82/hz+.001);
+    assert.equal(w.actorBlocked(h.x,h.y,10,'human'),false);
+   }
+  }
+  assert.ok(gate.solid);
+  assert.ok(g.humans.every(h=>!w._touches(gate,h.x,h.y,11)));
+ }
+});

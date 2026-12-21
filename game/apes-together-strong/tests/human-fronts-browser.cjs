@@ -24,9 +24,13 @@ for(const touch of [true,false]){
   const s=g.world.sites.get('site:6,0'),target=ATSHumanFronts.objectives(g,s).find(x=>x.kind==='commandHouse');
   ATSCityResponse.tick(g);
   Object.assign(ATS.renderer.camera,{x:target.x,y:target.y,zoom:1});
+  // The enlarged port's climbable walls are beyond the initial scouting radius.
+  const centerGoals=ATSHumanFronts.objectives(g,s);
+  const exposed=centerGoals.filter(o=>o.climb||g.world.objects.get(o.id).breachPoint).length;
+  g.world.reveal(s.x,s.y,s.radius+(g.world.revealCellSize||192));
   const goals=ATSHumanFronts.objectives(g,s);
   const scale=goals.find(o=>o.climb),breach=goals.find(o=>g.world.objects.get(o.id).breachPoint);
-  return {site:s.id,name:s.name,target:target.id,scale,breach};
+  return {site:s.id,name:s.name,target:target.id,scale,breach,exposed};
  });
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  await click(page.locator('#rvCrown'));await click(page.locator('#rvOrders'));await click(page.locator('#rvNav [data-tab="threats"]'));
@@ -37,6 +41,7 @@ for(const touch of [true,false]){
  await click(panel.getByRole('button',{name:'Dispatch to objective',exact:true}));
  const sent=await page.evaluate(()=>{const g=ATS.game;return g.apes.map(a=>g.siege.groupFor(a)?.orders[0]?.targetId)});
  assert.equal(sent.filter(x=>x===setup.target).length,12);
+ assert.equal(setup.exposed,0,'The city center must not reveal unscouted wall targets');
  assert.ok(setup.scale&&setup.breach);
  const select=async name=>click(panel.getByRole('button',{name,exact:true}));
  await select('Target '+setup.scale.name);await select('Scale this wall');

@@ -120,6 +120,40 @@
    }
   }
  }
+ // Project texture and bevels in the same wall coordinates as the handholds.
+ // These details are baked into the existing masonry cache.
+ function walkway(c,o,w,d,h,style){
+  if(w<8||d<=6)return;
+  const wood=style==='logs',u=w/2,v=d/2,seed=(hash(o)%3)+1;
+  c.save();c.transform(.8,.42,-.8,.42,...pt(-u,-v,h+.65));
+  const material=art.sprite(style,192),top=c.createLinearGradient(0,1,0,d);
+  if(material){
+   c.save();c.globalAlpha=wood?.79:.56;
+   c.drawImage(material,0,material.height*.48,material.width,material.height*.23,0,1,w,d-2);
+   c.restore();
+  }
+  top.addColorStop(0,'#0f1610df');top.addColorStop(.36,'#24190518');
+  top.addColorStop(.79,'#f9dfa632');top.addColorStop(1,'#302010cf');
+  rect(c,0,1,w,d-2,top);
+  for(let i=0;i<w*.84;i++){
+   const x=(i*12.471+seed*7.935)%w,y=2+(i*i*.321+i*.724+seed*.95)%(d-4);
+   rect(c,x,y,1+(i%3)*.27,i%4===0?1.2:.57,i%3===0?'#fce3a86a':'#27201558');
+  }
+  if(!wood&&w>33&&d>14){
+   // Set a grated drain into the far edge. Keep the central path clear.
+   rect(c,.1,4,w,1.7,'#312f2cae');rect(c,.2,5.65,w,.6,'#fae5ba86');
+   for(let i=1.2;i<w-1;i+=4)rect(c,i,4,.62,1.6,'#c5b18a9c');
+   for(let i=14;i<w-5;i+=28){
+    rect(c,i-2.5,d-8,4.5,2.8,'#35352eb3');
+    rect(c,i-2.1,d-7.5,3.5,1.8,'#c3b0888c');
+    circle(c,i-.5,d-6.6,.62,'#221f18');
+   }
+  }
+  c.restore();
+  const a=pt(-u,v,h-.7),b=pt(u,v,h-.7);
+  line(c,...a,...b,wood?'#cc8956':'#d7b67c',1.22);
+  line(c,...pt(-u,v,h-4.6),...pt(u,v,h-4.6),'#231e1a',1.7);
+ }
  function masonry(c,o,w,d,h,style){
   const u=w/2,v=d/2,wood=style==='logs';
   const a=pt(-u,v),b=pt(u,v),e=pt(u,-v);
@@ -129,6 +163,7 @@
   face(c,b,e,h,style,d,'#0c131b61',accent,false,false);
   beam(c,-u-.27,-v-.19,h-5,w+.55,d+.38,5,!wood);
   lid(c,-u,-v+2,h,w,d-4,.6,'#9c8466','#473e34',wood?'#67432c':'#766d5e');
+  walkway(c,o,w,d,h,style);
   const n=Math.max(1,Math.round(w/14));
   for(let i=0;i<n;i++){
    const x=-u+i*w/n;
@@ -136,6 +171,12 @@
    if(!wood&&i%2===0)line(c,...pt(x+1,-v+2,h+.6),...pt(x+1,v-2,h+.6),'#ddd3ae88',.66);
   }
   beam(c,-u-.34,-v-.35,h,w+.66,4,3.19,!wood);
+  if(!wood){
+   line(c,...pt(-u,-v+3.75,h+3.4),...pt(u,-v+3.75,h+3.4),'#fee3a9b0',.84);
+   for(let x=-u+3;x<u-2;x+=16){
+    line(c,...pt(x,-v,h+3.5),...pt(x,-v+4,h+3.5),'#3a3023af',.99);
+   }
+  }
   const lanes=o.climbAccess?(window.ATSClimbMotion?.handholdLanes?.(o)||[0]):[];
   // Split the curb at every designated entry. Do not leave a cap through
   // an arriving climber just because the panel pitch misses that centre.
@@ -149,7 +190,16 @@
    for(let i=0;i<pieces;i++){
     const x=x0+i*len;
     beam(c,x-.35,v-4,h,len+.68,4,4.12,!wood);
-    if(!wood&&len>4)beam(c,x+1.34,v-4.56,h+3.89,len*.68,4.91,2.76,false);
+    if(!wood&&len>4){
+     const run=len*.72;
+     beam(c,x+1.34,v-4.56,h+3.89,run,4.91,2.76,false);
+     line(c,...pt(x+.4,v+.01,h+1.24),...pt(x+len-.6,v+.01,h+1.24),'#322a20',1.16);
+     line(c,...pt(x+1.44,v+.42,h+6.68),...pt(x+run+.86,v+.42,h+6.68),'#ffe3ae',.87);
+     for(const at of [x+2.64,x+run-.2]){
+      const [px,py]=pt(at,v-1.85,h+6.82);
+      circle(c,px,py,.92,'#453c31');circle(c,px-.17,py-.41,.46,'#fae4b5');
+     }
+    }
    }
   }
   if(!wood&&w>=32){
@@ -159,6 +209,12 @@
     beam(c,x,v-1,0,5,4,h+2,false);
     beam(c,x-1,v-2,0,8,7,6.5,true);
     beam(c,x-.61,v-1,h-4,6.2,5.9,8,true);
+    line(c,...pt(x+.46,v+3.15,6),...pt(x+.46,v+3.15,h-4),'#e9cc9582',.72);
+    line(c,...pt(x+4.33,v+3.15,6),...pt(x+4.33,v+3.15,h-4),'#57392696',.96);
+    for(const z of [4.6,h*.33,h*.68,h-1.52]){
+     const [u,j]=pt(x+2.37,v+3.22,z);
+     circle(c,u,j,1.17,'#43392e');circle(c,u-.22,j-.39,.65,'#cdb180');
+    }
     if(hash(o)%3===0){
      const [px,py]=pt(x+3,v+5,h-7);
      rect(c,px-1.7,py-1.5,3.4,3.5,'#271c12');rect(c,px-1.3,py-.87,2.6,1.66,'#ffca68');

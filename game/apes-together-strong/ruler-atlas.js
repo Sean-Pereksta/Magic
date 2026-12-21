@@ -242,10 +242,10 @@ class Atlas {
   const {x,y,z}=this.camera,ratio=this.dpr,assets=window.ATSVisualAssets?.status;
   const pad=Math.ceil(Math.min(112,Math.max(this.w,this.h)*.15));
   const pw=Math.ceil((this.w+2*pad)*ratio),ph=Math.ceil((this.h+2*pad)*ratio);
-  const now=performance.now();
+  const now=performance.now(),towns=this.data.towns.filter(s=>s.population).map(s=>s.id).sort().join('/');
   let entry=this.cache;
   let shift=entry&&rotate((entry.x-x)*z,(entry.y-y)*z,this.bearing);
-  if(!entry||entry.z!==z||entry.ratio!==ratio||entry.layer.width!==pw||entry.layer.height!==ph||
+  if(!entry||entry.towns!==towns||entry.z!==z||entry.ratio!==ratio||entry.layer.width!==pw||entry.layer.height!==ph||
     Math.abs(shift.x)>=pad-1||Math.abs(shift.y)>=pad-1||entry.assets!==assets||
     (entry.count!==this.count&&(!this.data.live||now-entry.painted>=600))){
    const layer=entry?.layer||document.createElement('canvas');
@@ -254,7 +254,7 @@ class Atlas {
    view.w=this.w+2*pad;view.h=this.h+2*pad;view.canvas=layer;
    const paint=layer.getContext('2d');paint.save();paint.setTransform(ratio,0,0,ratio,0,0);
    view.paintGround(paint);paint.restore();shift={x:0,y:0};
-   entry=this.cache={x,y,z,ratio,assets,layer,count:this.count,painted:now};
+   entry=this.cache={x,y,z,ratio,assets,towns,layer,count:this.count,painted:now};
   }
   c.save();c.setTransform(1,0,0,1,0,0);
   c.drawImage(entry.layer,Math.round((shift.x-pad)*ratio),Math.round((shift.y-pad)*ratio));c.restore();
@@ -417,7 +417,7 @@ class Atlas {
   this.offsets=offsets;
   const landmarks=this.pins.filter(p=>p.kind==='town'||p.kind==='site');
   for(const p of landmarks){
-   const radius=(p.p.city?230:p.kind==='town'?90:38)*clamp(Math.sqrt(this.camera.z/.4),.33,1.52);
+   const radius=(p.p.city?262:p.kind==='town'?96:38)*clamp(Math.sqrt(this.camera.z/.4),.33,1.52);
    if(this.data.raid?.site===p.p)p.gate=this.point(this.data.raid.at);
    let density=1;
    for(const other of landmarks){

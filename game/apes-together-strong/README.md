@@ -31,6 +31,9 @@ tag button to hide labels. Tap an army on the expanded map to open its orders.
   capuchins and chimpanzees up a climbable section. Other troops keep their
   current orders. An army that is already inside can fight through the streets.
 
+Scroll or pinch in the field to zoom from 0.38× to 2.6×. The closest view
+shows the hands bracing, reaching and pulling over the parapet.
+
 ### Reinforcements and motor pools
 
 Larger cities generate on new sites. Cities that already exist in a save

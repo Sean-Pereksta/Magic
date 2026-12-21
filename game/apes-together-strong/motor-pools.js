@@ -150,12 +150,23 @@
   const approachX=tx+p.side*block*shift;
   const endY=slot===3?ty-beyond*block:ty;
   const first={x,y},crossing={x:approachX,y};
+  // If the alarm is on the same avenue, half of a large column
+  // takes the next inland street. Leave the river-side lane for carriers.
+  if(slot%2&&s.motorBayIds?.length>=5&&Math.abs(goal.y-y)<=block*.76&&p.side*(x-tx)>5*block){
+   const turn=tx+p.side*4*block,inside=y-(Math.sign(y-s.y)||1)*block;
+   const stop=tx+p.side*block*(slot===5?2:slot===3?1:0);
+   return [first,{x:turn,y},{x:turn,y:inside},{x:stop,y:inside}];
+  }
   const result=[first,crossing,{x:approachX,y:endY}];
   if(slot>=4)result[2].y=ty-beyond*block;
   return result;
  }
  function begin(g,s,o,goal,state,ready){
   const kind=o.vehicleType,slot=state.sent;
+  // Outpost bays feed the same narrow bend before the door. The next
+  // driver must wait in the bay until the previous hull clears the turn.
+  if(!s.motorPool&&g.vehicles.some(v=>v.siteId===s.id&&v.hp>0&&v.motorDispatch?.phase==='departing'&&
+    v.motorDispatch.leg<3&&v.mobilityDamage<100&&v.engineDamage<100))return false;
   if(!g.vehicleRoom(kind)||!(s.vehicleInventory[kind]>0))return false;
   const {spec}=g.militaryVehicleProfile(kind,slot),cost=armorCost(kind,spec);
   if(cost>s.armorCapacity||kind==='tank'&&!g.mobilized&&g.campaignPopulation<200)return false;
@@ -249,15 +260,19 @@
    if(gate.dead||gate.forcedOpen){delete gate.motorUntil;continue}
    const blocked=a=>a.hp>0&&Math.abs(a.x-gate.x)<(gate.w||143)/2+(a.radius||12)+6&&
      Math.abs(a.y-gate.y)<(gate.h||22)/2+(a.radius||12)+8;
-   if(blocked(g.king)||g.vehicles.some(blocked)||g.apes.some(blocked))continue;
+   // An offset truck may be sitting beside the entrance. Keep the gate
+   // open while a hull touches the actual door, not its approach buffer.
+   if(blocked(g.king)||g.vehicles.some(v=>blocked(v)&&g.world._touches(gate,v.x,v.y,(v.radius||24)+2))||g.apes.some(blocked))continue;
    // Guards need a chance to step out of the door before it closes. Use
    // ordinary walking collision. A player standing in the gap can hold it.
    let occupied=false;
-   // A sentry against the alarm pedestal (just inside the gate) is
-   // already clear once his collision disc no longer touches the door.
-   for(const h of g.humans)if(blocked(h)&&g.world._touches(gate,h.x,h.y,(h.radius||10)+1)){
-    occupied=true;
-    h._motorClear={id:gate.id,side:h.y>=gate.y?1:-1,until:g.time+1};
+   // Hold both queues until the last guard clears. Otherwise a fresh
+   // sentry can walk back in during the half-second between gate checks.
+   // A guard beside the alarm can be clear even while close to the door.
+   for(const h of g.humans){
+    if(h.hp<=0||Math.abs(h.x-gate.x)>gate.w/2+50||Math.abs(h.y-gate.y)>68)continue;
+    if(blocked(h)&&g.world._touches(gate,h.x,h.y,(h.radius||10)+1))occupied=true;
+    h._motorClear={id:gate.id,side:h.y>=gate.y?1:-1,until:g.time+.8};
    }
    if(occupied)continue;
    passage(g,gate,false);
@@ -268,8 +283,12 @@
   if(!gate||gate.dead||gate.forcedOpen||gate.solid||g.time>a.until||h.siegeTransition||h.onWallId){
    delete h._motorClear;return false;
   }
-  if((h.y-gate.y)*a.side<43)g.navigation.move(h,0,a.side*60,82,dt,true);
-  else h.moving=false;
+  if((h.y-gate.y)*a.side>=43){h.moving=false;return true}
+  // Angle away from the tower at either jamb. Walking straight back
+  // can pin a sentry in the corner between its footing and the door.
+  const dx=gate.x-h.x;
+  const lateral=Math.abs(dx)>gate.w*.13?Math.sign(dx)*54:0;
+  g.navigation.move(h,lateral,a.side*60,82,dt,true);
   return true;
  }
  function tick(g){
@@ -278,6 +297,20 @@
   for(const s of g._regionalSites||[])sites.add(s);
   for(const s of g._armySites||[])sites.add(s);
   for(const s of sites)dispatch(g,s);
+ }
+ // Native combat steering can reverse or swerve the instant the last
+ // convoy waypoint releases it. Use the same hull spacing on both sides
+ // of that handoff. A damaged or stopped vehicle still occupies its lane.
+ function clearance(g,v,x,y){
+  if(!v.motorDispatch)return true;
+  for(const other of g.vehicles){
+   if(other===v||other.hp<=0||!other.motorDispatch)continue;
+   const gap=(v.radius+other.radius)*(v.motorDispatch.gate?1.01:1.22)+4;
+   if(Math.abs(other.x-x)>=gap||Math.abs(other.y-y)>=gap)continue;
+   const next=(x-other.x)**2+(y-other.y)**2;
+   if(next<gap*gap&&next<(v.x-other.x)**2+(v.y-other.y)**2)return false;
+  }
+  return true;
  }
  function drive(forces,v,dt){
   const m=v.motorDispatch,g=forces.game;
@@ -289,6 +322,7 @@
   }
   while(m.leg<path.length&&range(v,path[m.leg])<1.95)m.leg++;
   if(m.leg>=path.length||m.stuck>2.5){
+   if(!m.gate&&m.stuck>2.5&&range(v,g.king)<430)v.target=point(v);
    m.phase='deployed';return false;
   }
   if(v.mobilityDamage>=100||v.engineDamage>=100)return true;
@@ -326,10 +360,15 @@
   const old=range(v,dest);
   const speed=forces.vehicleSpec(v).speed*(1-v.mobilityDamage*.007)*(1-v.engineDamage*.004)*
    (v.overrun?.08:1)*Math.min(1,.3+old/58,Math.max(.12,(g.time-m.at)*1.2));
+  if(!clearance(g,v,v.x+ux*speed*dt,v.y+uy*speed*dt)){
+   m.stuck+=dt;
+   if(m.stuck>1&&!m.gate&&range(v,g.king)<380){v.target=point(v);m.phase='deployed';return false}
+   return true;
+  }
   g.navigation.move(v,dx,dy,speed,dt,true);
   v.dir=heading;
   m.stuck=range(v,dest)<old-.01?0:m.stuck+dt;
   return true;
  }
- window.ATSMotorPools={plan,zone,garage,add,apron,tick,dispatch,drive,yieldLane};
+ window.ATSMotorPools={plan,zone,garage,add,apron,tick,dispatch,drive,yieldLane,clearance};
 })();

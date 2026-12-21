@@ -147,11 +147,89 @@ class Landscape {
    c.restore();
   }
  }
+ // Small trails join a village to the real road on its own bank. All
+ // samples use the native terrain functions and the same exploration clip.
+ trails(c,atlas,x0,y0,z){
+  const world=atlas.owner;if(z<.055||!world._roadInfo)return;
+  for(const s of atlas.data.towns){
+   if(!s.population)continue;
+   const road=world._roadInfo(s.x,s.y),px=x0+s.x*z,py=y0+s.y*z;
+   if(px<-900*z||px>atlas.w+900*z||py<-900*z||py>atlas.h+900*z)continue;
+   const seed=jitter(s.x,s.y,74),dir=seed>.5?1:-1;
+   for(const horizontal of [road.dx<=road.dy,road.dx>road.dy]){
+    const dx=horizontal?road.x-s.x:0,dy=horizontal?0:road.y-s.y,len=Math.hypot(dx,dy);
+    if(len<68)break;
+    const path=new Path2D();let clear=true;
+    for(let i=0;i<=24;i++){
+     const t=i/24,bend=Math.sin(t*Math.PI)*dir*Math.min(len*.25,94)*(1+.4*Math.sin(t*8+seed*7));
+     const x=s.x+dx*t+(horizontal?0:bend),y=s.y+dy*t+(horizontal?bend:0),at=world._riverInfo(x,y);
+     if(at.distance<at.width*2.2+8){clear=false;break}
+     path.lineTo(x0+x*z,y0+y*z);
+    }
+    if(!clear)continue;
+    const w=clamp(16*z,1.4,11);
+    c.save();c.lineJoin='round';c.lineCap='round';
+    stroke(c,path,'#14280c7a',w*2.6);stroke(c,path,'#7f6035ce',w*1.45);
+    stroke(c,path,'#c59d64d6',w);c.setLineDash([w*.65,w*1.45]);stroke(c,path,'#fff4ba77',w*.3);
+    c.restore();break;
+   }
+  }
+ }
+ // Blend the cut edge of surveyed land with an anchored layer of mist.
+ // The padding is synthetic, so it cannot reveal nearby geography.
+ mist(c,atlas,visible,x0,y0,step){
+  if(step<5||!atlas.source?.has)return;
+  if(!this.cloud||!this.fog){
+   const cv=this.cloud=tile(160),b=cv.getContext('2d');
+   const puff=(x,y,r,tint)=>{
+    const grad=b.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0,tint);grad.addColorStop(1,tint.slice(0,7)+'00');
+    b.fillStyle=grad;b.fillRect(x-r,y-r,r*2,r*2);
+   };
+   puff(80,80,80,'#1b3433ff');puff(80,80,70,'#1b3433ff');puff(80,80,60,'#1c3432ff');
+   this.fog=tile(160);this.fog.getContext('2d').drawImage(cv,0,0);
+   b.clearRect(0,0,160,160);
+   for(let n=0;n<66;n++){
+    const t=jitter(n,37)*Math.PI*2,r=Math.sqrt(jitter(n,0,43))*48;
+    puff(80+r*Math.cos(t),80+r*Math.sin(t),9+jitter(n,11)*21,n%3?'#c1d2ca46':'#fff6da5d');
+   }
+  }
+  const sides=[[1,0],[0,1],[-1,0],[0,-1]],wisps=[];
+  c.save();
+  for(const cell of visible)for(const [u,v] of sides){
+   if(atlas.source.has((cell.x+u)+','+(cell.y+v)))continue;
+   const count=Math.max(3,Math.ceil(step/36)),smooth=clamp(step*1.15,21,136);
+   const px=x0+(cell.x+.5+u*.5)*step,py=y0+(cell.y+.5+v*.5)*step;
+   c.globalAlpha=.99;
+   for(let i=0;i<count;i++){
+    const offset=((i+.5)/count-.5)*step;
+    const size=smooth*(1+.48*jitter(cell.x,cell.y,39+i));
+    c.drawImage(this.fog,px+offset*v-size*.5,py+offset*u-size*.5,size,size);
+   }
+   const wisp=jitter(cell.x,cell.y,73+u+v*2);
+   const density=clamp(step/52,.12,.74);
+   if(wisp>1-density){
+    const f=jitter(cell.x,cell.y,128);
+    const size=clamp(step,38,105)*(.62+1.19*f);
+    const along=(jitter(cell.x,cell.y,216)-.5)*step;
+    const drift=(jitter(cell.x,cell.y,23)-.32)*size*.34;
+    wisps.push([px+u*drift+v*along,py+v*drift+u*along,size,.16+f*f*.69]);
+   }
+  }
+  // Tint the whole edge first. At distant zoom, neighbouring cells
+  // should share a bank of mist instead of clipping each other's clouds.
+  for(const [x,y,size,alpha] of wisps){
+   c.globalAlpha=alpha;
+   c.drawImage(this.cloud,x-size*.5,y-size*.45,size,size*.9);
+  }
+  c.restore();
+ }
  // Follow the simulation's curved roads, river channels and crossings.
  network(c,atlas,x0,y0,z){
   const world=atlas.owner;
   if(!world._roadInfo||!world._riverInfo||z<.006)return;
   const x1=-x0/z,x2=(atlas.w-x0)/z,y1=-y0/z,y2=(atlas.h-y0)/z;
+  this.trails(c,atlas,x0,y0,z);
   const roads=new Path2D(),span=Math.max(100,16/z);
   for(let x=560+Math.ceil((x1-660)/1536)*1536;x<=x2+100;x+=1536){
    const path=new Path2D();
@@ -165,21 +243,27 @@ class Landscape {
   }
   c.lineJoin='round';
   const width=clamp(18*z,1.2,15);
-  stroke(c,roads,'#1c220f60',width+3);
-  stroke(c,roads,'#866138aa',width+1);
-  stroke(c,roads,'#cba566b0',width*.83);
-  stroke(c,roads,'#ecd0987d',width*.42);
+  stroke(c,roads,'#1c220f55',width+3);
+  stroke(c,roads,'#82552fcf',width*1.22);
+  stroke(c,roads,'#c4a06ace',width*.87);
+  stroke(c,roads,'#ecd09854',width*.51);
+  if(width>=2){
+   c.save();c.setLineDash([.7*width,1.45*width,1.5*width,.45*width]);
+   stroke(c,roads,'#efd49b4a',width*.29);c.restore();
+  }
   // Keep the path visible through the groves. Irregular stone and grass
   // shoulders follow the road spline without lining up rows of trees.
   if(z>.075){
    for(let k=0;k<2;k++){
     const u=k?y1:x1,v=k?y2:x2,t=k?x1:y1,end=k?x2:y2,base=k?120:560;
     for(let a=base+Math.ceil((u-base-75)/1536)*1536;a<v+75;a+=1536){
-     for(let i=Math.floor(t/33);i<end/33+1;i++){
-      const n=jitter(a,i,26),b=i*33+n*26,r=world._roadInfo(k?b:a,k?a:b);
+     for(let i=Math.floor(t/30);i<end/30+1;i++){
+      const n=jitter(a,i,26),b=i*30+n*26,r=world._roadInfo(k?b:a,k?a:b);
       const offset=(i%2?1:-1)*(14+n*17),s=clamp(32*z*(.44+n),2,28);
       const x=x0+(k?b:r.x+offset)*z,y=y0+(k?r.y+offset:b)*z;
-      this.scenery(c,n>.76?'crag':'thicket',x,y,s,s*.65,.63);
+      const shore=world._riverInfo((x-x0)/z,(y-y0)/z);
+      if(shore.distance<shore.width*2.25+20)continue;
+      this.scenery(c,n>.89?'crag':'thicket',x,y,s*1.18,s*.72,.67);
      }
     }
    }
@@ -274,6 +358,7 @@ class Landscape {
   this.relief(c,atlas,visible,x0,y0,step);
   this.network(c,atlas,x0,y0,z);
   c.restore();
+  this.mist(c,atlas,visible,x0,y0,step);
  }
  draw(c,pin,game,zoom){
   const {x,y,color,p,selected}=pin,town=pin.kind==='town';
@@ -281,7 +366,7 @@ class Landscape {
   const tier=town?window.ATSMetropolis?.info(p)?.tier||0:0;
   const city=!town&&p.city,large=town?p.population>=100||tier>=2:!!city;
   const compact=pin.compact,scale=clamp(Math.sqrt(zoom/.4),.33,1.52);
-  const width=(city?488+Math.max(0,(p.tier||3)-3)*54:large?208:town?151:p.military?104:85)*scale*(compact?.78:1)*(pin.density||1);
+  const width=(city?546+Math.max(0,(p.tier||3)-3)*60:large?230:town?163:p.military?104:85)*scale*(compact?.78:1)*(pin.density||1);
   const height=width*(city?.73:town?.82:.78);
   if(!p.cleared&&artSet?.sprite(town?'village':city?'city':'fort',width)){
    const key=town?(large?'capital':'village'):city?'city':'fort';

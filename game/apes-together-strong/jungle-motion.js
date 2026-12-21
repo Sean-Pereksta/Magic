@@ -119,16 +119,27 @@ function occupants(st,r,entries,count){
  const scale=Math.max(26,r.camera.zoom*56),cols=Math.ceil(r.w/scale)+10,rows=Math.ceil(r.h/scale)+10;
  if(!st.seats||st.seats.length<cols*rows)st.seats=new Uint16Array(cols*rows);
  else st.seats.fill(0);
- st.scale=scale;st.cols=cols;
+ st.scale=scale;st.cols=cols;st.climbers??=[];st.climbers.length=0;
  for(let i=0;i<count;i++){
   const e=entries[i];if(e.type!=='ape'&&e.type!=='king')continue;
+  if(e.a.siegeTransition||e.a.palisadeClimb||e.a.climbingWallId||e.a.onWallId){
+   const up=(e.a.elevation||e.a.wallClimbHeight||0)*r.camera.zoom;
+   st.climbers.push({x:e.p.x,y:e.p.y,depth:e.depth,top:e.p.y-up-42*r.camera.zoom});
+  }
   const x=Math.floor(e.p.x/scale)+5,y=Math.floor(e.p.y/scale)+5;
   if(x>=0&&x<cols&&y>=0&&y<rows)st.seats[y*cols+x]++;
  }
 }
 function shade(r,o,width,height){
- const s=r._floorLife;if(!s?.seats||r.reducedMotion)return 1;
+ const s=r._floorLife;if(!s?.seats)return 1;
  const p=r.project(o.x,o.y),z=r.camera.zoom;
+ // During a climb both the feet and the raised hands matter. A single
+ // overlapping crown can otherwise hide the entire hand-over-hand motion.
+ for(const a of s.climbers||[]){
+  if(p.y<a.depth||Math.abs(p.x-a.x)>z*(width*.49+22)||p.y<a.top||p.y-height*z>a.y)continue;
+  s.crowns.set(o,{value:.047,frame:s.frame});return .047;
+ }
+ if(r.reducedMotion)return 1;
  const left=Math.floor((p.x-width*z*.37)/s.scale)+5;
  const right=Math.floor((p.x+width*z*.37)/s.scale)+5;
  const top=Math.floor((p.y-height*z*.78)/s.scale)+5;

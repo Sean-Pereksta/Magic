@@ -345,13 +345,23 @@ function cage(r,c,o){
 // face the water and workshops flank motor yards. The grid offsets keep
 // adjacent plots from repeating a facade, even on long straight avenues.
 const docks=['freight','grain','pumps','repair','mill','containers','transit','firehouse',
- 'depot','cafe','transformer','cargoCrane','shop','brick','freight','repair','deco'];
+ 'depot','cafe','transformer','cargoCrane','shop','brick','freight','transit','deco'];
 const fronts=['brick','shop','suites','cafe','terrace','deco','glass','awning','suites','brick','firehouse','terrace','shop','cafe'];
 function streetscape(o,site,k){
  if(!site?.city||!window.ATSProvinceArt.source('port'))return null;
  const u=Math.floor((o.x-site.x)/124),v=Math.floor((o.y-site.y)/124);
- const n=Math.abs(4000+u*7+v*3+Math.floor(u/6)*2+site.tier);
- if(o.repairBay)return v%2?'repair':'garage';
+ const n=Math.abs(4000+u*5+v*3+Math.floor(u/6)*2+site.tier);
+ const pool=site.motorPool;
+ if(o.repairBay)return pool&&o.y<site.y+pool.y?'garage':'repair';
+ // Each side of a motor court has its own short row of support services.
+ // Preserve the two open repair bays at the working end of the yard.
+ if(pool){
+  const bay=Math.floor((pool.side*(o.x-site.x)-pool.start)/124),row=Math.floor((o.y-site.y-pool.y)/124);
+  if(bay>=0&&bay<=3){
+   if(row===-2)return ['firehouse','freight','containers','transformer'][bay];
+   if(row===1)return ['brick','pumps','transit','mill'][bay];
+  }
+ }
  if(o.borough==='industry'){
   const style=docks[n%docks.length];
   if(style==='cargoCrane'&&v<2)return 'transit';

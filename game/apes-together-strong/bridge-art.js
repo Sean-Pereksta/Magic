@@ -12,19 +12,39 @@ const plans={
 const polygon=(c,...pts)=>{
  c.beginPath();for(const p of pts)c.lineTo(...p);c.closePath();
 };
+// One feathered surface per material. Stopping the texture abruptly at
+// the river created a rectangular seam, especially at minor crossings.
+const surfaces=new WeakMap();
+function pavement(source,ink,fadeAt){
+ if(!source)return;
+ let list=surfaces.get(source);
+ if(!list){list=new Map();surfaces.set(source,list)}
+ const key=ink+fadeAt;if(list.has(key))return list.get(key);
+ const tile=document.createElement('canvas');tile.width=tile.height=256;
+ const c=tile.getContext('2d');
+ c.fillStyle=ink;c.fillRect(0,0,256,256);c.globalAlpha=.54;c.drawImage(source,0,0,256,256);
+ c.globalAlpha=1;c.globalCompositeOperation='destination-in';
+ const ramp=c.createLinearGradient(0,0,0,256);ramp.addColorStop(fadeAt,'#000');ramp.addColorStop(1,'#0000');
+ c.fillStyle=ramp;c.fillRect(0,0,256,256);list.set(key,tile);return tile;
+}
 // A splayed approach ties both abutments to the sampled road axis.
 // Feather the gravel shoulder into the ground over the final few paces.
 function ramps(c,b,cx,cy,world,apron){
  const wood=b.type==='wood',army=b.type==='military',long=b.column%2===0;
- const steps=18,run=long?148:106,d=b.width*.5;
+ const steps=22,d=b.width*.5;
  const earth=art.sprite('earth',256),asphalt=art.sprite('asphalt',256);
  for(const bank of [-1,1]){
   const y0=bank<0?b.minY-apron:b.maxY+apron;
+  // At a port, take a minor crossing all the way to the first grid
+  // intersection. The regular trunk road already follows a through lane.
+  const city=!long&&world&&window.ATSHumanCities?.parcel(world,b.x,y0+bank*130);
+  const run=long?154:city?Math.min(248,Math.ceil(((y0-city.y)*bank+112)/124)*124-(y0-city.y)*bank):142;
+  const lane=city?city.x+Math.round((b.x-city.x)/124)*124:b.x;
   const rows=[];
   for(let i=0;i<=steps;i++){
    const k=i/steps,e=k*k*(3-2*k),y=y0+bank*(k*run-2);
-   const mid=long&&world?world._roadInfo(b.x,y).x:b.x+13*Math.sin(k*Math.PI);
-   rows.push({x:(mid-b.x)*e,y:k*run-2,r:d+(long?23-d:12-d)*e});
+   const mid=long&&world?world._roadInfo(b.x,y).x:lane+(city?4:13)*Math.sin(k*Math.PI);
+   rows.push({x:(mid-b.x)*e,y:k*run-2,r:d+((long?23:city?21:11)-d)*e});
   }
   c.save();c.translate((b.x-cx-y0+cy)*.8,(b.x-cx+y0-cy)*.42);
   c.transform(.8,.42,-.8*bank,.42*bank,0,0);
@@ -38,13 +58,23 @@ function ramps(c,b,cx,cy,world,apron){
   ribbon(24);c.fillStyle=fade('#62512cc4','#76643500');c.fill();
   ribbon(12);c.fillStyle=fade('#b29b67cd','#a6965b00');c.fill();
   c.save();ribbon(0);c.clip();
-  const material=long&&asphalt?asphalt:earth;
-  c.fillStyle=long?'#625b50':'#876747';
-  c.fillRect(-d-11,-3,d*2+22,run+5);
-  c.globalAlpha=long?.48:.62;
-  c.drawImage(material,-d-12,-3,d*2+24,run+5);c.globalAlpha=1;
+  const material=pavement((long||city)&&asphalt?asphalt:earth,wood&&!long?'#856749':'#625b50',city?.77:long?.59:.43);
+  if(material)c.drawImage(material,-d-72,-3,d*2+144,run+4);
+  else{c.fillStyle=fade('#786346','#78634600');c.fillRect(-d-72,-3,d*2+144,run+4)}
   c.fillStyle=fade(army?'#46403f9a':wood?'#866636cf':'#837666bf','#28252500');
-  c.fillRect(-d-10,-3,d*2+20,run+4);
+  c.fillRect(-d-72,-3,d*2+144,run+4);
+  if(wood){
+   // Weathered sleepers are partially buried beneath the bank gravel.
+   for(let i=0;i<5;i++){
+    const top=3+i*6.4;
+    c.globalAlpha=1-i*.16;
+    c.fillStyle=i%2?'#89613c':'#a98357';c.fillRect(-d+2,top,2*d-4,5);
+    c.fillStyle='#433222';c.fillRect(-d+1,top+5,2*d-2,1.5);
+    c.fillStyle='#dfb879be';c.fillRect(-d+2,top,2*d-4,1);
+    c.fillStyle='#47321c';for(const side of [-1,1])c.fillRect(side*(d-9)-1,top+2,2,2);
+   }
+   c.globalAlpha=1;
+  }
   const line=(side,t0,t1,ink,end,width,frac=false)=>{
    c.beginPath();
    for(const {x,y,r} of rows){
@@ -57,7 +87,7 @@ function ramps(c,b,cx,cy,world,apron){
   for(const j of [-1,1]){
    line(j,2,1,wood?'#392506':'#a79879',long?'#7867538a':'#a9783900',4);
    line(j,8,3.4,army?'#f6edd7':'#15100b90',long?'#f4dfab96':'#a9783900',2);
-   line(j,.53,.54,'#15160f50','#27211d22',4,true);
+   line(j,.53,.54,'#15160f50','#27211d00',4,true);
    if(army){
     line(j,.032,.025,'#ecc175','#e9c47c18',2.55,true);
     c.setLineDash([13,12]);
