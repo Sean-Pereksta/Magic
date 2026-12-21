@@ -98,6 +98,55 @@
     return `<a class="btn secondary small" href="${escapeHtml(game.localEditionRoute)}" aria-label="${escapeHtml(`${game.localEditionLabel}: ${game.title}`)}">${escapeHtml(game.localEditionLabel)}</a>`;
   }
 
+  function showTrailer(event,game,document,escapeHtml){
+    event.stopPropagation();
+    if(event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const dialog=document.createElement("dialog");
+    if(typeof dialog.showModal!=="function")return;
+    event.preventDefault();
+    if(document.querySelector("dialog.game-trailer"))return;
+    const trigger=event.currentTarget,media=game.trailer;
+    dialog.className="game-trailer";
+    dialog.setAttribute("aria-labelledby","gameTrailerTitle");
+    dialog.setAttribute("aria-describedby","gameTrailerStory");
+    dialog.innerHTML=`
+      <header><h2 id="gameTrailerTitle">${escapeHtml(game.title)}</h2>
+        <button type="button" aria-label="Close trailer" autofocus>×</button></header>
+      <video controls playsinline preload="none" aria-label="${escapeHtml(game.title)} trailer">
+        <track kind="captions" srclang="en" label="English" src="${escapeHtml(media.captions)}">
+      </video>
+      <footer><span id="gameTrailerStory">${escapeHtml(media.summary)}</span>
+        <a href="${escapeHtml(media.src)}" target="_blank" rel="noopener">Open video</a></footer>`;
+    const video=dialog.querySelector("video");
+    const pauseHidden=()=>{if(document.hidden)video.pause()};
+    const close=()=>dialog.close();
+    function release(){
+      document.removeEventListener("visibilitychange",pauseHidden);
+      document.defaultView.removeEventListener("pagehide",close);
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      dialog.remove();
+      if(trigger.isConnected)trigger.focus({preventScroll:true});
+    }
+    // A native modal isolates game shortcuts and restores keyboard navigation.
+    dialog.addEventListener("keydown",e=>e.stopPropagation());
+    dialog.addEventListener("click",e=>{
+      e.stopPropagation();
+      if(e.target===dialog)close();
+    });
+    dialog.querySelector("button").addEventListener("click",close);
+    dialog.addEventListener("close",release,{once:true});
+    document.addEventListener("visibilitychange",pauseHidden);
+    document.defaultView.addEventListener("pagehide",close);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    video.poster=media.poster;
+    video.src=media.src;
+    // Keep controls and the direct link available if autoplay is disabled.
+    video.play()?.catch(()=>{});
+  }
+
   function createGameCard(game, hooks) {
     const { document, escapeHtml, gameColor, gameVisual, favorites, gamePlayCounts } = hooks;
     const actions = getActions(game);
@@ -115,6 +164,8 @@
     const modeTags = isFlagCapture ? '<span class="tag fc-mode">AI / local 2P</span><span class="tag">5-mission campaign</span>' : game.modes.map(mode => `<span class="tag">${mode === "single" ? "Solo" : "Multiplayer"}</span>`).join("");
     const download = game.downloadRoute
       ? `<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>Download</a>` : "";
+    const trailer = game.trailer
+      ? `<a class="watch-trailer" href="${escapeHtml(game.trailer.src)}" aria-haspopup="dialog" aria-label="Watch ${escapeHtml(game.title)} trailer, ${escapeHtml(game.trailer.duration)}">Trailer <span>${escapeHtml(game.trailer.duration)}</span></a>` : "";
     const host = hostButton(game, escapeHtml);
     const localEdition = localEditionButton(game, escapeHtml);
     const buttons = actions.map((action, index) => action.href
@@ -122,9 +173,13 @@
       : `<button type="button" class="btn small play-game-btn${index === 0 && actions.length > 1 ? " secondary" : ""}" data-game-action="${action.type}" aria-label="${escapeHtml(`${action.label}: ${game.title}`)}">${escapeHtml(action.label)}</button>`
     ).join("");
     card.innerHTML = `
-      <div class="game-art">${cover}${isFlagCapture ? '<span class="fc-art-badge">COOLDOWN TACTICS</span>' : ""}<button type="button" class="favorite-btn ${favorite ? "active" : ""}" title="Favorite" aria-label="Favorite ${escapeHtml(game.title)}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button></div>
+      <div class="game-art">${cover}${trailer}${isFlagCapture ? '<span class="fc-art-badge">COOLDOWN TACTICS</span>' : ""}<button type="button" class="favorite-btn ${favorite ? "active" : ""}" title="Favorite" aria-label="Favorite ${escapeHtml(game.title)}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button></div>
       <div class="game-content">${isTurncraft ? '<p class="tc-card-kicker">Build. Command. Conquer.</p>' : ""}<div class="game-name">${escapeHtml(game.title)}</div>${isFlagCapture ? FLAG_FACTIONS : ""}<div class="game-description">${escapeHtml(game.desc)}</div>${isFlagCapture ? '<p class="fc-features">21 troops <span>·</span> formations <span>·</span> living ground</p>' : ""}${isTurncraft ? TURNCRAFT_FACTIONS : ""}<div class="game-meta"><span class="tag">${escapeHtml(game.category)}</span>${modeTags}${game.hotseatRoute ? '<span class="tag">Hot Seat</span>' : ""}</div>
       <div class="game-bottom"><span class="play-count">🎮 ${Number(gamePlayCounts[game.key]) || 0} plays</span><span class="game-actions">${download}${buttons}${host}${localEdition}</span></div></div>`;
+    if (game.trailer) {
+      card.dataset.hasTrailer = "true";
+      card.querySelector(".watch-trailer").addEventListener("click", event => showTrailer(event, game, document, escapeHtml));
+    }
     if (game.paintedTile) {
       // Custom covers skip gameVisual, so use the same missing-image state.
       card.querySelector('.game-visual img').addEventListener('error', event => {
@@ -159,6 +214,29 @@
   const MARKER = "<!-- game-hub-library:v1 -->";
   const COPY = "Every game in one place. Play solo, create a multiplayer lobby, or enter a shared online world.";
   const STYLES = `<style id="gameLibraryStyles">
+    .game-card[data-has-trailer] .game-art{position:relative;isolation:isolate}
+    .game-card .game-art .watch-trailer{position:absolute;left:12px;bottom:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 13px;color:#fff4d9;background:#101911ec;border:1px solid #d4a153;border-radius:20px;box-shadow:0 3px 14px #070a06a6;font:750 13px/1.1 'Segoe UI',sans-serif;letter-spacing:.1px;text-decoration:none;cursor:pointer;pointer-events:auto;white-space:nowrap}
+    .game-card .watch-trailer::before{content:"";border-left:10px solid #ffd576;border-top:6px solid transparent;border-bottom:6px solid transparent}
+    .game-card .watch-trailer span{color:#f5ce83;font-size:12px;font-variant-numeric:tabular-nums}
+    .game-card .game-art .watch-trailer:hover{background:#29412d;border-color:#fff0b1}
+    .game-card .watch-trailer:focus-visible,.game-trailer :focus-visible{outline:3px solid #ffe5a2;outline-offset:2px}
+    dialog.game-trailer{color:#fff5dc;width:min(1180px,95vw,calc((100dvh - 130px)*16/9));max-width:96vw;max-height:98dvh;padding:0;margin:auto;border:1px solid #a07c48;border-radius:15px;background:#0e1816;box-shadow:0 12px 86px #000d;overflow:auto}
+    .game-trailer::backdrop{background:#010805e8}
+    .game-trailer header,.game-trailer footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 18px;position:static}
+    .game-trailer h2{margin:0;font:700 clamp(17px,2.3vw,25px)/1.15 Georgia,serif;letter-spacing:0;text-transform:none;color:inherit}
+    .game-trailer button{display:grid;place-items:center;background:#19312a;color:#fbe9bf;min-width:42px;height:42px;border-radius:50%;border:1px solid #567361;cursor:pointer;font:26px/1 sans-serif}
+    .game-trailer video{display:block;width:100%;aspect-ratio:16/9;background:#050807;max-height:calc(100dvh - 112px);object-fit:contain}
+    .game-trailer footer{padding-block:12px;color:#bacac3;font:14px/1.4 'Segoe UI',sans-serif}
+    .game-trailer footer a{color:#f5ce83;white-space:nowrap}
+    body:has(dialog.game-trailer[open]){overflow:hidden}
+    @media(max-width:600px){.game-card .game-art .watch-trailer{left:9px;bottom:9px;min-height:44px}.game-trailer footer{font-size:12px;align-items:flex-start;flex-direction:column;gap:6px}}
+    @media(max-height:490px) and (orientation:landscape){
+      dialog.game-trailer{width:min(96vw, calc(96dvh*16/9));overflow:hidden}
+      .game-trailer header{position:absolute;top:0;right:0;z-index:1;padding:6px}
+      .game-trailer button{background:#08100fd4}
+      .game-trailer h2,.game-trailer footer{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}
+      .game-trailer video{max-height:96dvh}
+    }
     .arcade-hub .game-card.fc-tile,.game-card.fc-tile{background:linear-gradient(145deg,#21464b,#142f37);border-color:#416c6a;overflow:hidden}
     .game-card.fc-tile .game-art{position:relative;aspect-ratio:16/9;background:#163a42;overflow:hidden}
     .game-card.fc-tile .game-visual-art{position:absolute;inset:0;width:100%;height:100%}
