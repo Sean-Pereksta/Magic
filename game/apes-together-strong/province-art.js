@@ -239,6 +239,7 @@ function home(c,kind,x,y,w,h=w,level=0,variant=0,r){
  c.restore();return true;
 }
 function actor(g,f){
+ if(f?.party&&f.captain)return f.captain;
  const ids=g.fieldArmies?.forces.find(entry=>entry.id===f?.id)?.memberIds||[];
  for(const id of ids){const a=g.apesById.get(id);if(a?.hp>0)return a}
  return g.king;

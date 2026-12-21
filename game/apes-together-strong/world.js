@@ -1,9 +1,9 @@
 (function () {
   'use strict';
 
-  // A new reign starts at the historic limit. Regional growth can double it.
+  // A new reign starts at the historic limit. Mature villages double it. A linked kingdom can triple it.
   window.MAX_APE_POPULATION = 1000;
-  window.ABSOLUTE_APE_CAP = 2000;
+  window.ABSOLUTE_APE_CAP = 3000;
 
   const TAU = Math.PI * 2;
   function hash(value) {

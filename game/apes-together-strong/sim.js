@@ -6,7 +6,9 @@ const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 // field must never remove earned capacity or invalidate the resulting save.
 function populationLimit(stats) {
  const peak=Number.isSafeInteger(stats.peakCities)?stats.peakCities:0;
- return Math.min(ABSOLUTE_APE_CAP,MAX_APE_POPULATION+250*Math.max(0,peak-1));
+ const linked=Number.isSafeInteger(stats.peakNetwork)?Math.min(peak,stats.peakNetwork):0;
+ const earned=Math.max(0,Math.min(5,peak)-1)+Math.max(0,Math.min(9,linked)-5);
+ return Math.min(ABSOLUTE_APE_CAP,MAX_APE_POPULATION+250*earned);
 }
 const FOLLOW=new Set(['follow','charge','hold']), tierNames=['Hunters','Containment','Military response','Regional suppression','Full military mobilization'];
 const APE_HP=120,SCOUT_HP=150,YOUNG_HP=60,GROW_UP=35;
@@ -944,6 +946,14 @@ class Game{
  for(const s of this.settlements)if(s.population>=100)cities++;
  const oldLimit=this.populationLimit;
  if(!Number.isSafeInteger(this.stats.peakCities)||cities>this.stats.peakCities)this.stats.peakCities=cities;
+ if(cities>5&&window.ATSVillageOrders){
+  const groups=new Map();
+  for(const s of this.settlements)if(s.population>=100){
+   const network=ATSVillageOrders.scope(this,s);if(!network)continue;
+   const n=(groups.get(network)||0)+1;groups.set(network,n);
+   if(!Number.isSafeInteger(this.stats.peakNetwork)||n>this.stats.peakNetwork)this.stats.peakNetwork=n;
+  }
+ }
  if(this.populationLimit>oldLimit)this.notify('Kingdom capacity expanded to '+this.populationLimit+' apes.','green');
  }
  tickColonies(){let ticks=0;for(const s of this.settlements){if(s._economyAt===undefined)s._economyAt=this.time+1+(ATSUtil.hash(s.id)%997)/997;if(this.time<s._economyAt||ticks>=2)continue;s._economyAt+=1;if(s._economyAt<this.time-1)s._economyAt=this.time+1;this.colonies.tick(s);ticks++}}

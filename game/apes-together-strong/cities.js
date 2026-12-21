@@ -13,7 +13,7 @@ const wonders={
  idol:['Silverback statue','training',1.25,'25% faster training']
 };
 const eligible=(g,s)=>(g.settlementMembers.get(s.id)||[]).filter(a=>a.hp>0&&a.state!=='young'&&(!a.kingdomMission||
- (a.id===s.governorId&&a.id===s.archGovernorId&&a.kingdomMission.kind==='regional'))&&!a.divisionId&&
+ (a.id===s.governorId&&(a.id===s.archGovernorId&&a.kingdomMission.kind==='regional'||a.kingdomMission.kind==='frontier-party'&&a.kingdomMission.leader&&a.kingdomMission.commandId===s.id)))&&!a.divisionId&&
  (a.champion||a.general||a.veteran||a.trainingLevel>=2));
 const active=(g,key)=>g.settlements.some(s=>s.population>0&&s.monument===key);
 function build(g,s,key){
@@ -38,6 +38,8 @@ function governorStatus(g,s){
  const reserve=2*s.population;
  if(s.food<reserve)return {focus,title:'Restocking food',reason:'Gather '+Math.ceil(reserve-s.food)+' more food to resume normal orders.',policy:'forage',priority:'food'};
 
+ const stores=window.ATSVillageOrders?.gatherPlan(g,s,focus);
+ if(stores)return stores;
  const beds=s.housing-s.population;
  const needsHome=focus==='growth'?beds<10:beds<=4;
  const housingQueued=s.projects?.some(p=>!p.done&&['hut','longhouse','canopyHut'].includes(p.kind));
@@ -75,7 +77,7 @@ function governorStatus(g,s){
 }
 function release(g,s){
  if(s.archGovernorId!=null)window.ATSRegions?.dissolve(g,s);
- s.governorId=null;
+ s.governorId=null;delete s.raidMandate;delete s.raidDecision;
  s.policy=s.preGovernorPolicy||'balanced';
  s.expeditionSettings.priority=s.preGovernorPriority||'balanced';
  s._jobsAt=0;
@@ -103,6 +105,7 @@ function appoint(g,s,id){
   s.preGovernorPriority=s.expeditionSettings.priority;
  }
  if(s.archGovernorId!=null&&s.archGovernorId!==leader.id)window.ATSRegions?.dissolve(g,s);
+ if(s.governorId!==leader.id){delete s.raidMandate;delete s.raidDecision}
  s.governorId=leader.id;
  s._jobsAt=0;
  govern(g,s);
@@ -131,7 +134,7 @@ function trade(g,s){
 K.tick=function(s){
  const result=tick.call(this,s),g=this.game;
  if(g.time>=(s.nextCouncil||0)){
-  s.nextCouncil=g.time+5;govern(g,s);if(s.population)trade(g,s);
+  s.nextCouncil=g.time+5;govern(g,s);if(s.population){trade(g,s);window.ATSVillageOrders?.tick(g,s)}
  }
  return result;
 };

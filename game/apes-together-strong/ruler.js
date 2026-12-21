@@ -33,17 +33,22 @@ function ready(g){
  return !!g&&(g.stats.peakCities>0||g.settlements.some(s=>s.population>=100||s.facilities?.some(b=>b.kind==='governmentHall'&&b.hp>0)));
 }
 const locationName=p=>p.name||'Settlement';
+const forces=g=>ATSFieldArmies.list(g).concat(window.ATSVillageOrders?.forces(g)||[]);
 function snapshot(game){
  const threats=ATSHumanFronts.threats(game);
  const sites=ATSHumanFronts.sites(game);
  const towns=game.settlements.slice().sort((a,b)=>Number(!!b.attack)-Number(!!a.attack)||b.population-a.population);
- return {game,towns,sites,threats,hosts:ATSFieldArmies.list(game),routes:ATSTrade.routes(game),provinces:ATSRegions.overview(game)};
+ return {game,towns,sites,threats,hosts:forces(game),routes:ATSTrade.routes(game,true),provinces:ATSRegions.overview(game)};
 }
 // Resolve a raid from real orders. A common objective can have several
 // banners, but tracking and dispatch always address one selected force.
 function raidReport(data,army){
  const at=army?.target;
  if(!at||!['Attacking','Securing area'].includes(army.order))return null;
+ if(army.party){
+  const site=data.sites.find(t=>t.id===army.party.targetId);
+  return {site,title:site?.name||army.party.label.split(' · ').at(-1),at,bands:1,count:army.count};
+ }
  const bands=data.hosts.filter(a=>a.target&&a.order===army.order&&Math.hypot(a.target.x-at.x,a.target.y-at.y)<1);
  let title=army.order==='Attacking'?'Assault':'Area patrol',site=null;
  for(const s of data.sites){
@@ -114,7 +119,8 @@ function install({getGame,show,save,setLive}){
   report={army,subject,action,raid};
   const text=(id,str)=>{const el=$(id);if(el.textContent!==str){el.textContent=str;el.title=str}};
   const active=army&&tracked===army.id;
-  const commander=army?'Field force · '+army.name:site?(site.cleared?'Liberated':'Human territory'):
+  const commander=army?.party?(army.party.led?(army.home.archGovernorId===actor.id?'Arch Governor':'Governor'):'Captain')+' · '+army.name:
+   army?'Field force · '+army.name:site?(site.cleared?'Liberated':'Human territory'):
    leader?(town.archGovernorId===leader.id?'Arch Governor':'Governor')+' · '+ATSLineage.name(leader):
    window.ATSTribes?.[g.tribe?.id]?.name||'Ape kingdom';
   const mission=raid?raid.title+(army.order==='Attacking'?' Raid':''):army?army.order:
@@ -156,7 +162,7 @@ function install({getGame,show,save,setLive}){
   }
   if(tab==='hosts'&&army){
    if($('rvStrength'))$('rvStrength').textContent=army.count+' apes · '+army.health+'% health · '+army.losses+' lost';
-   if($('rvActivity'))$('rvActivity').textContent=army.blocked?'Route blocked. Choose a new approach.':army.order+' · '+army.formation+' formation';
+   if($('rvActivity'))$('rvActivity').textContent=army.party?army.order:army.blocked?'Route blocked. Choose a new approach.':army.order+' · '+army.formation+' formation';
    const options=panel.querySelector('select[aria-label="Field force"]')?.options;
    if(options)for(const host of data.hosts){
     const option=Array.from(options).find(o=>o.value===String(host.id));
@@ -182,7 +188,7 @@ function install({getGame,show,save,setLive}){
   if(now-lastPaint<32)return;
   lastPaint=now;
   if(now-lastRead>=320){lastRead=now;readMap()}
-  else data.hosts=ATSFieldArmies.list(g);
+  else data.hosts=forces(g);
   if(tracked!=null){
    const a=data.hosts.find(t=>t.id===tracked);
    if(!a)watch(null);
@@ -223,7 +229,7 @@ function install({getGame,show,save,setLive}){
  function beginOrder(cmd,id){
   clear();
   const army=data.hosts.find(a=>a.id===id);
-  if(!army||!verbs[cmd])return notify('Select a field force first.');
+  if(!army||army.party||!verbs[cmd])return notify('Select a field force first.');
   watch(null);picking={cmd,id};
   screen.classList.add('rv-picking');
   $('rvOrder').hidden=false;
@@ -269,7 +275,7 @@ function install({getGame,show,save,setLive}){
  function dispatch(g,s){
   const card=node('div',null,'rv-card');
   card.append(node('h3',goal.name),node('p',s.name),node('p',goal.effect,'rv-note'));
-  const options=data.hosts.map(a=>[a.id,a.name+' · '+a.count]);
+  const options=data.hosts.filter(a=>!a.party).map(a=>[a.id,a.name+' · '+a.count]);
   const reserve=ATSFieldArmies.reserve(g).length;
   if(reserve)options.push(['reserve','Form from reserve · '+reserve]);
   if(options.length){
@@ -320,7 +326,7 @@ function install({getGame,show,save,setLive}){
    list.append(card);
   }
   if(!data.towns.length)list.append(node('p','Found a settlement to rebuild your kingdom.'));
-  panel.append(list,node('p','Each additional village with 100 residents adds 250 to your population limit, up to 2,000. Your largest network sets the limit for this reign.','rv-note'));
+  panel.append(list,node('p','The first five mature villages raise capacity to 2,000. Link six to nine villages of 100 residents each to reach 3,000. Your highest capacity lasts for the reign.','rv-note'));
   panel.append(button('Open world map and council',()=>show('overview')));
  }
  function render(){
@@ -354,7 +360,14 @@ function install({getGame,show,save,setLive}){
     }
     panel.append(choose);
    }
-   if(army||p){
+   if(army&&p?.party){
+    const card=node('div',null,'rv-card');
+    const strength=node('p',p.count+' apes · '+p.health+'% health');strength.id='rvStrength';
+    const phase=node('p',p.order);phase.id='rvActivity';
+    card.append(node('h3',p.party.label),node('p',p.home.name+' · '+p.name),strength,phase);
+    if(p.party.phase!=='return')card.append(button('Recall party',()=>refresh(ATSFrontierGovernance.recall(g,p.home,p.id).reason)));
+    panel.append(card);
+   }else if(army||p){
     const service={build:ATSDistricts,provinces:ATSRegions,trade:ATSTrade,hosts:ATSFieldArmies,threats:ATSHumanFronts}[tab];
     panel.append(service.panel(g,p,refresh,context));
    }else panel.append(node('p',front?'Scout a human base or city to reveal its defenses and campaign plans.':'Found a village to get started.'));
@@ -453,7 +466,13 @@ function install({getGame,show,save,setLive}){
  }
  const resize=()=>{if(!screen.hidden&&data){atlas.resize(tracked==null);if(brief()&&tracked==null)atlas.frameProvince()}};
  window.addEventListener('resize',resize);
- return {open,close,tick,pause,live:()=>playing,overview,updateHud,ready,back(){
+ function trackParty(id){
+  const p=data?.hosts.find(a=>a.id===id&&a.party);
+  if(!p)return false;
+  navigate('hosts',p);watch(p);atlas.camera.z=Math.max(.76,atlas.camera.z);
+  clock(true);updateBrief();atlas.redraw();return true;
+ }
+ return {open,close,tick,pause,trackParty,live:()=>playing,overview,updateHud,ready,back(){
   if(picking||goal)cancelOrder();else if(tracked!=null){watch(null);updateBrief()}
   else if(!brief())layout('brief');else show('play');
  }};

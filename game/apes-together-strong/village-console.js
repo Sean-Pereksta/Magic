@@ -118,7 +118,7 @@ function header(g,s){
  hero.append(buildingIcon('centre',tier,tier),copy);
  const stock=el('div',null,'vc-stock');
  for(const [i,k,v] of [[tier+1,'Residents',num(s.population)+' / '+num(s.housing)],[16,'Food',num(s.food)],[15,'Timber',num(s.wood)],[tier+2,'Builders',num(s.builders)]]){
-  const n=el('div'),t=el('div');t.append(el('b',v),k);n.append(icon(i),t);stock.append(n)
+  const n=el('div'),t=el('div');t.append(el('b',v),k);n.append(window.ATSVillageOrderUI?.emblem(({Residents:6,Food:0,Timber:1,Builders:5})[k])||icon(i),t);stock.append(n)
  }
  root.append(hero,stock);
  const note=s.attack?'Under attack. Construction pauses until the village is safe.':s.food<s.population*1.5?'Low food. Prioritize gathering or send supplies from another village.':s.population>=s.housing?'Housing is full. Add homes to keep growing.':g.colonies.growthLabel(s);
@@ -126,9 +126,33 @@ function header(g,s){
  if(region){const detail=el('details');detail.append(el('summary',region.name+' · '+region.perk),el('p',region.behavior));root.append(detail)}
  return root
 }
+// Engraved symbols keep the section names as real text for controllers
+// and screen readers, even when the navigation wraps on a phone.
+const marks={
+ Build:'M2 11 12 3l10 8-10-3zM5 12v8h14v-8M10 20v-6h4v6',
+ Governor:'M3 7l5 4 4-7 4 7 5-4-2 10H5ZM6 20h12',
+ Raids:'M4 20 18 6m-4 0 7-3-3 7M5 13l6 6M7 17l2 2',
+ Stockpile:'M5 6 12 3l7 3-7 3ZM5 6v12l7 3 7-3V6M12 9v12M5 11l7 3 7-3',
+ Network:'M6 16l5-9m2 0 5 9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ Frontier:'M5 21V3l14 4-14 5M2 21h7',
+ Trade:'M3 8h17l-4-4m4 12H3l4 4',
+ Districts:'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
+ Walls:'M3 5h4v4h3V5h4v4h3V5h4v15h-7v-4a2 2 0 0 0-4 0v4H3z',
+ Equipment:'M12 3 4 6v5q0 6 8 10 8-4 8-10V6ZM12 7v9',
+ Forge:'M3 7h18l-2 5h-5v5l4 3H6l4-3v-5H7z',
+ Gather:'M3 21 16 8M5 17C2 5 13 6 21 3q-1 19-16 14Z',
+ Queue:'M6 4h12M6 20h12M8 4v4l4 4-4 4v4m8 0v-4l-4-4 4-4V4',
+ Tribe:'M3 10Q1 3 9 5q3-3 6 0 8-2 6 5h-2C23 24 1 24 5 10ZM8 10l2 1m6-1-2 1M8 16q4-3 8 0'
+};
+function mark(name){
+ const path=marks[name];if(!path)return null;
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ p.setAttribute('d',path);svg.append(p);return svg;
+}
 function navigation(names,current,fn){
  const nav=el('nav',null,'vc-nav');nav.setAttribute('aria-label','Village sections');
- for(const name of names){const b=button(name,()=>fn(name));b.setAttribute('aria-pressed',String(name===current));nav.append(b)}
+ for(const name of names){const b=button(name,()=>fn(name));b.setAttribute('aria-pressed',String(name===current));const pic=mark(name);if(pic)b.prepend(pic);nav.append(b)}
  return nav
 }
 // Both menus rebuild their contents after saving. Keep the governor's current
@@ -179,16 +203,17 @@ function overview(g,refresh,open){
   overviewTab=({Walls:'Defense',Build:'Orders'})[name]||name;
   notice='';refresh();revealSection(list);
  };
- choose.tabs=['Village','Governor','Frontier','Districts','Orders','Forge','Trade','Council','Defense'];
+ choose.tabs=['Village','Governor','Raids','Frontier','Stockpile','Network','Trade','Districts','Orders','Forge','Council','Defense'];
  const nav=navigation(choose.tabs,overviewTab,choose);
  const top=el('section');if(g.settlements.length>1)top.append(pick);
- top.append(overviewTab==='Governor'?el('h3',s.name):header(g,s),nav);list.prepend(top);
+ top.append(['Governor','Raids','Stockpile','Network'].includes(overviewTab)?el('h3',s.name):header(g,s),nav);list.prepend(top);
  const panels=Object.fromEntries(choose.tabs.map(k=>[k,el('section',null,k==='Governor'?'':'vc-box')]));
  for(const [k,p] of Object.entries(panels)){p.hidden=k!==overviewTab;row.append(p)}
  head.hidden=true;
+ if(window.ATSVillageOrderUI?.tabs.includes(overviewTab))panels[overviewTab].append(ATSVillageOrderUI.panel(overviewTab,g,s,governorRefresh(list,refresh),choose,icon));
  const openGovernor=()=>choose('Governor');
  if(overviewTab==='Village')panels.Village.append(ATSGovernor.summary(g,s,openGovernor));
- if(overviewTab==='Governor')panels.Governor.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
+ if(overviewTab==='Governor')panels.Governor.append(button('Raid authority',()=>choose('Raids')),button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(list,refresh),choose));
  if(overviewTab==='Districts')panels.Districts.append(ATSDistricts.panel(g,s,governorRefresh(list,refresh)));
  if(overviewTab==='Frontier')panels.Frontier.append(ATSFrontierUI.panel(g,s,governorRefresh(list,refresh),choose));
  if(s.governorId!=null){
@@ -380,23 +405,29 @@ function build(g,s,refresh){
  style();g.kingdom.ensure(s);
  const resources=$('buildResources'),dialog=resources.closest('.dialog');
  if(lastBuild!==s){lastBuild=s;buildTab='Build';notice='';destination=''}
- $('buildTitle').textContent='Village orders';
- const intro=dialog.querySelector('.build-heading')?.nextElementSibling;if(intro)intro.textContent='Orders use local supplies. Resume play to start work.';
+ $('buildTitle').textContent=buildTab==='Build'?'Village orders':s.name+' · '+buildTab;
+ const heading=dialog.querySelector('.build-heading'),intro=heading?.nextElementSibling;
+ if(intro)intro.hidden=true;
+ if(heading&&!heading.querySelector('.vc-paused'))$('closeBuild').before(el('span','Forest paused · Resume to start work','vc-paused'));
  const tier=Math.max(0,(window.ATSMetropolis?.info(s)?.tier||1)-1)*5;
- resources.classList.add('vc');resources.replaceChildren(buildTab==='Governor'?el('h3',s.name):header(g,s));
+ resources.classList.add('vc');dialog.dataset.council=buildTab;
+ resources.replaceChildren(buildTab==='Build'?header(g,s):el('h3',s.name,'vc-location'));
  const choose=name=>{
   buildTab=({Defense:'Walls',Orders:'Build'})[name]||name;
   notice='';build(g,s,refresh);revealSection(resources);
  };
- choose.tabs=['Build','Governor','Districts','Frontier','Walls','Equipment','Forge','Trade','Gather','Queue','Tribe'];
+ choose.tabs=['Build','Governor','Raids','Frontier','Stockpile','Network','Trade','Districts','Walls','Equipment','Forge','Gather','Queue','Tribe'];
  resources.append(navigation(choose.tabs,buildTab,choose));
+ if(window.ATSVillageOrderUI?.tabs.includes(buildTab))resources.append(ATSVillageOrderUI.panel(buildTab,g,s,governorRefresh(resources,refresh),choose,icon));
  if(buildTab==='Build'){
-  resources.append(el('p',g.colonies.settlementSummary(s)));
+  const head=el('div',null,'vc-blueprints'),heading=el('div');
+  heading.append(el('h3','Construction'),el('span',g.colonies.settlementSummary(s)));
+  head.append(heading);
   const pending=g.colonies.commissioningSlots(s).active;
-  if(pending)resources.append(button(num(pending)+(pending===1?' queued commission':' queued commissions'),()=>choose('Queue')));
-  resources.append(ATSGovernor.summary(g,s,()=>choose('Governor')));
+  if(pending)head.append(button(num(pending)+(pending===1?' queued commission':' queued commissions'),()=>choose('Queue')));
+  head.append(ATSGovernor.summary(g,s,()=>choose('Governor')));resources.append(head);
  }
- if(buildTab==='Governor')resources.append(button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
+ if(buildTab==='Governor')resources.append(button('Raid authority',()=>choose('Raids')),button('Open frontier orders',()=>choose('Frontier')),ATSGovernor.panel(g,s,governorRefresh(resources,refresh),choose));
  if(buildTab==='Districts')resources.append(ATSDistricts.panel(g,s,governorRefresh(resources,refresh)));
  if(buildTab==='Frontier')resources.append(ATSFrontierUI.panel(g,s,governorRefresh(resources,refresh),choose));
  const gathering=$('expeditionPriority');
@@ -426,6 +457,8 @@ function build(g,s,refresh){
  for(const card of $('buildCatalog').children){
   if(card.querySelector('.vc-icon'))continue;
   const k=card.querySelector('[data-structure]')?.dataset.structure||'';
+  const cost=card.querySelector('.build-cost');
+  if(cost&&window.ATSVillageOrderUI)cost.prepend(ATSVillageOrderUI.emblem(1));
   card.prepend(buildingIcon(k,tier,tier+(/tower|watch|guard|wall|barrier|palisade|perimeter/i.test(k)?4:/storage|food|farm|garden/i.test(k)?3:/work|train|forge|mill/i.test(k)?2:/hut|home|house|nursery/i.test(k)?1:0)));
  }
 }

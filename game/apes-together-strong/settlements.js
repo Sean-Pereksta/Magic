@@ -600,7 +600,7 @@ class Settlements {
   for(let i=0;i<buildings.workshops.length;i++){const workshop=buildings.workshops[i],worker=workHands.get(workshop.id),staffed=worker&&distance(worker,workshop)<85&&!s.attack;workshop.staffedBy=worker?.id||null;if(staffed){wood+=.2/(1+i*.08)*(s.specialization==='workshop'?1.2:1);worker.activity='sawing'}}
   wood*=(g.tribe?.id==='emberwood'?1.15:1)*(modifiers.workshop||1);return{food,wood,consumption:s.population*.06*(buildings.cooking.length?.94:1)};
  }
- assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s))),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
+ assignJobs(s,members){const adults=members.filter(a=>a.state!=='young'&&a.state!=='scout'&&!a.kingdomMission),n=adults.length,buildings=this.buildings(s),board=this.board(s),income=this.production(s,buildings),shortFood=s.food<Math.max(30,s.population*3,s.stockpile?.food||0)||income.food<income.consumption,shortWood=s.wood<Math.min(this.woodCapacity(s),Math.max(40+board.ordered.length*8,this.wallTimberNeed(s),s.stockpile?.wood||0)),berries=(s._berries||[]).some(b=>(b.food??b.count??0)>.5),trees=(s._trees||[]).some(t=>!t.dead&&t.hp!==0),wanted={},groups=new Map();let left=n;
   const want=(job,count)=>{const take=Math.min(left,Math.max(0,Math.ceil(count)));wanted[job]=take;left-=take};
   const guardFloor=[.25,.4].includes(s.realmGuard)?s.realmGuard:0;
   const guardShare=s.attack?.45:s.specialization==='warcamp'?.25:.12;
@@ -613,8 +613,8 @@ class Settlements {
   if(!s.attack){
    // A small crew can otherwise assign every adult to building while its
    // unpaid wall waits forever for the next log. Keep one timber gatherer.
-   if(!left&&trees&&wanted.builder>1&&s.wood<this.wallTimberNeed(s)){wanted.builder--;left++}
-   want('lumber',trees&&shortWood?Math.max(1,n*.18):0);
+   if(!left&&trees&&wanted.builder>1&&s.wood<Math.max(this.wallTimberNeed(s),s.stockpile?.wood||0)){wanted.builder--;left++}
+   want('lumber',trees&&shortWood?Math.max(1,n*(s.wood<(s.stockpile?.wood||0) ? .30 : .18)):0);
   }
   if(wanted.forager===undefined)want('forager',berries&&s.food<this.foodCapacity(s)*.9?Math.max(1,n*.12):0);
   want('cook',!s.attack&&buildings.cooking.length?Math.min(buildings.cooking.length,Math.ceil(n*.03)):0);
@@ -662,7 +662,7 @@ class Settlements {
   // A second cohort supplies communal facilities even while housing expands.
   if(!needsFood&&s.population>=24&&s.builders>=5&&s.projects.length<limit+1&&!s.cooking&&!queued('cooking')&&s.wood>s.essentialWoodReserve+TIMBER.cooking)this.queue(s,'cooking');
   if(needsFood&&s.builders>=3&&s.projects.length<limit+1&&!s.projects.some(p=>p.kind==='garden'))this.queue(s,'garden');
-  if((s.wood<Math.max([60,320,650][this.tier()],this.wallTimberNeed(s))||s.targetRadius>s.developedRadius+4)&&s.lumberWorkers&&!queued('lumber'))this.queue(s,'lumber');
+  if((s.wood<Math.max([60,320,650][this.tier()],this.wallTimberNeed(s),s.stockpile?.wood||0)||s.targetRadius>s.developedRadius+4)&&s.lumberWorkers&&!queued('lumber'))this.queue(s,'lumber');
   if(s.wood>s.essentialWoodReserve+16&&((s.level>=6&&s.population>=100)||(s.policy==='fortify'&&s.population>=18))){if(this.wallPolicy(s).mode==='manual'){const target=s.level>=6?this.palisadePlan(s).length:3;
    const damaged=s.barriers.find(b=>b.hp<b.maxHp&&!queued('repairBarrier'));
    if(this.wallPolicy(s).repairs&&damaged&&s.projects.length<limit+2)this.queue(s,'repairBarrier',damaged);
@@ -714,7 +714,7 @@ class Settlements {
    const assigned=nearHands.get(p.id)||0;p.cohortId=s.cohorts.find(c=>c.job==='builder')?.id;
    const wallCrew=['barrier','repairBarrier','upgradeBarrier'].includes(p.kind);
    const essential=!!p.perimeter||!!HOUSING[p.kind]||['repairHut','rebuildHut','repairBarrier','upgradeBarrier','repairFacility','garden','workShelter'].includes(p.kind);
-   const reserved=Math.max(wallCrew?this.wallPolicy(s).reserve:0,essential?0:board.repairReserve+(s.essentialWoodReserve||0));
+   const reserved=Math.max(s.attack?0:s.stockpile?.wood||0,wallCrew?this.wallPolicy(s).reserve:0,essential?0:board.repairReserve+(s.essentialWoodReserve||0));
    if(p.treeIds.length){const hut=s.huts.find(h=>h.id===p.structureId);if(hut&&HOUSING[p.kind]){hut.treeIds=p.treeIds;hut.clearProgress=p.clearProgress/5}this.clearWork(s,p,builders);continue}if(!assigned||!builders||!p.paidCost&&s.wood<p.timber+reserved)continue;
    // A coordinated wall crew sets repeated panels faster than a bespoke building.
    active++;p.work+=Math.min(p.totalWork*(wallCrew ? .32 : .22),assigned*(wallCrew?2.5:1.25))*(s.attack?.45:1)*(g.kingdom?.modifiers(s).construction||1)*(g.tribalConstruction?.(s)||1);p.progress=clamp(p.work/p.totalWork,0,1);p.stage=Math.min(3,1+Math.floor(p.progress*3));const h=s.huts.find(h=>h.id===p.structureId);if(h&&HOUSING[p.kind]){h.stage=p.stage;h.progress=p.progress}
@@ -793,7 +793,7 @@ class Settlements {
    facility.trainingResidents=keep.slice(0,3).map(a=>a.id);for(const a of keep.slice(0,3)){a.trainingFacilityId=facility.id;reserved.add(a.id)}
   }
  }
- train(s){if(s.attack)return;const g=this.game,byId=new Map((s._adults||[]).map(a=>[a.id,a])),facilities=s.facilities.filter(f=>f.kind==='training'&&f.hp>0&&f.stage===4),selected=Array.from({length:Math.min(6,facilities.length)},(_,i)=>facilities[((s.trainingCursor||0)+i)%facilities.length]);s.trainingCursor=((s.trainingCursor||0)+selected.length)%Math.max(1,facilities.length);let work=0;for(const facility of selected)for(const id of (facility.trainingResidents||[]).slice(0,3)){const a=byId.get(id);if(!a||a.hp<=0||a.state==='young'||g.blastActive?.(a)||distance(a,facility)>80)continue;const level=clamp(Math.floor(a.trainingLevel||0),0,3);if(level>=3){a.trainingProgress=0;continue}const needed=45*(level+1),cost=3+level*2;a.trainingProgress=Math.min(needed,(a.trainingProgress||0)+(g.kingdom?.modifiers(s).training||1));a.activity='training';work++;if(a.trainingProgress>=needed&&s.food>=cost){s.food-=cost;a.trainingProgress=0;a.trainingLevel=level+1;g.applyTraining?.(a,a.trainingLevel);facility.trained=(facility.trained||0)+1}}
+ train(s){if(s.attack)return;const g=this.game,byId=new Map((s._adults||[]).map(a=>[a.id,a])),facilities=s.facilities.filter(f=>f.kind==='training'&&f.hp>0&&f.stage===4),selected=Array.from({length:Math.min(6,facilities.length)},(_,i)=>facilities[((s.trainingCursor||0)+i)%facilities.length]);s.trainingCursor=((s.trainingCursor||0)+selected.length)%Math.max(1,facilities.length);let work=0;for(const facility of selected)for(const id of (facility.trainingResidents||[]).slice(0,3)){const a=byId.get(id);if(!a||a.hp<=0||a.state==='young'||g.blastActive?.(a)||distance(a,facility)>80)continue;const level=clamp(Math.floor(a.trainingLevel||0),0,3);if(level>=3){a.trainingProgress=0;continue}const needed=45*(level+1),cost=3+level*2;a.trainingProgress=Math.min(needed,(a.trainingProgress||0)+(g.kingdom?.modifiers(s).training||1));a.activity='training';work++;if(a.trainingProgress>=needed&&s.food>=cost+(s.stockpile?.food||0)){s.food-=cost;a.trainingProgress=0;a.trainingLevel=level+1;g.applyTraining?.(a,a.trainingLevel);facility.trained=(facility.trained||0)+1}}
   s.trainingWorkers=work;
  }
  spearHeight(spear,elapsed){const t=clamp(elapsed/Math.max(.05,spear.duration||1),0,1),from=spear.fromZ??27,to=spear.targetZ??20;return from+(to-from)*t+Math.sin(t*Math.PI)*72}

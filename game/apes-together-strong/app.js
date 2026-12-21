@@ -43,6 +43,7 @@ const scopeButton=document.createElement('button');
 scopeButton.id='rvScope';scopeButton.type='button';scopeButton.hidden=true;
 $('fieldTools').insertBefore(scopeButton,$('fieldTray'));
 const ruler=ATSRuler.install({getGame:()=>game,show,save:()=>saveGame(false),setLive:setRulerLive});
+window.ATS.watchParty=id=>{if(!game||!ruler.ready(game)||game.ended)return false;show('ruler');return ruler.trackParty(id)};
 function setRulerLive(live){
  if(screen!=='ruler')return;
  running=!!live&&!!game&&!game.ended&&!document.hidden;

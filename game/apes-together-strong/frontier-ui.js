@@ -92,7 +92,7 @@
  }
  function approved(n,min,max){return Number.isSafeInteger(n)&&n>=min&&n<=max;}
  function partyPanel(g,s,st,draw,commit,choose,root) {
-  const api=window.ATSFrontierGovernance, o=api.options(g,s,{includeAllies:!!st.allies});
+  const api=window.ATSFrontierGovernance, o=api.options(g,s,{includeAllies:!!st.allies,lead:!!st.lead});
   const regional=!!(o.regionalAvailable && st.allies);
   const people=o.candidates||[], targets=o.targets||[];
   if(o.missions?.length) {
@@ -126,7 +126,7 @@
    const filtered=people.filter(p=>st.members.has(p.id));
    const eligibleCaptains=auto?people:filtered;
    choice(st,'captain',eligibleCaptains);
-   const max=Math.max(0,Math.min(12,Number(o.available)||0,people.length));
+   const max=Math.max(0,Math.min(regional?48:24,Number(o.available)||0,people.length));
    if(st.count===undefined)st.count=Math.max(1,Math.min(4,max));
    fields.append(select('Objective',objectives,st.kind,value=>{st.kind=value;draw()}),
     select('Destination',destinations,st.target,value=>{st.target=value}),
@@ -159,9 +159,12 @@
     roster.append(search,rows,pagination);list();membersBox.append(roster);
    }
    box.append(membersBox);
+   const leadRow=node('label',null,'fc-person'),lead=node('input');
+   lead.type='checkbox';lead.checked=!!st.lead;lead.onchange=()=>{st.lead=lead.checked;draw()};
+   leadRow.append(lead,node('span','Governor leads in person · adds one member and travel rations'));box.append(leadRow);
    const assignment=node('div',null,'fc-fields');
    if(auto) assignment.append(integerField('Party size',st.count,1,Math.max(1,max),n=>{st.count=n;update()}));
-   assignment.append(select('Captain',eligibleCaptains,st.captain,v=>{st.captain=v;update()}));box.append(assignment);
+   assignment.append(select(st.lead?'Second in command':'Captain',eligibleCaptains,st.captain,v=>{st.captain=v;update()}));box.append(assignment);
    const reserve=Number(o.reserve)||0, guards=Number(o.guardsHome)||0;
    const details=node('details'), rules=node('div',null,'fc-fields');
    details.open=!!st.rules; details.ontoggle=()=>{st.rules=details.open};
@@ -175,6 +178,7 @@
     const order={kind:st.kind,targetId:st.target,captainId:st.captain,count:auto?st.count:chosen.length,
      maxAway:st.maxAway??600,readiness:st.readiness??.4};
     if(!auto)order.memberIds=chosen.map(p=>p.id);
+    if(st.lead)order.lead=true;
     if(regional)order.includeAllies=true;
     commit(()=>api.send(g,s,order),'Governor called the party to muster.');
    },'button fc-primary');
