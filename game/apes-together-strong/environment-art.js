@@ -147,7 +147,8 @@
     if (!o.dead && available('generator') && (o.type === 'generator' || o.type === 'prisonControl' || o.type === 'gateControl' && o.discovered)) {
       const power = o.type === 'generator';
       ellipse(c, 0, 3, power ? 29 : 12, 9, 'rgba(0,8,11,.32)');
-      art(c, power ? 'generator' : 'control', power ? 77 : 47, power ? 68 : 57, 0, 5);
+      if(!power||!window.ATSBattlefield?.facade(this,c,o,'generator',78,65))
+        art(c, power ? 'generator' : 'control', power ? 77 : 47, power ? 68 : 57, 0, 5);
       if (o.hp > 0 && o.maxHp && o.hp < o.maxHp) this.health(c, o.hp / o.maxHp, power ? -67 : -57, 32, '#d7ad6a');
       return;
     }
@@ -167,7 +168,9 @@
     if(o.type==='tree'&&o.dead&&o.clearedBy&&window.ATSLivingArt?.fall(this,c,o))return;
     if (o.type !== 'tree' || o.dead || !available('oak')) return base.drawObject.call(this, c, o);
     const n = seed(o.id), variants = window.ATSVisualAssets.manifest.environment.treeVariants;
-    const alpine=v.game?.world && window.ATSHabitats?.label(v.game.world,o.x,o.y)==='Snow country';
+    const habitat=v.game?.world&&window.ATSHabitats?.label(v.game.world,o.x,o.y);
+    const alpine=habitat==='Snow country';
+    if(window.ATSBattlefield?.tree(this,c,o,n,habitat,clamp((o.r||27)/30,.58,1.22),v.focus))return;
     const variant = alpine && available('conifer')?'conifer':variants[(n >>> 0) % variants.length], s = clamp((o.r || 27) / 30, .58, 1.22);
     const width = variant === 'sapling' ? 147 : variant === 'conifer' ? 153 : 188;
     const height = variant === 'sapling' ? 183 : variant === 'conifer' ? 236 : 220;
@@ -223,7 +226,7 @@
         c.restore();
       }
     }
-    if (world._roadInfo) {
+    if (world._roadInfo&&!window.ATSTerrainArt?.roads(c,world,cx,cy,span)) {
       const road = world._roadInfo(cx, cy);
       for (const vertical of [true, false]) {
         if ((vertical ? road.dx : road.dy) > span * .6 + 40) continue;
@@ -236,6 +239,7 @@
         ribbon(samples, vertical, n => 20 + n * 4, '#70634c', 'road', .62);
       }
     }
+    if(decks&&window.ATSBattlefield?.stream(c,world,cx,cy,span))return;
     if (world._riverInfo(cx, cy).distance > span * .64 + 70) return;
     const samples = [];
     for (let x = cx - span / 2 - 12; x <= cx + span / 2 + 12; x += 12) {
@@ -258,7 +262,7 @@
   P.drawGround=function(world,king,radius){
     ground.call(this,world,king,radius);
     const g=init(this).game,c=this.ctx,z=this.camera.zoom;
-    if(!window.ATSHabitats||!g||!world.sites)return;
+    if(!window.ATSHabitats||!g||!world.sites||window.ATSUnderstory&&window.ATSProvinceArt?.source('groves'))return;
     for(const s of world.sites.values()){
       if(Math.abs(s.x-king.x)>radius+400||Math.abs(s.y-king.y)>radius+400)continue;
       const k=window.ATSHabitats.growth(s,g.time);
@@ -280,8 +284,10 @@
     const w = span * .8 + 2, h = span * .42 + 1;
     c.save(); polygon(c, [[0, -h], [w, 0], [0, h], [-w, 0]]); c.clip();
     c.fillStyle = '#143333'; c.fillRect(-w, -h, w * 2, h * 2);
-    groundTexture(c, 'woodland', cx, cy, span, 512, 336, .71);
-    // Soft biome color and individual painted tufts span chunk boundaries.
+    const sunlit=window.ATSBattlefield?.grass(c,cx,cy,span);
+    if(!sunlit)groundTexture(c, 'woodland', cx, cy, span, 512, 336, .71);
+    // Keep the legacy paint pass when the detailed ground textures are unavailable.
+    if(!sunlit||!window.ATSTerrainArt?.paint(this,c,world,bx,by,size,tiles)){
     for (let ix = bx * tiles - 1; ix <= bx * tiles + tiles; ix++)
       for (let iy = by * tiles - 1; iy <= by * tiles + tiles; iy++) {
         const x = (ix + .5) * size, y = (iy + .5) * size;
@@ -291,11 +297,16 @@
         const tone = window.ATSHabitats?.colors[habitat] || ({wetland:'19,76,83', farmland:'193,160,70', rocky:'80,85,85', ruins:'96,82,71'})[t.biome] || '13,45,44';
         const wash = c.createRadialGradient?.(px, py, 0, px, py, 68);
         if (wash?.addColorStop) {
-          wash.addColorStop(0, 'rgba(' + tone + ',' + (.21 + .29 * n) + ')');
+          wash.addColorStop(0, 'rgba(' + tone + ',' + (sunlit?habitat==='Snow country'?.62:.11+.18*n:.21+.29*n) + ')');
           wash.addColorStop(1, 'rgba(' + tone + ',0)');
           c.fillStyle = wash; c.fillRect(px - 68, py - 68, 136, 136);
         }
-        if(habitat && !t.water && !t.road && !t.compound) window.ATSHabitats.detail(c,habitat,px,py,n,art);
+        if(habitat&&!t.water&&!t.road&&!t.compound){
+          if(!sunlit||!window.ATSUnderstory)window.ATSHabitats.detail(c,habitat,px,py,n,art);
+          else if(habitat==='Snow country'||habitat==='Mountain valley'||(habitat==='Lost city'&&n>.955)){
+            window.ATSHabitats.detail(c,habitat,px,py,n,art);
+          }
+        }
         if (profile(this).foliage && n > .48) {
           c.save(); c.globalAlpha *= .42 + n * .35;
           art(c, n > .85 ? 'grass' : 'litter', 30 + n * 27, n > .85 ? 19 : 22,
@@ -303,18 +314,20 @@
           c.restore();
         }
       }
+    }
     drawLandscape(c, world, cx, cy, span, this.illustratedCrossings);
     c.restore();
   };
   P.drawRock = function (c, o) {
     if (!available('mossRock')) return base.drawRock.call(this, c, o);
     const s = clamp((o.r || 25) / 24, .7, 1.8); ellipse(c, 0, 3, 25 * s, 10 * s, 'rgba(0,8,11,.32)');
-    art(c, 'mossRock', 69 * s, 61 * s, 0, 7);
+    if(!window.ATSTerrainArt?.rock(this,c,o,s)&&!window.ATSProvinceArt?.draw(c,'crag',0,7,76*s,55*s))art(c, 'mossRock', 69 * s, 61 * s, 0, 7);
   };
   P.drawBerry = function (c, o) {
     if (!available('bramble')) return base.drawBerry.call(this, c, o);
     c.save(); if (o.amount === 0) c.globalAlpha *= .53;
     ellipse(c, 0, 2, 22, 8, 'rgba(0,8,11,.25)');
+    if (window.ATSUnderstory?.berry?.(this,c,o)) { c.restore(); return; }
     if (!this.reducedMotion && profile(this).foliage > 1) c.rotate(Math.sin(this.time * 1.1 + hash(seed(o.id)) * 6) * .016);
     art(c, 'bramble', 59, 51); c.restore();
   };
@@ -322,6 +335,7 @@
     if (!available('guardhouse')) return base.drawBuilding.call(this, c, o, kind);
     const name = kind === 'barracks' ? 'tent' : kind === 'depot' ? 'depot' : 'guardhouse';
     const width = kind === 'depot' ? 170 : kind === 'barracks' ? 150 : 116;
+    if(window.ATSBattlefield?.facade(this,c,o,kind,width,width*.95))return;
     ellipse(c, 0, 9, width * .44, width * .16, 'rgba(0,7,12,.4)');
     art(c, name, width, kind === 'house' ? 119 : width * .82, 0, 13);
     if (o.powered !== false) this.glow(c, kind === 'barracks' ? 23 : 12, -17, 30, '229,180,90', .11);
@@ -331,12 +345,14 @@
   P.drawTower = function (c, o) {
     if (!available('watchtower')) return base.drawTower.call(this, c, o);
     const h = clamp(o.height || 116, 80, 155), width = h * .83;
+    if(window.ATSBattlefield?.facade(this,c,o,'tower',width,h+28))return;
     ellipse(c, 0, 4, width * .27, 12, 'rgba(0,6,9,.36)'); art(c, 'watchtower', width, h + 28, 0, 4);
     if (o.powered !== false) this.glow(c, 2, -h + 4, 23, '247,220,157', .36);
     this.drawArtworkDamage(c, o, 36, h);
   };
   P.drawCage = function (c, o) {
     if (!available('cage')) return base.drawCage.call(this, c, o);
+    if(window.ATSBattlefield?.cage(this,c,o))return;
     const layout = this.cageArtworkLayout(o), {width,height} = layout;
     ellipse(c, 0, 5, width * .48, 18, 'rgba(0,7,12,.4)');
     // Back frame/floor, confined occupants, then only the near bars and door.
@@ -375,6 +391,15 @@
     this.glow(c, 0, -54, active ? 45 : 15, '255,72,44', alpha);
   };
   P.drawRadio = function (c, o) {
+    c.save();
+    if(o.communicationsHub){
+      // The adjacent tower projects onto the same column. Its dish sits
+      // on the outer side of the equipment pad to leave the watch room clear.
+      const site=this._structureWorld?.sites.get(o.siteId);
+      if(site&&o.x<site.x)c.translate(-27,0);
+    }
+    const relay=window.ATSBattlefield?.facade(this,c,o,'radio',92,clamp((o.height||105)+26,84,169));
+    c.restore();if(relay)return;
     if (!available('radio')) return base.drawRadio.call(this, c, o);
     ellipse(c, 0, 3, 19, 7, 'rgba(0,8,11,.3)'); art(c, 'radio', 119, 135, 0, 5);
     if (this.reducedMotion || Math.sin(this.time * 2.5) > .5) this.glow(c, 0, -115, 12, '248,99,64', .28);
@@ -407,6 +432,7 @@
     const layout=wallLayout(o,nearby);v.wallLayouts.set(o,{revision,layout});return layout;
   };
   P.drawWall = function(c,o) {
+    if(window.ATSFortArt?.wall(this,c,o))return;
     base.drawWall.call(this,c,o);
     if(!available('timber')||o.dead||o.hp<=0)return;
     const layout=this.wallArtworkLayout(o);
@@ -436,6 +462,7 @@
     if(o.walkable&&o.climbAccess){const height=o.walkHeight||h,side=(o.w||0)<(o.h||0)?1:-1;for(let i=0;i<3;i++){const x=(i-1)*7;line(c,x,0,x+side*5,-height,'#769368',2);for(let y=15;y<height;y+=18)line(c,x,-y,x+6,-y-6,'#95b777',2)}}
   };
   P.drawGate = function (c, o) {
+    if(window.ATSFortArt?.gate(this,c,o))return;
     const layout=gateLayout(o);
     if(layout.open&&available('timber')) {
       if(o.dead||o.gateState==='destroyed')this.drawRubble(c,o);

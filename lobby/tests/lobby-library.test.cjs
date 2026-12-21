@@ -178,6 +178,20 @@ test('the real loader injects extra games before upgrading and preserves core mo
   for (const match of modules) assert.doesNotThrow(() => new vm.SourceTextModule(match[1]));
 });
 
+test('the Apes trailer uses the one-minute streaming release and keeps media off the initial card', () => {
+  const game = byKey.apestogetherstrong;
+  const {src,poster,captions,duration} = game.trailer;
+  assert.equal(duration,'1:00');
+  // The shared card suite also runs in sparse checkouts containing only lobby source.
+  const base = '/lobby/assets/trailers/apes-together-strong';
+  assert.deepEqual([src,poster,captions], [base+'.mp4',base+'.webp',base+'.vtt']);
+  const card = cardHarness().create(game);
+  assert.match(card.innerHTML,/class="watch-trailer"/);
+  assert.doesNotMatch(card.innerHTML,/<video/);
+  assert.match(card.innerHTML,/data-game-action="single"/);
+  assert.match(card.innerHTML,/download-game-btn/);
+});
+
 test('Apes Together Strong uses the installed solo route and never creates a lobby', async () => {
    const game=byKey.apestogetherstrong;
    assert.equal(game.route, '/game/apes-together-strong.html');

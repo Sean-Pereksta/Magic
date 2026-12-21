@@ -28,7 +28,7 @@ const path=require('node:path');
     g.syncIndexes();g.refreshSettlements();g.colonies.init(s);
    }
   });
-  await page.locator('#rvCrown').tap();await page.locator('#rvNav [data-tab="trade"]').tap();
+  await page.locator('#rvCrown').tap();await page.locator('#rvOrders').tap();await page.locator('#rvNav [data-tab="trade"]').tap();
   await panel.locator('summary').tap();await fits();
   await field('Food target').fill('550');
   await tap('Save requests');

@@ -60,7 +60,7 @@ function actor(r,c,a,p,slot,g,image,items){
  const registry=art(),low=r.quality==='low',density=p.king?2:Math.min(2,Math.max(1,Math.ceil((r.camera?.zoom||1)*(a.champion?1.5:r.useApeAtlas||low?1:1.25)*4)/4));let cache=r.loadoutComposites;
  if(!cache||cache.registry!==registry||cache.low!==low)cache=r.loadoutComposites={registry,low,entries:new Map(),standins:new Map(),pixels:0,hits:0,misses:0,deferred:0};
  const itemKey=items?.visualKey||items?.map(i=>i.id+':'+i.socket+':'+i.layer+':'+(i.damage===undefined?'':i.damage<.3?2:i.damage<.65?1:0)).join(',')||'';
- const baseKey=[p.atlas,p.row,p.state,slot,density,p.rear,low?0:a.coatVariant||0,itemKey].join('|'),key=p.column+'|'+baseKey;let entry=cache.entries.get(key);if(entry&&entry.source!==image){cache.pixels-=entry.pixels;entry.canvas.close?.();cache.entries.delete(key);entry=null}
+ const baseKey=[p.atlas,p.row,p.state,slot,density,p.rear,p.coat?.style??(low?0:a.coatVariant||0),itemKey].join('|'),key=p.column+'|'+baseKey;let entry=cache.entries.get(key);if(entry&&entry.source!==image){cache.pixels-=entry.pixels;entry.canvas.close?.();cache.entries.delete(key);entry=null}
  if(!entry){
   const prior=cache.standins.get(baseKey);if(!p.king&&!a.champion&&['run','sprint','idle'].includes(p.state)&&prior?.source===image&&(r._outfitNewFrames||0)>=8){c.drawImage(prior.canvas,prior.x,prior.y,prior.width,prior.height);cache.deferred++;return true}
   r._outfitNewFrames=(r._outfitNewFrames||0)+1;
@@ -70,7 +70,10 @@ function actor(r,c,a,p,slot,g,image,items){
   while(cache.entries.size>=(low?512:1024)||cache.pixels+pixels>limit){const first=cache.entries.keys().next().value;if(first===undefined)break;cache.pixels-=cache.entries.get(first).pixels;const old=cache.entries.get(first);if(cache.standins.get(old.baseKey)===old)cache.standins.delete(old.baseKey);old.canvas.close?.();cache.entries.delete(first)}
   const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(Math.ceil(width*density),Math.ceil(height*density)):document.createElement('canvas');canvas.width=Math.ceil(width*density);canvas.height=Math.ceil(height*density);const cc=canvas.getContext('2d'),originX=-left,originY=-top;cc.scale(density,density);cc.translate(originX,originY);const f=g.f;
   if(items)held.draw(r,cc,a,pose,slot,'rear',items);
-  cc.drawImage(image,f.x,f.y,f.w,f.h,g.x,g.y,g.width,g.height);
+  const coat=window.ATSCoats?.tile(p,image,f);
+  if(coat)cc.drawImage(coat,g.x,g.y,g.width,g.height);
+  else cc.drawImage(image,f.x,f.y,f.w,f.h,g.x,g.y,g.width,g.height);
+  window.ATSPrimateLight?.finish(r,cc,p,g,image);
   if(items){held.draw(r,cc,a,pose,slot,'front',items);held.restoreHands(r,cc,a,pose,slot,items,image)}
   entry={baseKey,source:image,canvas:canvas.transferToImageBitmap?.()||canvas,pixels,x:-originX,y:-originY,width,height};cache.entries.set(key,entry);cache.pixels+=pixels;cache.misses++;
  }else cache.hits++;

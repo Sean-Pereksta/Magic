@@ -19,7 +19,8 @@
   }
   // Fit each painted silhouette uniformly. The ground anchor sits inside the
   // footprint so a tall tower and a low garden both meet the same shadow.
-  function village(c, name, width, height, y, kind) {
+  function village(c, name, width, height, y, kind, r, o) {
+    if(window.ATSProvinceArt?.home(c,kind||name,0,y,width,height,0,o?Math.round(o.x*13+o.y*23):0,r))return true;
     const f = villageFrame(name, kind), im = f && window.ATSVisualAssets.get(f.atlas);
     if (!im) return false;
     const [, , w, h] = f.rect, scale = Math.min(width / w, height / h);
@@ -32,6 +33,10 @@
   function standard(r, c, width) {
     const tribe = window.ATSTribes?.[r._tribalGame?.tribe?.id];
     if (!tribe) return;
+    if(window.ATSStandards){
+      const k=width/125;
+      return ATSStandards.pole(c,-width*.36,6,44*k,29*k,17*k,tribe.color,tribe.symbol,r.reducedMotion?0:r.time*5);
+    }
     const wave = r.reducedMotion ? 0 : Math.sin(r.time * 2.5) * 1.5;
     c.save(); c.translate(-width * .36, 6); c.scale(width / 125, width / 125);
     line(c, 0, 0, 0, -43, '#332820', 3);
@@ -86,7 +91,7 @@
     if (h.hp <= 0) return this.drawRubble(c, h);
     const [name, width, height] = look;
     shadow(c, width);
-    if (!village(c, name, width, height, 5, h.kind)) art(c, name, width, height, 0, 5);
+    if (!village(c, name, width, height, 5, h.kind, this, h)) art(c, name, width, height, 0, 5);
     damage(this, c, h, width, height);
     if (h.hp < h.maxHp) this.health(c, h.hp / h.maxHp, -height * .78, 34, '#c4c894');
   };
@@ -96,7 +101,7 @@
     const width = [102, 148, 198][stage], height = [101, 144, 188][stage];
     if (s.lodge?.hp === 0) { this.drawRubble(c, s.lodge); return; }
     shadow(c, width);
-    if (village(c, name, width, height, 6)) standard(this, c, width);
+    if (village(c, name, width, height, 6, null, this, s)) standard(this, c, width);
     else if (!window.ATSLivingArt?.structure(this, c, 'lodge', width, height, 6)) art(c, name, width, height, 0, 6);
     if (s.lodge) damage(this, c, s.lodge, width, height);
     // The existing communal fire is a visual activity, never a new worker job.
@@ -152,7 +157,7 @@
     if (tower) return drawTower(this, c, o, kind, tower);
     const [name, width, height] = look;
     shadow(c, width);
-    const painted = village(c, name, width, height, 4, kind);
+    const painted = village(c, name, width, height, 4, kind, this, o);
     if (!painted && !window.ATSLivingArt?.structure(this, c, kind, width, height, 4))
       art(c, name, width, height, 0, 4);
     if (kind === 'governmentHall') standard(this, c, width);
@@ -234,16 +239,29 @@
     if (!name || !image(name)) return base.drawBuilding.call(this, c, o, kind);
     // The painted foundation follows the collision rectangle's projected width.
     const width = clamp(((o.w || 77) + (o.h || 59)) * .8 * 1.1, 83, 190), height = width * (name === 'command' ? 1.14 : .91);
+    if(window.ATSBattlefield?.facade(this,c,o,name,width,height))return;
     shadow(c, width); art(c, name, width, height, 0, 8); damage(this, c, o, width, height);
     if (o.powered !== false && this.detailLevel < 3) this.glow(c, -width * .17, -height * .22, 22, '235,181,91', .1);
   };
   P.drawObject = function (c, o) {
+    if(!o.dead&&o.faction!=='ape'&&!o.settlementId&&['humanBarricade','heavyBarricade','fieldBarricade'].includes(o.type)&&window.ATSProvinceArt?.source('sentries')){
+      const w=clamp(Math.max(o.w||56,o.h||16),47,135);
+      c.save();if(o.h>o.w)c.scale(-1,1);
+      window.ATSProvinceArt.draw(c,o.type==='heavyBarricade'?'barrier':'sandbags',0,0,w,w*.66,.713);
+      c.restore();damage(this,c,o,w,w*.6);
+      if(o.hp>0&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-w*.5,34,'#d7ae6b');
+      return;
+    }
     // Reuse authored environment sprites for the new facility silhouettes.
     // Their anchors share the existing local ground origin and collision data.
     if (!o.dead && (o.tent || o.timberStack || o.policeStation || o.powerGenerator)) {
       const name=o.tent?'tent':o.timberStack?'fallenLog':o.policeStation?'guardhouse':'generator';
       const width=o.timberStack?86:o.tent?94:o.policeStation?128:49;
       const height=o.timberStack?43:o.tent?88:o.policeStation?119:59;
+      if((o.tent||o.policeStation||o.powerGenerator)&&window.ATSBattlefield?.facade(this,c,o,name,width,height)){
+        if(o.hp>0&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-height,34,'#d7ae6b');
+        return;
+      }
       c.save();shadow(c,width);
       const painted=env(c,name,width,height,0,5);
       if(painted&&o.timberStack&&this.detailLevel<3)env(c,name,width*.87,height*.87,0,-4);
@@ -258,7 +276,8 @@
     }
     return base.drawObject.call(this, c, o);
   };
-  P.drawCrossingDeck = function (c, crossing, cx, cy) {
+  P.drawCrossingDeck = function (c, crossing, cx, cy, world) {
+    if(window.ATSBattlefield?.crossing(c,crossing,cx,cy,world))return;
     const f = descriptor(crossing.type), im = f && image(crossing.type); if (!im) return;
     const origin = iso(crossing.minX - cx, crossing.minY - cy), width = crossing.maxX - crossing.minX, length = crossing.maxY - crossing.minY;
     c.save(); c.translate(...origin); c.transform(.8, .42, -.8, .42, 0, 0);
@@ -283,7 +302,7 @@
     if (!hasDecks) return;
     const span = size * tiles, cx = (bx + .5) * span, cy = (by + .5) * span;
     c.save(); c.beginPath(); c.moveTo(0, -span * .42); c.lineTo(span * .8, 0); c.lineTo(0, span * .42); c.lineTo(-span * .8, 0); c.closePath(); c.clip();
-    for (const crossing of world.crossingsNear(cx, cy, span).slice(0, 12)) this.drawCrossingDeck(c, crossing, cx, cy);
+    for (const crossing of world.crossingsNear(cx, cy, span + 162).slice(0, 12)) this.drawCrossingDeck(c, crossing, cx, cy, world);
     c.restore();
   };
   window.ATSStructureArt = { appearance, lodgeStage, humanLook, constructionKind, descriptor };

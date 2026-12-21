@@ -24,7 +24,7 @@ async function run(browser,touch) {
       for(let i=0;i<30;i++)g.makeApe(g.king.x+i,g.king.y,'follow');
       g.syncIndexes();g.apeGrid.rebuild(g.apes,g.king);
     });
-    await click('#rvCrown');await click('#rvNav [data-tab="hosts"]');
+    await click('#rvCrown');await click('#rvOrders');await click('#rvNav [data-tab="hosts"]');
     await panel.getByLabel('Force name (optional)').fill('Rain Watch');
     await act('Form force');
     assert.equal(await panel.getByLabel('Field force',{exact:true}).inputValue(),'banner-0');

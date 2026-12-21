@@ -135,6 +135,7 @@
   }
   function placement(a,p,item,anchors){
     const s=anchors[item.socket]||anchors.right,move=['run','sprint'].includes(p.state),attack=['attack','heavyAttack','chargeAttack','prepare'].includes(p.state);
+    if(p.wallSockets&&item.stowed)return {x:s.x,y:s.y,rotation:item.stowed};
     let rotation=0;
     if(guns.has(item.id))rotation=['aim','fire'].includes(p.state)?(p.rear?-.28:-.09):(p.rear?1.2:.75);
     else if(['spear','torch','hammer','maul','staff','baton','hook','cutters','axe','saw','trowel','ladle'].includes(item.id))rotation=p.state==='throw'&&p.phase>=.525?1.1:attack?(p.state==='prepare'?-.5:.9):move?Math.sin(p.phase*TAU)*.08:.12;
@@ -145,7 +146,7 @@
   }
   function draw(r,c,a,p,slot,pass,items){
     if(!ready()||!hasEquipment(a,p))return false;
-    items=items||resolve(a,p);const anchors=sockets(a,p,slot),data=meta();let drawn=false;
+    items=items||resolve(a,p);const anchors=p.wallSockets||sockets(a,p,slot),data=meta();let drawn=false;
     for(const item of items){
       if(item.layer!==pass)continue;
       let f=data.frames[item.id],image=f&&art().get(f.atlas);
@@ -155,7 +156,19 @@
         if(q)f={...q,gripX:q.w*.5,gripY:q.h*.62,drawWidth:48,drawHeight:48};
       }
       if(!f||!image)continue;
-      const at=placement(a,p,item,anchors),w=f.drawWidth,h=f.drawHeight;
+      const at=placement(a,p,item,anchors);
+      // Carry low, with the bottom of the bundle just above the sole line.
+      // Otherwise the crop's handle offset puts a basket under the ground
+      // and a small forager disappears almost completely behind the fruit.
+      const cargo=item.id==='food'||item.id==='wood';
+      const light=a.species==='capuchin'||a.species==='gibbon';
+      const scale=cargo?(light?.63:a.species==='gorilla'||a.species==='orangutan'?.84:.75):
+        p.worker&&['hammer','saw','ladle','trowel'].includes(item.id)?(light?.69:.84):1;
+      const w=f.drawWidth*scale,h=f.drawHeight*scale;
+      if(cargo&&item.socket==='both'&&!p.wallSockets){
+        at.y=Math.min(at.y,-(1-f.gripY/f.h)*h-2);
+        if(!r.reducedMotion&&a.moving)at.rotation=.054*Math.sin((p.phase||0)*TAU);
+      }
       c.save();c.translate(at.x,at.y);c.rotate(r.reducedMotion&&(['run','sprint'].includes(p.state)||item.id==='hammer')?0:at.rotation);
       c.drawImage(image,f.x,f.y,f.w,f.h,-f.gripX/f.w*w,-f.gripY/f.h*h,w,h);c.restore();
       r.heldItemArtworkDraws=(r.heldItemArtworkDraws||0)+1;drawn=true;
@@ -172,7 +185,17 @@
   const worker=P.drawWorkerDetail;if(worker)P.drawWorkerDetail=function(c,a){if(!ready())return worker.call(this,c,a);if(a.activity==='grooming'||a.activity==='socializing')worker.call(this,c,{...a,carrying:false})};
   const champion=P.drawChampionGear;if(champion)P.drawChampionGear=function(c,a){
     if(!ready())return champion.call(this,c,a);if(!a.champion||a._atlas||a.hp<=0)return;
-    const color=window.ATSDivisions?.find(d=>d.id===a.divisionId)?.color||'#e9c56d';c.save();c.strokeStyle=color;c.lineWidth=1.7;c.beginPath();c.ellipse(0,5,20,7,0,0,TAU);c.stroke();c.translate(0,-(a.elevation||a.wallClimbHeight||0));c.fillStyle=color;c.beginPath();c.moveTo(0,-83);c.lineTo(4,-78);c.lineTo(0,-73);c.lineTo(-4,-78);c.closePath();c.fill();c.restore();
+    const color=window.ATSDivisions?.find(d=>d.id===a.divisionId)?.color||'#f3cd78';
+    if(a.siegeTransition||a.wallClimb||a.palisadeClimb)return;
+    c.save();c.translate(0,-(a.elevation||a.wallClimbHeight||0));
+    const w=a.species==='capuchin'?15:a.species==='gorilla'||a.species==='orangutan'?24:20;
+    c.strokeStyle=color;c.lineWidth=1.37;c.globalAlpha*=.86;
+    for(const start of [.16,Math.PI+.16]){
+      c.beginPath();c.ellipse(0,0,w,w*.31,0,start,start+1.08);c.stroke();
+    }
+    c.save();c.translate(0,w*.32);c.rotate(Math.PI*.25);
+    c.fillStyle='#52351a';c.fillRect(-3,-3,6,6);c.fillStyle=color;c.fillRect(-2.2,-2.2,4.4,4.4);
+    c.restore();c.restore();
   };
   window.ATSHeldItemArt={version:1,ready,hasEquipment,resolve,sockets,placement,draw,restoreHands,championItems,
     status(){return {ready:ready(),atlases:meta()?.atlases?.length||0,frames:Object.keys(meta()?.frames||{}).length,perActorCache:0,sharedSocketFrames:socketCache?.entries.size||0}}};

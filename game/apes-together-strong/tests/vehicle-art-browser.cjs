@@ -8,14 +8,7 @@ const output=process.env.QA_ARTIFACT_DIR;
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1530},deviceScaleFactor:1}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setContent('<style>html,body{margin:0;background:#13221f}canvas{display:block;width:1920px;height:1530px}</style><canvas id="game"></canvas>');
-  const manifest={},sources={},assetRoot=path.join(root,'assets/visual');
-  for(const family of fs.readdirSync(assetRoot).filter(x=>fs.existsSync(path.join(assetRoot,x,'manifest.json')))){
-   manifest[family]=JSON.parse(fs.readFileSync(path.join(assetRoot,family,'manifest.json')));
-   for(const a of manifest[family].atlases)sources[a.id]='data:image/'+path.extname(a.file).slice(1)+';base64,'+fs.readFileSync(path.join(assetRoot,a.file)).toString('base64');
-  }
-  await page.evaluate(b=>window.ATS_VISUAL_BUNDLE=b,{manifest,sources});
-  const build=fs.readFileSync(path.join(root,'build.cjs'),'utf8'),parts=[...build.match(/const parts=\[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(n=>n!=='app'&&!n.endsWith('-ui'));
-  for(const name of parts)await page.addScriptTag({content:fs.readFileSync(path.join(root,name+'.js'),'utf8')});
+  await require('./render-fixture.cjs')(page);
   await page.evaluate(()=>ATSVisualAssets.ready);assert.equal(await page.evaluate(()=>ATSVisualAssets.status),'ready');
   const gallery=await page.evaluate(()=>{
    const r=new ATSRenderer(document.getElementById('game')),c=r.ctx;r.time=4;r.quality='high';r.vehicleEffectBudget=0;r.vehicleLampBudget=0;r.vehicleTextureBudget=1000;

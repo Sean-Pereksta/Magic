@@ -77,13 +77,19 @@
   }
   function summary(g,f) {
     if(!f)return null;
-    let count=0,x=0,y=0,kind='',target=null,blocked=false,health=0;
+    let count=0,x=0,y=0,kind='',target=null,blocked=false,health=0,route=null;
+    const cursors=[];
     for(const id of f.memberIds) {
       const a=g.apesById.get(id);
       if(!field(g,a)||a._fieldArmyId!==f.id)continue;
       count++;x+=a.x;y+=a.y;health+=a.hp/Math.max(1,a.maxHp);
       const group=a.armyOrder && g.siege.groupFor(a), task=group?.orders[a.armyOrder.index];
       if(group?.blocked)blocked=true;
+      if(task?.approach?.via?.length&&task.approach.via.length<=32&&Array.isArray(task.approach.via)){
+        route||=task.approach;
+        const i=Math.min(route.via.length,Math.max(0,a.armyOrder.approachIndex|0));
+        cursors[i]=(cursors[i]||0)+1;
+      }
       const state=task?.type || (a.nearestOrder?'charge':a.recallOrder && a.retreatUntil>g.time?'recall':a.state);
       if(!kind){
         kind=state;
@@ -93,7 +99,14 @@
       }else if(kind!==state)kind='mixed';
     }
     if(!count)return null;
+    let approach;
+    if(route&&kind!=='mixed'){
+      let k=0,left=count/2;
+      while(k<route.via.length&&(left-=(cursors[k]||0))>0)k++;
+      approach=route.via.slice(k).filter(finite).map(position);
+    }
     return {id:f.id,name:f.name,color:f.color,count,x:x/count,y:y/count,formation:f.formation,
+      ...(approach?{approach,flank:route.side}:{}),
       order:kind==='mixed'?'Mixed orders':labels[kind]||'On duty',blocked,losses:f.losses,
       health:Math.round(health*100/count),target:kind==='mixed'?null:target};
   }
@@ -201,16 +214,21 @@
     if(!actors?.length)return false;
     if(cmd==='recall')return recall(g,actors);
     if(cmd==='hold')return hold(g,actors);
-    if(cmd==='target') {
+    if(cmd==='target'||cmd==='breach'||cmd==='scale') {
       const o=g.world.objects.get(p?.objectId||p?.id);
+      const scale=cmd==='scale';
+      if((cmd==='breach'||scale)!==(o?.type==='wall')||scale&&!o.climbAccess)return false;
       if(!o||o.dead||!(o.hp>0)||o.civilian||o.combatTarget===false||o.settlementId||
          o.faction==='ape'||o.owner==='ape'||o.team==='ape'||!finite(o))return false;
       if(window.ATSHumanFronts ? !ATSHumanFronts.canTarget(g,o) : !g.siege.known(o))return false;
-      const sent=usingSelection(g,actors,s=>s.issue(s.selected,[{id:'order-'+ ++s.serial,type:'attack',targetId:o.id,
-        targetKind:'object',siteId:o.siteId,...position(o)}]));
+      const party=scale?actors.filter(a=>['chimpanzee','gibbon','capuchin'].includes(a.species)):actors;
+      if(!party.length)return false;
+      const sent=usingSelection(g,party,s=>s.issue(s.selected,[{id:'order-'+ ++s.serial,type:scale?'climb':'attack',targetId:o.id,
+        ...(scale?{scaleOver:true}:{}),
+        targetKind:'object',siteId:o.siteId,...(cmd==='breach'?{breach:true}:{}),...position(o)}]));
       // A first dispatch from the site panel also needs a persistent banner
       // so the remote guard can see it and the player can redirect it.
-      if(sent && id==='reserve')enlist(g,newForce(g),actors);
+      if(sent && id==='reserve')enlist(g,newForce(g),party);
       return sent;
     }
     if(!['move','defend','attackArea'].includes(cmd)||!known(g,p))return false;

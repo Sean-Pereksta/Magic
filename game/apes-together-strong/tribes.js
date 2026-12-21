@@ -105,7 +105,7 @@ const tick=C.tick;C.tick=function(s,...args){const result=tick.call(this,s,...ar
  if(s.engineerReserve&&!s.attack&&g.time>=(s.nextEngineerRepair||0)){
   s.nextEngineerRepair=g.time+4;const damaged=[...(s.barriers||[]),...(s.facilities||[])].find(o=>o.hp>0&&o.hp<o.maxHp);
   const builders=(s._adults||[]).filter(a=>a.hp>0&&a.job==='builder'&&!a.kingdomMission&&!a.towerId);
-  if(damaged&&s.wood>=2&&!g.humanGrid.nearest(s.x,s.y,s.radius+180,1).length&&!g.vehicleGrid.nearest(s.x,s.y,s.radius+180,1).length){
+  if(damaged&&s.wood>=2+(s.stockpile?.wood||0)&&!g.humanGrid.nearest(s.x,s.y,s.radius+180,1).length&&!g.vehicleGrid.nearest(s.x,s.y,s.radius+180,1).length){
    for(const a of builders.slice(0,3))a.engineerRepairId=damaged.id;
    if(builders.some(a=>dist(a,damaged)<65)){s.wood-=2;damaged.hp=Math.min(damaged.maxHp,damaged.hp+30);g.world.syncSettlementBuildings?.(s,g)}
   }

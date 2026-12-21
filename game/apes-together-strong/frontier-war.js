@@ -133,7 +133,10 @@
    const leg=g.navigation.strategicTarget(leader,goal,10,'human');
    g.world.requestCorridor?.(leader,leg,{id:c.id+'/'+id,profile:'human',radius:10});
    g.navigation.setCohortRoute(id,leader,leg,10,4);
+   // Contact reports can move the firing target independently of the
+   // march. Preserve this leg for the next short advance between shots.
    q.objective=point(leg);
+   q._marchLeg=c.phase==='march'?q.objective:null;
    if(!['Fallback','Regroup'].includes(q.order))q.order='Search';
    for(const actorId of q.members){
     const h=g.humansById.get(actorId);
@@ -374,8 +377,10 @@
     window.ATSCityArt.cloth(cc,-9,-14,1.1,color,this.reducedMotion?0:this.time*3);
     cc.restore();return;
    }
+   if(window.ATSStandards)ATSStandards.pole(cc,0,0,36,28,16,color,'city',this.reducedMotion?0:this.time*5);
+   else{
    cc.beginPath();cc.moveTo(0,0);cc.lineTo(0,-37);cc.stroke();cc.fillStyle=color;
-   cc.beginPath();cc.moveTo(0,-37);cc.lineTo(22,-34);cc.lineTo(14,-28);cc.lineTo(0,-26);cc.fill();cc.stroke();
+   cc.beginPath();cc.moveTo(0,-37);cc.lineTo(22,-34);cc.lineTo(14,-28);cc.lineTo(0,-26);cc.fill();cc.stroke()}
    if(label){cc.font='bold 10px system-ui';cc.textAlign='center';cc.lineWidth=3;cc.strokeText(label,0,-42);cc.fillStyle='#fff2d4';cc.fillText(label,0,-42)}
    cc.restore();
   };

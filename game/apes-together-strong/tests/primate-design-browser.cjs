@@ -4,7 +4,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium}=require('playwright');
 const SPECIES=['gorilla','chimpanzee','orangutan','gibbon','mandrill','capuchin'];
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--disable-dev-shm-usage']});
+ // Compare Canvas vector masks using a consistent rasterizer. Chrome's
+ // readback heuristic may switch only the cached side to software.
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--disable-dev-shm-usage','--disable-accelerated-2d-canvas']});
  try{
   const page=await browser.newPage({viewport:{width:1600,height:1050},deviceScaleFactor:1}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setContent('<style>html,body{margin:0;background:#071216}canvas{display:block;width:1600px;height:1050px}</style><canvas id="game"></canvas>');
@@ -62,7 +64,7 @@ const SPECIES=['gorilla','chimpanzee','orangutan','gibbon','mandrill','capuchin'
    const canonicalCacheChecks=[];
    for(const id of species)for(const scout of [false,true]){
     const a=actor(id,{state:scout?'scout':'follow'}),body={...a,type:'ape',hp:0,actorAge:240,age:2,life:30},living=[],dead=[];
-    for(const detail of [3,0]){r.detailLevel=detail;r.quality=detail?'low':'high';r.camera.zoom=detail?.45:1;r.apeSprites.clear();r.corpseSprites.clear();r.actorSpriteBudget=1000;r.drawApeSprite(r.ctx,a);living.push(pixelData(r.apeSprites.get(id+':0:'+scout+':6')));r.drawCorpses({corpses:[body]});dead.push(pixelData(r.corpseSprites.get('ape::'+id+':0:false:1')))}
+    for(const detail of [3,0]){r.detailLevel=detail;r.quality=detail?'low':'high';r.camera.zoom=detail?.45:1;r.apeSprites.clear();r.corpseSprites.clear();r.actorSpriteBudget=1000;r.drawApeSprite(r.ctx,a);living.push(pixelData(r.apeSprites.get(id+':0:'+scout+':6:idle')));r.drawCorpses({corpses:[body]});dead.push(pixelData(r.corpseSprites.get('ape::'+id+':0:false:1')))}
     ensure(living[0].hash===living[1].hash,'living atlas bakes full species detail even at low quality: '+id+' scout '+scout);ensure(dead[0].hash===dead[1].hash,'corpse atlas bakes full species detail even at low quality: '+id);canonicalCacheChecks.push(id+':'+scout);
    }
    r.time=0;r.reducedMotion=false;r.detailLevel=0;r.camera.zoom=1;r.quality='high';
@@ -73,8 +75,10 @@ const SPECIES=['gorilla','chimpanzee','orangutan','gibbon','mandrill','capuchin'
    }
    for(const id of species)for(let coat=0;coat<3;coat++)for(const scout of [false,true])for(let frame=0;frame<7;frame++){
     r.actorSpriteBudget=1000;const a=actor(id,{coatVariant:coat,state:scout?'scout':'follow',moving:frame!==6,phase:(frame+.25)/6*Math.PI*2});r.drawApeSprite(r.ctx,a);ensure(r.apeSprites.size<=256,'bounded six-species atlas');
-    const key=id+':'+coat+':'+scout+':'+frame,sprite=r.apeSprites.get(key);ensure(sprite,'every species/scout/frame cache entry exists: '+key);checkSpriteEdges(sprite,key);
-    for(const dir of [0,Math.PI]){const exact={...a,dir,phase:(frame+.0001)/6*Math.PI*2,_atlas:true},direct=snapshot(exact,{time:0}),cached=snapshot(exact,{time:0,atlas:true});ensure(difference(direct,cached)<.025,'sprite preserves uncached limbs and tail: '+key+' facing '+dir+' ('+difference(direct,cached)+')')}
+    const key=id+':'+coat+':'+scout+':'+frame+':idle',sprite=r.apeSprites.get(key);ensure(sprite,'every species/scout/frame cache entry exists: '+key);checkSpriteEdges(sprite,key);
+    // Stay just inside the intended slot at floating-point boundaries.
+    // Both renderings must use the same contact pose for a pixel comparison.
+    for(const dir of [0,Math.PI]){const exact={...a,dir,phase:(frame+Number.EPSILON*8)/6*Math.PI*2,_atlas:true},direct=snapshot(exact,{time:0}),cached=snapshot(exact,{time:0,atlas:true});ensure(difference(direct,cached)<.025,'sprite preserves uncached limbs and tail: '+key+' facing '+dir+' ('+difference(direct,cached)+')')}
    }
    const atlasKeys=Array.from(r.apeSprites.keys());ensure(r.apeSprites.size===252,'the complete finite appearance set fits without eviction churn');for(const id of species)ensure(atlasKeys.some(key=>key.startsWith(id+':')),'atlas key includes '+id);
    for(let i=0;i<600;i++){r.actorSpriteBudget=1000;r.drawApeSprite(r.ctx,actor(species[i%6],{coatVariant:i%3,bodyScale:.88+i%23*.01,fur:'#'+(i*2177%16777216).toString(16).padStart(6,'0')}));ensure(r.apeSprites.size===252,'body variation and legacy fur do not create unbounded appearance keys')}

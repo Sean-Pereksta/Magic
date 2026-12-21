@@ -1,0 +1,163 @@
+/* COUNCIL_ART */
+#build .dialog.wide[data-council] {
+ --rim:#907440;--pale:#fae4b8;
+ width:min(1176px,100%);padding:0 20px 24px;
+ background:linear-gradient(110deg,#191c12ec,#131a11c9 65%,#19150fed),var(--kingdom-panel) center/cover;
+ border:2px solid #b69050;border-radius:18px;color:#eadcc0;
+ box-shadow:inset 0 0 0 3px #24190e,inset 0 0 0 4px #9f793d93,inset 0 0 42px #100b07,0 28px 75px #040702aa;
+ scrollbar-color:#866d3c #221a10;scrollbar-width:thin;
+}
+#build [data-council]>.eyebrow{display:none}
+#build [data-council] .build-heading{
+ position:sticky;top:0;z-index:6;padding:10px 4px 9px;gap:12px;margin:0;
+ background:linear-gradient(95deg,#24180ee0,#170f0aba),var(--kingdom-panel) center 60%/cover;
+ border-bottom:1px solid #a78143;box-shadow:0 4px 10px #0c0a0845;
+}
+#build #buildTitle{overflow-wrap:anywhere;font:700 29px/1.1 Georgia,serif;letter-spacing:-.02em;color:#ffedc8;text-shadow:0 2px 3px #100905;margin:0 auto 0 5px}
+#build #buildTitle:before{content:"";display:inline-block;vertical-align:middle;width:40px;height:40px;margin-right:12px;background:var(--steward) 66.667% 100% /400% 300%;filter:drop-shadow(0 2px 2px #120e06)}
+#build .vc-paused{color:#dbc896;font:600 13px/1.3 system-ui}
+#build #closeBuild{width:42px;height:42px;border:1px solid #bb9053;background:linear-gradient(#573624,#2e1c11);border-radius:50%;color:#ffe4aa;font:24px Georgia}
+#build #buildResources{font:14px/1.4 system-ui;letter-spacing:0;background:none;border:0;padding:0;color:#f0e2c7;margin:12px 0}
+#build #buildResources .vc-location{display:none}
+#build #buildResources .vc-hero,#overview .vc .vc-hero{
+ background:linear-gradient(90deg,#100e0952 0%,transparent 19%,#131508c9 36%,#131708d9 52%,transparent 84%),var(--council-art) center 15%/cover;
+ padding:12px 22px 12px 31%;min-height:160px;gap:12px;position:relative;
+ border:1px solid #c9a15a;border-bottom:none;border-radius:11px 11px 0 0;box-shadow:inset 0 0 18px #140d09bb;
+}
+#build #buildResources .vc-hero>.vc-icon,#overview .vc .vc-hero>.vc-icon{order:1;margin-left:auto;align-self:flex-end;width:92px;height:88px;object-fit:contain;padding:4px;background:radial-gradient(ellipse,#382c15cc 0,#1d260ff2 65%);border:2px solid #c49850;border-radius:50%;box-shadow:0 0 0 3px #281407,0 4px 8px #0009;filter:drop-shadow(0 2px 4px #110c07)}
+#build #buildResources .vc-hero>div,#overview .vc .vc-hero>div{max-width:72%;color:#ffedcb;text-shadow:0 1px 3px #050b04,0 1px 6px #040502;font:600 13px/1.4 system-ui}
+#build #buildResources .vc-hero small,#overview .vc .vc-hero small{color:#ffe39a;font:700 11px/1.4 system-ui;text-transform:uppercase;letter-spacing:.1em}
+#build #buildResources .vc-hero strong,#overview .vc .vc-hero strong{font:700 clamp(24px,3vw,38px)/1.2 Georgia,serif;color:#fff1cc;overflow-wrap:anywhere}
+#build #buildResources .vc-hero p,#overview .vc .vc-hero p{font:600 14px/1.3 system-ui;color:#fff9e2;margin:4px 0}
+:is(#build,#overview) .vc .vc-stock{border-color:#8d6d39;background:#785e38;border-radius:0 0 10px 10px}
+:is(#build,#overview) .vc .vc-stock>div{background:linear-gradient(100deg,#281a10bf,#201306c4),var(--kingdom-panel) center/cover;padding:7px 16px;gap:12px;color:#d9caab;font:600 12px/1.25 system-ui}
+:is(#build,#overview) .vc .vc-stock b{font:700 21px/1.1 Georgia,serif;color:#ffdf9b}
+.vo-icon{display:inline-block;flex:none;width:46px;height:46px;align-self:center;background:var(--steward) no-repeat;background-size:400% 300%;filter:drop-shadow(0 3px 2px #140f09ad)}
+#build #buildResources .vc-note{display:inline-block;padding:9px 0 0;font:600 13px/1.4 system-ui;color:#f2c776}
+#build #buildResources .vc-note+details{display:inline-block;margin:7px 0 0 16px;font-size:13px;color:#cbd59a}
+:is(#build,#overview) .vc summary{cursor:pointer}
+:is(#build,#overview) .vc nav.vc-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:11px 0;gap:5px}
+#overview .vc nav.vc-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+:is(#build,#overview) .vc nav.vc-nav .button,.vc .vo-panel .button,#build #buildResources>.button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;text-wrap:balance;min-height:40px;margin:0;padding:7px 8px;
+ font:650 13px/1.1 system-ui;letter-spacing:0;color:#f1e3c7;border-radius:7px;border:1px solid #72633d;
+ box-shadow:inset 0 1px 0 #f2cc9720,0 2px 3px #0a080640;background:linear-gradient(#303e27,#192518);
+}
+:is(#build,#overview) .vc .vc-nav svg{height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;color:#e2bb71}
+:is(#build,#overview) .vc nav.vc-nav .button[aria-pressed=true],:is(#build,#overview) .vc .vo-panel .button.vc-go{
+ background:linear-gradient(#ffe6a1,#d7a34a);color:#271505;border-color:#f7d98e;box-shadow:inset 0 0 0 2px #613c1735,0 2px 5px #140b09aa;
+}
+:is(#build,#overview) .vc nav.vc-nav .button[aria-pressed=true] svg{color:#442707}
+:is(#build,#overview) .vc :is(nav.vc-nav,.vo-panel) .button:hover:enabled,#build #buildCatalog button:hover:enabled,#build #closeBuild:hover{border-color:#ffd889;filter:brightness(1.15)}
+:is(#build,#overview) :is(input,button,select,summary):focus-visible{outline:2px solid #ffe097;outline-offset:2px}
+#build .vc-blueprints{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:8px 0 4px}
+#build #buildResources .vc-blueprints h3{font:700 24px/1.1 Georgia;color:#ffe3a7;margin:0}
+#build .vc-blueprints span{font:13px/1.2 system-ui}
+#build .vc-blueprints .gov-summary{max-width:45%;width:auto;flex:1;gap:10px;background:linear-gradient(90deg,#34422477,#3a281caa);border-color:#806338;margin:0;padding:6px 10px}
+#build .vc-blueprints .gov-art{width:42px;height:42px}
+#build #buildCatalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+#build #buildCatalog .build-card{
+ min-width:0;padding:15px 14px 12px;position:relative;overflow:hidden;
+ border:1px solid #866a3c;border-top-color:#cca25e;border-radius:11px;
+ background:radial-gradient(ellipse 120px 114px at calc(100% - 58px) 50px,#a3a14a66,transparent),linear-gradient(122deg,#23351fee,#151f15ea 70%),var(--kingdom-panel) center/cover;
+ box-shadow:0 4px 8px #060b044d,inset 0 1px 0 #e0c17d40;
+}
+#build #buildCatalog .build-card h3{margin:0 0 5px;width:calc(100% - 99px);font:700 19px/1.12 Georgia;color:#ffe2a4}
+#build #buildCatalog .build-card p{width:calc(100% - 95px);font:13px/1.4 system-ui;min-height:75px;margin:4px 0 8px;color:#e2ddc9}
+#build #buildCatalog .build-card .vc-icon{top:10px;right:4px;width:110px;height:106px;object-fit:contain;filter:drop-shadow(0 5px 4px #0d0a05b3)}
+#build #buildCatalog .build-cost{margin-top:auto;border-top:1px solid #83693c75;padding:7px 0 0;color:#ffda90;font:650 13px/1.45 system-ui}
+#build #buildCatalog .build-slots{margin:2px 0 9px;font:12px/1.5 system-ui;color:#c9c8aa}
+#build #buildCatalog .build-card button{letter-spacing:0;text-transform:none;margin:0;min-height:44px;font:650 13px/1.3 system-ui;color:#ffedc8;border-color:#ac8c4d;background:linear-gradient(#486634,#223e1d);box-shadow:inset 0 0 0 2px #222d16,0 2px 4px #0005}
+#build #buildCatalog .build-card button:disabled{opacity:1;background:#191d14;border-color:#554931;color:#c5b998}
+#build #buildResources>.button{margin:2px 6px 10px 0}
+#build .gov :is(.gov-card,.gov-person),#build .vc .vc-box,#build .vo-panel{border-color:#786038;background:#182419f0}
+#build .gov h3,#build .vc .vo-head h3{color:#ffe3a0}
+
+.vo-panel{padding:18px;background:#192719ef;border:1px solid #826b3c;border-radius:12px;text-align:left;color:#f2e6c9;font:14px/1.4 system-ui;overflow-wrap:anywhere}
+.vo-head,.vo-town,.vo-actions,.vo-statline{display:flex;gap:10px;align-items:center}
+.vo-head .vo-icon{width:74px;height:74px;margin-right:4px}
+:is(#build,#overview) .vc .vo-head h3{font:700 24px/1.2 Georgia;margin:0 0 4px}
+:is(#build,#overview) .vc .vo-panel p{margin:6px 0;color:#d3dac7}
+.vo-fields,.vo-inventory{display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin:10px 0}
+.vo-inventory{grid-template-columns:repeat(5,1fr)}
+.vo-panel .vo-statline,.vo-actions{margin:12px 0;flex-wrap:wrap}
+.vo-panel .vo-statline{color:#e9ca86;font-size:14px;gap:6px 18px}
+.vo-panel strong{color:#ffe3a8;font:700 17px/1.3 Georgia}
+.vo-panel small{display:block;color:#c4cead;font:13px/1.4 system-ui}
+.vo-status:not(:empty){background:#493519;padding:10px 14px;font-weight:650;color:#ffe098;border-left:3px solid #eab658;border-radius:5px;margin-top:10px;scroll-margin-block:100px}
+.vc .vo-panel .vo-good,.vo-report,.vo-town{margin:0;background:#231c12ab;border:1px solid #6c5837;border-radius:10px;padding:12px}
+.vc .vo-panel .vo-good{display:flex;gap:4px;flex-direction:column;text-align:center;color:#d7d6bd;font:13px/1.4 system-ui}
+.vo-good .vo-icon{width:68px;height:68px;margin-bottom:4px}
+.vo-good progress{width:100%;height:10px;accent-color:#cda34b;border:none;margin:4px 0}
+.vo-good progress::-webkit-progress-bar{background:#100e09;border-radius:4px}
+.vo-good progress::-webkit-progress-value{background:linear-gradient(#eed388,#b78732);border-radius:4px}
+.vc .vo-panel :is(input,select){font:16px system-ui;color:#fff3ca;background:#121a0e;border:1px solid #8c7748;margin:4px 0}
+.vc .vo-good input{font-weight:700;text-align:center}
+.vc .vo-panel label.vo-check{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+.vc .vo-panel label.vo-check input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:#e9bf68}
+.vo-town,.vo-report{margin:8px 0}
+.vo-town .vo-copy{flex:1}
+.vo-town .vo-copy+.vo-copy{flex:2}
+.vo-report small{margin:8px 0}
+@media(max-width:1020px){
+ #build #buildCatalog{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :is(#build,#overview) .vc nav.vc-nav .button{display:flex;flex-direction:column;gap:3px;font-size:12px;min-height:50px;padding:5px 1px}
+ :is(#build,#overview) .vc .vc-stock>div{padding:8px;gap:8px}
+ #build #buildResources .vc-hero,#overview .vc .vc-hero{padding-left:28%;min-height:148px}
+ #build #buildResources .vc-hero>.vc-icon,#overview .vc .vc-hero>.vc-icon{width:80px;height:80px}
+ .vc .vo-panel .vo-good{padding:10px 5px;font-size:12px}
+}
+@media(max-width:720px){
+ #build .dialog.wide[data-council]{padding:0 10px 14px;border-radius:10px;scrollbar-gutter:auto}
+ #build #buildTitle{font-size:22px;margin-left:1px}
+ #build #buildTitle:before{width:31px;height:31px;margin-right:6px}
+ #build .vc-paused{font-size:11px;max-width:112px}
+ #build #buildResources{margin-top:7px}
+ #build #buildResources .vc-hero,#overview .vc .vc-hero{background-position:0 32%;padding:11px 8px 11px 33%;gap:2px;min-height:136px}
+ #build #buildResources .vc-hero>div,#overview .vc .vc-hero>div{max-width:none;flex:1;font-size:11px}
+ #build #buildResources .vc-hero p,#overview .vc .vc-hero p{font-size:12px}
+ #build #buildResources .vc-hero>.vc-icon,#overview .vc .vc-hero>.vc-icon{width:45px;height:44px;position:absolute;right:4px;top:0;display:none}
+ #build #buildResources .vc-note,#build #buildResources .vc-note+details{font-size:12px;margin:4px 0 0;display:block;padding:0}
+ :is(#build,#overview) .vc nav.vc-nav{gap:4px;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #overview .vc nav.vc-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ :is(#build,#overview) .vc nav.vc-nav .button{font-size:12px;min-height:43px;padding:5px 1px;overflow-wrap:anywhere}
+ :is(#build,#overview) .vc nav.vc-nav svg{width:16px;height:16px}
+ :is(#build,#overview) .vc .vc-stock>div{padding:5px 8px}
+ :is(#build,#overview) .vc .vc-stock b{font-size:17px}
+ .vo-icon{width:34px;height:34px}
+ #build .vc-blueprints{flex-wrap:wrap;gap:5px}
+ #build .vc-blueprints .gov-summary{flex-basis:100%;max-width:100%}
+ #build #buildCatalog{grid-template-columns:1fr}
+ .vo-panel{padding:11px}
+ .vo-fields,.vo-inventory{grid-template-columns:1fr 1fr;gap:8px}
+ .vo-town{display:grid;grid-template-columns:40px 1fr}
+ .vo-town .vo-copy+.vo-copy,.vo-town .button{grid-column:1/-1}
+ .vo-head .vo-icon{width:48px;height:48px}
+ .vo-actions .button{flex:auto;min-height:44px}
+ .vo-fields>label:nth-child(3){grid-column:1/-1}
+}
+@media(max-width:510px){
+ #build .vc-paused{display:none}
+ #build [data-council] .build-heading{padding-block:5px}
+ #build #buildResources .vc-hero,#overview .vc .vc-hero{background-image:linear-gradient(90deg,transparent 17%,#0b1109b0 38%,#111509b5),var(--council-art)}
+ .vo-fields{display:block}
+ .vc .vo-panel label.vo-check{min-height:42px;margin:0}
+}
+
+#build #buildCatalog .build-cost .vo-icon{width:19px;height:19px;vertical-align:middle;margin-right:6px}
+#build .gov :is(.gov-order,.gov-work,.gov-log),#overview .gov .gov-order{
+ border-color:#7f6d43;background:linear-gradient(125deg,#35442cdb,#172117df),var(--kingdom-panel) center/cover
+}
+:is(#build,#overview) .gov .gov-hero:after{background:linear-gradient(90deg,#281909f7,#201b0fee 28%,#1f180e9f 49%,transparent 82%)}
+:is(#build,#overview) .gov .gov-hero{border-color:#cdab6a}
+:is(#build,#overview) .gov .gov-art{border-color:#c59654}
+:is(#build,#overview) .gov .gov-reason{background:#35462e;color:#ece4c7;border-left-color:#e4b361}
+:is(#build,#overview) .gov .gov-order button{border-color:#907246;background:linear-gradient(#415d34,#23331b);color:#ffebc1}
+:is(#build,#overview) .gov button.gov-choice{border-color:#725f3c;background:#1c2716}
+:is(#build,#overview) .gov button.gov-choice[aria-pressed=true]{border-color:#ffda8c;box-shadow:inset 0 0 0 1px #c49338;background:#324629}
+@media(max-width:510px){
+ #build .vc nav.vc-nav .button:nth-last-child(-n+2){grid-column:span 2;flex-direction:row;gap:6px}
+ #build .vc-blueprints .gov-summary{min-height:56px}
+ #build #buildTitle{font-size:20px}
+ #build .dialog .build-heading{padding-inline:0}
+}

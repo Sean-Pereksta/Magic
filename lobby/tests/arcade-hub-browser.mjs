@@ -35,7 +35,7 @@ export const onSnapshot=(ref,fn,third)=>{if(typeof fn!=='function')fn=third;cons
 export const runTransaction=async(_db,fn)=>fn({get:getDoc,update:(ref,patch)=>put(ref,patch),set:(ref,patch)=>put(ref,patch),delete:ref=>{delete fixture.data[ref.path];emit();}});
 export const writeBatch=()=>({delete:ref=>{delete fixture.data[ref.path];},commit:async()=>emit()});
 `;
-const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
+const mime={'.mp4':'video/mp4','.vtt':'text/vtt','.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
   const name=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://fixture').pathname));
   if(!name.startsWith(root+path.sep)||!fs.existsSync(name)||!fs.statSync(name).isFile()){res.writeHead(404);return res.end('Not found');}
@@ -128,6 +128,18 @@ async function checkHostRoute(page, link, destination){
 try{
   let page=await open();
   check('New spotlight uses Cat & Mouse and the current registry',await page.locator('.nx-hero[data-scene="cat"]').isVisible()&&await page.locator('.nx-tile').count()===4);
+  const trailer=page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] .watch-trailer');
+  check('Discover offers the Apes trailer without preloading the movie',
+    await trailer.isVisible() && await page.evaluate(()=>!performance.getEntriesByType('resource').some(r=>r.name.endsWith('.mp4'))));
+  await trailer.focus();await page.keyboard.press('Enter');
+  const player=page.locator('dialog.game-trailer[open] video');
+  await player.waitFor();
+  check('Trailer plays in place with controls and subtitles',
+    await player.evaluate(v=>v.controls&&v.playsInline&&v.src.endsWith('/apes-together-strong.mp4')&&v.textTracks.length===1));
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.game-trailer').waitFor({state:'detached'});
+  check('Closing the player restores focus without launching the game',
+    await trailer.evaluate(el=>el===document.activeElement));
   await page.locator('#cnmCreateProfile').click();await page.locator('#createPane').waitFor();
   await page.keyboard.press('Escape');await page.locator('.nx-x').click();
   check('Guest invitation is dismissible',!await page.locator('#cnmProfileOffer').isVisible());

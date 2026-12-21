@@ -6,7 +6,9 @@ P.siegeApeDetails=function(c,a){
  if(a.shield?.hp>0&&!this.drawLogShield?.(c,a)){const ratio=a.shield.hp/a.shield.maxHp,flip=Math.cos(a.dir||0)<0?-1:1;c.save();c.scale(flip,1);c.translate(10,-24);line(c,-18,-6,20,5,'#57432d',14);line(c,-18,-9,20,2,'#a18a55',5);ellipse(c,20,5,6,8,'#c7af77');ellipse(c,20,5,3,5,'#7a623b');line(c,-12,-5,13,1,'#d0ac69',1);if(ratio<.65){line(c,-5,-10,-8,-3,'#312b24',2);line(c,-8,-3,1,1,'#312b24',2)}if(ratio<.3){line(c,10,-4,7,4,'#2c241e',3);line(c,7,4,14,9,'#2c241e',2)}c.restore()}
  if(a.rallyUntil>this.time){line(c,-13,3,-5,7,'#d2b779',1.5);line(c,5,7,13,3,'#d2b779',1.5)}
 };
-P.drawApe=function(c,a,king,exposure){c.save();if(a.siegeTransition&&!a.onWallId)c.translate(0,-(a.elevation||0));baseApe.call(this,c,a,king,exposure);if(!king){if(a.onWallId)c.translate(0,-(a.elevation||0));this.siegeApeDetails(c,a)}c.restore()};
+P.drawApe=function(c,a,king,exposure){
+ if(!a.siegeTransition&&!a.onWallId&&!(a.shield?.hp>0)&&!(a.rallyUntil>this.time))return baseApe.call(this,c,a,king,exposure);
+ c.save();if(a.siegeTransition&&!a.onWallId)c.translate(0,-(a.elevation||0));baseApe.call(this,c,a,king,exposure);if(!king){if(a.onWallId)c.translate(0,-(a.elevation||0));this.siegeApeDetails(c,a)}c.restore()};
 P.drawApeSprite=function(c,a){if(a.siegeTransition||a.elevation||a.rallyCast)return this.drawApe(c,a,false);const result=baseSprite.call(this,c,a);if(result!==false)this.siegeApeDetails(c,a);return result};
 P.drawHuman=function(c,h){c.save();c.translate(0,-(h.elevation||0));baseHuman.call(this,c,h);c.restore()};
 P.drawHumanSprite=function(c,h){if(h.elevation||h.siegeTransition)return this.drawHuman(c,h);return baseHumanSprite.call(this,c,h)};
@@ -15,7 +17,8 @@ P.drawGate=function(c,o){if(o.gateState!=='open'&&!o.forcedOpen)return baseGate.
 };
 P.drawWall=function(c,o){baseWall.call(this,c,o);if(o.dead||!o.walkable)return;const z=o.walkHeight||o.visualHeight||70,hw=(o.w||30)/2,hh=(o.h||30)/2,pt=(x,y)=>[(x-y)*.8,(x+y)*.42-z];poly(c,[pt(-hw,-hh),pt(hw,-hh),pt(hw,hh),pt(-hw,hh)],'#687e77','#a0afa0');if(o.climbAccess){const side=(o.w||0)<(o.h||0)?1:-1;for(let i=0;i<3;i++){const x=(i-1)*7;line(c,x,0,x+side*5,-z,'#769368',2);for(let j=15;j<z;j+=18)line(c,x,-j,x+6,-j-6,'#95b777',2)}}};
 P.drawObject=function(c,o){if(o.type==='gate'&&(o.gateState==='open'||o.forcedOpen)){this.drawGate(c,o);return}if(o.type==='gateControl'){if(!o.discovered)return;if(o.dead){poly(c,[[-14,0],[0,-8],[15,0],[0,7]],'#6b6550');line(c,-8,-3,8,3,'#b6a273',3);return}poly(c,[[-13,-4],[-13,-27],[12,-22],[12,3]],'#5d7065','#a1ae8f');ellipse(c,0,-22,11,10,'#a8a886');ellipse(c,0,-22,5,5,'#445850');line(c,-12,-25,14,-17,'#c5b585',3);line(c,14,-17,14,-10,'#c5b585',3);if(o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-42,27,'#d9bd83');return}
- if(o.type==='stairs'){if(o.dead)return;const dx=(o.topX-o.x),dy=(o.topY-o.y),height=o.height||70,steps=9;for(let i=0;i<steps;i++){const f=i/steps,next=(i+1)/steps,side=12,ax=(dx*f-dy*f)*.8,ay=(dx*f+dy*f)*.42-height*f,bx=(dx*next-dy*next)*.8,by=(dx*next+dy*next)*.42-height*next;poly(c,[[ax-side,ay],[ax+side,ay+5],[bx+side,by+5],[bx-side,by]],i%2?'#6b7d75':'#84938a','#415952')}return}baseObject.call(this,c,o)};
+ if(o.type==='stairs'&&!o.dead)window.ATSFortArt?.stairs(this,c,o);
+ else if(o.type!=='stairs')baseObject.call(this,c,o)};
 P.drawSiege=function(game){if(this.drawCommandSiege)return this.drawCommandSiege(game);const siege=game.siege;if(!siege)return;const c=this.ctx,z=this.camera.zoom;
  for(const b of siege.stones){const p=this.project(b.x,b.y,b.z||b.z0);if(this.visible(p,20)){ellipse(c,p.x,p.y,3*z,2.3*z,'#d8c49c');const ground=this.project(b.x,b.y);ellipse(c,ground.x,ground.y,2*z,z,'rgba(5,12,10,.4)')}}
  if(!siege.selected.length)return;c.save();

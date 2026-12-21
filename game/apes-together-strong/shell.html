@@ -319,19 +319,23 @@
 
   <section id="ruler" class="screen" hidden aria-label="Ruler View">
     <header class="rv-header">
-      <div><h2>Ruler View</h2><div id="rvCensus"></div></div>
+      <div class="rv-plaque"><h2>Province View</h2><div id="rvCensus"></div></div>
       <div class="rv-head-actions">
         <button id="rvClock" type="button" aria-pressed="false" aria-label="Start live map">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path class="rv-running" d="M3 2h4v12H3zM10 2h4v12h-4z"/><path class="rv-stopped" d="M4 1l11 7-11 7z"/></svg>
           <span id="rvTimeState">Paused</span>
         </button>
-        <button id="rvLegacy">Council</button><button id="rvLeave" class="primary">Field</button>
+        <button id="rvLegacy" aria-label="Council" title="Council"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18L12 3 3 9zM6 12v6m6-6v6m6-6v6M3 21h18"/></svg><span>Council</span></button>
+        <button id="rvLeave" aria-label="Return to King" title="Return to King"><svg viewBox="0 0 36 40" aria-hidden="true">
+          <path d="M8 3l6 4 4-6 4 6 6-4-3 9H11zM11 13h14v2H11zM2 27l16-11 16 11-2 3-3-2v10h-8v-8h-6v8H7V28l-3 2z"/>
+        </svg></button>
       </div>
     </header>
     <div id="rvStage">
       <canvas id="rvMap" tabindex="0" aria-label="Explored lands. Drag or use arrow keys to pan. Use plus or minus to zoom. Enter orders to the center. Space toggles live and paused play."></canvas>
       <div id="rvZoom"><button id="rvZoomIn" aria-label="Zoom in">+</button><button id="rvZoomOut" aria-label="Zoom out">−</button><button id="rvFit">Fit</button></div>
       <div id="rvTools">
+        <button id="rvNorth" type="button" aria-label="Face north" title="Face north" aria-pressed="false"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 1L8 21l6-4 6 4z" fill="currentColor"/><path d="M9 25h10"/></svg></button>
         <button id="rvExpand" aria-label="Expand map" title="Expand map" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="rv-grow" d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/><path class="rv-shrink" d="M7 2v5H2M13 2v5h5M13 18v-5h5M7 18v-5H2"/></svg></button>
         <button id="rvLabels" aria-label="Hide map labels" title="Hide map labels" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h9l7 7-8 8-8-8z"/><circle cx="6.4" cy="7" r="1"/></svg></button>
       </div>
@@ -340,7 +344,17 @@
       <div id="rvNotice" role="status" hidden></div>
       <div id="rvKey"><span>Villages</span><span>Forces</span><span>Humans</span><span>Trade</span></div>
     </div>
-    <aside id="rvDesk"><nav id="rvNav" aria-label="Ruler orders"></nav><div id="rvPanel"></div></aside>
+    <aside id="rvDesk">
+      <div id="rvBrief">
+        <canvas id="rvPortrait" width="312" height="312" aria-hidden="true"></canvas>
+        <div class="rv-caption">
+          <div id="rvCommander"></div><h3 id="rvMission"></h3><div id="rvCount"></div>
+          <div class="rv-decisions"><button id="rvFollow" type="button">Locate</button><button id="rvOrders" type="button" aria-controls="rvPanel">Orders</button></div>
+        </div>
+      </div>
+      <nav id="rvNav" aria-label="Ruler orders"></nav><div id="rvPanel"></div>
+      <button id="rvFold" aria-label="Close orders" type="button">Back to map</button>
+    </aside>
   </section>
   <section id="overview" class="screen" hidden aria-labelledby="overviewTitle"><div class="dialog wide">
     <p class="eyebrow">Beyond the trees</p><h2 id="overviewTitle">Your growing kingdom</h2><p>Only places you have explored are revealed. Find food, free captives, and choose where your tribe will take root.</p>

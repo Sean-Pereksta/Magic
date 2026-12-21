@@ -12,6 +12,11 @@ function line(c,x,y,u,v,color,width=2){c.beginPath();c.moveTo(x,y);c.lineTo(u,v)
 function poly(c,points,color){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=color;c.fill()}
 P.drawObject=function(c,o){
  if(o.type==='cage'&&o.rescueOpened&&o.count>0){baseObject.call(this,c,o);return}
+ if(!o.dead&&o.type==='rock'&&window.ATSProvinceArt?.source('alpine')){
+  this.drawRock(c,o);
+  if(o.hp>0&&o.maxHp&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-60,34,'#d7ae6b');
+  return;
+ }
  if(!o.dead&&(o.type==='rock'||o.type==='berry')){let sprite=this.propSprites.get(o.type);if(!sprite){sprite=document.createElement('canvas');sprite.width=100;sprite.height=86;const sc=sprite.getContext('2d');sc.translate(50,62);if(o.type==='rock')this.drawRock(sc,{r:24});else this.drawBerry(sc,{});this.cacheSet(this.propSprites,o.type,sprite,4);}const size=o.type==='rock'?clamp((o.r||25)/24,.7,1.8):1;c.save();c.scale(size,size);if(o.type==='berry'&&o.amount===0)c.globalAlpha*=.6;c.drawImage(sprite,-50,-62);c.restore();if(o.type==='rock'&&o.hp>0&&o.maxHp&&o.hp<o.maxHp)this.health(c,o.hp/o.maxHp,-60,34,'#d7ae6b');return;}
  if(o.type!=='tree'||o.dead||!['wetland','rocky','farmland'].includes(o.biome))return baseObject.call(this,c,o);
  const variant=(o.variant||0)%3,key=o.biome+variant;this.regionTrees=this.regionTrees||new Map();let sprite=this.regionTrees.get(key);
@@ -32,7 +37,9 @@ P.drawObject=function(c,o){
  const size=clamp((o.r||27)/30,.58,1.22);c.drawImage(sprite,-83*size,-185*size,166*size,205*size);
 };
 P.drawApe=function(c,a,king,exposure){if(king&&a.hp<=0){const fall=this.reducedMotion?1:clamp((a.deathAge||0)/.8,0,1),ease=1-(1-fall)**3;c.save();c.translate(9*ease,0);c.rotate(ease*1.48);c.scale(1,1-ease*.18);baseApe.call(this,c,{...a,hp:1,maxHp:1,moving:false,attackTimer:0},true,0);c.restore();return}const anim=a.animation,t=anim?clamp((this.time-anim.start)/anim.duration,0,1):1,strike=t<1?Math.sin(Math.PI*clamp((t-.18)/.65,0,1)):0,kind=anim?.kind;
- c.save();const facing=Math.cos(a.dir||0)<0?-1:1,size=king?1:(a.bodyScale||1);c.scale(size,size);
+ const facing=Math.cos(a.dir||0)<0?-1:1,size=king?1:(a.bodyScale||1);
+ if(size===1&&t>=1&&!(a.hitTimer>0)&&!a.carrying)return baseApe.call(this,c,a,king,exposure);
+ c.save();c.scale(size,size);
  if(!this.reducedMotion){if(kind==='tackle'){c.translate(facing*strike*10,-strike*5);c.rotate(facing*strike*.23)}else if(kind==='slam'||kind==='overhead'){c.translate(0,-Math.sin(t*Math.PI)*6);c.scale(1+strike*.06,1-strike*.05)}else if(kind==='uppercut'){c.translate(0,-strike*9);c.rotate(-facing*strike*.13)}else if(kind==='backhand')c.rotate(-facing*strike*.16);else if(kind==='hook')c.rotate(facing*strike*.13);if(a.hitTimer>0)c.translate(-facing*Math.sin(a.hitTimer*24)*3,2)}
  baseApe.call(this,c,a,king,exposure);
  if(strike>.1&&a.hp>0){c.globalAlpha=strike*.55;const gold=king?'#e0c780':'#9aafa0';c.strokeStyle=gold;c.lineWidth=king?3:2;c.beginPath();if(kind==='slam'||kind==='overhead'){c.ellipse(7* facing,-1,14+strike*17,5+strike*5,0,0,Math.PI*2)}else{c.arc(facing*7,-29,21+strike*12,kind==='uppercut'?.4:-1.3,kind==='backhand'?2.9:1.2)}c.stroke()}
@@ -65,6 +72,7 @@ P.drawGround=function(world,king,radius){
  const image=texture&&window.ATSVisualAssets.get?.(texture.atlas);
  for(const site of world.getSites(king.x,king.y,radius)){
   const road=site.approach;
+  if(road?.length&&window.ATSTerrainArt?.approach(this,c,world,site,road))continue;
   for(let i=1;i<(road?.length||0);i++){
    const a=this.project(road[i-1].x,road[i-1].y),b=this.project(road[i].x,road[i].y);
    const length=Math.hypot(b.x-a.x,b.y-a.y)/z;
@@ -248,9 +256,9 @@ P.drawHuman=function(c,h){
  if(h.constructing){this.health(c,1-clamp(h.constructing.remaining/3.5,0,1),-69,29,'#d1c38b');}c.restore();
 };
 P.drawApe=function(c,a,king,exposure){
- const wallClimbing=!!a.climbingWallId&&a.wallClimbUntil>this.time,onWall=!!a.onWallId,climbing=!!a.climbingVehicleId&&a.climbUntil>this.time||wallClimbing||onWall,stagger=a.staggerUntil>this.time||a.knockbackUntil>this.time;
+ const wallClimbing=!a.siegeTransition&&!!a.climbingWallId&&a.wallClimbUntil>this.time,onWall=!!a.onWallId,climbing=!!a.climbingVehicleId&&a.climbUntil>this.time||wallClimbing||onWall,stagger=a.staggerUntil>this.time||a.knockbackUntil>this.time;
  if(!climbing&&!stagger){previousApe.call(this,c,a,king,exposure);return}
- c.save();if(climbing){c.translate(0,-(wallClimbing||onWall?clamp(a.wallClimbHeight||35,0,150):king?27:32));if(!this.reducedMotion&&!onWall)c.rotate(Math.sin(this.time*9+(a.phase||0))*.08)}
+ c.save();if(climbing){c.translate(0,-(wallClimbing||onWall?clamp(a.wallClimbHeight??35,0,150):king?27:32));if(!this.reducedMotion&&!onWall&&!wallClimbing)c.rotate(Math.sin(this.time*9+(a.phase||0))*.08)}
  else{c.translate(0,7);c.rotate((Math.cos(a.dir||0)<0?-1:1)*.33)}
  previousApe.call(this,c,a,king,exposure);
  c.restore();
@@ -422,7 +430,9 @@ P.drawWorkerDetail=function(c,a){
  if(working&&this.detailLevel<3){line(c,12,-27,24+3*pulse,-36+5*pulse,'#b8a57a',3);line(c,19+3*pulse,-39+5*pulse,28+3*pulse,-34+5*pulse,'#809688',4);}
  if(activity==='grooming'||activity==='socializing')ellipse(c,19,-23,3,3,'#a4b394');
 };
-P.drawApe=function(c,a,king,exposure){c.save();if(!king&&(a.activity==='resting'||a.activity==='sleeping'||a.activity==='grooming')){c.translate(0,2);c.scale(1,.83)}if(a.animation?.kind==='vault'&&!this.reducedMotion){const t=clamp((this.time-a.animation.start)/a.animation.duration,0,1);c.translate(0,-Math.sin(t*Math.PI)*17)}livingApe.call(this,c,a.carrying==='wood'?{...a,carrying:false,_carryingWood:true,_strideActor:a}:a,king,exposure);if(!king)this.drawWorkerDetail(c,a);c.restore();};
+P.drawApe=function(c,a,king,exposure){
+ if(!a.activity&&!a.carrying&&a.animation?.kind!=='vault')return livingApe.call(this,c,a,king,exposure);
+ c.save();if(!king&&(a.activity==='resting'||a.activity==='sleeping'||a.activity==='grooming')){c.translate(0,2);c.scale(1,.83)}if(a.animation?.kind==='vault'&&!this.reducedMotion){const t=clamp((this.time-a.animation.start)/a.animation.duration,0,1);c.translate(0,-Math.sin(t*Math.PI)*17)}livingApe.call(this,c,a.carrying==='wood'?{...a,carrying:false,_carryingWood:true,_strideActor:a}:a,king,exposure);if(!king)this.drawWorkerDetail(c,a);c.restore();};
 P.drawApeSprite=function(c,a){if(livingApeSprite.call(this,c,a)!==false)this.drawWorkerDetail(c,a);};
 P.drawHuman=function(c,h){livingHuman.call(this,c,h);if(h.engineerJob){line(c,12,-29,25,-19+Math.sin(this.time*9)*4,'#baa378',3);line(c,21,-21,29,-15,'#8a998a',4)}if(h.squadOrder==='Hold Line'&&this.camera.zoom>.9&&this.detailLevel<2)line(c,-8,7,8,7,'#9fb8a0',2);};
 P.drawThreats=function(game){livingThreats.call(this,game);const c=this.ctx,z=this.camera.zoom;for(const h of game.humans||[]){const task=h.engineerJob||h.constructing;if(!task||h.hp<=0||!Number.isFinite(task.x)||!Number.isFinite(task.y))continue;const p=this.project(task.x,task.y);if(!this.visible(p,90*z))continue;const progress=clamp(1-(task.remaining||0)/(task.duration||5),0,.99);c.save();c.translate(p.x,p.y);c.scale(z,z);this.drawConstruction(c,{kind:'barrier',stage:Math.floor(progress*4),progress});c.restore();}};

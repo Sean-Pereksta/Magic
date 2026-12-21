@@ -15,6 +15,95 @@ function rectHit(a,b,o,pad=0){
  let lo=0,hi=1;for(const [p,q]of[[-dx,a.x-o.x+hw],[dx,o.x+hw-a.x],[-dy,a.y-o.y+hh],[dy,o.y+hh-a.y]]){if(Math.abs(p)<1e-8){if(q<0)return null;continue}const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return null}return lo;
 }
 
+// The path and the illustrated climb share one clock. A reload halfway up a
+// wall retains the same handhold even with a completely different frame rate.
+const ease=n=>{n=clamp(n,0,1);return n*n*(3-2*n)};
+const mix=(a,b,t)=>a+(b-a)*t;
+function climbBeat(u,top=false){
+ u=clamp(u,0,1);
+ // The midpoint of a crossing is always the centre of the walkable cap.
+ const up=top?u:u*2;
+ if(up<.205)return {stage:'mount',p:up/.205};
+ if(up<.77)return {stage:'ascent',p:(up-.205)/.565};
+ if(up<=1)return {stage:'summit',p:(up-.77)/.23};
+ if(up<1.195)return {stage:'traverse',p:(up-1)/.195};
+ if(up<1.78)return {stage:'drop',p:(up-1.195)/.585};
+ return {stage:'land',p:(up-1.78)/.22};
+}
+function wallMotion(from,to,topPoint,wall,height,beat,steps=3){
+ const {stage,p}=beat,vertical=(wall.w||20)<(wall.h||20),along=vertical?'x':'y',across=vertical?'y':'x';
+ const sign=Math.sign(from[along]-wall[along])||Math.sign(wall[along]-to[along])||1;
+ const width=(vertical?wall.w:wall.h)||18;
+ const edge=topPoint[along]+sign*(width*.5+5),back=topPoint[along]-sign*(width*.5+4);
+ const apex=topPoint[along],tangent=topPoint[across];
+ const q=ease(p);
+ let x,y=tangent,z;
+ if(stage==='mount'){
+  x=mix(from[along],edge,q);y=mix(from[across],tangent,q);z=.045*height*ease((p-.57)/.43);
+ }else if(stage==='ascent'){
+  // Load the weight on each gripping hand before the next pull. The
+  // projected path stays on the outside face until both elbows reach the rim.
+  const n=p*steps,k=Math.floor(n),part=n-k;
+  const lift=(k+.37*part+.63*ease((part-.08)/.84))/steps;
+  x=edge-sign*1.4*Math.sin(p*Math.PI);z=height*(.045+.685*lift);
+ }else if(stage==='summit'){
+  z=height*(.73+.27*ease(p*1.32));x=mix(edge,apex,ease((p-.2)/.8));
+ }else if(stage==='traverse'){
+  z=height*(1-.11*ease((p-.48)/.52));x=mix(apex,back,q);
+ }else if(stage==='drop'){
+  x=mix(back,to[along],.69*p);y=mix(tangent,to[across],.69*p);z=height*(.89-.83*p*(.34+.66*p));
+ }else{
+  x=mix(back,to[along],.69+.31*(1-(1-p)**2));y=mix(tangent,to[across],.69+.31*(1-(1-p)**2));
+  z=height*.06*(1-ease(p*3));
+ }
+ return vertical?{x,y,z}:{x:y,y:x,z};
+}
+// The garrison and the renderer use the same rise, run and top landing.
+// Old saves may only carry a wall id and the two world coordinates.
+function stairFlight(o,w){
+ const dx=(w?.x??o.topX)-o.x,dy=(w?.y??o.topY)-o.y;
+ const length=Math.hypot(dx,dy)||1,ux=dx/length,uy=dy/length;
+ const height=w?.walkHeight||w?.visualHeight||w?.height||o.height||45;
+ const landing=Math.min(length*.32,(Math.abs(ux)*(w?.w||22)+Math.abs(uy)*(w?.h||22))/2+2);
+ const run=length-landing,count=clamp(Math.round(height/5),7,16);
+ return {ux,uy,height,length,run,count,rise:height/count,tread:run/count};
+}
+function stairPoint(from,o,w,u){
+ const f=stairFlight(o,w),mount=Math.min(.22,Math.hypot(from.x-o.x,from.y-o.y)/110);
+ if(u<mount)return {x:mix(from.x,o.x,u/mount),y:mix(from.y,o.y,u/mount),z:0};
+ const stride=(u-mount)/(.89-mount);
+ if(stride>=1){
+  const z=mix(f.run,f.length,clamp((u-.89)/.11,0,1));
+  return {x:o.x+f.ux*z,y:o.y+f.uy*z,z:f.height};
+ }
+ const step=stride*f.count,n=Math.floor(step);
+ // Take the weight on each tread before the next foot lifts.
+ const z=(n+ease((step-n)*1.64))*f.rise;
+ return {x:o.x+f.ux*stride*f.run,y:o.y+f.uy*stride*f.run,z};
+}
+function handholds(a){
+ const t=a.siegeTransition,w=a.wallClimb;
+ if(t&&!t.stairs&&t.duration>0&&t.from&&t.to){
+  const phase=clamp(t.elapsed/t.duration,0,1),b=climbBeat(phase,t.top);
+  const steps=t.steps||Math.max(2,Math.round(t.height/21));
+  // An entry can queue in front of a neighbouring ladder and shift sideways
+  // into a free lane. Face the wall throughout the pull, not the diagonal
+  // taken to reach it. Older saves have no recorded face normal.
+  const angle=Number.isFinite(t.facing)?t.facing:Math.atan2(t.to.y-t.from.y,t.to.x-t.from.x);
+  return {...b,phase,steps,wallId:t.wallId,height:t.height,angle};
+ }
+ if(w&&!a.onWallId){
+  const phase=w.elapsed<.85?.5*clamp(w.elapsed/.85,0,1):.5+.5*clamp((w.elapsed-1.85)/.65,0,1);
+  return {...climbBeat(phase),phase,steps:2,wallId:w.wallId,height:w.height,angle:Math.atan2(w.exitY-w.fromY,w.exitX-w.fromX)};
+ }
+ return null;
+}
+const singleLane=Object.freeze([0]),broadLanes=Object.freeze([0,-37,37]);
+function handholdLanes(w){
+ return w.cityCurtain&&Math.max(w.w||0,w.h||0)>=112?broadLanes:singleLane;
+}
+window.ATSClimbMotion={climbBeat,wallMotion,handholds,handholdLanes,stairFlight,stairPoint};
+
 // This hook runs only while creating a new blueprint. Restoring explored sites
 // uses their persisted objects and never replenishes damage or reserves.
 const oldMilitary=ATSWorld.prototype._buildMilitarySite;
@@ -48,6 +137,20 @@ ATSWorld.prototype._buildMilitarySite=function(site,r,add){
   }
  }
  for(const o of objects){if(o.type==='wall'&&(!o.barricade||o.defenseRing===2)){o.walkable=true;o.walkHeight=o.visualHeight||o.height;site.walkways.push(o.id)}if(o.type==='tower'){o.staffed=true;o.scanRange=o.lightRange||600}}
+ // A repair line crosses the inner and outer rings at roughly the same
+ // latitude. Keep the authored armour rating and reduce resistance to
+ // blows on these marked braces only. Do not mark the climb routes.
+ for(const side of [-1,1]){
+  const line=site.y+side*ey*.55;
+  const candidates=objects.filter(o=>o.type==='wall'&&!o.climbAccess&&
+    o.h>o.w&&o.defenseRing!==3&&Math.sign(o.x-site.x)===side);
+  const bands=new Map();
+  for(const wall of candidates){
+   const key=wall.defenseRing||1,prior=bands.get(key);
+   if(!prior||Math.abs(wall.y-line)<Math.abs(prior.y-line))bands.set(key,wall);
+  }
+  for(const w of bands.values())Object.assign(w,{breachPoint:true,patched:true,repairBraces:true});
+ }
  site.garrisonReserve=Math.min(24,Math.floor((site.guards||0)*.2));site.reserveCommitted=0;
  // Preserve the existing large footprints, but give the five families a
  // distinct interior. These partitions retain wide roads and open courtyards.
@@ -107,6 +210,7 @@ class Siege {
   if(append&&species.some(id=>this.groups[id]?.orders.some(o=>o.type==='attackArea'))){this.status='Final attack already set; Go starts a new route';return false}
   if(this.g.ended||!orders.length||orders.some(o=>!TYPES.has(o.type)||!finite(o)))return false;
   for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s];if((append?old?.orders.length||0:0)+orders.length>16){this.status='Route full (16)';return false}}
+  orders=window.ATSCityApproach?.prepare(this,species,orders,append)||orders;
   let commanded=0;const selectedIds=this.unitIds&&new Set(this.unitIds);
   for(const s of species){if(!SPECIES.includes(s))continue;const old=this.groups[s],list=append&&old&&!this.unitIds?old.members.map(id=>this.g.apesById.get(id)).filter(a=>a&&this.eligible(a)):this.members([s]).filter(a=>!selectedIds||selectedIds.has(a.id));if(!list.length)continue;commanded+=list.length;
    if(append&&old?.orders.length){
@@ -170,7 +274,7 @@ class Siege {
   const g=this.g;if(a.species!=='capuchin'||a.siegeTransition||a.wallClimb||g.blastActive(a))return false;
   if(a.throwWindup)return true;if(g.time<(a.nextThrowAt||0))return true;
   if(!this.clearRay(a,t,{ignore:kind==='object'?t.id:null}))return false;
-  a.throwWindup={targetId:t.id,kind,release:g.time+.42};a.nextThrowAt=g.time+1.25;a.animation={kind:'throw',start:g.time,duration:.8};a.attackTimer=.8;a.dir=Math.atan2(t.y-a.y,t.x-a.x);return true;
+  a.throwWindup={targetId:t.id,kind,release:g.time+.42};a.nextThrowAt=g.time+1.25;a.visualDir=a.dir=Math.atan2(t.y-a.y,t.x-a.x);a.animation={kind:'throw',start:g.time,duration:.8,facing:a.dir};a.attackTimer=.8;return true;
  }
  releaseThrow(a){const w=a.throwWindup;if(!w)return;const g=this.g;if(a.hp<=0||g.blastActive(a)||a.siegeTransition||a.hitTimer>.15){delete a.throwWindup;return}if(g.time<w.release)return;delete a.throwWindup;const t=this.resolve({targetId:w.targetId,targetKind:w.kind});if(!t||t.hp<=0||!this.clearRay(a,t,{ignore:w.kind==='object'?t.id:null})||dist(a,t)>185||this.stones.length>=256)return;
   this.stones.push({id:'stone-'+ ++this.serial,owner:a.id,from:point(a),to:point(t),x:a.x,y:a.y,age:0,duration:Math.max(.25,dist(a,t)/250),z0:altitude(a)+28,z1:altitude(t)+18,targetId:t.id,kind:w.kind,damage:g.apeDamage(a,6)});
@@ -183,6 +287,12 @@ class Siege {
  }
  routeFor(a,o){
   const g=this.g,t=this.resolve(o)||o,site=o.siteId?g.world.sites.get(o.siteId):t.siteId?g.world.sites.get(t.siteId):[...g.world.sites.values()].find(s=>s.fortressVersion&&(Math.abs(t.x-s.x)<s.extentX&&Math.abs(t.y-s.y)<s.extentY||Math.abs(a.x-s.x)<s.extentX&&Math.abs(a.y-s.y)<s.extentY));
+  if(o.type==='climb'&&o.scaleOver&&t.climbAccess){
+   const horizontal=t.w>=t.h,axis=horizontal?'y':'x';
+   const side=Math.sign(a[axis]-t[axis])||1;
+   const end=point(t);end[axis]-=side*((horizontal?t.h:t.w)*.5+24);
+   return [{...end,action:'cross',wallId:t.id}];
+  }
   if(!site?.fortressVersion)return[{...point(t),action:o.type==='climb'?'climb':null,wallId:o.type==='climb'?t.id:null}];
   if(o.type==='climb')return[{...point(t),action:'climb',wallId:t.id}];
   const ex=site.extentX||site.radius-74,ey=site.extentY||site.radius-74,inside=p=>Math.abs(p.x-site.x)<ex-20&&Math.abs(p.y-site.y)<ey-20,enter=inside(t),leaving=inside(a)&&!enter;
@@ -221,19 +331,72 @@ class Siege {
  }
  startTransition(a,w,exit,top=false,stairs=null){
   const g=this.g;if(!w||w.dead||!w.walkable&&!w.climbAccess||!stairs&&!LIGHT.has(a.species))return false;
-  if(this.occupancyAt!==g.time){this.occupancyAt=g.time;this.climbOccupancy=new Map();for(const p of g.apes)if(p.siegeTransition)this.climbOccupancy.set(p.siegeTransition.wallId,(this.climbOccupancy.get(p.siegeTransition.wallId)||0)+1)}const occupants=this.climbOccupancy.get(w.id)||0;if(!stairs&&occupants>=3)return false;
-  if(!stairs&&!g.navigation.clearSegment(a.x,a.y,exit.x,exit.y,9,'ape',w.id)){this.status='Climb exit blocked';return false}
-  a.siegeTransition={wallId:w.id,from:point(a),to:point(exit),height:w.walkHeight||w.visualHeight||60,elapsed:0,duration:stairs?2:1.8+(w.visualHeight||60)/70,top,stairs:stairs?.id};if(!stairs)this.climbOccupancy.set(w.id,occupants+1);a.climbingWallId=w.id;a._nav=null;return true;
+  if(this.occupancyAt!==g.time){
+   this.occupancyAt=g.time;this.climbOccupancy=new Map();
+   for(const p of g.apes){
+    const t=p.siegeTransition;if(!t||t.stairs)continue;
+    const current=this.climbOccupancy.get(t.wallId)||[];
+    current.push(t);this.climbOccupancy.set(t.wallId,current);
+   }
+  }
+  const occupants=this.climbOccupancy.get(w.id)||[];
+  if(!stairs&&occupants.length>=3)return false;
+  const height=w.walkHeight||w.visualHeight||w.height||60;
+  const steps=clamp(Math.round(height/(a.species==='capuchin'?17:a.species==='gibbon'?26:21)),2,7);
+  const crest=point(w),axis=w.w<w.h?'y':'x',allowance=Math.max(0,Math.max(w.w||20,w.h||20)*.5-10);
+  if(!stairs){
+   // A broad curtain can take a climber at each real access point. Check
+   // the landing and facing individually, even for a shared route.
+   const lanes=handholdLanes(w);
+   if(lanes.length>1){
+    let accepted=false;
+    for(const lane of lanes.slice().sort((u,v)=>Math.abs(u+w[axis]-a[axis])-Math.abs(v+w[axis]-a[axis]))){
+     const goal=point(exit);goal[axis]=w[axis]+lane;
+     if(occupants.some(t=>Math.abs((t.crest||w)[axis]-goal[axis])<31))continue;
+     if(!top&&g.navigation.blocked(goal.x,goal.y,9,'ape'))continue;
+     if(!g.navigation.clearSegment(a.x,a.y,goal.x,goal.y,9,'ape',w.id))continue;
+     crest[axis]=goal[axis];exit=goal;accepted=true;break;
+    }
+    if(!accepted){if(!occupants.length)this.status='Climb exit blocked';return false}
+   }else{
+    if(!g.navigation.clearSegment(a.x,a.y,exit.x,exit.y,9,'ape',w.id)){this.status='Climb exit blocked';return false}
+    crest[axis]+=top?0:clamp(exit[axis]-w[axis],-allowance,allowance);
+   }
+  }
+  const facing=axis==='y'?a.x>=w.x?Math.PI:0:a.y>=w.y?-Math.PI/2:Math.PI/2;
+  a.siegeTransition={wallId:w.id,from:point(a),to:point(exit),height,facing,thickness:Math.min(w.w||18,w.h||18),elapsed:0,duration:stairs?2:1.8+(w.visualHeight||60)/70,top,stairs:stairs?.id,crest,steps};
+  if(!stairs){occupants.push(a.siegeTransition);this.climbOccupancy.set(w.id,occupants)}
+  a.climbingWallId=w.id;a.elevation=0;a.wallClimbHeight=0;a._nav=null;return true;
  }
  detach(a){const t=a.siegeTransition;if(t){const candidates=[t.from,t.to,point(a)];const p=candidates.find(p=>!this.g.navigation.blocked(p.x,p.y,9,a.id.startsWith('human')?'human':'ape'))||this.g.findOpen(a.x,a.y);a.x=p.x;a.y=p.y}delete a.siegeTransition;delete a.climbingWallId;delete a.onWallId;delete a.wallNode;a.elevation=0;a.wallClimbHeight=0;}
  transition(a,dt){const t=a.siegeTransition;if(!t)return false;const w=this.g.world.objects.get(t.wallId);if(!w||w.dead||a.hp<=0){const lift=altitude(a);this.detach(a);if(lift>35&&a.hp>0)this.g.hurt(a,(lift-35)*.25,{x:a.x,y:a.y,type:'fall'});return false}
   a.dir=Math.atan2(t.to.y-t.from.y,t.to.x-t.from.x);a.visualDir=a.dir;t.elapsed+=dt;const u=Math.min(1,t.elapsed/t.duration);a.moving=true;
-  if(t.stairs||t.top){a.x=t.from.x+(w.x-t.from.x)*u;a.y=t.from.y+(w.y-t.from.y)*u;a.elevation=t.height*u}
-  else{const p=u<.5?u*2:(u-.5)*2;a.x=u<.5?t.from.x+(w.x-t.from.x)*p:w.x+(t.to.x-w.x)*p;a.y=u<.5?t.from.y+(w.y-t.from.y)*p:w.y+(t.to.y-w.y)*p;a.elevation=t.height*(u<.5?p:1-p)}a.wallClimbHeight=a.elevation;
-  if(u===1){if(!t.top&&!t.stairs&&this.g.navigation.blocked(t.to.x,t.to.y,9,'ape')){this.detach(a);delete a.siegeRoute;return true}delete a.siegeTransition;delete a.climbingWallId;if(t.top||t.stairs){a.x=w.x;a.y=w.y;a.onWallId=w.id;a.wallNode=w.id;a.elevation=t.height;a.wallClimbHeight=t.height}else{a.x=t.to.x;a.y=t.to.y;a.elevation=0;a.wallClimbHeight=0}}
+  if(t.stairs){
+   const stair=this.g.world.objects.get(t.stairs);
+   if(stair?.dead){this.detach(a);return false}
+   if(stair){
+    const q=stairPoint(t.from,stair,w,u);
+    a.x=q.x;a.y=q.y;a.elevation=q.z;
+    a.dir=a.visualDir=Math.atan2(w.y-stair.y,w.x-stair.x);
+   }else{
+    a.x=mix(t.from.x,w.x,u);a.y=mix(t.from.y,w.y,u);a.elevation=t.height*u;
+   }
+  }else{
+   const q=wallMotion(t.from,t.to,finite(t.crest)?t.crest:w,w,t.height,climbBeat(u,t.top),t.steps||3);
+   a.x=q.x;a.y=q.y;a.elevation=q.z;
+  }
+  a.wallClimbHeight=a.elevation;
+  if(u===1){if(!t.top&&!t.stairs&&this.g.navigation.blocked(t.to.x,t.to.y,9,'ape')){this.detach(a);delete a.siegeRoute;return true}delete a.siegeTransition;delete a.climbingWallId;if(t.top||t.stairs){a.x=t.crest?.x??w.x;a.y=t.crest?.y??w.y;a.onWallId=w.id;a.wallNode=w.id;a.elevation=t.height;a.wallClimbHeight=t.height}else{a.x=t.to.x;a.y=t.to.y;a.elevation=0;a.wallClimbHeight=0;
+    // The transient path is rebuilt after loading. Consume a completed
+    // crossing exactly once, even if the save was made during the pull.
+    if(t.orderId&&a.armyOrder&&this.groupFor(a)?.orders[a.armyOrder.index]?.id===t.orderId){
+     this.advance(a);a.target=point(a);
+    }
+   }
+  }
   return true;
  }
- advance(a){delete a.armyOrder.heading;delete a.armyOrder.fanTarget;a.armyOrder.index++;delete a.siegeRoute;delete a._orderStall;delete a._siegeProgress;}
+ advance(a){delete a.armyOrder.approachIndex;delete a.armyOrder.heading;delete a.armyOrder.fanTarget;a.armyOrder.index++;delete a.siegeRoute;delete a._orderStall;delete a._siegeProgress;}
  walkTop(a,target,dt){const g=this.g,start=g.world.objects.get(a.onWallId),end=g.world.objects.get(target.onWallId),site=g.world.sites.get(start?.siteId);if(!start||!end||!site||start.siteId!==end.siteId)return false;
   const key='wall:'+start.id+':'+end.id+':'+g.world.navRevision;let path=this.pathCache.get(key);if(!path){const queue=[[start]],seen=new Set([start.id]);path=[];while(queue.length&&seen.size<=256){const route=queue.shift(),w=route.at(-1);if(w.id===end.id){path=route.map(w=>w.id);break}for(const n of this.wallNeighbors(w,site))if(!seen.has(n.id)){seen.add(n.id);queue.push([...route,n])}}this.pathCache.set(key,path);if(this.pathCache.size>256)this.pathCache.delete(this.pathCache.keys().next().value)}if(!path.length)return false;const next=path.length>1?g.world.objects.get(path[1]):target,d=dist(a,next),step=Math.min(d,a.speed*.6*dt);if(d>1){a.x+=(next.x-a.x)/d*step;a.y+=(next.y-a.y)/d*step;a.dir=Math.atan2(next.y-a.y,next.x-a.x);a.moving=true}if(d<3&&path.length>1){a.onWallId=next.id;a.wallNode=next.id}return true;
  }
@@ -261,7 +424,30 @@ class Siege {
   const route=a.siegeRoute,p=route.steps[route.index];if(!p)return true;
   if(p.gateId){const gate=g.world.objects.get(p.gateId);if(gate?.solid&&!gate.dead){if(!this.attack(a,gate,'object',dt))g.move(a,gate.x-a.x,gate.y-a.y,a.speed,dt);a.routeStatus='Breaching Gate';return false}}
   if(p.blocked){this.groupFor(a).blocked='route';return false}
-  if(p.action&&!LIGHT.has(a.species)){this.groupFor(a).blocked='climber required';return false}if(p.action){const wall=g.world.objects.get(p.wallId);if(!wall||wall.dead||wall.hp<=0){route.index++;return false}if(dist(a,wall)<Math.max(wall.w||20,wall.h||20)/2+42){if(this.startTransition(a,wall,p,p.action==='climb'))route.index++;else if(this.status==='Climb exit blocked')this.groupFor(a).blocked='climb exit';return false}}
+  if(p.action&&!LIGHT.has(a.species)){this.groupFor(a).blocked='climber required';return false}
+  if(p.action){
+   const wall=g.world.objects.get(p.wallId);
+   if(!wall||wall.dead||wall.hp<=0){route.index++;return false}
+   const vertical=wall.w<wall.h,normal=vertical?'x':'y',across=vertical?'y':'x';
+   const sign=p.action==='cross'?Math.sign(wall[normal]-p[normal])||1:Math.sign(a[normal]-wall[normal])||1;
+   const half=(vertical?wall.w:wall.h)*.5;
+   const approach=point(wall);approach[normal]+=sign*(half+22);
+   const lanes=handholdLanes(wall);
+   if(lanes.length>1){
+    const offset=lanes[ATSUtil.hash(a.id)%lanes.length];
+    approach[across]+=offset;
+    if(g.navigation.blocked(approach.x,approach.y,9,'ape'))approach[across]=wall[across];
+   }
+   if(Math.abs(a[across]-approach[across])>16||Math.abs(a[normal]-approach[normal])>16){
+    a.target=approach;g.move(a,approach.x-a.x,approach.y-a.y,a.speed,dt);return false;
+   }
+   if(this.startTransition(a,wall,p,p.action==='climb')){
+    if(o.scaleOver)a.siegeTransition.orderId=o.id;
+    route.index++;
+   }
+   else if(this.status==='Climb exit blocked')this.groupFor(a).blocked='climb exit';
+   return false;
+  }
   const last=route.index===route.steps.length-1,slot=a.armyOrder.slot,side=(slot%9-Math.min(8,(this.groupFor(a)?.members.length||1)-1)/2)*34,row=Math.floor(slot/9);
   let goal=point(p);if(last&&!o.targetId&&!a.armyOrder.fanTarget){const angle=a.armyOrder.heading??(a.armyOrder.heading=Math.atan2(o.y-a.y,o.x-a.x));goal={x:p.x-Math.sin(angle)*side-Math.cos(angle)*row*32,y:p.y+Math.cos(angle)*side-Math.sin(angle)*row*32};const offset=o.type==='move'?a.armyOrder.offset:o.type==='attackArea'||o.type==='defend'?a.armyOrder.post:null;if(offset){goal={x:p.x+offset.x,y:p.y+offset.y}}
    const b=p.formationBounds;if(b){goal.x=clamp(goal.x,b.x-b.ex,b.x+b.ex);goal.y=clamp(goal.y,b.y-b.ey,b.y+b.ey)}if(g.navigation.blocked(goal.x,goal.y,10,'ape')){const desired=goal;goal=point(p);if(offset)for(const f of [.8,.6,.4,.2]){const x=p.x+(desired.x-p.x)*f,y=p.y+(desired.y-p.y)*f;if(!g.navigation.blocked(x,y,10,'ape')){goal={x,y};break}}}}
@@ -319,8 +505,27 @@ class Siege {
   let target=o.targetId?this.resolve(o):null;
   if(o.targetId&&(!target||target.hp<=0||target.type==='gate'&&!target.solid)){if(o.type==='assault'&&target){const s=this.g.world.sites.get(o.siteId);const t=this.g.humanGrid.nearest(s.x,s.y,s.radius,6,h=>h.siteId===s.id&&this.visibleTarget(h))[0];if(t){o={...o,targetId:t.id,targetKind:'human',...point(t)};target=t}else{this.advance(a);return true}}else{this.advance(a);return true}}
   if(target&&(o.targetKind==='human'||o.targetKind==='vehicle')){if(this.visibleTarget(target)){o.x=target.x;o.y=target.y;a._lostTargetAt=this.g.time}else if(this.g.time-(a._lostTargetAt??group.started)>5){group.blocked='target';return true}else target=null}
-  if(a.onWallId&&!a.siegeTransition){if(target&&this.meleeAllowed(a,target)&&this.attack(a,target,o.targetKind,dt))return true;if(target?.onWallId&&this.walkTop(a,target,dt))return true;if(o.type==='climb'){this.advance(a);return true}const w=this.g.world.objects.get(a.onWallId),s=this.g.world.sites.get(w?.siteId),side=Math.sign(a.x-(s?.x||0))||1;if(w){const exit={x:w.x-side*((w.w||20)/2+24),y:w.y};a.siegeTransition={wallId:w.id,from:point(a),to:exit,height:altitude(a),elapsed:1.8,duration:3.6,top:false};delete a.onWallId;return true}}
+  if(a.onWallId&&!a.siegeTransition){
+   if(o.type==='climb'&&o.targetId===a.onWallId){this.advance(a);return true}
+   if(target&&this.meleeAllowed(a,target)&&this.attack(a,target,o.targetKind,dt))return true;
+   if(target?.onWallId&&this.walkTop(a,target,dt))return true;
+   const g=this.g,w=g.world.objects.get(a.onWallId);
+   if(w){
+    // Choose a clear landing on the ordered side of either orientation.
+    const vertical=w.w<w.h,normal=vertical?'x':'y',across=vertical?'y':'x',half=(vertical?w.w:w.h)*.5;
+    const site=g.world.sites.get(w.siteId),side=Math.sign((target||o)[normal]-w[normal])||Math.sign((site?.[normal]??0)-w[normal])||1;
+    let exit;
+    for(const dx of [0,15,-15,28,-28]){
+     const p=point(w);p[normal]+=side*(half+24);p[across]+=dx;
+     if(!g.navigation.blocked(p.x,p.y,9,'ape')&&g.navigation.clearSegment(a.x,a.y,p.x,p.y,9,'ape',w.id)){exit=p;break}
+    }
+    if(!exit){a.moving=false;group.blocked='climb exit';return true}
+    a.siegeTransition={wallId:w.id,from:point(a),to:exit,height:altitude(a),elapsed:1.8,duration:3.6,top:false,crest:point(a)};
+    a.climbingWallId=w.id;delete a.onWallId;return true;
+   }
+  }
   if(o.type==='attackArea')return this.attackArea(a,o,dt);
+  if(o.approach&&window.ATSCityApproach?.travel(this,a,o,dt))return true;
   if(target&&['attack','sabotage','assault'].includes(o.type)&&this.attack(a,target,o.targetKind,dt))return true;
   if(['charge','defend','hold'].includes(o.type)){const threat=this.g.humanGrid.nearest(a.x,a.y,o.type==='charge'?90:65,4,h=>this.meleeAllowed(a,h)&&this.clearRay(a,h))[0];if(threat){if(this.attack(a,threat,'human',dt))return true;if(o.type!=='hold'&&(o.type==='charge'||dist(threat,o)<160)){this.g.move(a,threat.x-a.x,threat.y-a.y,a.speed,dt);return true}}}
   if(o.type==='hold'||o.type==='defend'){if(dist(a,o)>60)this.followRoute(a,o,dt);return true}
@@ -337,7 +542,12 @@ class Siege {
   if((observer.hasRadio||tower)&&!site?.radioDown&&g.time-r.regionalSentAt>3){r.regionalSentAt=g.time;this.deliveries.push({id:r.id,at:g.time+1.5,source:observer.id,siteId:observer.siteId});if(this.deliveries.length>32)this.deliveries.shift()}
   return r;
  }
- receive(h,r){if(h.hp<=0)return;h.lastX=r.x;h.lastY=r.y;h.reportId=r.id;h.reportAt=r.at;h.dir=Math.atan2(r.y-h.y,r.x-h.x);h.searchTime=18;h.suspicion=Math.max(h.suspicion||0,.6);if(h.state!=='combat'&&h.state!=='radio'&&h.state!=='alarm')h.state='investigate';const id=h.squadId||h.id;if(!r.recipients.includes(id)&&r.recipients.length<128)r.recipients.push(id);h.perceptionTimer=0;const squad=this.g.forces.squads?.get(h.squadId);if(squad&&(!squad.reportAt||r.at>=squad.reportAt)){squad.objective={x:r.x,y:r.y};squad.reportAt=r.at;squad.nextThink=this.g.time;}}
+ receive(h,r){
+  if(h.hp<=0)return;
+  // A radio call conveys a position. It cannot swivel every listener's
+  // weapon away from an opponent or override a shot between simulation ticks.
+  h.lastX=r.x;h.lastY=r.y;h.reportId=r.id;h.reportAt=r.at;
+  h.searchTime=18;h.suspicion=Math.max(h.suspicion||0,.6);if(h.state!=='combat'&&h.state!=='radio'&&h.state!=='alarm')h.state='investigate';const id=h.squadId||h.id;if(!r.recipients.includes(id)&&r.recipients.length<128)r.recipients.push(id);h.perceptionTimer=0;const squad=this.g.forces.squads?.get(h.squadId);if(squad&&(!squad.reportAt||r.at>=squad.reportAt)){squad.objective={x:r.x,y:r.y};squad.reportAt=r.at;squad.nextThink=this.g.time;}}
  scanTowers(){const g=this.g;if(g.time<this.nextScan)return;this.nextScan=g.time+.15;const towers=g.world.getObjects(g.king.x,g.king.y,Math.max(1300,g.viewRadius||700)).filter(o=>o.type==='tower'&&!o.dead&&o.powered!==false&&o.staffed!==false);let checks=0;
   for(let i=0;i<Math.min(4,towers.length);i++){const t=towers[this.scanCursor++%towers.length];const angle=t.trackUntil>g.time?t.trackAngle:(t.angle||0)+Math.sin(g.time*(t.sweep||.2))*1.2;
    for(const a of g.apeGrid.nearest(t.x,t.y,t.scanRange||t.lightRange||500,6)){if(checks>=12||g.performance.losRemaining<=48)break;const d=dist(a,t),facing=Math.cos(Math.atan2(a.y-t.y,a.x-t.x)-angle);if(facing<Math.cos(.48)&&d>90)continue;if(d>90&&d>(t.scanRange||t.lightRange||500)*(g.stealthFactor?.(a)||1))continue;checks++;g.performance.losRemaining--;g.performance.counters.losTests++;if(!this.clearRay({...t,elevation:t.height||95},a))continue;

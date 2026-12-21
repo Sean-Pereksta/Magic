@@ -128,16 +128,22 @@
   // fly in strips. One full standard leads, with smaller colors down the column.
   function standard(renderer, actor, color, captain) {
     if (!actor || actor.hp <= 0 || actor.champion?.prisonChampion) return;
-    const point = renderer.renderPoint(actor);
-    const scale = renderer.camera.zoom * (captain ? 1.05 : .72);
+    // The bearer stows the pole to climb. On a parapet the same flag
+    // follows the body instead of being planted through the masonry.
+    if (actor.siegeTransition || actor.wallClimb || actor.palisadeClimb) return;
+    const z = renderer.camera.zoom;
+    const point = renderer.renderPoint(actor, actor.elevation || 0);
+    const scale = Math.min(1.22, z) * (captain ? .63 : .44);
     if (!renderer.visible(point, 140 * scale)) return;
     const image = window.ATSChampionArt?.standardImage(color);
     if (!image) return;
     const c = renderer.ctx;
     c.save();
-    c.translate(point.x - 17 * scale, point.y - 126 * scale);
+    c.translate(point.x - 18 * z, point.y - 32 * z - 99 * scale);
     c.scale(scale, scale);
-    if (renderer.reducedMotion || renderer.detailLevel >= 3) {
+    if(window.ATSStandards){
+      window.ATSStandards.standard(renderer,c,image,actor,color);
+    } else if (renderer.reducedMotion || renderer.detailLevel >= 3) {
       c.drawImage(image, 0, 0, 70, 105);
     } else {
       c.drawImage(image, 0, 0, 20, 210, 0, 0, 10, 105);

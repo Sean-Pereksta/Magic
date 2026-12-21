@@ -78,7 +78,7 @@
     c.restore();
   }
 
-  function gate(c, o) {
+  function gate(c, o, r) {
     const urban = window.ATSCityArt;
     const flipped = o.cityFortificationFacing === 'east' || o.cityFortificationFacing === 'west';
     c.save();
@@ -99,19 +99,21 @@
     }
     urban?.draw(c, 15, 0, 36, 143, 135);
     c.restore();
-    window.ATSFrontierLand?.drawBanner(c, o.frontierBannerKey, flipped ? 46 : -46, -22, .72);
+    window.ATSFrontierLand?.drawBanner(c, o.frontierBannerKey, flipped ? 46 : -46, -22, .72, r);
   }
 
-  function turret(c, o) {
+  function turret(c, o, r) {
     const assets = window.ATSVisualAssets;
     const target = window.ATSCityDefenses?.aim(o);
     const angle = target ? Math.atan2(target.y - o.y, target.x - o.x) : facingAngle[o.cityFortificationFacing] ?? 0;
     const dir = window.ATSVehicleArt.direction(angle);
     const f = window.ATSVehicleArt.frame('turret-repeater-' + dir.source);
     const im = f && assets?.get(f.atlas), paving = assets?.get('paving');
-    block(c, paving, -24, -24, 48, 48, 0, 10);
-    block(c, paving, -20, -20, 40, 40, 10, 20);
-    block(c, paving, -23, -23, 46, 46, 26, 6);
+    if(!window.ATSFortArt?.turret(c,o,target)){
+      block(c, paving, -24, -24, 48, 48, 0, 10);
+      block(c, paving, -20, -20, 40, 40, 10, 20);
+      block(c, paving, -23, -23, 46, 46, 26, 6);
+    }
     c.save();
     if (dir.mirror) c.scale(-1, 1);
     if (im) {
@@ -130,7 +132,7 @@
       c.fillStyle = 'rgba(255,167,63,.32)';
       c.fill();
     }
-    window.ATSFrontierLand?.drawBanner(c, o.frontierBannerKey, -29, -14, .63);
+    window.ATSFrontierLand?.drawBanner(c, o.frontierBannerKey, -29, -14, .63, r);
   }
 
   renderer.drawObject = function(c, o) {
@@ -145,9 +147,9 @@
       const dx = o.x - king.x, dy = o.y - king.y, belowKing = (dx + dy) * .42;
       if (Math.abs((dx - dy) * .8) < (o.cityFortifiedGate ? 65 : 48) && belowKing > 0 && belowKing < h) c.globalAlpha *= .43;
     }
-    if (o.cityRampart) rampart(c, o);
-    else if (o.cityFortifiedGate) gate(c, o);
-    else turret(c, o);
+    if (o.cityRampart) {if(!window.ATSFortArt?.wall(this,c,o))rampart(c,o)}
+    else if (o.cityFortifiedGate) {if(!window.ATSFortArt?.gate(this,c,o))gate(c,o,this)}
+    else turret(c, o, this);
     c.restore();
     if (o.hp > 0 && o.hp < o.maxHp) this.health(c, o.hp / o.maxHp, -h, 30, '#e39771');
   };

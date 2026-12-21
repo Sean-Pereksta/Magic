@@ -203,14 +203,21 @@ class Forces {
   if(squad.order==='Flank')lateral+=(ATSUtil.hash(squad.id)%2?1:-1)*190;
   return {x:base.x+front.x*depth+side.x*lateral,y:base.y+front.y*depth+side.y*lateral};
  }
+ // A gate picket or bridge detachment can be posted beyond the city radius.
+ // Leash it to its assigned post as well. Otherwise a single step back onto
+ // patrol can immediately trigger the return order again.
+ postDistance(h,p){
+  if(h.homeX==null||h.homeY==null)return Infinity;
+  return Math.hypot(h.homeX-p.x,h.homeY-p.y);
+ }
  combatMovement(h,target,dt,options={}){
   const g=this.game;h.moving=false;if(!target||target.hp<=0)return false;
   h.dir=Math.atan2(target.y-h.y,target.x-h.x);
   const gap=distance(h,target),range=options.range??this.range(h),point=options.point,squad=this.squads.get(h.squadId),order=options.order||squad?.order;
   const strategic=point&&squad&&order===squad.order&&['Fallback','Retreat','Regroup'].includes(order);
   let destination=null,speed=62,elapsed=dt,step=null;
-  const home=g.world.sites.get(h.siteId),guardFar=home&&(home.radius>0||home.defenseRadius>0)&&!h.operationId&&!h.responseAllocated&&!h.raidTarget&&distance(home,target)>(home.defenseRadius||home.radius+180)+180;
-  if(guardFar){if(distance(h,home)>(home.radius||180)*.7){destination=home;speed=72}}
+  const home=g.world.sites.get(h.siteId),guardFar=home&&(home.radius>0||home.defenseRadius>0)&&!h.operationId&&!h.responseAllocated&&!h.raidTarget&&distance(home,target)>(home.defenseRadius||home.radius+180)+180&&this.postDistance(h,target)>345;
+  if(guardFar){if(distance(h,home)>(home.radius||180)*.7&&this.postDistance(h,h)>115){destination={x:h.homeX??home.x,y:h.homeY??home.y};speed=72}}
   else if(h._shieldFlank?.until>g.time&&!strategic){destination=h._shieldFlank;speed=72}
   else if(strategic){if(distance(h,point)>28){destination=point;speed=order==='Fallback'?83:70}}
   else if(gap>=range){destination=point&&distance(point,target)<range*.85?point:target}
@@ -218,8 +225,11 @@ class Forces {
    // A short move cannot become a continuous kite when an ape follows it.
    step=h._combatStep;
    if(!step||g.time>=step.nextAt){
-    const close=gap<38,reposition=point&&distance(h,point)>30;
-    if(close||reposition){const dx=close?h.x-target.x:point.x-h.x,dy=close?h.y-target.y:point.y-h.y,d=Math.hypot(dx,dy)||1;step=h._combatStep={x:dx/d*64,y:dy/d*64,remaining:16,until:g.time+.28,nextAt:g.time+2.4}}
+    const close=gap<38;
+    const leg=h.frontierBanner&&order==='Advance'&&squad?._marchLeg;
+    const next=leg&&distance(h,leg)>70?leg:point;
+    const reposition=next&&distance(h,next)>30;
+    if(close||reposition){const dx=close?h.x-target.x:next.x-h.x,dy=close?h.y-target.y:next.y-h.y,d=Math.hypot(dx,dy)||1;step=h._combatStep={x:dx/d*64,y:dy/d*64,remaining:16,until:g.time+.28,nextAt:g.time+2.4}}
    }
    if(step&&step.remaining>.01&&g.time<step.until){elapsed=Math.min(dt,step.until-g.time);const bursting=['heavy','gunner','juggernaut'].includes(h.role)&&g.time<(h.burstUntil||0);speed=Math.min(bursting?14:58,step.remaining/(elapsed*Math.max(1,ROLES[h.role]?.speed||1)));destination={x:h.x+step.x,y:h.y+step.y}}
   }
@@ -348,11 +358,15 @@ class Forces {
  returnDefender(h,dt){
   const g=this.game,site=g.world.sites.get(h.siteId);if(!site||!(site.radius>0||site.defenseRadius>0)||site.cleared||h.operationId||h.responseAllocated||h.raidTarget||h.engineerJob||h.prisonGuard||h.onWallId)return false;
   const limit=site.defenseRadius||site.radius+180,target=h.targetId==='king'?g.king:g.apesById.get(h.targetId);
-  const pursuingOutside=target&&distance(target,site)>limit+180&&distance(h,site)>limit*.72;
-  if(distance(h,site)>limit||pursuingOutside||h.returningToPost){
+  const postGap=this.postDistance(h,h),outside=distance(h,site);
+  const pursuingOutside=target&&distance(target,site)>limit+180&&outside>limit*.72&&
+   this.postDistance(h,target)>345&&postGap>115;
+  if((outside>limit&&postGap>165)||pursuingOutside||h.returningToPost){
    h.returningToPost=true;h.targetId=null;h.aiming=null;h.state='patrol';h.searchTime=0;h.lastX=h.homeX??site.x;h.lastY=h.homeY??site.y;
-   const squad=this.squads.get(h.squadId);if(squad&&!squad.operationId){squad.objective={x:site.x,y:site.y};squad.order='Defend Base';squad.density=0;squad.firingLine=null;squad.observedTargetId=null}
+   const squad=this.squads.get(h.squadId);if(squad&&!squad.operationId){squad.objective={x:h.lastX,y:h.lastY};squad.order='Defend Base';squad.density=0;squad.firingLine=null;squad.observedTargetId=null}
    if(Math.hypot(h.x-h.lastX,h.y-h.lastY)>35){g.move(h,h.lastX-h.x,h.lastY-h.y,74,dt);return true}
+   // Discard the waypoint that pulled us away and replan from the post.
+   h.patrolX=h.lastX;h.patrolY=h.lastY;h.nextPatrol=0;
    h.returningToPost=false;h.reported=false;h.suspicion=Math.min(h.suspicion||0,.3);
   }
   return false;
@@ -386,7 +400,11 @@ class Forces {
   if(g.navigation.interactFortification?.(v,point,v.radius,dt)===false){v.moving=false;return}
   const waypoint=g.navigation.steer(v,point,v.radius,dt);if(distance(waypoint,v)<1){v.moving=false;return}const angle=Math.atan2(waypoint.y-v.y,waypoint.x-v.x),heading=turn(v.dir,angle+(reverse?Math.PI:0),(v.vehicleClass==='tank'?.5:.9)*v.rotationMultiplier*dt),travelHeading=heading+(reverse?Math.PI:0),alignment=Math.max(0,Math.cos(angle-travelHeading));
   const speed=spec.speed*(reverse?.72:1)*(1-v.mobilityDamage*.007)*(1-v.engineDamage*.004)*(v.overrun?.08:1)*alignment;
-  if(speed>1)g.navigation.move(v,Math.cos(travelHeading)*64,Math.sin(travelHeading)*64,speed,dt,true);else v.moving=false;v.dir=heading;v.reversing=reverse&&v.moving;
+  const ux=Math.cos(travelHeading),uy=Math.sin(travelHeading);
+  if(speed>1&&(!v.motorDispatch||window.ATSMotorPools?.clearance(g,v,v.x+ux*speed*dt,v.y+uy*speed*dt)!==false))
+   g.navigation.move(v,ux*64,uy*64,speed,dt,true);
+  else v.moving=false;
+  v.dir=heading;v.reversing=reverse&&v.moving;
  }
  dismount(v,dt){
   const g=this.game;if(!v.troops||v.hp<=0||g.humans.length>=(g.activeHumanCapacity?.()||220))return;v.dismounting=true;v.unloadTimer=(v.unloadTimer||0)-dt;if(v.unloadTimer>0)return;
@@ -452,11 +470,12 @@ class Forces {
   // A cannon commits to a warned position rather than tracking a dodge.
   const observed=target&&g.time-(v.lastSeen?.time??-100)<.7;if(!observed)target=null;
   const aimPoint=v.cannonTarget||target;if(aimPoint){const aim=Math.atan2(aimPoint.y-v.y,aimPoint.x-v.x);v.turretDir=turn(v.turretDir,aim,(v.vehicleClass==='tank'?.7:1.5)*v.turretMultiplier*dt)}
-  const positioned=this.positionOperationArmor(v,target,dt)||this.positionTank(v,target,dt)||this.positionCarrier(v,target,dt);
+  const leaving=v.motorDispatch&&window.ATSMotorPools?.drive(this,v,dt);
+  const positioned=leaving||this.positionOperationArmor(v,target,dt)||this.positionTank(v,target,dt)||this.positionCarrier(v,target,dt);
   if(!positioned&&v.target&&distance(v,v.target)>85){
    if(!v.dismounting)this.vehicleMove(v,v.target,dt);
   }else if(v.state==='raid')v.state='combat';
-  if(v.troops&&(target&&distance(v,target)<300||v.target&&distance(v,v.target)<170||v.dismounting))this.dismount(v,dt);
+  if(!leaving&&v.troops&&(target&&distance(v,target)<300||v.target&&distance(v,v.target)<170||v.dismounting))this.dismount(v,dt);
   if(spec.weapon&&target&&v.weaponDamage<100&&v.shootTimer<=0){const align=Math.cos(Math.atan2(target.y-v.y,target.x-v.x)-v.turretDir);if(align>.88){const kind=v.kind,dir=v.dir;v.kind=spec.weapon;v.dir=v.turretDir;g.shoot(v,target);v.kind=kind;v.dir=dir;v.shootTimer=spec.reload*(1+v.weaponDamage*.018)}}
   if(spec.cannonReload&&v.weaponDamage<100&&!v.overrun){
    if(v.cannonTarget){const aim=Math.atan2(v.cannonTarget.y-v.y,v.cannonTarget.x-v.x);if(g.time>=v.cannonTarget.until&&Math.cos(aim-v.turretDir)>.96){const sight=g.lineVisible(v,v.cannonTarget);if(sight){this.fireShell(v,v.cannonTarget,spec);v.cannonTarget=null}else if(sight===false){v.cannonTarget=null;v.cannonTimer=1.5}}}

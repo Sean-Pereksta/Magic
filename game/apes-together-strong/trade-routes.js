@@ -25,7 +25,7 @@ function reserves(g,s){
   wood:Math.max(s.tradeTimber||20,s.essentialWoodReserve||0,req?.wood||0)
  };
  for(const k of materials)held[k]=Math.max(3,(plan?.cost[k]||0)*2);
- for(const k of keys)held[k]=Math.max(held[k],amount(s.tradeGoals?.[k]));
+ for(const k of keys)held[k]=Math.max(held[k],amount(s.tradeGoals?.[k]),amount(s.stockpile?.[k]));
  return held;
 }
 function goals(g,s){
@@ -35,7 +35,7 @@ function goals(g,s){
   const standard=k==='food'?Math.max(30,s.population*3):k==='wood'?60:(recipe?.cost[k]||0)*3;
   // Keep spare local material without ordering three of every mineral
   // for a founding lodge. Only a recipe or explicit goal requests imports.
-  if(materials.includes(k))target[k]=Math.max(s.tradeGoals?.[k]||0,standard);
+  if(materials.includes(k))target[k]=Math.max(s.tradeGoals?.[k]||0,s.stockpile?.[k]||0,standard);
   else if(s.tradeGoals?.[k]==null)target[k]=Math.max(target[k],standard);
   target[k]=Math.min(target[k],cap(g,s,k));
  }
@@ -77,9 +77,10 @@ function links(s){
  return [...list,s.regularTrade];
 }
 function trip(s,r){return s.kingdomMissions?.find(m=>active(m)&&m.routeId===r.id)}
-function routes(g){
+function routes(g,includeNetwork=false){
  const out=[];
- for(const source of g.settlements)for(const route of links(source)){
+ const list=source=>includeNetwork&&source.supplyRoute&&trip(source,source.supplyRoute)?[...links(source),source.supplyRoute]:links(source);
+ for(const source of g.settlements)for(const route of list(source)){
   const target=g.settlement(route.targetId);if(!target)continue;
   const mission=trip(source,route),carrier=mission?.members.map(id=>g.apesById.get(id)).find(a=>a?.hp>0&&a.kingdomMission?.id===mission.id);
   out.push({source,target,route,mission,carrier});
@@ -109,7 +110,7 @@ function cargo(g,s,t,r){
  const limit={food:s.specialization==='supply'?60:40,wood:24,iron:12,resin:12,crystal:12};
  // Opposing automatic routes must never shuttle the same goods back and forth.
  const reciprocal=links(t).some(other=>!other.paused&&other.targetId===s.id);
- const keep=reciprocal?goals(g,s):base;
+ const keep=reciprocal||r.network?goals(g,s):base;
  const load={};
  let best=-1;
  for(const k of keys){
@@ -206,8 +207,9 @@ function turn(g,m,actors,reason){
   g.navigation.resetActor?.(a);
  }
 }
+function missionRoute(s,m){return s.supplyRoute?.id===m.routeId?s.supplyRoute:links(s).find(x=>x.id===m.routeId)}
 function inspect(g,s,m,actors){
- const r=links(s).find(x=>x.id===m.routeId);
+ const r=missionRoute(s,m);
  if(!actors.length){
   if(r){r.last='Carriers lost or recalled';r.status=r.last;r.risk=true}
   return;
@@ -244,7 +246,7 @@ function inspect(g,s,m,actors){
 // Native mission handling changes the destination to home after unloading.
 // Aborted trips use that same leg, and credit nothing until they reach home.
 function unload(g,s,m,actors,t){
- const r=links(s).find(x=>x.id===m.routeId),ratio=actors.length/(m.loadedCount||m.members.length);
+ const r=missionRoute(s,m),ratio=actors.length/(m.loadedCount||m.members.length);
  const load={...m.cargo},delivered={},left={};
  if(m.regaliaCargo){load[m.regaliaCargo.material]=m.regaliaCargo.amount;delete m.regaliaCargo}
  for(const [k,n] of Object.entries(load)){
@@ -396,5 +398,5 @@ if(window.ATSRenderer){
   return result;
  };
 }
-window.ATSTrade={panel,needs,routes,goals,setGoals,reserves,connect,remove,service,send,inspect,unload};
+window.ATSTrade={panel,needs,routes,goals,setGoals,reserves,connect,remove,service,send,inspect,unload,read,cap,incoming,turn,goods};
 })();

@@ -35,6 +35,7 @@ function portrait(a){
  canvas.width=canvas.height=128;
  canvas.setAttribute('aria-hidden','true');
  const sheet=ATSOutfitArt.marchFor(a);
+ if(!sheet.startsWith('armor-')&&window.ATSProvinceArt?.portrait(canvas.getContext('2d'),a.species,64,64,60))return canvas;
  const frame=ATSVisualAssets.manifest.characters.frames[sheet]['0:0'];
  const paint=image=>{
   if(!image)return;

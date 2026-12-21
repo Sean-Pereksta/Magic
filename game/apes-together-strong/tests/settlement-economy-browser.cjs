@@ -19,10 +19,14 @@ const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
    g.makeApe(0,10,'settled',s.id);g.refreshSettlements();g.colonies.init(s);s.attack=true;window.economyHome=s;
   });
   if(mobile)await press('#mobileSettlementButton');else await page.keyboard.press('b');
-  await page.waitForFunction(()=>ATS.screen==='build');assert.equal(await page.locator('#resourceExpeditions').isVisible(),true);
+  await page.waitForFunction(()=>ATS.screen==='build');
+  const section=name=>page.locator('#buildResources .vc-nav').getByRole('button',{name,exact:true}).click();
+  await section('Gather');
+  assert.equal(await page.locator('#resourceExpeditions').isVisible(),true);
   await page.locator('#expeditionFoodRange').selectOption('extended');await page.locator('#expeditionWoodRange').selectOption('frontier');await page.locator('#expeditionPriority').selectOption('wood');
   assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(economyHome.expeditionSettings))),{foodRange:'extended',woodRange:'frontier',priority:'wood'});
   assert.match(await page.locator('#expeditionSummary').innerText(),/parties.*available adults/);
+  await section('Build');
   const options=await page.evaluate(()=>ATS.game.colonies.catalog(economyHome).filter(e=>e.available&&!e.blueprint).map(e=>({kind:e.kind,cost:e.cost})));
   let spentWood=0,spentFood=0,count=0;
   for(const option of options){
@@ -42,6 +46,7 @@ const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
   });
   assert.deepEqual(restored,{settings:{foodRange:'extended',woodRange:'frontier',priority:'wood'},projects:count,wood:100000-spentWood,food:100000-spentFood});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await section('Gather');
   await page.locator('#expeditionFoodRange').scrollIntoViewIfNeeded();
   if(process.env.QA_ARTIFACT_DIR){fs.mkdirSync(process.env.QA_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.QA_ARTIFACT_DIR,mobile?'economy-council-touch.png':'economy-council-desktop.png')})}
   assert.deepEqual(errors,[]);await page.close();

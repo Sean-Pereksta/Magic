@@ -555,7 +555,7 @@
         "single"
       ],
       "featured": false,
-      "description": "Lead a living ape horde through a procedural night world. Rescue captives, evade human search parties, flank special forces and grow woodland settlements.",
+      "description": "Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",
       "tier": "flagship",
       "actions": [
         {
@@ -572,9 +572,9 @@
         "type": "static",
         "root": "packs/apestogetherstrong",
         "entry": "game/apes-together-strong.html",
-        "bytes": 97536724,
-        "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-        "digest": "87e464bc1b7fdfe62655969100e19463a74d6620d8110b19a1cce60ec03223da"
+        "bytes": 104360310,
+        "version": "5636fd5da5d665c9b1dec633993023ce3c481fe0",
+        "digest": "d2b83e414b23d826abe3a79aeff80dd5951fb24c9726b7ac82bf1c9620d7ee92"
       }
     },
     {

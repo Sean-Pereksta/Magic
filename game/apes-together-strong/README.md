@@ -6,7 +6,8 @@ Grow a village to 100 residents, then tap the crown or press **Shift+M**.
 From the field, the map runs live. Tap **Live** to pause, then **Paused**
 to continue. Space does the same when the map has focus. Opening from the
 council starts paused. The game pauses if the King takes damage in Ruler View
-or the tab loses focus. Select **Field** to return to the King.
+or the tab loses focus. Select the crowned home button to return to the King.
+Open **Orders** from the province map to reveal the command panel.
 
 Each tiny formation represents a field force. Its position follows the actual
 members, its banner matches its color, and the label gives the full count.
@@ -23,10 +24,49 @@ tag button to hide labels. Tap an army on the expanded map to open its orders.
 - **Forces** lets you name, split, merge and command groups independently.
   Choose a force before issuing an order or recalling it in the field.
 - **Threats** shows discovered human sites and lets you send a force to
-  a specific objective.
+  a specific objective. Select the destination gate to approach along the
+  outside of the city. **Watch Raid** follows the actual force. For a direct
+  assault select a wall and choose **Breach this wall**. Timber patches mark
+  weak points. **Scale this wall** sends only the available gibbons,
+  capuchins and chimpanzees up a climbable section. Other troops keep their
+  current orders. An army that is already inside can fight through the streets.
 
-Each additional village with 100 residents increases the population ceiling
-by 250, up to 2,000. Mobilizing residents preserves capacity. Large campaigns
+Scroll or pinch in the field to zoom from 0.38× to 2.6×. The closest view
+shows the hands bracing, reaching and pulling over the parapet.
+
+### Reinforcements and motor pools
+
+Larger cities generate on new sites. Cities that already exist in a save
+keep their streets, walls and breaches. New motor pools hold parked vehicles.
+A sustained alert sends the available vehicles out in sequence. Destroying a
+parked vehicle denies that reinforcement. Cutting power and targeting supply
+buildings also limit how many defenders can deploy. At military installations,
+watch the vehicle gate during a sortie. A group can rush the opening.
+
+Foliage parts around moving units in each region. The river keeps a clear
+bank around tree trunks. The three founding Kings have individual, jointed
+walks. Faces, fur patterns and helmet crests stay with each follower and
+leave the equipment properties unchanged. See [Directional characters](MARCH-ART.md)
+for the sprite and contact data.
+
+### Portable 2D build
+
+Run `node build.cjs` in this directory to rebuild the repository page.
+For a single file with the optional high-resolution frontier sets included,
+run `node build.cjs --offline path/to/Apes-Together-Strong.html` with an
+existing destination directory. The portable file exceeds the GitHub file size
+limit. Keep it outside the repository. Append `--check` to either command
+to compare the page with its current sources.
+
+The region artwork, buildings, emblems, people and equipment supporting this
+pass are documented in [the art prompt set](assets/visual/province/prompts.json).
+After changing a march or frontier sheet, run `node tools/measure-contacts.cjs`
+with Sharp available, then rebuild. The contact data aligns hands, soles
+and shadows between full and compact sheets.
+
+Each additional village with 100 residents adds 250 places up to 2,000.
+Link six to nine mature villages to reach 2,250–3,000 places. Mobilizing
+residents preserves capacity. Large campaigns
 use IndexedDB when they outgrow browser local storage. See
 [FRAME-BUDGET.md](FRAME-BUDGET.md) for measured limits on large recalls.
 
@@ -177,7 +217,8 @@ Visit a living main hut and press **B** (or Build) to commission expansion:
 - All affordable housing and facilities are available at every rank.
   Commissions have no building-count, queue, population or district-radius cap.
   Family huts, longhouses and canopy halls house 10, 24 and 40 residents.
-  Additional mature settlements raise kingdom capacity up to 2,000 apes.
+  Additional mature settlements raise capacity to 2,000 apes. A shared supply
+  network of six to nine mature villages raises this to 2,250–3,000.
 - Nursery groves and rally groves add birth-rate bonuses; orchards produce
   food. Every completed building accelerates growth. Completed homes plus
   the lodge's six places set local capacity within the current kingdom limit.
@@ -675,7 +716,9 @@ of an unreliable universal wall-clock threshold.
 
 The kingdom starts with room for 1,000 living apes. Each additional settlement
 after the first with at least 100 residents adds 250 places, up to 2,000 with
-five mature settlements. The census counts towns that meet the threshold at
+five mature settlements. Connecting six to nine mature villages in the same
+active supply network adds 250 more places at each stage, reaching 3,000.
+The census counts towns that meet the threshold at
 the same time. The largest count persists in saves, so a recall or lost town
 preserves earned capacity. `game.populationLimit` includes followers,
 residents, scouts and young. With the initial limit, opening a cage at 985
@@ -1144,3 +1187,44 @@ Settlement opens existing founding, scouts, finder, map/management, and optional
 Pointer ownership isolates the joystick and Strike from world gestures. Pending holds cancel on movement, extra touches, screen changes, blur, death, cancellation, or resize. A canceled world touch cannot click through into a newly opened menu. Wheel DOM updates occur only on opening or selection changes, not per simulation tick.
 
 Validation: `node game/apes-together-strong/tests/mobile-commands-browser.cjs` requires Playwright/Chromium (`CHROMIUM_PATH` can override the executable). It sends real touchscreen events to the source app and checks command dispatch, hold variants, cancellation, control isolation, normal targeting, edge placement, pinch, context range, and the existing settlement menu. `node game/apes-together-strong/tests/horde-commands-browser.cjs --source` checks existing Q/R/T keyboard and on-demand button behavior.
+
+## Village construction and delegation
+
+Press **B** at a main hut to commission a structure or **M** to choose a
+village remotely. Both councils pause the world while you plan. The building
+cards show what will appear in the settlement, its cost, and the queue count.
+Press **Shift+M** for Province View after a village reaches 100 residents.
+
+- **Stockpile** sets a local minimum for food, timber, iron, resin and crystal.
+  Enter quantities or use a capacity preset, then save the order. Zero releases
+  a target. A reserve changes worker priorities and trade demand. It protects
+  resources from routine building, training, the automatic forge and exports.
+  Meals, family growth, medical care, emergency repairs and explicit player
+  purchases can still draw on the stores. A reserve equal to full capacity can
+  stall automatic construction or production until you reduce it.
+- **Network** links all currently inhabited villages in one order, including
+  small outposts. A new village can join later. Link a province to run a
+  separate network under its Arch Governor. Supply runs check for actual
+  surpluses, shortages, cargo in transit, free carriers and hostile patrols.
+  Pausing stops new network deliveries. Recall a traveling caravan separately.
+  The **Trade** tab retains manual routes, escorts and per-route pauses.
+- **Governor** appoints an eligible resident and chooses a village priority.
+  **Raids** adds permission for public works, independent of military authority.
+  The governor may add a garden, workshop, storage, lookout or cooking fire
+  after covering committed timber and reserves.
+- **Ask first** keeps approval with the player. **Cautious raids** and
+  **Bold raids** let the governor choose a scouted depot, signal or rescue
+  target within reach. Set a preferred objective or use Best opportunity.
+  Cautious parties avoid cities and alarms. They retreat at 62% readiness,
+  bold parties at 40%. A home alarm recalls either. Authority belongs to the
+  appointed governor and must be granted again to a replacement.
+- A party can grow to 24 local residents or 48 under a regional charter.
+  A governor who leads in person takes one additional place, carries rations,
+  and risks injury. Every contributing village keeps at least half its guards.
+  Use **Frontier** for named parties, destinations and custom return rules.
+  **Watch raid** on the Raids tab resumes play in Province View and follows
+  the actual captain. **Orders** lets you recall the party there.
+
+Run `node --test tests/village-orders.test.cjs` for economics, capacity, save
+and leadership checks. Run `node tests/village-orders-browser.cjs` for desktop
+and touch navigation, orders, caravan recall and live governor tracking.

@@ -100,7 +100,7 @@ function imports(g,s,plan){
       if(other===s||other.attack||!other.population||other.forge?.share===false||!other.forge?.stock[material])continue;
       if(survey(g.world,other.x,other.y).material!==material)continue;
       const f=other.forge,local=plans[f.order?.id||f.policy];
-      const spare=f.stock[material]-Math.max(3,(local?.cost[material]||0)*2,other.tradeGoals?.[material]||0);
+      const spare=f.stock[material]-Math.max(3,(local?.cost[material]||0)*2,other.tradeGoals?.[material]||0,other.stockpile?.[material]||0);
       const amount=Math.min(18,shortage,spare);
       if(amount<=0||best&&distance(other,s)>=distance(best,s))continue;
       if(g.kingdom.available(other).filter(a=>a.job!=='workshop'&&!a.towerId&&!a.expeditionCargo).length<2)continue;
@@ -183,11 +183,14 @@ function tick(g,s){
   if(governor&&f.policy&&!plan.item&&now>=(f.nextImport||0)){
     imports(g,s,plan);f.nextImport=now+20;
   }
-  const missing=Object.entries(plan.cost).filter(([key,n])=>f.stock[key]<n)
-    .map(([key,n])=>(n-f.stock[key])+' '+key);
   const cost=plan.item||price(ape||{}),automatic=!f.order;
-  const woodReserve=automatic?Math.max(20,s.essentialWoodReserve||0):0;
-  const foodReserve=automatic?s.population*(s.realmReserve||1.5):0;
+  const missing=[];
+  for(const [key,n] of Object.entries(plan.cost)){
+    const need=n+(automatic?s.stockpile?.[key]||0:0)-f.stock[key];
+    if(need>0)missing.push(need+' '+key);
+  }
+  const woodReserve=automatic?Math.max(20,s.essentialWoodReserve||0,s.stockpile?.wood||0):0;
+  const foodReserve=automatic?Math.max(s.population*(s.realmReserve||1.5),s.stockpile?.food||0):0;
   if(s.wood<cost.wood+woodReserve)missing.push('timber');
   if(s.food<cost.food+foodReserve)missing.push('food');
   if(missing.length){f.status='Waiting for '+missing.join(', ')+'.';return}

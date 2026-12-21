@@ -25,11 +25,11 @@ test('entry forms district teams, then commits finite relief and guard squads wi
  }
 });
 test('field apes also trigger entry, captives do not, and a quiet city stands down without resetting its roster',()=>{
- const {g,s,tick}=setup();g.king.x+=710;
+ const {g,s,tick}=setup();g.king.x+=s.footprintX+90;
  const a=g.makeApe(s.x,s.y,'hold');a.captive=true;g.apeGrid.rebuild([a],g.king);
  tick(1);assert.equal(s.cityResponse.stage,0);a.captive=false;
  tick(2);tick(6);assert.equal(s.cityResponse.stage,1);const n=s.cityResponse.remaining;
- a.x+=800;g.apeGrid.rebuild([a],g.king);tick(19);assert.equal(s.cityResponse.stage,0);
+ a.x+=s.footprintX+90;g.apeGrid.rebuild([a],g.king);tick(19);assert.equal(s.cityResponse.stage,0);
  g.king.x=s.x;tick(22);assert.equal(s.cityResponse.stage,1);assert.equal(s.cityResponse.remaining,n);
  s.cleared=true;tick(60);assert.equal(s.cityResponse.stage,0);assert.equal(g._cityAlert,null);
 });
@@ -48,4 +48,13 @@ test('save restoration preserves stage, reserve debit, timers and district team 
  assert.equal(city.cityResponse.stage,2);assert.equal(city.cityResponse.remaining,remaining);
  assert.equal(city.cityResponse.nextWave,s.cityResponse.nextWave);
  assert.ok(h.humans.some(a=>a.siteId===s.id&&a.cityTeam==='Relief'));
+});
+
+test('crossing the expanded residential perimeter alerts the watch, even outside the former core',()=>{
+ const {g,s,tick}=setup(),east=s.objects.map(id=>g.world.objects.get(id)).find(o=>o.cityCurtain&&o.x===s.x+s.footprintX);
+ assert.ok(east&&s.footprintX>710);
+ g.king.x=east.x+34;g.king.y=s.y;
+ tick(1);assert.equal(s.cityResponse.stage,0);
+ g.king.x=east.x-34;
+ tick(2);assert.equal(s.cityResponse.stage,1);
 });

@@ -41,33 +41,36 @@ function routePoint(g,a,target,stop,label,speed=1) {
  if(distance(a,target)<=stop)return {...point(a),speed:0,activity:label};
  return {...point(target),speed:(a.speed||90)*speed,activity:label};
 }
-function inventory(g,s,override) {
+function inventory(g,s,override,lead=false) {
  const residents=g.settlementMembers.get(s.id)||[];
  const standing = residents.filter(a=>alive(a)&&a.state==='settled'&&guarded(a));
  const guardsHome=standing.filter(a=>atHome(a)&&!a.armyOrder&&!a.divisionId&&distance(a,s)<(s.radius||100)+120).length;
  const minReserve=Math.ceil(standing.length/2);
  const reserve=Math.max(minReserve,override??s.frontierGuardReserve??0);
- const spare=Math.max(0,guardsHome-reserve);
+ const chief=lead&&g.apesById.get(s.governorId);
+ const escort=chief&&guarded(chief)?1:0;
+ const spare=Math.max(0,guardsHome-reserve-escort);
  const candidates=residents.filter(a=>free(a)&&a.id!==s.governorId&&a.id!==s.archDeputyId&&a.id!==s.leadershipCourse?.id&&!a.champion&&
   !['cook','caretaker','gardener','workshop'].includes(a.job)&&!(a.job==='builder'&&s.projects?.some(p=>!p.done))&&
   distance(a,s)<(s.radius||100)+120).sort((a,b)=>Number(guarded(a))-Number(guarded(b))||
    (b.trainingLevel||0)-(a.trainingLevel||0)||String(a.id).localeCompare(String(b.id)));
- const available=Math.min(12,candidates.filter(a=>!guarded(a)).length+Math.min(spare,candidates.filter(guarded).length));
+ const limit=Math.min(24,12+Math.floor((s.population||0)/10));
+ const available=Math.min(limit,candidates.filter(a=>!guarded(a)).length+Math.min(spare,candidates.filter(guarded).length));
  return {guardsHome,minReserve,reserve,spare,candidates,available};
 }
-function levy(g,s,includeAllies,override) {
+function levy(g,s,includeAllies,override,lead=false) {
  const region=s.archGovernorId!=null&&s.archGovernorId===s.governorId?window.ATSRegions?.members(g,s)||[]:[];
- const local=inventory(g,s,override),lists=[{home:s,x:local,limit:local.available}];
+ const local=inventory(g,s,override,lead),lists=[{home:s,x:local,limit:local.available}];
  if(includeAllies)for(const home of region)if(home!==s&&!alarm(g,home)){
   const x=inventory(g,home);
-  lists.push({home,x,limit:Math.min(10,x.available,Math.floor(x.candidates.length/4))});
+  lists.push({home,x,limit:Math.min(16,x.available,Math.floor(x.candidates.length/4))});
  }
  const candidates=[];
  // Interleave donors so an automatic regional party actually represents more than one village.
  const longest=lists.reduce((v,l)=>Math.max(v,l.x.candidates.length),0);
  for(let i=0;i<longest;i++)for(const l of lists)if(l.limit&&l.x.candidates[i])candidates.push(l.x.candidates[i]);
  return {local,lists,candidates,regionalAvailable:region.length>1,
-  available:Math.min(12,lists.reduce((n,l)=>n+l.limit,0))};
+  available:Math.min(includeAllies?48:24,lists.reduce((n,l)=>n+l.limit,0))};
 }
 function setReserve(g,s,n) {
  if(!Number.isSafeInteger(n)||n<0||n>1000)return fail('Choose a guard reserve from 0 to 1,000.');
@@ -112,7 +115,7 @@ function targets(g,s) {
  return landmarks.concat(sites).filter(t=>t.kinds.length);
 }
 function options(g,s,settings={}) {
- const pool=levy(g,s,settings.includeAllies),x=pool.local;
+ const pool=levy(g,s,settings.includeAllies,settings.reserve,settings.lead),x=pool.local;
  return {objectives,targets:targets(g,s),available:pool.available,guardsHome:x.guardsHome,minReserve:x.minReserve,reserve:x.reserve,
   regionalAvailable:pool.regionalAvailable,guardLimits:pool.lists.map(l=>({villageId:l.home.id,spare:l.x.spare,maxMembers:l.limit})),
   candidates:pool.candidates.map(a=>({id:a.id,label:label(a)+(settings.includeAllies?' · '+g.settlement(a.settlementId).name:''),
@@ -130,7 +133,12 @@ function send(g,s,order={}) {
  if(!dest)return fail('This objective is no longer available at that destination.');
  if(g.settlements.some(home=>stages(home).some(p=>p.targetId===dest.id&&!['return','debrief'].includes(p.phase))))return fail('A party already has this destination.');
  if(order.reserve!=null&&(!Number.isSafeInteger(order.reserve)||order.reserve<0||order.reserve>1000))return fail('Choose a valid guard reserve.');
- const x=levy(g,s,order.includeAllies,order.reserve);
+ const leading=order.lead===true;
+ if(leading&&(!free(chief)||chief.settlementId!==s.id||distance(chief,s)>(s.radius||100)+120))
+  return fail('Wait for the governor to be free and at home.');
+ const x=levy(g,s,order.includeAllies,order.reserve,leading);
+ if(leading&&x.local.guardsHome-(guarded(chief)?1:0)<x.local.reserve)
+  return fail('The governor is needed for home defense.');
  if(order.includeAllies&&!x.regionalAvailable)return fail('The regional charter is no longer active. Choose local residents.');
  const count=order.memberIds?.length??order.count??Math.min(4,x.available);
  if(!Number.isInteger(count)||count<1||count>x.available)return fail('Choose from 1 to '+x.available+' available residents while keeping the home reserve.');
@@ -150,11 +158,13 @@ function send(g,s,order={}) {
    budget.limit--;if(guarded(a))budget.spare--;return true;
   }).slice(0,count);
  }
+ if(members.length!==count)return fail('The selected party would leave too few guards.');
  if(captain&&!members.includes(captain))return fail('The selected captain is needed for home defense.');
  for(const l of x.lists){
   const selected=members.filter(a=>a.settlementId===l.home.id);
   if(selected.length>l.limit||selected.filter(guarded).length>l.x.spare)return fail(l.home.name+' must keep its home reserve.');
  }
+ if(leading)members.unshift(chief);
  const maxAway=order.maxAway??Math.min(900,120+Math.round((dest.dist||650)/10));
  const readiness=order.readiness??.25;
  if(!Number.isFinite(maxAway)||maxAway<30||maxAway>3600||!Number.isFinite(readiness)||readiness<0||readiness>1)
@@ -162,13 +172,15 @@ function send(g,s,order={}) {
  const packs=new Map();
  for(const l of x.lists){
   const group=members.filter(a=>a.settlementId===l.home.id);if(!group.length)continue;
-  const rations=Math.min(group.length*Math.ceil(maxAway/90),Math.max(0,Math.floor(l.home.food-(l.home.population||0)*.5)));
+  const floor=order.delegated?Math.max(l.home.stockpile?.food||0,(l.home.population||0)*Math.max(2,l.home.realmReserve||0),l.home.tradeGoals?.food||0):(l.home.population||0)*.5;
+  const rations=Math.min(group.length*Math.ceil(maxAway/90),Math.max(0,Math.floor(l.home.food-floor)));
   if(rations<group.length)return fail(l.home.name+' needs one travel ration per member above its food reserve.');
   group.forEach((a,i)=>packs.set(a.id,Math.floor(rations/group.length)+(i<rations%group.length?1:0)));
  }
- const lead=captain||members[0],id='frontier-party-'+g.nextId++;
+ const lead=leading?chief:captain||members[0],id='frontier-party-'+g.nextId++;
  const p={id,kind:order.kind,targetId:dest.id,label:rules[order.kind].label+' · '+dest.label,phase:'rally',since:g.time,
   members:members.map(a=>a.id),captain:lead.id,captainName:label(lead),governor:chief.id,created:g.time,
+  led:leading,delegated:!!order.delegated,lieutenant:leading?(captain||members[1]).id:null,
   maxAway,readiness,post:point(orderPost(s)),worked:0,regional:members.some(a=>a.settlementId!==s.id),
   musterLimit:Math.max(45,...members.map(a=>distance(a,s)/25+30))};
  const landmarkTarget=landmark(s,p);
@@ -178,7 +190,7 @@ function send(g,s,order={}) {
  members.forEach((a,slot)=>{
   const home=g.settlement(a.settlementId),rations=packs.get(a.id);
   home.food-=rations;home._jobsAt=home._staffAt=home._garrisonAt=0;
-  a.kingdomMission={kind:'frontier-party',sourceId:home.id,commandId:s.id,id,slot,oldJob:a.job,rations};
+  a.kingdomMission={kind:'frontier-party',sourceId:home.id,commandId:s.id,id,slot,oldJob:a.job,rations,leader:leading&&a===chief};
   a.job='party';reset(g,a);
  });
  reset(g,chief);s._jobsAt=s._staffAt=s._garrisonAt=0;
@@ -292,7 +304,11 @@ function finish(g,s,p){
  const count=p.returned||0,reward=[p.food&&p.food+' food',p.wood&&p.wood+' timber',p.units&&p.units+' '+p.material,
   p.freed&&p.freed+' freed'].filter(Boolean).join(', ');
  const reason=(p.reason||'Party returned')+' · '+count+'/'+p.members.length+' returned'+(reward?' · '+reward:'');
- const history=s.frontierPartyHistory??=[];history.unshift({label:p.label,reason,time:g.time});history.length=Math.min(history.length,6);
+ if(p.led&&p.earned&&count>0){
+  const leader=g.apesById.get(p.governor);
+  if(alive(leader))leader.ledVictories=(leader.ledVictories||0)+1;
+ }
+ const history=s.frontierPartyHistory??=[];history.unshift({label:p.label,reason,time:g.time,captain:p.captainName,led:p.led,delegated:p.delegated});history.length=Math.min(history.length,6);
  s.frontierParties=stages(s).filter(m=>m!==p);s._jobsAt=s._staffAt=s._garrisonAt=0;
 }
 function tick(g,s) {
@@ -314,7 +330,9 @@ function tick(g,s) {
   if(warning||p.regional&&Array.from(homes.values()).some(home=>home&&alarm(g,home)))returnOrder(g,p,'Home village alarm');
   if(p.regional&&p.phase!=='return'&&Array.from(homes.values()).some(home=>!window.ATSRegions?.members(g,s)?.includes(home)))
    returnOrder(g,p,'Regional charter changed');
-  if(ordered(p)&&(!alive(chief)||chief.id!==p.governor||chief.kingdomMission||chief.armyOrder||chief.divisionId))returnOrder(g,p,'Governor unavailable');
+  if(ordered(p)&&(!alive(chief)||chief.id!==p.governor||chief.kingdomMission&&!(p.led&&owns(chief,p))||chief.armyOrder||chief.divisionId))returnOrder(g,p,'Governor unavailable');
+  if(p.led&&(!alive(chief)||chief.id!==p.governor||!owns(chief,p)))returnOrder(g,p,'Governor unavailable');
+  if(p.delegated&&p.led&&chief?.hp<chief?.maxHp*.42)returnOrder(g,p,'Wounded governor');
   if(!ordered(p)&&p.phase!=='return'){
    if(g.time>=(p.nextMeal??Infinity)){
     p.nextMeal=g.time+90;
@@ -338,7 +356,7 @@ function tick(g,s) {
     if(elapsed>p.musterLimit)returnOrder(g,p,'Regional muster route blocked');
    }else if(distance(chief,p.post)<30||elapsed>=2.2){gesture(g,chief,destination(g,s,p)||lead,'signal');change(p,'signal',g);}
   }else if(p.phase==='signal'){
-   if(elapsed>=.5){gesture(g,lead,chief,'ack');change(p,'ack',g);}
+   if(elapsed>=.5){gesture(g,actors.find(a=>a.id===p.lieutenant)||lead,chief,'ack');change(p,'ack',g);}
   }else if(p.phase==='ack'){
    if(elapsed>=.35){
     change(p,'travel',g);p.departed=g.time;p.nextMeal=g.time+90;
@@ -369,7 +387,7 @@ K.travelTarget=function(a){
  const g=this.game,s=g.settlement(m.commandId??m.sourceId),p=s&&stages(s).find(item=>item.id===m.id);
  if(!p){release(g,a);return null;}
  a.navCohort=p.id+(p.phase==='return'?'/home/'+m.sourceId:p.phase==='rally'&&p.regional?'/muster/'+m.sourceId:'/out');
- const target=goal(g,s,p,a),angle=(m.slot%6)*Math.PI/3,spread=p.phase==='work'?3:12;
+ const target=goal(g,s,p,a),angle=m.slot*2.39996323,spread=p.phase==='work'?3:p.led&&m.slot===0?0:Math.min(ordered(p)?56:40,10+Math.sqrt(m.slot)*5);
  return routePoint(g,a,{x:target.x+Math.cos(angle)*spread,y:target.y+Math.sin(angle)*spread},6,phaseNames[p.phase]);
 };
 const C=ATSSettlements.prototype,oldActivity=C.activityTarget;
@@ -425,5 +443,5 @@ if(window.ATSRenderer){
   }
  };
 }
-window.ATSFrontierGovernance={options,send,recall,setReserve,tick};
+window.ATSFrontierGovernance={options,send,recall,setReserve,tick,levy,targets,alarm};
 })();

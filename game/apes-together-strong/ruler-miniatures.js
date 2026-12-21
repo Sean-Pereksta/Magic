@@ -27,6 +27,7 @@ function standard(c,pin,x,y,phase){
   polygon(c,[-6,-8,6,-8,6,1,-6,1],'#b27a3c',ink,1.5);
   c.fillStyle=color;c.fillRect(-1,-8,2,9);c.fillRect(-6,-6,12,1);c.restore();return;
  }
+ if(window.ATSStandards){ATSStandards.pole(c,0,8,22,17,10,color,1,phase);c.restore();return}
  c.fillStyle=ink;c.fillRect(-1.5,-11,3,19);c.fillStyle='#ffdc97';c.fillRect(-.6,-11,1.2,18);
  polygon(c,[0,-10,6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave,0,-2],color,ink,1.5);
  polygon(c,[6,-10+wave,14,-10-wave,11,-6,14,-2-wave,6,-2+wave],'#12273336');
@@ -127,7 +128,7 @@ class Miniatures {
   canvas=document.createElement('canvas');canvas.width=canvas.height=48;
   const c=canvas.getContext('2d');
   c.imageSmoothingQuality='high';c.shadowColor='#ffe5abce';c.shadowOffsetY=-1.4;
-  c.drawImage(image,f.x,f.y,f.w,f.h,24-48*f.anchorX/f.w,43-48*f.anchorY/f.h,48,48);
+  c.drawImage(image,f.x,f.y,f.w,f.h,24-48*f.anchorX/f.w,43-48*(f.floor??f.anchorY)/f.h,48,48);
   c.shadowColor='transparent';c.globalCompositeOperation='source-atop';c.fillStyle='#ffead416';c.fillRect(0,0,48,48);
   if(this.frames.size>=384)this.frames.delete(this.frames.keys().next().value);
   this.frames.set(key,canvas);return canvas;
@@ -139,7 +140,16 @@ class Miniatures {
   const king=kind==='king',small=zoom<.09,close=zoom>.28;
   const list=members(pin,g,Math.min(close?9:small?4:6,Math.ceil(Math.sqrt(p.count||9))));
   if(!list.length)return false;
-  const m=this.track(pin,g.time),dir=(m.sector%8+8)%8;
+  // The portrait belongs to a surviving roster member. At close zoom
+  // the original directional marches and their equipment take over.
+  if(kind==='host'&&zoom<.61&&window.ATSProvinceArt){
+   const member=list[0],radius=pin.compact?17:24;
+   if(ATSProvinceArt.portrait(c,member.species,pin.x,pin.y,radius,selected)){
+    pin.gap=radius+19;return true;
+   }
+  }
+  const movement=this.track(pin,g.time),m={...movement,angle:movement.angle+(pin.bearing||0)};
+  const dir=(Math.round(m.angle*8/TAU)%8+8)%8;
   const motion=!window.ATS?.renderer?.reducedMotion,marching=motion&&g.time-m.last<.18;
   const size=(17+clamp(zoom*21,0,10))*(king?1.4:kind==='convoy'?.82:1);
   const slots=arrange(list,p.formation,m.angle,size);

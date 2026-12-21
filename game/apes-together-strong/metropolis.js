@@ -61,13 +61,27 @@ R.drawSettlement=function(c,s){
  if(s.lodge?.hp===0)return this.drawRubble(c,s.lodge);
  const t=level(s),old=s.expansionLevel>=2?2:s.expansionLevel>=1||s.level>=3?1:0;
  const w=t?152+t*14:[102,148,175][old],h=w;
- if(!(t&&paint(c,(t-1)*5,0,16,w,h))&&!existing(c,['hut','lodge','warLodge'][old],0,6,w,h))return lodge.call(this,c,s);
+ const main=t?'centre':['hut','lodge','warLodge'][old];
+ const core=window.ATSProvinceArt?.home(c,main,0,6,w,h,t,Math.floor(s.x+s.y),this);
+ if(!core&&!(t&&paint(c,(t-1)*5,0,16,w,h))&&!existing(c,['hut','lodge','warLodge'][old],0,6,w,h))return lodge.call(this,c,s);
  condition(this,c,s.lodge,w,h);
  if(s.population){
   const f=this.reducedMotion?1:1+.045*Math.sin(this.time*8);
-  paint(c,23,0,25,31,34*f);
-  if(this.detailLevel<3)this.glow(c,0,13,22,'238,157,67',.15);
-  if(s.food>0)paint(c,16,-w*.31,20,Math.min(48,20+Math.sqrt(s.food)),37);
+  const fx=core?w*.35:0;
+  paint(c,23,fx,25,31,34*f);
+  if(core&&this.detailLevel<2&&!this.reducedMotion){
+   const time=this.time;
+   c.save();
+   for(let i=0;i<4;i++){
+    const age=(time*.38+i*.25)%1;
+    c.globalAlpha=.23*(1-age);
+    c.fillStyle=i%2?'#d6d3c4':'#ede1c5';
+    c.beginPath();c.ellipse(fx+age*9+Math.sin(time*2+i)*3,7-age*36,2+age*5,4+age*7,0,0,Math.PI*2);c.fill();
+   }
+   c.restore();
+  }
+  if(this.detailLevel<3)this.glow(c,fx,13,22,'238,157,67',.15);
+  if(s.food>0)paint(c,16,-w*.34,17,Math.min(36,15+Math.sqrt(s.food)),28);
   if(s.routeTo||s.kingdomMissions?.some(m=>m.kind==='supply'&&m.status==='traveling'))paint(c,24,-w*.55,17,62,55);
   const monument={tree:20,hall:21,idol:22}[s.monument];
   if(monument!=null)paint(c,monument,w*.52,28,85,104);
@@ -81,7 +95,8 @@ R.drawSettlement=function(c,s){
 };
 R.drawHut=function(c,o){
  const t=level(this.cityOwners?.get(o)),w=o.kind==='canopyHut'?116:o.kind==='longhouse'?101:80;
- if(!t||o.hp<=0||o.stage<4||!paint(c,(t-1)*5+1,0,10,w,w))return hut.call(this,c,o);
+ const variant=Math.abs(Math.round(o.x*13+o.y*23));
+ if(!t||o.hp<=0||o.stage<4||!(window.ATSProvinceArt?.home(c,o.kind||'hut',0,6,w,w,t,variant,this)||paint(c,(t-1)*5+1,0,10,w,w)))return hut.call(this,c,o);
  condition(this,c,o,w,w);
 };
 R.drawSettlementProp=function(c,o){
@@ -90,15 +105,18 @@ R.drawSettlementProp=function(c,o){
  if(o.hp<=0)return this.drawRubble(c,o);
  if(kind==='wood'||kind==='lumber'){
   const stock=s?.wood??30;
-  if(stock>0)paint(c,15,0,12,Math.min(80,32+Math.sqrt(stock)*2),60);
-  if(stock>200)paint(c,15,27,20,37,30);
+  const w=Math.min(69,42+Math.sqrt(stock));
+  if(stock>0&&!window.ATSProvinceArt?.home(c,kind,0,5,w,52,t,0,this))paint(c,15,0,12,w,52);
   return;
  }
- if(kind==='food'){if(!s||s.food>0)paint(c,16,0,12,65,55);return}
+ if(kind==='food'){
+  if((!s||s.food>0)&&!window.ATSProvinceArt?.home(c,kind,0,5,75,71,t,Math.floor(o.x+o.y),this))paint(c,16,0,12,65,55);
+  return;
+ }
  // A commissioned tower keeps its actual upgrade tier as the city grows.
  if(this.villageTowerFrame?.(o))return prop.call(this,c,o);
  const col={workShelter:2,workshop:2,storage:3,lookout:4,spearTower:4}[kind];
- if(!t||!col||!paint(c,(t-1)*5+col,0,12,95,col===4?145:97)){
+ if(!t||!col||!(window.ATSProvinceArt?.home(c,kind,0,6,95,col===4?145:97,t,Math.floor(o.x+o.y),this)||paint(c,(t-1)*5+col,0,12,95,col===4?145:97))){
   prop.call(this,c,o);
  }else{
   condition(this,c,o,95,col===4?145:97);
