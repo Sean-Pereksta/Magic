@@ -36,7 +36,9 @@ const browserName = 'Mouse';
 let view = '';
 let network, lobby, host, hostTimer, solo, state, playerId, previousFrame, battleTime, selected, cursor, audio;
 let touchAim = false;
-let aimTile = null;
+const wheel = $('move-wheel');
+let wheelPointer = null;
+let wheelDirection = null;
 let pendingBuild = null;
 let placementMessage = '';
 let placementMessageUntil = 0;
@@ -411,8 +413,8 @@ function settingsMarkup() {
     <label class="check"><input type="checkbox" id="reduced" ${settings.reduced ? 'checked' : ''}> Reduced motion</label>
     <label class="check"><input type="checkbox" id="follow" ${settings.follow ? 'checked' : ''}> Follow my mouse with the camera</label>
     <label class="check"><input type="checkbox" id="touch" ${settings.touch ? 'checked' : ''}> Touch controls</label>
-    <p>Move with WASD, the arrow keys or a tap on the floor. On Great Hunt maps, run into a friendly wall or building to climb over it. Tap a building and choose Climb to stay on top. Gates let you through without slowing down.</p>
-    <p>Choose a structure with 1–8 or the build menu, then click a tile or use the arrow keys to build on one of the four adjacent tiles. Press Esc to clear the selection. On touch, tap a tile and press Place.</p>
+    <p>Drag the movement wheel, tap the floor or use WASD or the arrow keys. On Great Hunt maps, run into a friendly wall or building to climb over it. Tap a building and choose Climb to stay on top. Gates let you through without slowing down.</p>
+    <p>Choose a structure with 1–8 or the build menu, then click a tile or use the arrow keys to build on one of the four adjacent tiles. Press Esc to clear the selection. On touch, swipe through the bottom row, select a building and tap each tile to build. Tap × to stop building.</p>
     <p>Defeat the Cat to win. His maximum health grows over time, and Menders or a break in combat can restore some of his health.</p>`;
 }
 
@@ -809,6 +811,7 @@ function finish(next) {
 }
 
 function leaveBattle() {
+  stopWalking();
   $('battle').classList.remove('final-moment');
   huntControls?.dispose();huntControls=null;fog=null;
   board.dispose?.();board=new Battlefield(canvas,$('minimap'));
@@ -832,46 +835,40 @@ function renderBuild(kit) {
   updateSelected();
 }
 
-function setBuildTray(open) {
-  $('build-toggle').setAttribute('aria-expanded', String(open));
-}
-
 function syncBattleLayout() {
   $('battle-overview').open = !mobileLayout.matches;
-  setBuildTray(false);
+  wheel.hidden = !settings.touch;
+  if (!mobileLayout.matches || !settings.touch) releaseWheel();
 }
 
 function resetPlacement() {
   selected = null;
   cursor = null;
-  aimTile = null;
   touchAim = false;
   pendingBuild = null;
   placementMessage = '';
   placementMessageUntil = 0;
   fieldTouch = null;
-  setBuildTray(false);
   updateSelected();
 }
 
 function finishPlacement() {
   resetPlacement();
-  if (mobileLayout.matches) $('build-toggle').focus({ preventScroll: true });
-  else canvas.focus({ preventScroll: true });
+  canvas.focus({ preventScroll: true });
 }
 
 function selectSlot(slot, useTouch) {
   huntControls?.close();
-  if (pendingBuild) return;
-  if (slot === selected && touchAim === useTouch) return resetPlacement();
+  if (slot === selected && touchAim === useTouch) {
+    if (!useTouch) resetPlacement();
+    return;
+  }
   const movingKeys = keys.size;
   for (const key of Object.keys(arrowDirections)) keys.delete(key);
   if (keys.size !== movingKeys) walk();
   selected = slot;
   touchAim = useTouch;
-  aimTile = null;
   placementMessage = '';
-  setBuildTray(false);
   updateSelected();
   if (touchAim) $('build-cancel').focus({ preventScroll: true });
   else canvas.focus({ preventScroll: true });
@@ -885,19 +882,13 @@ function updateSelected() {
 
 function updatePlacement() {
   const type = selectedTower();
-  const error = type && aimTile && getPlacementError(state, playerId, type, aimTile.x, aimTile.y);
   const prompt = !type ? 'WASD or arrows to move · 1–8 to select a build'
     : `${TOWERS[type].name} · Click a tile or use an arrow key to build beside you · Esc to clear`;
   let status = placementMessage || prompt;
   if (pendingBuild) status = 'Placing…';
-  else if (touchAim && type) {
-    if (!aimTile) status = `Tap a tile for ${TOWERS[type].name}.`;
-    else status = placementMessage || (error ? commandErrors[error] || 'Choose another tile.' : `${TOWERS[type].name} · ${TOWERS[type].cost} cheese`);
-  }
+  else if (touchAim && type && !placementMessage) status = `Tap to build · ${TOWERS[type].name}`;
   if ($('build-info').textContent !== status) $('build-info').textContent = status;
   $('battle').classList.toggle('action-status', !touchAim && Boolean(placementMessage || pendingBuild));
-  $('build-toggle').disabled = Boolean(pendingBuild);
-  $('build-place').disabled = !touchAim || !aimTile || Boolean(error || pendingBuild);
 }
 
 function selectedTower() {
@@ -984,12 +975,12 @@ function frame(now) {
     }
     if (now - lastHud >= 125) {
       if (pendingBuild && now > pendingBuild.deadline) reportCommandError(null, 'Placement wasn’t confirmed. Check the tile and try again.');
-      if (!touchAim && now > placementMessageUntil) placementMessage = '';
+      if (now > placementMessageUntil) placementMessage = '';
       updateHud();
       lastHud = now;
     }
     const type = selectedTower();
-    const tile = touchAim ? aimTile : cursor;
+    const tile = touchAim ? null : cursor;
     const target = type && tile ? { ...tile, type, fixed: touchAim, available: !getPlacementError(state, playerId, type, tile.x, tile.y) } : null;
     board.draw(now, settings, target);
   } else if (view === 'waiting' && lobby?.phase === 'countdown') {
@@ -1126,26 +1117,7 @@ document.addEventListener('click', event => {
   }
 });
 
-$('build-toggle').onclick = () => {
-  if (!state || overlay.open) return;
-  const open = $('build-toggle').getAttribute('aria-expanded') !== 'true';
-  resetPlacement();
-  setBuildTray(open);
-};
 $('build-cancel').onclick = finishPlacement;
-$('build-place').onclick = () => {
-  if (!touchAim || !aimTile || pendingBuild || overlay.open) return;
-  const type = selectedTower();
-  const { x, y } = aimTile;
-  const error = getPlacementError(state, playerId, type, x, y);
-  if (error) return reportCommandError(error);
-  const command = { type: 'build', slot: selected, x, y };
-  if (sendCommand(command)) {
-    finishPlacement();
-    if (!solo) pendingBuild = { x, y, type, deadline: performance.now() + 5000 };
-    updatePlacement();
-  }
-};
 mobileLayout.addEventListener('change', syncBattleLayout);
 
 document.addEventListener('change', event => {
@@ -1176,6 +1148,7 @@ document.addEventListener('change', event => {
   }
   if (!['volume', 'quality', 'reduced', 'follow', 'touch'].includes(element.id)) return;
   settings[element.id] = element.type === 'checkbox' ? element.checked : element.id === 'volume' ? Number(element.value) : element.value;
+  if (element.id === 'touch') syncBattleLayout();
   if (element.id === 'follow') board.camera.follow = settings.follow;
   write('cat-mouse-settings-v1', settings);
 });
@@ -1193,14 +1166,51 @@ function placeSelected(x, y) {
 
 function walk() {
   const vectors = [...new Set([...keys].map(key => directionKeys[key]))];
-  const right = Math.sign(vectors.reduce((sum, vector) => sum + vector[0], 0));
-  const down = Math.sign(vectors.reduce((sum, vector) => sum + vector[1], 0));
+  const right = wheelDirection?.[0] ?? Math.sign(vectors.reduce((sum, vector) => sum + vector[0], 0));
+  const down = wheelDirection?.[1] ?? Math.sign(vectors.reduce((sum, vector) => sum + vector[1], 0));
   const vector=[Math.sign(right+down),Math.sign(down-right)];
   const [dx,dy]=board.toWorld?.(...vector)||vector;
   sendCommand({type:'move',dx,dy});
 }
 
+function updateWheel(event) {
+  if (event.pointerId !== wheelPointer) return;
+  const rect = wheel.getBoundingClientRect();
+  const x = event.clientX - rect.left - rect.width / 2;
+  const y = event.clientY - rect.top - rect.height / 2;
+  const distance = Math.hypot(x, y);
+  const scale = Math.min(1, rect.width * .3 / (distance || 1));
+  wheel.firstElementChild.style.transform = `translate(${x * scale}px,${y * scale}px)`;
+  const angle = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * Math.PI / 4;
+  const next = distance < rect.width * .11 ? [0, 0] : [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))];
+  if (next[0] === wheelDirection?.[0] && next[1] === wheelDirection?.[1]) return;
+  wheelDirection = next;
+  walk();
+}
+
+function releaseWheel(event) {
+  if (wheelPointer === null || (event && event.pointerId !== wheelPointer)) return;
+  wheelPointer = wheelDirection = null;
+  wheel.firstElementChild.style.transform = '';
+  walk();
+}
+
+wheel.addEventListener('pointerdown', event => {
+  if (wheelPointer !== null || event.button !== 0 || !state || overlay.open || !settings.touch) return;
+  event.preventDefault();
+  wheelPointer = event.pointerId;
+  wheel.setPointerCapture(wheelPointer);
+  updateWheel(event);
+});
+wheel.addEventListener('pointermove', updateWheel);
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(name, releaseWheel);
+
 function stopWalking() {
+  fieldTouch = null;
+  if (wheelPointer !== null) {
+    keys.clear();
+    return releaseWheel();
+  }
   if (!keys.size) return;
   keys.clear();
   walk();
@@ -1217,7 +1227,6 @@ window.addEventListener('keydown', event => {
     const [dx, dy] = board.toWorld?.(...arrowDirections[key])||arrowDirections[key];
     if (touchAim) {
       touchAim = false;
-      aimTile = null;
       updateSelected();
       canvas.focus({ preventScroll: true });
     }
@@ -1231,7 +1240,7 @@ window.addEventListener('keydown', event => {
     const slot = Number(key) - 1;
     if (slot !== selected || touchAim) selectSlot(slot, false);
   } else if (key === 'escape') {
-    if (selected !== null || $('build-toggle').getAttribute('aria-expanded') === 'true') finishPlacement();
+    if (selected !== null) finishPlacement();
     else battleMenu();
   }
 });
@@ -1251,10 +1260,6 @@ canvas.addEventListener('pointerleave', () => { cursor = null; });
 function useBattlefield(event) {
   if (!state || !board.tileX || overlay.open) return;
   unlockAudio();
-  if ($('build-toggle').getAttribute('aria-expanded') === 'true') {
-    setBuildTray(false);
-    return;
-  }
   const point = board.coordinates(event.offsetX, event.offsetY);
   const x = Math.round(point.x);
   const y = Math.round(point.y);
@@ -1262,8 +1267,15 @@ function useBattlefield(event) {
   if (selected !== null) {
     if (touchAim || event.pointerType === 'touch') {
       touchAim = true;
-      aimTile = { x, y };
       updateSelected();
+      const type = selectedTower();
+      const error = getPlacementError(state, playerId, type, x, y);
+      if (error) return reportCommandError(error);
+      if (pendingBuild?.x === x && pendingBuild.y === y) return;
+      if (sendCommand({ type: 'build', slot: selected, x, y }) && !solo) {
+        pendingBuild = { x, y, type, deadline: performance.now() + 5000 };
+        updatePlacement();
+      }
       return;
     }
     return placeSelected(x, y);
@@ -1274,7 +1286,7 @@ function useBattlefield(event) {
     stopWalking();
     const choices = Object.entries(TOWERS[tower.type].upgrades).map(([branch, details]) => `<p>${escape(details.description)}</p>${button(`${escape(details.name)} · ${details.cost} cheese`, `upgrade/${x}/${y}/${branch}`, '')}`).join('');
     showOverlay('Upgrade ' + escape(TOWERS[tower.type].name), `${choices}<div class="actions">${button('Cancel', 'close-overlay')}</div>`);
-  } else {
+  } else if (wheelPointer === null) {
     keys.clear();
     sendCommand({ type: 'move', x, y });
   }
@@ -1284,7 +1296,9 @@ canvas.addEventListener('pointerdown', event => {
   if (event.button !== 0) return;
   if (event.pointerType !== 'touch') return useBattlefield(event);
   if (!settings.touch) return;
-  fieldTouch = event.isPrimary ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  if (!fieldTouch && (event.isPrimary || wheelPointer !== null)) {
+    fieldTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
 });
 canvas.addEventListener('pointerup', event => {
   if (event.pointerType !== 'touch' || fieldTouch?.id !== event.pointerId) return;
@@ -1292,7 +1306,7 @@ canvas.addEventListener('pointerup', event => {
   fieldTouch = null;
   if (Math.hypot(event.clientX - x, event.clientY - y) <= 12) useBattlefield(event);
 });
-canvas.addEventListener('pointercancel', () => { fieldTouch = null; });
+canvas.addEventListener('pointercancel', event => { if (fieldTouch?.id === event.pointerId) fieldTouch = null; });
 document.addEventListener('click', event => {
   const value = event.target.closest('button')?.dataset.action;
   if (!value?.startsWith('upgrade/')) return;

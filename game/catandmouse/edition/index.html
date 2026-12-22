@@ -46,15 +46,14 @@
     </div>
     <button id="battle-menu" class="battle-menu secondary">Menu</button>
     <div id="network-status" class="network-status" role="status" hidden></div>
+    <div id="move-wheel" role="group" aria-label="Drag to move"><span></span></div>
     <div class="hud-bottom">
       <div id="build-aim">
         <p id="build-info" role="status">WASD or arrow keys to move · tap the floor to walk</p>
         <div class="build-aim-actions">
-          <button id="build-cancel" class="secondary" type="button">Cancel</button>
-          <button id="build-place" type="button" disabled>Place</button>
+          <button id="build-cancel" class="secondary" type="button" aria-label="Clear building selection">×</button>
         </div>
       </div>
-      <button id="build-toggle" type="button" aria-expanded="false" aria-controls="build-tray">Build</button>
       <div id="build-tray">
         <div id="build-bar" class="build-bar" aria-label="Build loadout"></div>
       </div>

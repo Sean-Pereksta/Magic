@@ -62,3 +62,27 @@ test('rats ignore mice and cat captures get one fade/caption without changing si
     assert.deepEqual(h.warnings,[]);
   }
 });
+
+test('touch dock builds on each valid tap and stays armed until cleared', async () => {
+  const {fixture} = await runtime(true, {scenarioExtra: `
+    window.__battleFixture.tapBuild = () => {
+      playerPos = {x:1,y:1};
+      cheeseCount = 200;
+      localBuildLoadout = [21];
+      setupMobileControls();
+      renderMobileBuildDock();
+      const dock = document.getElementById("mobileBuildDock");
+      dock.children[0].listeners.click({});
+      const calls = [];
+      place = dir => calls.push(dir);
+      const tap = (x,y) => gridElement.listeners.click({target:{closest:()=>({id:'cell-'+x+'-'+y})}});
+      tap(1,0);
+      tap(1,2);
+      tap(3,1);
+      document.getElementById("mobileBuildCancel").listeners.click();
+      tap(2,1);
+      return [calls.join(','), dock.children[0].getAttribute("aria-pressed")];
+    };
+  `});
+  assert.deepEqual([...fixture.tapBuild()], ['w,s', 'false']);
+});
