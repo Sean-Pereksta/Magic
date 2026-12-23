@@ -35,7 +35,7 @@ try{
       const region=Object.values(s.premiumRegions)[0],scout=s.armies.find(a=>a.owner==='ashen'&&a.scout);scout.tile=region.center;
       refreshKnowledge(s);recordKingdomDevelopments(s,['ashen']);localStorage.setItem(key,JSON.stringify(s));return {tile:region.center,name:region.name};
     });
-    await page.reload();await page.locator('#resume').click();await page.locator('#dock [data-board=queue]').click();await page.locator('[data-board=news]').click();
+    await page.reload();await page.locator('#resume').click();await page.locator('#dock [data-board=queue]').click();await page.locator('#panel [data-board=news]').click();
     assert.equal(await page.locator('#developments-dialog').evaluate(el=>el.open),true);assert.match(await page.locator('#developments-body').textContent(),new RegExp(discovered.name));
     await page.locator('#developments-body .development-card').filter({hasText:discovered.name}).locator('[data-goto]').first().click();assert.equal(await page.locator('#developments-dialog').evaluate(el=>el.open),false);
     assert.match(await page.locator('.premium-region').textContent(),new RegExp(discovered.name));assert.match(await page.locator('.premium-region').textContent(),/normal base quality/);
