@@ -1,8 +1,10 @@
+import { configureTradeCards } from './correspondence-ui.mjs';
+import { councilParticipants as alliedSeats } from './council-state.mjs';
 import { installCourts, chronicle } from './courts-ui.mjs';
 import { repairPledge } from './reparations.mjs';
 import { letterVersion, pendingLetter, deliverLetter } from './letter-delivery.mjs';
 import { noteArgument } from './convictions.mjs';
-import { portrait } from './court-portraits.mjs';
+import { portrait, bannerStyle } from './court-portraits.mjs';
 import { installCastPreview, launchProgress, launchMenu, launchFailure, paintLaunch } from './launch.mjs';
 import { diplomaticActions, installDiplomaticActionSearch } from './diplomatic-action-search.mjs';
 import { installTable, routePreview } from './table.mjs';
@@ -50,7 +52,7 @@ import { BUILDINGS, RESOURCE_ICONS, RESOURCES, TERRAINS, UNITS } from './data.mj
 import { populationProjection, alive, armiesOf, atWar, build, buildHighway, buildCheck, commandLimit, createGame, economyProjection, kingdom, mergeArmies, orderArmy, orderStructureAttack, parseSave, recruit, settlements, sizeOf, splitArmy, strength, treaty } from './core.mjs';
 import { appendConversation, applySpeech, ambassadorCapacity, ambassadorIncident, assignAmbassador, diplomaticCapacity, economicRelationship, markRead, messageAllowance, recruitAmbassador, relationDescriptions } from './living.mjs';
 import { isPlayerPromise } from './promises.mjs';
-import { acceptRulerMemories, LABELS, commitDeal, deliverPledge, describeIntent, disclosedDeal, validateIntent } from './diplomacy.mjs';
+import { acceptRulerMemories, LABELS, incomingTrade, ratifyDeal, declineTrade, deliverPledge, describeIntent, disclosedDeal, validateIntent } from './diplomacy.mjs';
 import { DiplomacyClient } from './chat.mjs';
 import { createCouncilSequenceRunner, runCouncilSequence, COUNCIL_RESPONSE_GAP_MS } from './council-sequence.mjs';
 import { CHECK_NAMES, CHECK_LABELS, diagnosticDetails, diagnosticReport } from './diagnostics.mjs';
@@ -259,7 +261,7 @@ function render() {
     const total=$(r+'-total');
     total.title=name+' in storage'+(founding?'':', '+(amount>=0?'+':'')+amount+' projected next turn');
     total.setAttribute('aria-label',name+' '+k.resources[r]+(founding?'':', '+(amount>=0?'+':'')+amount+' next turn'));
-    total.innerHTML='<small>'+name+'</small> '+Number(k.resources[r])+(founding?'':' <em class="'+(amount<0?'loss':'')+'">'+(amount>=0?'+':'')+amount+'</em>');
+    total.innerHTML='<i class="trade-resource resource-'+r+'" aria-hidden="true"></i><small>'+name+'</small> '+Number(k.resources[r])+(founding?'':' <em class="'+(amount<0?'loss':'')+'">'+(amount>=0?'+':'')+amount+'</em>');
   }
   const rivals = state.kingdoms.filter(h => h.id !== localHouse && alive(state, h.id)), allies = rivals.filter(h => treaty(state, localHouse, h.id, 'alliance') || treaty(state, localHouse, h.id, 'vassalage'));
   const held=settlements(state,localHouse).length;
@@ -386,8 +388,8 @@ $('panel').addEventListener('click', e => {
   if(d.captiveSpy && (d.captiveAction!=='execute'||confirm('Execute this captive spy? Their House will remember this; executing an allied spy in peacetime causes a major diplomatic incident.')))perform('captive',{spy:d.captiveSpy,action:d.captiveAction},()=>resolveCaptive(state,localHouse,d.captiveSpy,d.captiveAction));
   if(d.structureArmy)perform('structure',{army:d.structureArmy,tile:d.structureTile,structure:d.structureType,mode:d.structureMode},()=>orderStructureAttack(state,localHouse,d.structureArmy,d.structureTile,d.structureType,d.structureMode));
   if(d.attackOrder){selectedArmy=d.attackOrder;orderMode='attack';table.fold();map.armyId=selectedArmy;render();toast('Select an enemy tile to attack. For a specific building, select it and use Structure Targets.');}
-  if(d.tradeDecline)perform('declineTrade',{id:Number(d.tradeDecline)},()=>{const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeDecline));if(offer)offer.status='declined';return {ok:true};});
-  if(d.tradeReview||d.tradeCounter){const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeReview||d.tradeCounter)&&o.expires>=state.turn&&o.status==='pending');if(offer){openDiplomacy(offer.from,false);reviewedTrade=offer.id;proposals=[offer.intent];storeOffers();save();renderProposals();if(d.tradeCounter)loadOffer(offer.intent);}}
+  if(d.tradeDecline)perform('declineTrade',{id:Number(d.tradeDecline)},()=>declineTrade(state,localHouse,{id:Number(d.tradeDecline)}));
+  if(d.tradeReview||d.tradeCounter){const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeReview||d.tradeCounter)&&(o.to||'ashen')===localHouse&&o.expires>=state.turn&&o.status==='pending');if(offer){openDiplomacy(offer.from,false);reviewedTrade=offer.id;proposals=[offer.intent];storeOffers();save();renderProposals();if(d.tradeCounter)loadOffer(offer.intent);}}
 
   if(d.highwayFrom){const copy=structuredClone(state),preview=buildHighway(copy,localHouse,d.highwayFrom,d.highwayTo);if(!preview.ok)toast(preview.error);else if(confirm(`Upgrade ${preview.tiles} road hexes to Royal Highway? Cost: ${costText(preview.cost)}. Construction takes up to 5 turns.`))perform('highway',{from:d.highwayFrom,to:d.highwayTo},()=>buildHighway(state,localHouse,d.highwayFrom,d.highwayTo));}
   if (d.build) perform('build',{tile:selected,building:d.build},()=>build(state,localHouse,selected,d.build));
@@ -547,7 +549,7 @@ function openDiplomacy(id, compact = false) {
   document.getElementById('toast').hidden=true;
   courts.switchTo(id);
   reviewedTrade=null; activeRuler = id; proposals = state.diplomacy.offers?.[id] || []; state.conversations[id] ||= [];
-  const incoming=state.commerce.offers.find(o=>o.from===id&&o.status==='pending'&&o.expires>=state.turn);if(incoming&&!proposals.length){proposals=[incoming.intent];reviewedTrade=incoming.id;}
+  const incoming=incomingTrade(state,localHouse,id);if(incoming&&!proposals.length){proposals=[incoming.intent];reviewedTrade=incoming.id;}
   markRead(state, id, localHouse); compactCouncil = compact;
   $('give-amount').value = '60'; $('receive-amount').value = '0'; $('offer-type').value = atWar(state, localHouse, id) ? 'PEACE' : 'ALLIANCE';
   updateOfferFields(); setCouncilMode(compact); renderDiplomacy(); renderDispatches(); save();
@@ -558,6 +560,7 @@ function renderDiplomacy() {
   const state=currentView();
   const k = kingdom(state, activeRuler), r = k.relations[localHouse];
   $('diplomacy').style.setProperty('--house', k.color);
+  $('ruler-mark').parentElement.style.cssText=bannerStyle(state,k.id);
   Object.assign($('ruler-mark').dataset,{rulerId:k.id,characterId:state.cast?.byHouse?.[k.id]||'',human:String(isHumanHouse(state,k.id))});
   $('ruler-mark').textContent = k.sigil; $('ruler-house').textContent = k.name; $('ruler-name').textContent=onlineOptions&&isHumanHouse(state,k.id)?`${state.controllers[k.id].name} · HUMAN`:k.ruler; $('ruler-motto').textContent = `“${k.motto}”`;
   const allegiance = treaty(state, localHouse, k.id, 'vassalage');
@@ -569,7 +572,12 @@ function renderDiplomacy() {
     treaty(state, localHouse, k.id, 'trade') && 'Trade partner',
     treaty(state, localHouse, k.id, 'access') && 'Military access'
   ].filter(Boolean);
-  $('ruler-relation').textContent = `${statuses.length ? statuses.join(' · ') : 'At peace'} · Opinion ${r.opinion} · Trust ${r.trust}`;
+  const relationLabel=statuses[0]||'At peace', trust=r.trust>0?'+'+r.trust:String(r.trust);
+  const badge=$('ruler-relation');
+  badge.title=(statuses.join(' · ')||relationLabel)+' · Opinion '+r.opinion+' · Trust '+trust;
+  badge.setAttribute('aria-label',badge.title);
+  badge.innerHTML=escape(relationLabel)+' <span>·</span> Trust <b class="'+(r.trust<0?'wary':'')+'">'+escape(trust)+'</b>';
+  $('chat-message').placeholder='Write to '+(isHumanHouse(state,k.id)?state.controllers?.[k.id]?.name||k.name:k.ruler.split(' ').at(-1))+'…';
   courts.draw(state,localHouse,k);
   $('messages').scrollTop = $('messages').scrollHeight;
   if ($('diplomacy').open) markRead(state, activeRuler, localHouse);
@@ -692,9 +700,10 @@ $('proposals').addEventListener('click', e => {
   if (b.dataset.ratify !== undefined || b.dataset.ratifyCounter !== undefined) {
     const index = Number(b.dataset.ratify ?? b.dataset.ratifyCounter);
     const proposal = b.dataset.ratifyCounter !== undefined ? disclosedDeal(state,activeRuler,proposals[index],localHouse).counter : proposals[index];
-    if(onlineOptions){perform('ratify',{targetHouseId:activeRuler,intent:proposal,tradeId:reviewedTrade,conversationId:proposalConversation},()=>({ok:true}));return;}
-    const r = commitDeal(state,activeRuler,proposal,localHouse);
-    if (r.ok) { state.diplomacy.offers[activeRuler]=[];proposals=[];announceCouncilAgreement(state,localHouse,activeRuler,proposalConversation,proposal); if(reviewedTrade){const offer=state.commerce.offers.find(o=>o.id===reviewedTrade);if(offer)offer.status='accepted';reviewedTrade=null;} appendMessage(activeRuler, 'council', `${describeIntent(proposal)} — ratified on turn ${state.turn}.`); toast('Your word is recorded. The ledger tracks what happens next.'); }
+    const tradeId=incomingTrade(state,localHouse,activeRuler,proposals[index],reviewedTrade)?.id??null;
+    if(onlineOptions){perform('ratify',{targetHouseId:activeRuler,intent:proposal,tradeId,conversationId:proposalConversation},()=>({ok:true}));return;}
+    const r = ratifyDeal(state,activeRuler,proposal,localHouse,tradeId);
+    if (r.ok) { state.diplomacy.offers[activeRuler]=[];proposals=[];announceCouncilAgreement(state,localHouse,activeRuler,proposalConversation,proposal); reviewedTrade=null; appendMessage(activeRuler, 'council', `${describeIntent(proposal)} — ratified on turn ${state.turn}.`); toast('Your word is recorded. The ledger tracks what happens next.'); }
     result(r);
 
   }
@@ -704,6 +713,22 @@ $('offer-type').innerHTML = Object.entries(LABELS).filter(([id])=>!['MARRIAGE','
 for (const id of ['give-resource', 'receive-resource']) $(id).innerHTML = RESOURCES.map(r => `<option>${r}</option>`).join('');
 $('give-resource').value = 'gold';
 const tradeRows=mountTradeItems($('offer-form'));
+configureTradeCards(document,{
+  tradeContext:()=>({state,actor:localHouse,ruler:activeRuler,proposals,reviewedTrade}),
+  getCounter:intent=>disclosedDeal(state,activeRuler,intent,localHouse).counter,
+  onTradeReview:()=>{if(compactCouncil&&window.innerWidth>760)setCouncilMode(false);},
+  onTradeCounter:intent=>loadOffer(intent),
+  onTradeDecline:({index,tradeId,intent})=>{
+    if(proposals[index]!==intent)return toast('The offer changed. Review the latest terms.');
+    const args={targetHouseId:activeRuler,intent,...(tradeId!=null?{id:tradeId}:{})};
+    if(!perform('declineTrade',args,()=>declineTrade(state,localHouse,args)))return;
+    reviewedTrade=null;
+    if(!onlineOptions){
+      proposals=state.diplomacy.offers[activeRuler]||[];
+      renderDiplomacy();renderDispatches();
+    }
+  }
+});
 const offerMapButton=document.createElement('button');offerMapButton.type='button';offerMapButton.dataset.selectMap='Select strategic location';offerMapButton.textContent='Select on Map';$('target-label').append(offerMapButton);
 function updateOfferFields() {
   const state=currentView();
@@ -893,6 +918,14 @@ fetch('./config.json', { cache: 'no-store' }).then(r => { configStatus = r.statu
 function renderDispatches(view) {
   formalUI?.render();
   const state=view||currentView();
+  const shortcut=$('allies-chat');
+  const allies=alliedSeats(state,localHouse).filter(id=>id!==localHouse);
+  shortcut.hidden=state.phase==='founding'||!allies.length;
+  if(shortcut.hidden)delete shortcut.dataset.alliance;
+  else {
+    shortcut.dataset.alliance='';
+    shortcut.innerHTML=allies.slice(0,3).map(id=>portrait(state,id)).join('')+'<span>Alliance Council</span>';
+  }
   $('dispatch-bar').innerHTML = allianceButtons(state,localHouse) + state.kingdoms.filter(k => k.id !== localHouse && alive(state, k.id)).map(k => {
     const r = k.relations[localHouse], messages = state.conversations[k.id] || [], last = messages.filter(m => m.role === 'ruler'&&(m.dispatch||isHumanHouse(state,k.id)||m.source==='gemini'||m.voiced===true)).at(-1);
     const urgent = state.pledges.some(p => p.creditor === k.id && p.debtor === localHouse && p.status === 'pending' && p.deadline - state.turn <= 2);

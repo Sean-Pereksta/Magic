@@ -49,6 +49,17 @@ function dispatchRecord(s,actor,id,m,heard){
     <p>${esc(info)}</p>${linked?ask(id,linked):''}</details>`;
 }
 
+function storyLink(actor,e){
+  const own=e.parties?.[0]===actor;
+  let caption=e.kind.replaceAll('-',' ');
+  if(e.kind==='pledge'){
+    caption=e.status==='fulfilled'?(own?'Kept your word':'Oath fulfilled'):
+      e.status==='broken'?'Broken oath':e.status==='released'?'Released oath':'Promise';
+  }else if(['gift','relief','war-aid'].includes(e.kind))caption=own?'Aid sent':'Aid received';
+  else caption=caption.charAt(0).toUpperCase()+caption.slice(1);
+  return '<button type="button" class="story-ref" data-court-history="'+esc(e.id)+'">'+turnOf(e)+' · '+esc(caption)+'</button>';
+}
+
 function letter(s,actor,k,m) {
   const human=isHumanHouse(s,k.id), heard=m.source==='gemini'||m.voiced===true||human;
   const fact=m.dispatch?dispatchRecord(s,actor,k.id,m,heard):'';
@@ -56,7 +67,7 @@ function letter(s,actor,k,m) {
   if(m.kind==='relationship')return '<div class="ledger-note relationship-notice">'+esc(m.text)+'</div>';
   const who=m.role==='player'?'You · '+kingdom(s,actor).name:m.role==='council'?'Council ruling':label(s,k.id);
   const linked=m.storyId&&!m.dispatch&&storyById(s,actor,k.id,m.storyId);
-  return fact+`<div class="message ${esc(m.role)} ${m.kind==='relationship'?'relationship-notice':''}"><small>${esc(who.toUpperCase())}</small><span class="message-turn">${turnOf(m)}</span><br>${linked?`<span class="story-ref">Re · ${esc(linked.kind)} · ${turnOf(linked)}</span>`:''}${esc(m.text)}</div>`;
+  return fact+`<div class="message ${esc(m.role)} ${m.kind==='relationship'?'relationship-notice':''}"><small>${esc(who.toUpperCase())}</small><span class="message-turn">${turnOf(m)}</span><br>${esc(m.text)}${linked?storyLink(actor,linked):""}</div>`;
 }
 
 function opening(s,actor,k,profile){
@@ -126,6 +137,12 @@ export function installCourts({getView,getActor,getRuler,openRuler,settle,toast}
     if(d.courtDraft){draft(d.courtDraft);return;}
     if('unpin' in d){pin=null;draw(s,actor,k);return;}
     if('courtHistory' in d){
+      if(d.courtHistory){
+        const record=storyById(s,actor,id,d.courtHistory);
+        if(!record)return toast('This event is no longer in your shared history.');
+        present('Shared history · '+label(s,id),storyRow(s,actor,id,record));
+        return;
+      }
       const rows=storyHistory(s,actor,id).sort((a,b)=>Number(!!b.open)-Number(!!a.open));
       const positions=convictionView(s,id,actor);
       present(label(s,id),positions.map(positionCard).join('')+'<h3>Shared history</h3>'+

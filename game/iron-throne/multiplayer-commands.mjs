@@ -18,7 +18,7 @@ import { build, buildHighway, recruit, orderArmy, orderStructureAttack, splitArm
 import { setFormation } from './warfare.mjs';
 import { recruitSpy, assignSpy, paySpyRansom, resolveCaptive } from './espionage.mjs';
 import { recruitAmbassador, assignAmbassador, ambassadorIncident, appendConversation, applySpeech, markRead } from './living.mjs';
-import { commitDeal, deliverPledge, validateIntent, validateResponse, acceptRulerMemories, describeIntent } from './diplomacy.mjs';
+import { commitDeal, ratifyDeal, declineTrade, deliverPledge, validateIntent, validateResponse, acceptRulerMemories, describeIntent } from './diplomacy.mjs';
 import { court, isHumanHouse } from './house-control.mjs';
 import { houseIds, requestTakeover } from './multiplayer-rounds.mjs';
 import { submitFormalProposal, ratifyFormalProposal, dismissFormalProposal, markFormalConsidering, resolveFormalResponse, answerFormalProposal, recordFormalVoice, retryFormalVoice, stageConversationProposal } from './formal-proposals.mjs';
@@ -136,19 +136,14 @@ export function applyCommand(s, meta, c, {presence={},now=0}={}) {
     case 'ratify':{
       if(!validTarget())return fail('Unknown ruler.');
       const i=validateIntent(p.intent);if(!i)return fail('Invalid terms.');
-      result=commitDeal(s,target,i,a);
+      result=ratifyDeal(s,target,i,a,p.tradeId);
       if(result.ok){
-        const offer=s.commerce.offers.find(o=>o.id===p.tradeId&&o.from===target&&(o.to||'ashen')===a);
-        if(offer)offer.status='accepted';
         appendConversation(s,target,'council',`${describeIntent(i)} — ratified on turn ${s.turn}.`,{actorHouseId:a});
         announceCouncilAgreement(s,a,target,p.conversationId,i);
         court(s,a).offers[target]=[];
       }break;
     }
-    case 'declineTrade':{
-      const offer=s.commerce.offers.find(o=>o.id===p.id&&(o.to||'ashen')===a&&o.status==='pending');
-      if(!offer)return fail('Offer no longer available.');offer.status='declined';result=ok();break;
-    }
+    case 'declineTrade':result=declineTrade(s,a,p);break;
     case 'chat':{
       if(p.letterVersion!==undefined){
         const entry=validTarget()&&pendingLetter(s,a,target,p.letterVersion);

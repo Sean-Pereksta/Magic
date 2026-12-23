@@ -21,8 +21,8 @@ export function allianceButtons(s, actor) {
 
 export function installAllianceCouncil(doc, options) {
   const dialog=doc.createElement('dialog');dialog.id='alliance-council';dialog.setAttribute('aria-labelledby','alliance-title');
-  dialog.innerHTML=`<header class="dialog-header"><div><span class="eyebrow">THE ALLIED HOUSES</span><h2 id="alliance-title">Alliance Council</h2></div><button type="button" class="close" aria-label="Close Alliance Council">×</button></header>
-    <div class="alliance-members" aria-label="Participating Houses"></div><p class="fine alliance-mood"></p>
+  dialog.innerHTML=`<header class="dialog-header"><div><span class="eyebrow">THE ALLIED HOUSES</span><h2 id="alliance-title">Alliance Council</h2></div><p class="fine alliance-mood"></p><button type="button" class="close" aria-label="Close Alliance Council">×</button></header>
+    <div class="alliance-members" aria-label="Participating Houses"></div>
     <div class="alliance-history" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0"><div class="alliance-message-list"></div><div class="alliance-formal-proposals"></div><div class="alliance-pending-offers" aria-label="Unanswered offers"></div><div class="alliance-failed-replies" role="status"></div></div>
     <button class="alliance-latest" hidden>Latest council messages ↓</button>
     <form class="alliance-compose"><label class="eyebrow" for="alliance-message">ADDRESS THE COUNCIL</label><textarea id="alliance-message" maxlength="600" rows="1" required placeholder="Write to the council…"></textarea>
@@ -86,7 +86,7 @@ export function installAllianceCouncil(doc, options) {
     if(!c){dialog.close();return;}
     dialog.dataset.councilId=currentId;
     const active=councilActive(s,c),facts=councilFacts(s,c);
-    el('.alliance-members').innerHTML=c.participants.map(id=>{const h=s.kingdoms.find(h=>h.id===id);return `<span title="${esc(h.ruler)}">${portrait(s,h)}<small>${esc(h.name.replace('House ',''))}</small></span>`;}).join('');
+    el('.alliance-members').innerHTML=c.participants.map(id=>{const h=s.kingdoms.find(h=>h.id===id);return `<span style="--speaker-color:${esc(h.color)}" title="${esc(h.ruler)}">${portrait(s,h)}<small>${esc(h.name.replace('House ',''))}</small></span>`;}).join('');
     el('.alliance-member-actions').innerHTML=c.participants.filter(id=>id!==actor).map(id=>`<button type="button" data-alliance-terms="${id}" ${!active?'disabled':''}>${esc(s.kingdoms.find(k=>k.id===id).name)} · Terms</button>`).join('');
     el('.alliance-mood').textContent=active?`Council mood: ${facts?.mood||'Cordial'}`:'This coalition has changed. Open the current council to continue.';
     const next=JSON.stringify([c.messages,s.proposalFollowups,c.messages.map(m=>!!options.queued?.(c.id,m.id))]);
@@ -95,7 +95,7 @@ export function installAllianceCouncil(doc, options) {
       messageList.innerHTML=c.messages.map(m=>{
         const h=s.kingdoms.find(k=>k.id===m.speakerHouseId),credit=followupCredit(s,actor,h.id,c.id);
         if(isAiHouse(s,h.id)&&m.source!=='gemini')return options.queued?.(c.id,m.id)?`<p class="fine alliance-delivery-status" role="status">Waiting for ${esc(h.name)}’s Gemini reply…</p>`:'';
-        return `${m.initiated?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>Alliance Council · ${esc(m.reason||"Council Concern")}</span></div>`:''}<article class="alliance-message ${h.id===actor?'from-player':''}" style="--speaker-color:${h.color}">${portrait(s,h)}<div><small>${esc(h.id===actor?'YOU':h.ruler)} · ${esc(h.name)} · Turn ${m.turn}${options.queued?.(c.id,m.id)?' · Queued for Gemini':m.source==='gemini'?' · Gemini':m.source==='scripted'||m.initiated?' · Local dialogue':''}</small><p>${esc(m.message)}</p>${m.location?`<p>${esc(OBJECTIVE_TYPES[m.location.objectiveType])} · Hex ${esc(m.location.targetTile)} <button type="button" data-council-location="${m.id}">Plan operation here</button></p>`:''}${m.requestedIntent&&h.id!==actor&&active?`<button type="button" data-alliance-terms="${h.id}" data-message="${m.id}">${credit?'Requested terms · no extra envoy':'Review terms'}</button>`:''}</div></article>`;
+        return `${m.initiated?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>Alliance Council · ${esc(m.reason||"Council Concern")}</span></div>`:''}<article class="alliance-message ${h.id===actor?'from-player':''}" style="--speaker-color:${esc(h.color)}">${portrait(s,h)}<div><small><b>${esc(h.id===actor?'You':h.ruler)}</b> <span>${esc(h.name)}</span> <span>Turn ${m.turn}${options.queued?.(c.id,m.id)?' · Queued for Gemini':m.source==='gemini'?' · Gemini':m.source==='scripted'||m.initiated?' · Local dialogue':''}</span></small><p>${esc(m.message)}</p>${m.location?`<p>${esc(OBJECTIVE_TYPES[m.location.objectiveType])} · Hex ${esc(m.location.targetTile)} <button type="button" data-council-location="${m.id}">Plan operation here</button></p>`:''}${m.requestedIntent&&h.id!==actor&&active?`<button type="button" data-alliance-terms="${h.id}" data-message="${m.id}">${credit?'Requested terms · no extra envoy':'Review terms'}</button>`:''}</div></article>`;
       }).join('')||'<p class="fine alliance-empty">The allied rulers await your first proposal. Each House speaks for its own interests.</p>';
       history.scrollTop=pinned?history.scrollHeight:top;el('.alliance-latest').hidden=pinned;
     }

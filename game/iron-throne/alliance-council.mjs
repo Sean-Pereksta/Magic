@@ -315,7 +315,7 @@ export function initiateCouncilDiscussions(s) {
     const topic=chooseOpening(s,c,facts,speakers);
     if (!topic) continue;
     for (const id of c.participants) {expireFollowups(s,id,c.id);if(isHumanHouse(s,id))s.councilInitiationTurns[id]=s.turn;}
-    appendCouncil(s,c,topic.speaker,topic.text,{initiated:true,source:'scripted',reason:topic.key.split(':')[0],
+    appendCouncil(s,c,topic.speaker,topic.text,{initiated:true,anchored:true,source:'scripted',reason:topic.key.split(':')[0],
       ...(topic.operationId?{operationId:topic.operationId,attackStart:topic.attackStart}:{}),
       ...(topic.allianceExpiry?{allianceExpiry:topic.allianceExpiry}:{}),
       ...(topic.location?{location:topic.location}:{}),...(topic.storyId?{storyId:topic.storyId}:{})});

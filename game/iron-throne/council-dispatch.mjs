@@ -15,7 +15,11 @@ function automaticEntries(s, c, index) {
   if (opening.allianceExpiry && treaty(s,c.host,opening.speakerHouseId,'alliance')?.expires!==opening.allianceExpiry) return [];
   if (opening.storyId && !s.pledges.some(p=>'pledge:'+p.id===opening.storyId && p.status==='broken' &&
     !['agreed','forgiven','settled'].includes(p.repair?.status))) return [];
-  if (reaction?.anchorMessageId===opening.id && !reaction.initiated && reaction.turn === opening.turn && isAiHouse(s,reaction.speakerHouseId)) entries.push(reaction);
+  // Older saved discussions identify an automatic reaction by adjacency.
+  // New openings accept only the response explicitly linked to their ID.
+  const paired=reaction&&(reaction.anchorMessageId===opening.id||
+    (!opening.anchored&&reaction.anchorMessageId===undefined&&reaction.source==='scripted'));
+  if (paired && !reaction.initiated && reaction.turn === opening.turn && isAiHouse(s,reaction.speakerHouseId)) entries.push(reaction);
   return entries.filter(m=>!m.voiced&&!m.voiceFailed&&m.source==='scripted');
 }
 export function nextCouncilDispatch(s, actor, excluded = new Set()) {

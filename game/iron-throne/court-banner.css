@@ -1,0 +1,206 @@
+/* A landscape portrait for each ruler. The shield, name and standing remain live. */
+#diplomacy[data-correspondence-ready] {--banner-height:clamp(138px,18dvh,210px);border-width:1px}
+#diplomacy[data-correspondence-ready] .dialog-header {
+  height:var(--banner-height);padding:0 44px 0 0;gap:0;position:relative;overflow:hidden;
+  display:flex;align-items:center;background:linear-gradient(135deg,#103535,#07272b 50%,#08272b);
+  border-bottom:2px solid #b79554;
+}
+#diplomacy[data-correspondence-ready] #ruler-mark {
+  position:relative;display:block;height:100%;width:auto;aspect-ratio:3 / 2;
+  flex:0 0 auto;border-radius:0;background:var(--banner-art) var(--portrait-x) var(--portrait-y)/400% 300% no-repeat;
+  mask-image:linear-gradient(to right,#000 0%,#000 70%,transparent 100%);overflow:hidden;
+}
+#diplomacy[data-correspondence-ready] #ruler-mark>.leader-portrait {display:none}
+#diplomacy[data-correspondence-ready] #ruler-mark[data-human=true] {display:none}
+#diplomacy #ruler-crest {
+  display:block;position:relative;flex:none;width:calc(.51 * var(--banner-height));aspect-ratio:1;
+  background:url('./blazons.webp') var(--portrait-x) var(--portrait-y)/400% 300% no-repeat;
+  margin:0 9px 0 calc(-.16 * var(--banner-height));filter:drop-shadow(0 2px 4px #061315a8);
+}
+#diplomacy #ruler-mark[data-human=true]+#ruler-crest{margin-left:18px}
+#diplomacy .dialog-header .close{position:absolute;top:8px;right:9px;color:#edce8c;font-size:27px}
+#diplomacy .ruler-identity{position:relative;min-width:0;padding:2px 0;text-shadow:0 2px 4px #041a1b}
+#diplomacy .dialog-header #ruler-house {font:600 clamp(13px,1.25vw,19px)/1.2 Georgia,serif;letter-spacing:.07em;color:#ead9b8}
+#diplomacy[data-correspondence-ready] .dialog-header #ruler-name {font:bold clamp(25px,2.4vw,42px)/1.08 Georgia,serif;color:#fff5d8;margin:4px 0 12px}
+#diplomacy .dialog-header #ruler-relation {
+  display:inline-flex;align-items:baseline;gap:9px;font:normal clamp(15px,1.15vw,19px)/1.15 Georgia,serif;
+  color:#fcf1d7;border:1px solid #d3b575;border-radius:9px;padding:6px 14px;white-space:nowrap;background:#041d20
+}
+#ruler-relation span{color:#d5b973}
+#ruler-relation b {color:#c0e789}
+#ruler-relation b.wary {color:#ffb19c}
+#diplomacy[data-correspondence-ready] .correspondence-scroll{background:linear-gradient(105deg,#f5e9ce,#fcf4e0 42%,#f5e7cd)}
+#diplomacy[data-correspondence-ready] .correspondence-cards {max-width:940px;margin-inline:auto}
+#diplomacy[data-correspondence-ready] #messages .message .correspondence-body {font-size:18px;padding:12px 16px;max-width:min(84%,65ch)}
+#diplomacy #court-shelf{padding:5px 16px}
+#diplomacy[data-correspondence-ready] #chat-form {padding:9px 15px 7px;gap:5px}
+#diplomacy #chat-form textarea#chat-message {font:18px/1.2 Georgia,serif;padding:8px 12px}
+#diplomacy #chat-form textarea#chat-message::placeholder{font-style:italic}
+#diplomacy .chat-toolbar{gap:10px}
+#diplomacy #send-chat {font:700 16px Georgia,serif;border-radius:7px;border:1px solid #eac66a}
+@media(min-width:761px){
+  #diplomacy[data-correspondence-ready].compact {
+    position:fixed;inset:58px 0 0 auto;margin:0;width:min(840px,max(630px,50.5vw));height:calc(100dvh - 58px);
+    max-height:calc(100dvh - 58px);border-radius:0;border-width:0 0 0 2px
+  }
+  #diplomacy[data-correspondence-ready].compact .dialog-header {--banner-height:min(23vw,19dvh,200px)}
+  #diplomacy.compact .ruler-identity {margin-left:6px}
+  #diplomacy #chat-form .chat-connection-row:has(.chat-connection-status:only-child) {margin:0}
+}
+@media(max-width:760px) {
+  #diplomacy[data-correspondence-ready] .dialog-header{--banner-height:clamp(88px,26vw,126px);padding-right:25px}
+  #diplomacy[data-correspondence-ready] #ruler-crest{width:calc(.43 * var(--banner-height));margin:0 4px 0 calc(-.25 * var(--banner-height))}
+  #diplomacy .dialog-header #ruler-house{font-size:clamp(9px,2.65vw,13px)}
+  #diplomacy[data-correspondence-ready] .dialog-header #ruler-name{font-size:clamp(18px,5.3vw,27px);margin:3px 0 6px}
+  #diplomacy .dialog-header #ruler-relation{font-size:clamp(11px,3vw,15px);padding:4px 6px;gap:5px;border-radius:5px;white-space:normal}
+  #diplomacy .dialog-header .close {right:0;top:0;font-size:21px;min-width:30px;width:30px;padding:0}
+  #diplomacy[data-correspondence-ready] #messages .message .correspondence-body{font-size:16px;padding:10px 11px;max-width:calc(100% - 48px)}
+  #diplomacy #court-shelf,#diplomacy[data-correspondence-ready] #chat-form{padding:7px 9px}
+  #diplomacy #chat-form textarea#chat-message{font-size:16px}
+  #diplomacy #send-chat{font-size:14px}
+}
+@media(max-height:520px){
+  #diplomacy[data-correspondence-ready] .dialog-header {--banner-height:72px}
+  #diplomacy[data-correspondence-ready] .dialog-header #ruler-name {font-size:18px;margin:1px 0}
+  #diplomacy .dialog-header #ruler-house,#diplomacy .dialog-header #ruler-relation {font-size:11px;padding:1px 4px}
+  #diplomacy[data-correspondence-ready].compact {height:100dvh;max-height:100dvh;inset:0 0 0 auto}
+}
+.trade-resource,#stocks #order-count::before,#stocks #stores::before{
+  display:inline-block;width:50px;height:50px;flex:none;
+  background:url('./wares.webp') var(--goods-x,0%) var(--goods-y,0%)/400% 300% no-repeat;
+  filter:drop-shadow(0 1px 1px #40250e47)
+}
+.resource-wood,#stocks #stores::before{--goods-x:33.33333%}
+.resource-stone{--goods-x:66.66667%}
+.resource-iron{--goods-x:100%}
+.resource-gold,.resource-horses,.resource-tools,.resource-arms{--goods-y:50%}
+.resource-horses{--goods-x:33.33333%}
+.resource-tools{--goods-x:66.66667%}
+.resource-arms{--goods-x:100%}
+#stocks #stores::before,#stocks #order-count::before {content:'';--goods-y:100%}
+#stocks #stores::before{--goods-x:0%}
+#stocks #order-count::before{--goods-x:33.33333%}
+#stocks .trade-resource,#stocks #order-count::before,#stocks #stores::before{width:clamp(20px,2.1vw,34px);height:clamp(20px,2.1vw,34px)}
+#stocks small{display:none}
+@media(min-width:1024px){
+  #stocks>span,#stocks #stores {font:700 clamp(17px,1.42vw,24px) Georgia;color:#f9edce;gap:9px;flex:1;justify-content:center;padding:0 6px;border:0;border-radius:0;position:relative}
+  #stocks>span:after,#stocks #stores:after{content:'';position:absolute;width:1px;height:26px;background:#b29761;right:0;top:50%;transform:translateY(-50%)}
+  #stocks #stores{background:transparent}
+  #stocks #stores:hover,#stocks #stores[aria-expanded=true]{color:#f4c671}
+  #stocks em {font:700 17px Georgia}
+}
+@media(max-width:510px){
+  #stocks #stores:after{display:none}
+  #stocks .trade-resource,#stocks #order-count::before,#stocks #stores::before{width:19px;height:19px}
+  #stocks>span,#stocks #stores{gap:3px;font-size:13px}
+  #stocks #stores {padding:3px}
+}
+
+/* Keep the offer in the letter thread. The original treaty controls still
+   own ratification and the editor. */
+#diplomacy[data-correspondence-ready] .trade-card {
+  display:block;position:relative;color:#2b241a;border:0;background:none;box-shadow:none;
+  margin:24px auto 14px;max-width:760px;width:100%;padding:0;overflow:visible;
+}
+#diplomacy .trade-card-heading{
+  position:relative;width:fit-content;max-width:90%;margin:0 auto -19px;
+  color:#ffedc8;background:#0b2b2d;border-radius:9px;border:2px solid #c5a360;
+  padding:5px 30px;text-align:center;box-shadow:0 0 0 1px #42351e,0 2px 4px #58400a33
+}
+#diplomacy[data-correspondence-ready] .trade-card .trade-card-heading h4{
+  color:#fff0d1;text-transform:none;letter-spacing:0;font:600 23px/1.1 Georgia;margin:0;
+}
+#diplomacy .trade-card .trade-card-kind {color:#edd39a;display:block;font:600 12px/1.4 "Segoe UI",sans-serif}
+#diplomacy .trade-card-table {
+  table-layout:fixed;width:100%;border:1px solid #856833;border-radius:10px;
+  padding:30px 8px 16px;background:linear-gradient(100deg,#eddfbd9c,#fffaeca6,#eadab580);
+  border-collapse:separate;border-spacing:0;color:#231f19;box-shadow:0 0 0 3px #926d2c14,inset 0 0 15px #d3b87829;
+}
+#diplomacy .trade-card :is(td,th) {padding:4px 6px;text-align:center;border:0;color:#382b1b;background:transparent;width:50%}
+#diplomacy .trade-card :is(td,th)+:is(td,th) {border-left:1px solid #a08a61}
+#diplomacy .trade-card th {font:700 clamp(17px,1.42vw,24px)/1.1 Georgia}
+#diplomacy .trade-card tbody tr+tr td{border-top:1px solid #9a814638}
+#diplomacy .trade-item {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 11px}
+#diplomacy .trade-card .trade-resource {width:clamp(40px,4.2vw,67px);height:clamp(40px,4.2vw,67px)}
+#diplomacy .trade-card strong.trade-quantity {font:700 clamp(24px,2.3vw,37px)/1.15 Georgia;color:#211e19;overflow-wrap:anywhere}
+#diplomacy .trade-card .trade-balance {display:block;color:#4e422f;flex:0 0 100%;font:normal clamp(15px,1.25vw,20px)/1.4 Georgia}
+#diplomacy[data-correspondence-ready] .trade-card .trade-card-actions {
+  display:flex;gap:12px;position:static;padding:0;border:0;margin-top:15px;background:transparent;flex-wrap:nowrap;
+}
+#diplomacy[data-correspondence-ready] .trade-card .trade-card-actions button{
+  flex:1 1 0;min-width:0;height:auto;border-radius:7px;font:600 clamp(16px,1.37vw,21px)/1.1 Georgia;
+  background:linear-gradient(#fff9e9,#eee0c3);color:#251c0f;border:1px solid #8c7347;
+  box-shadow:inset 0 0 0 2px #fff7d9,0 2px 3px #704d201a;padding:12px 5px;
+}
+#diplomacy[data-correspondence-ready] .trade-card .trade-card-actions button.primary{
+  flex-grow:1.35;background:linear-gradient(#ffde73,#ecb235 65%,#e0a12b);border-color:#936017;box-shadow:inset 0 0 0 2px #ffeb9c,0 2px 3px #6d46083d;
+}
+#diplomacy .trade-card .trade-card-actions button:hover {filter:brightness(1.06);transform:translateY(-1px)}
+#diplomacy #private-formal-proposals .trade-formal {background:none;border:none;padding:0;box-shadow:none;margin:0 auto;max-width:760px}
+#diplomacy #private-formal-proposals .trade-formal blockquote{font:italic 19px/1.4 Georgia;color:#402e17}
+#diplomacy #private-formal-proposals .trade-review-panel {background:#143434;color:#ffefcf;padding:12px;border-radius:8px}
+#diplomacy .trade-card-table:has(tbody tr+tr) :is(td,th) {padding-block:5px}
+#diplomacy .trade-card-table:has(tbody tr+tr) .trade-resource {width:35px;height:35px}
+#diplomacy .trade-card-table:has(tbody tr+tr) strong.trade-quantity {font-size:21px}
+#diplomacy .trade-card-table:has(tbody tr+tr) .trade-balance{font-size:15px}
+@media(min-width:1100px){
+  body:has(#diplomacy.compact[open]) #dock{margin-left:8px;margin-right:auto;width:calc(100vw - min(840px,max(630px,50.5vw)) - 16px)}
+  body:has(#diplomacy.compact[open]) #dock button{flex:1;padding:2px 5px;white-space:nowrap;font-size:clamp(13px,1.12vw,17px);gap:4px}
+  body:has(#diplomacy.compact[open]) #dock i{font-size:20px}
+}
+@media(max-width:760px){
+  #diplomacy[data-correspondence-ready] .trade-card {margin:15px auto 8px}
+  #diplomacy .trade-card-heading{padding:4px 13px;margin-bottom:-14px}
+  #diplomacy[data-correspondence-ready] .trade-card .trade-card-heading h4{font-size:18px}
+  #diplomacy .trade-card-table{padding:20px 3px 7px}
+  #diplomacy .trade-card :is(td,th){padding:3px 2px}
+  #diplomacy .trade-item{gap:3px 6px}
+  #diplomacy .trade-card .trade-resource{width:33px;height:33px}
+  #diplomacy .trade-card strong.trade-quantity{font-size:20px}
+  #diplomacy .trade-card .trade-balance{font-size:14px}
+  #diplomacy[data-correspondence-ready] .trade-card .trade-card-actions {gap:6px;margin-top:9px}
+  #diplomacy[data-correspondence-ready] .trade-card .trade-card-actions button{padding:9px 2px;font-size:15px}
+}
+#diplomacy[data-correspondence-ready] #messages .message .correspondence-body button.story-ref {
+  display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:2px 0;border:0;box-shadow:none;background:none;
+  color:inherit;font:600 .88em/1.35 Georgia,serif;text-decoration:underline;text-underline-offset:3px;text-align:left;
+}
+#diplomacy .story-ref::before{
+  content:'';width:.82em;height:1.25em;flex:none;background:linear-gradient(110deg,#3576ab,#12446d);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);
+}
+#diplomacy .player .story-ref::before{background:#ecc475}
+#diplomacy .story-ref:hover {text-decoration-thickness:2px}
+/* A deal under review and its editable counteroffer are distinct actions. */
+#diplomacy #treaty-drawer {scroll-padding-top:78px;background:#0d3030;border-color:#ae9155}
+#diplomacy #treaty-drawer .treaty-drawer-heading{background:#0d3030;color:#f5dfae;border-color:#9a804b}
+#diplomacy #treaty-drawer:is([data-view=review],[data-view=counter]) > :not(.treaty-drawer-heading,.treaty-review,#offer-form),
+#diplomacy #treaty-drawer[data-view=review] #offer-form,
+#diplomacy #treaty-drawer[data-view=counter] .treaty-review {display:none}
+#diplomacy #treaty-drawer .proposal, #diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card){
+  color:#382919;background:linear-gradient(105deg,#fff9e9,#fff3d7);border:1px solid #c3a568;border-radius:10px;
+  box-shadow:0 2px 5px #66401016;font:16px/1.42 Georgia,serif;padding:14px 17px
+}
+#diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card){max-width:min(90%,720px);margin:18px auto 12px}
+#diplomacy #treaty-drawer .proposal h4, #diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) h4{
+  font:700 20px/1.25 Georgia,serif;color:#133938;text-transform:none;margin:0 0 4px;letter-spacing:0
+}
+#diplomacy #treaty-drawer .proposal p, #diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) p{color:inherit;font:inherit;margin:8px 0}
+#diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) small{font:600 13px/1.3 system-ui;color:#69522d}
+#diplomacy #treaty-drawer .proposal button:not(.danger), #diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) button {
+  color:#30200e;background:linear-gradient(#fffbee,#efe2c3);border:1px solid #a17d3e;border-radius:6px;
+  font:600 15px Georgia,serif;min-height:40px;padding-inline:10px
+}
+#diplomacy #treaty-drawer .proposal button.primary,#diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) button:first-child{
+  background:linear-gradient(#ffe384,#e6a11b);box-shadow:inset 0 0 0 2px #ffe296
+}
+#diplomacy #treaty-drawer .proposal .counter-terms{background:#f9e7bf;color:#422f17;border-color:#b48943}
+#diplomacy #treaty-drawer .proposal button:hover,#diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card) button:hover{filter:brightness(1.07)}
+#diplomacy #treaty-drawer #offer-form label{color:#f6e3be;font:15px/1.4 Georgia,serif}
+#diplomacy #treaty-drawer #offer-form :is(input[type=number],select){
+  font:16px/1.3 Georgia,serif;color:#2d2415;background:#fff6e0;border:1px solid #b4914c;border-radius:6px;padding:8px
+}
+#diplomacy #treaty-drawer #offer-form [data-add-resource]{background:transparent;border-color:#aa925c;color:#ffdf98}
+@media(max-width:760px){
+ #diplomacy[data-correspondence-ready] .correspondence-proposal:not(.trade-card){max-width:none;font-size:15px}
+}

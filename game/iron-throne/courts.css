@@ -132,3 +132,9 @@
 }
 .court-notice summary .dispatch-divider {display:inline;margin:0;padding:0;border:0;font:600 12px/1.4 "Segoe UI",sans-serif;letter-spacing:.03em;color:#67451b;background:none}
 #diplomacy #messages .ledger-note {opacity:1}
+#allies-chat {position:absolute;top:62px;left:14px;display:flex;align-items:center;gap:0;padding:4px 12px 4px 6px;background:#133637;color:#fff0c7;border:1px solid #cdae6a;border-radius:22px;font:600 14px Georgia}
+#allies-chat:is(:hover,:focus-visible){background:#23514b}
+#allies-chat :is(.court-face,.court-seal){width:30px;height:30px;border-width:1px}
+#allies-chat span+span{margin-left:-7px}
+#allies-chat span:last-child{margin-left:8px}
+@media(max-width:760px){#allies-chat{top:49px;left:6px;font-size:13px;padding:3px 9px 3px 4px}}

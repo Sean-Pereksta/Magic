@@ -320,6 +320,46 @@ export function activateWarCommitments(s,owner){
   }
 }
 function stateTransfer(s, tileId, owner) { s.tiles[tileId].owner = owner; rebuildTerritory(s); }
+// A saved draft may have lost the UI's selection. Bind it to commerce by
+// its terms, sender and recipient, never just the currently open ruler.
+export function incomingTrade(s,actor,other,intent,tradeId=null) {
+  const key=intent&&JSON.stringify(validateIntent(intent));
+  return s.commerce.offers.find(o=>o.from===other&&(o.to||PLAYER)===actor&&
+    o.status==='pending'&&o.expires>=s.turn&&(tradeId==null||o.id===tradeId)&&
+    (!intent||key===JSON.stringify(validateIntent(o.intent))));
+}
+
+export function ratifyDeal(s,other,intent,actor,tradeId) {
+  const offer=tradeId!=null?incomingTrade(s,actor,other,null,tradeId):null;
+  if(tradeId!=null){
+    const accepted=validateIntent(intent);
+    const matches=i=>accepted&&JSON.stringify(accepted)===JSON.stringify(validateIntent(i));
+    if(!offer||!matches(offer.intent)&&!matches(disclosedDeal(s,other,offer.intent,actor).counter))
+      return {ok:false,error:'The trade changed. Review the latest terms.'};
+  }
+  const result=commitDeal(s,other,intent,actor);
+  if(result.ok&&offer)offer.status='accepted';
+  return result;
+}
+
+// Declining closes only the named, current trade and any matching copy in
+// that pair's private proposals. Never let an array index select a new offer.
+export function declineTrade(s,actor,{id,targetHouseId,intent}) {
+  const unavailable=()=>({ok:false,error:'Those trade terms are no longer available.'});
+  const incoming=id!=null&&s.commerce.offers.find(o=>o.id===id&&(o.to||'ashen')===actor&&o.status==='pending'&&o.expires>=s.turn);
+  if(id!=null&&!incoming)return unavailable();
+  const other=incoming?.from||targetHouseId, terms=incoming?.intent||intent;
+  if(!other||!kingdom(s,other)||other===actor||(targetHouseId&&targetHouseId!==other)||!terms)return unavailable();
+  const valid=validateIntent(terms);
+  if(!valid||(!incoming&&!['EXCHANGE','RECURRING'].includes(valid.type)))return unavailable();
+  const key=JSON.stringify(valid),same=i=>JSON.stringify(validateIntent(i))===key;
+  const offers=court(s,actor).offers, rows=offers[other]||[];
+  if(intent&&!same(intent)||!incoming&&!rows.some(same))return unavailable();
+  if(incoming)incoming.status='declined';
+  offers[other]=rows.filter(i=>!same(i));
+  return {ok:true};
+}
+
 export function deliverPledge(s, id, actorHouseId = PLAYER) {
   const p = s.pledges.find(p => p.id === id && p.debtor === actorHouseId && p.status === 'pending');
   if(p?.repairOf && !canPayRepair(s,p))return {ok:false,error:'This settlement is blocked.'};

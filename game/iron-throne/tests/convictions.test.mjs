@@ -63,7 +63,7 @@ test('unsupported claims, fresh opposition and unratified decisions stay separat
 });
 test('war arguments name one target and never buy an illegal order',()=>{
   const s=createGame(),attack={type:'JOINT_WAR',targetId:other};
-  applySpeech(s,ruler,'I oppose war against Thornwall.');
+  applySpeech(s,ruler,'I oppose war against Thornwall. Hold the gate instead.');
   assert.ok(stanceFor(s,ruler,actor,attack).weight<0);
   assert.equal(stanceFor(s,ruler,actor,{...attack,targetId:'sunspire'}),null);
   applyGift(s,actor,ruler,'food',30);

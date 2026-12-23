@@ -53,8 +53,15 @@ function evidence(s,listener,speaker,text,foe,incident) {
 
 export function noteArgument(s,listener,speaker,message,storyId=null) {
   if(isHumanHouse(s,listener)||speaker===listener||s.outcome)return;
-  const text=message.toLowerCase().trim();
-  const matches=Object.entries(topics).filter(([,entry])=>entry[1].test(text));
+  let text=message.toLowerCase().trim();
+  const subjects=phrase=>Object.entries(topics).filter(([,entry])=>entry[1].test(phrase));
+  let matches=subjects(text);
+  // A refusal can be followed by a different suggestion. Scope the refusal
+  // to its own sentence, never to that alternative.
+  if(matches.length>1){
+    const opposed=text.split(/[.!?]+/).filter(s=>negative.test(s)&&subjects(s).length===1);
+    if(opposed.length===1){text=opposed[0];matches=subjects(text);}
+  }
   if(matches.length!==1||/\b(?:heard|rumou?r|said that|allegedly|what if|suppose|hypothetically)\b/.test(text))return;
   const topic=matches[0][0], others=target(s,[listener,speaker],text);
   if(topic==='JOINT_WAR'&&others.length!==1)return;

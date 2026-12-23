@@ -11,6 +11,13 @@ export function portraitStyle(id,characterId) {
   return '--portrait-art:url("./'+sheets[profile.portraitIndex]+'.webp");--portrait-x:'+((i%4)*100/3)+'%;--portrait-y:'+(Math.floor(i/4)*50)+'%;';
 }
 
+export function bannerStyle(s,id) {
+  const profile=castProfile(id,s.cast?.byHouse?.[id]);
+  if(!profile)return '';
+  const image=s.controllers?.[id]?.kind==='human'?'none':'url("./realm-'+sheets[profile.portraitIndex]+'.webp")';
+  return portraitStyle(id,profile.characterId)+'--banner-art:'+image+';';
+}
+
 export function portrait(s,id,classes='') {
   const k=s.kingdoms.find(h=>h.id===id);
   if(!k||!castProfile(id))return '';

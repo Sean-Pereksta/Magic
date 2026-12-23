@@ -19,6 +19,8 @@
 <link rel="stylesheet" href="./launch.css">
 <link rel="stylesheet" href="./table.css">
 <link rel="stylesheet" href="./courts.css">
+<link rel="stylesheet" href="./alliance-letters.css">
+<link rel="stylesheet" href="./court-banner.css">
 </head>
 <body>
   <header class="topbar">
@@ -37,6 +39,7 @@
     <section class="map-wrap" aria-label="World map">
       <canvas id="map" tabindex="0" aria-label="Hex strategy map. Drag to pan, pinch or scroll to zoom. Arrow keys select nearby tiles; Enter inspects a tile."></canvas>
       <div id="layers"><button data-layer="terrain" aria-pressed="true">Terrain</button><button data-layer="borders" aria-pressed="false">Borders</button><button data-layer="supply" aria-pressed="false">Supply</button></div>
+      <button id="allies-chat" type="button" hidden></button>
       <div class="map-caption"><span class="eyebrow">THE GREAT HOUSES</span><span id="objective">A crown is won by the sword—or a promise kept.</span></div>
       <div class="map-tools"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="home" aria-label="Center on your capital">⌂</button><button id="fit-map">World</button></div>
       <div id="order-hint" class="order-hint" hidden></div>
@@ -72,7 +75,7 @@
     </div>
   </dialog>
   <dialog id="diplomacy" class="diplomacy">
-    <header class="dialog-header"><div class="ruler-mark" id="ruler-mark">❄</div><div><span class="eyebrow" id="ruler-house"></span><h2 id="ruler-name"></h2><small id="ruler-relation"></small></div><button id="expand-council" class="expand-council" type="button">Compact</button><button class="close" data-close="diplomacy" aria-label="Close diplomacy">×</button></header>
+    <header class="dialog-header"><div class="ruler-mark" id="ruler-mark">❄</div><i id="ruler-crest" aria-hidden="true"></i><div class="ruler-identity"><span class="eyebrow" id="ruler-house"></span><h2 id="ruler-name"></h2><small id="ruler-relation"></small></div><button id="expand-council" class="expand-council" type="button">Compact</button><button class="close" data-close="diplomacy" aria-label="Close diplomacy">×</button></header>
     <nav class="council-tools" aria-label="Diplomatic actions"><span id="message-allowance"></span><button type="button" id="quick-offer">Offer</button><button type="button" id="quick-request">Request</button><button type="button" id="quick-promises">Promises</button></nav>
     <details id="relations-details" class="relations-details"><summary>Relations & current concerns</summary><div id="relations-summary"></div></details>
     <div class="diplomacy-grid">
