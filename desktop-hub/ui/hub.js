@@ -3,8 +3,8 @@
 const $ = (selector) => document.querySelector(selector);
 const host = window.hub;
 const sections = {Library:'library','Live Lobbies':'lobbies','Server Manager':'server',Rankings:'rankings',Downloads:'downloads',Settings:'settings'};
-const spotlights = ['cat','bannerlands','stonefall','triplefrontier','trashtactics'];
-const highlights = ['bannerlands','stonefall','triplefrontier','trashtactics'];
+const spotlights = ["apestogetherstrong","monkeytrails","crowncouncil","cat"];
+const highlights = spotlights;
 let hideInvitation = false;
 try { hideInvitation = window.localStorage.getItem('hub.invite.dismissed') === '1'; } catch {}
 const shortTitles = {bannerlands:'Bannerlands'};
@@ -238,7 +238,7 @@ function invitation() {
 function showcase() {
   const picks = highlights.map(matches).filter(Boolean);
   if(!picks.length) return '';
-  return `<section class="section"><div class="section-title"><h2>Featured games</h2>
+  return `<section class="section"><div class="section-title"><h2>Flagship games</h2>
     <button class="text-button" data-action="browse">Browse all games ${icon('arrow')}</button></div>
     <div class="showcase">${picks.map(game=>`<article>
       <button class="show-detail" data-action="detail" data-id="${attr(game.id)}">

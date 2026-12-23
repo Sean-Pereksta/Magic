@@ -1,8 +1,8 @@
 // A rating policy is opt-in. New co-op games can keep their account links
 // without accidentally enabling client-hosted scoring for a server ladder.
 export const hostedLimits = Object.freeze({
-  quipclash:12, ironthrone:6, crowncouncil:2, grass:20, warrealms:4, mountain:4, stockkings:8,
-  dutchblitz:4, biblegame:20, catmobile:8, rogueduel:2, warspan:4,
+  quipclash:12, ironthrone:6, crowncouncil:2, grass:20, warrealms:4, mountain:4,
+  biblegame:20, catmobile:8,
   balatle:8, turncraft:2, chesswarlord:8
 });
 export const codeLimits = Object.freeze({

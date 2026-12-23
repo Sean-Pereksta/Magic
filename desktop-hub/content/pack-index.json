@@ -135,14 +135,6 @@
     "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
     "digest": "4114e3a40276edbeb29bc53fab9335c2c5875661532b2802d8e6b531a72bb535"
   },
-  "swarm": {
-    "type": "static",
-    "root": "packs/swarm",
-    "entry": "game/swarms.html",
-    "bytes": 65463,
-    "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-    "digest": "76018ea47cdb8ec383c45b5d2152d57b39fef6681c59377e926ee1f027a6265e"
-  },
   "bramblebound": {
     "type": "static",
     "root": "packs/bramblebound",

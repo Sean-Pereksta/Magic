@@ -87,7 +87,7 @@ async function open({width=1280,user='',brokenArt=false,turncraftCover=false,red
 }
 try {
   const {context,page,errors}=await open();
-  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),['apestogetherstrong','ironthrone','warrealms','cat']);
+  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),['apestogetherstrong','monkeytrails','crowncouncil','cat']);
   assert.equal(await page.locator('#modalLayer').isVisible(),false);
   const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
   assert.equal(await cat.locator('[data-game-action="single"]').count(),1);
@@ -95,12 +95,12 @@ try {
   assert.equal(await cat.locator('[data-live-game="catandmouse"]').getAttribute('href'),'#live-lobbies');
   assert.equal(await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="lobby"]').count(),0);
   assert.equal(await page.locator('#cnmFlagshipGrid .download-game-btn').count(),1);
-  await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
   assert.equal(await page.locator('#accountGateModal').isVisible(),true);
   await page.locator('#gateNotNow').click();
-  await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .cnm-find-lobby').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] .cnm-find-lobby').click();
   assert.equal(await page.locator('#view-multiplayer').evaluate(node=>node.classList.contains('active')),true);
-  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'warrealms');
+  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'crowncouncil');
   assert.equal(new URL(page.url()).pathname,'/lobby/lobby.html');
   await page.locator('.main-nav [data-view="singleplayer"]').click();
   const fullCount=await page.locator('#singleGameGrid .game-card').count();
@@ -142,7 +142,7 @@ try {
   assert.equal(await member.page.locator('#favoritesStrip [data-game-key="turncraft"]').evaluate(node=>node.classList.contains('tc-tile')),true);
   assert.equal(member.coverRequests(),1,'favorite rerenders must not retry a missing cover');
   await member.page.locator('.main-nav [data-view="discover"]').click();
-  await member.page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+  await member.page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
   await member.page.locator('#newLobbyGame').selectOption('cat');
   await member.page.locator('#newLobbyName').fill('Layout check');
   await member.page.locator('#createLobbySubmit').click();
@@ -161,9 +161,9 @@ try {
   await member.context.close();
 
   const solo=await open();
-  await solo.page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="single"]').click();
-  await solo.page.waitForURL('**/game/warrealms.html?mode=singleplayer');
-  assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves WarRealms single-player route');
+  await solo.page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="single"]').click();
+  await solo.page.waitForURL('**/game/crowncouncil.html?mode=solo');
+  assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves Faction Forge single-player route');
   await solo.context.close();
 
   // Verify real catalog actions while keeping both Truth destinations offline.

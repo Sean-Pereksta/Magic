@@ -114,7 +114,7 @@ async function open({width=1440,height=1000,user='',saved='discover',reduced=fal
   contexts.push(context);
   await context.addInitScript(({user,saved,data,lowPower,authFailure,emptyLobbies})=>{
     if(lowPower)Object.defineProperty(navigator,'hardwareConcurrency',{value:2});
-    const users=Object.fromEntries(['Sean','Tester','Friend'].map((username,index)=>['users/'+username,{username,chatAuthUid:'fixture-user',displayName:username+' Arcade',wins:3-index,lastLogin:Date.now()-index*60000,createdAt:Date.now()-86400000,favoriteCategory:'Strategy',favoriteGames:['warrealms'],recentlyPlayed:[{key:'apestogetherstrong',playedAt:Date.now()}],gamePlayCounts:{apestogetherstrong:5,warrealms:2},avatar:'🐭'}]));
+    const users=Object.fromEntries(['Sean','Tester','Friend'].map((username,index)=>['users/'+username,{username,chatAuthUid:'fixture-user',displayName:username+' Arcade',wins:3-index,lastLogin:Date.now()-index*60000,createdAt:Date.now()-86400000,favoriteCategory:'Strategy',favoriteGames:['crowncouncil'],recentlyPlayed:[{key:'apestogetherstrong',playedAt:Date.now()}],gamePlayCounts:{apestogetherstrong:5,crowncouncil:2},avatar:'🐭'}]));
     globalThis.__fixture={user,data:{...users,'factionForgeAccounts/fixture-user':{username:user||'Tester',uid:'fixture-user',verified:true},'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',host:'Friend',players:['Friend'],visibility:'public',createdAt:Date.now()},...data},calls:[],listeners:[],sequence:0};
     globalThis.__fixture.authFailure=authFailure;if(emptyLobbies)delete globalThis.__fixture.data['lobbies/friend-room'];
     globalThis.__qa={longTasks:[],lcp:[],intervals:{},raf:0};
@@ -216,9 +216,9 @@ try{
     const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
     check('Cat & Mouse has solo and live play',await cat.locator('[data-game-action="single"]').count()===1&&await cat.locator('[data-live-game="catandmouse"]').getAttribute('href')==='#live-lobbies');
     check('Cat & Mouse has no obsolete room action',await cat.locator('[data-game-action="lobby"]').count()===0);
-    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
     check('guest multiplayer is account gated',await page.locator('#accountGateModal').isVisible());await closeModal(page);
-    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .favorite-btn').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] .favorite-btn').click();
     check('guest favorite is account gated',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await page.locator('#cnmSearch').fill('Cat & Mouse');await page.locator('#cnmSearchForm [type="submit"]').click();
     check('search changes to library',await page.locator('#view-singleplayer.active').isVisible());
@@ -241,8 +241,8 @@ try{
     await page.locator('#singleGameGrid [data-game-key="village"] [data-game-action="single"]').click();
     check('account-required solo game retains its gate',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await navigation(page,'discover');
-    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .cnm-find-lobby').click();
-    check('find lobby sets correct game/open filters',await page.locator('#lobbyGameFilter').inputValue()==='warrealms'&&await page.locator('#lobbySlotFilter').inputValue()==='open');
+    await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] .cnm-find-lobby').click();
+    check('find lobby sets correct game/open filters',await page.locator('#lobbyGameFilter').inputValue()==='crowncouncil'&&await page.locator('#lobbySlotFilter').inputValue()==='open');
     check('find lobby creates nothing',!(await page.evaluate(()=>globalThis.__fixture.calls)).some(call=>call.op==='addDoc'&&call.path.startsWith('lobbies/')));
     await navigation(page,'discover');
     await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="single"]').click();
@@ -257,15 +257,15 @@ try{
     }
 
     page=await open({user:'Tester'});
-    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] .favorite-btn').click();
-    await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('gh.favorites')).includes('warrealms'));
+    await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] .favorite-btn').click();
+    await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('gh.favorites')).includes('crowncouncil'));
     check('member favorite persists via original hook');
     await navigation(page,'singleplayer');
-    check('deferred Library receives favorite changes made on Discover',await page.locator('#favoritesStrip [data-game-key="warrealms"]').count()===0&&await page.locator('#singleGameGrid [data-game-key="warrealms"] .favorite-btn').getAttribute('aria-pressed')==='false');
+    check('deferred Library receives favorite changes made on Discover',await page.locator('#favoritesStrip [data-game-key="crowncouncil"]').count()===0&&await page.locator('#singleGameGrid [data-game-key="crowncouncil"] .favorite-btn').getAttribute('aria-pressed')==='false');
     check('deferred Library receives saved recent history',await page.locator('#continueStrip [data-game-key="apestogetherstrong"]').count()===1);
     await page.locator('#gameSort').selectOption('recent');check('recent sorting puts the saved game first',await page.locator('#singleGameGrid .game-card').first().getAttribute('data-game-key')==='apestogetherstrong');
     await navigation(page,'discover');
-    await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
     await page.locator('#newLobbyGame').selectOption('cat');
     await page.locator('#newLobbyName').fill('Fixture hosted room');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');
@@ -282,7 +282,7 @@ try{
     check('explicit host Start launches the original Cat & Mouse route',new URL(page.url()).searchParams.get('username')==='Tester');
     await page.context().close();
 
-    page=await open({user:'Tester'});await page.locator('#cnmFlagshipGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
+    page=await open({user:'Tester'});await page.locator('#cnmBuiltOutGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');check('War Realms host cannot start with only one player',await page.locator('#startGameBtn').isDisabled());await page.context().close();
 
     page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-user',players:['Tester'],members:{'fixture-user':'Tester'},visibility:'private',createdAt:Date.now()}}});
@@ -410,7 +410,7 @@ try{
     const newDesign=await page.locator('#view-mygames').count()>0;
     if(newDesign){
       const premiumKeys=await page.locator('#cnmPremiumGrid [data-game-key]').evaluateAll(nodes=>nodes.map(node=>node.dataset.gameKey));
-      check('all eight requested premium games appear',JSON.stringify(premiumKeys)===JSON.stringify(['turncraft','crowncouncil','neonbreach','arcanewilds','chrisrunner','spacetyrants','chesswarlord','hearthmouse']));
+      check('all eight requested premium games appear',JSON.stringify(premiumKeys)===JSON.stringify(['turncraft','ironthrone','neonbreach','arcanewilds','chrisrunner','spacetyrants','chesswarlord','hearthmouse']));
       check('premium games retain favorite and supported launch controls',await page.locator('#cnmPremiumGrid .game-card').evaluateAll(nodes=>nodes.every(node=>node.querySelector('.favorite-btn')&&node.querySelector('[data-game-action]'))));
       await page.locator('#cnmSearch').fill('war');
       await page.waitForSelector('#cnmSearchResults:not([hidden]) .cnm-search-result');

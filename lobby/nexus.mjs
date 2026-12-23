@@ -112,7 +112,7 @@ function setupHome(api){
   const close=action(icon('X',22),dismiss,'nx-plain nx-x');close.setAttribute('aria-label','Dismiss account invitation');
   offer.replaceChildren(el('div','nx-mouse',icon('Sparkles',20)),el('div','nx-pitch','<strong>Give your wins a home.</strong><p>Save favorites, track your Elo and earn portraits in ranked games.</p>'),join,action('Continue as guest',dismiss,'nx-outline'),close);
   offer.classList.toggle('nx-dismissed',dismissed);
-  const featured=el('section','nx-featured','<div class="nx-heading"><h2>Featured games</h2></div>');
+  const featured=el('section','nx-featured','<div class="nx-heading"><h2>Multiplayer picks</h2></div>');
   featured.firstElementChild.append(action('Browse all games '+icon('ArrowRight',18),()=>api.browse('')));
   const tiles=el('div','nx-tiles');featured.append(tiles);
   for(const key of features){
@@ -126,7 +126,7 @@ function setupHome(api){
   hero.after(offer,featured);
   const download=document.querySelector('.desktop-hub-download');
   if(download)$('cnmRecent').after(download);
-  $('cnmFlagshipTitle').textContent='Arcade classics';
+  $('cnmFlagshipTitle').textContent='Flagship games';
   const intro=$('accountModal').querySelector('.player-intro');
   intro.innerHTML='<div><strong>Choose your player name.</strong><p>After you verify your email, pick a permanent name for rankings and the forum. Your display name and portrait can change anytime.</p></div>';
   $('accountModal').prepend(intro);

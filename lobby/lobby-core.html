@@ -416,8 +416,8 @@
     @media(max-width:350px){.game-grid{grid-template-columns:1fr}}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   </style>
-<script src="./lobby-showcase.js?v=7-fortune"></script>
-<script src="./assets/game-artwork.js?v=23-last-train-home"></script>
+<script src="./lobby-showcase.js?v=8-curation"></script>
+<script src="./assets/game-artwork.js?v=24-curation"></script>
 <script src="./lobby-artwork.js?v=2"></script>
   <link rel="stylesheet" href="./player-account.css?v=1">
   <link rel="stylesheet" href="./profile-ratings.css?v=1">
@@ -807,71 +807,71 @@
       {key:"ironfield",title:"IRONFIELD",emoji:"⚔️",imagePath:"/lobby/assets/game-tiles/ironfield.webp",desc:"Build armies, command formations, and watch thousands of soldiers clash. Cavalry charges, castle sieges, 23 troop types, and 22 battlefields in an offline battle simulator.",route:"/game/ironfield/index.html",downloadRoute:"/game/ironfield/IRONFIELD.html",category:"Strategy",modes:["single"],featured:false},
       {key:"bramblebound",title:"Bramblebound · The Endless Road",emoji:"🐒🌿",imagePath:"/game/bramblebound/assets/title.webp",desc:"Guide Pip across 35 regions in an endless expedition roguelite. Fuse 284 elemental relics, unleash 12 weapon signatures, counter enemy ailments, and battle 289 creatures. Encrypted Firebase cloud journeys and local autosaves.",route:"/game/bramblebound/",category:"Adventure",modes:["single"],featured:false},
       {key:"quipclash",title:"Quip Clash",emoji:"💬⚡",imagePath:"/game/quip-clash/assets/quip-clash.svg",desc:"Write outrageous answers, vote for your favorites, and battle for the biggest laugh. Two prompts each, double-point round two, and a triple-point finale. Play together on your phones with 4–12 account holders.",route:"/game/quip-clash.html",multiplayerRoute:"/game/quip-clash.html",joinLabel:"Play with Friends",category:"Party",modes:["multi"],launchMode:"lobby",minPlayers:4,maxPlayers:12,autoRedirect:true,autoUsername:true,requiresUser:true,featured:false},
-      {key:"apestogetherstrong",title:"Apes Together Strong",emoji:"🦍👑",imagePath:"/graphics/titlegraphics/apestogetherstrong.png",desc:"Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",trailer:{src:"/lobby/assets/trailers/apes-together-strong.mp4",poster:"/lobby/assets/trailers/apes-together-strong.webp",captions:"/lobby/assets/trailers/apes-together-strong.vtt",duration:"1:00",summary:"Kingdoms & Conquest · From five followers to the siege of Wheelwater Port."},route:"/game/apes-together-strong.html",downloadRoute:"/game/apes-together-strong.html",category:"Survival",modes:["single"],featured:false},
+      {key:"apestogetherstrong",title:"Apes Together Strong",emoji:"🦍👑",imagePath:"/graphics/titlegraphics/apestogetherstrong.png",desc:"Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",trailer:{src:"/lobby/assets/trailers/apes-together-strong.mp4",poster:"/lobby/assets/trailers/apes-together-strong.webp",captions:"/lobby/assets/trailers/apes-together-strong.vtt",duration:"1:00",summary:"Kingdoms & Conquest · From five followers to the siege of Wheelwater Port."},route:"/game/apes-together-strong.html",downloadRoute:"/game/apes-together-strong.html",category:"Survival",modes:["single"],featured:true},
       {key:"ironthrone",title:"Iron Thrones",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/iron_thrones.png",desc:"Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",route:"/game/iron-throne/index.html",category:"Strategy",modes:["single","multi"],launchMode:"lobby",minPlayers:1,maxPlayers:6,autoRedirect:true,autoUsername:true,featured:false},
       {key:"nflradio",title:"NFL Radio Dial",emoji:"🏈📻",desc:"Choose an NFL game rotation, switch authorized game audio with a tap, and hold to talk for team or broadcast selection.",route:"/game/nfl-radio.html?v=voice3",category:"Apps",modes:["single"],featured:false},
-      {key:"cat",title:"Cat & Mouse",emoji:"🐭",imagePath:"/graphics/titlegraphics/cat and mouse.png",desc:"Classic multiplayer chase.",route:"/game/catandmouse.html",category:"Party",modes:["multi"],autoRedirect:true},
+      {key:"cat",title:"Cat & Mouse",emoji:"🐭",imagePath:"/graphics/titlegraphics/cat and mouse.png",desc:"Classic multiplayer chase.",route:"/game/catandmouse.html",category:"Party",modes:["multi"],autoRedirect:true,featured:true},
       {key:"grass",title:"Grass Realms",emoji:"🌿",imagePath:"/graphics/titlegraphics/grass realms.png",desc:"Battle for a growing multiplayer realm.",route:"/game/grassrealms.html",category:"Strategy",modes:["multi"],autoRedirect:true},
-      {key:"warrealms",title:"War Realms",emoji:"◆⚔️",imagePath:"/graphics/titlegraphics/warrealms.png",desc:"Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",route:"/game/warrealms.html",singleRoute:"/game/warrealms.html?mode=singleplayer",category:"Cards",modes:["single","multi"],launchMode:"lobby",minPlayers:2,maxPlayers:4,autoRedirect:true,autoUsername:true,featured:true},
-      {key:"estate",title:"Estate Defense (Incomplete)",emoji:"🏡",desc:"Defend the estate together.",route:"/game/estatedefense.html",category:"Strategy",modes:["multi"]},
+      {key:"warrealms",title:"War Realms",emoji:"◆⚔️",imagePath:"/graphics/titlegraphics/warrealms.png",desc:"Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",route:"/game/warrealms.html",singleRoute:"/game/warrealms.html?mode=singleplayer",category:"Cards",modes:["single","multi"],launchMode:"lobby",minPlayers:2,maxPlayers:4,autoRedirect:true,autoUsername:true,featured:false},
+
       {key:"mountain",title:"Mountain Blade (Incomplete)",multiTitle:"Mountain Blade Skirmish",emoji:"⛰️⚔️",desc:"Command troops through a medieval battlefield.",route:"/game/mountainblade.html",category:"Action",modes:["single","multi"],maxPlayers:4,autoRedirect:true},
       {key:"mountonline",title:"Mountain Blade Online",emoji:"🗻🌐",desc:"Raise a medieval company, command animated armies, and conquer a living realm.",route:"/game/mountonline.html",category:"Strategy",modes:["single","multi"],launchMode:"realm",joinLabel:"Enter the Realm"},
       {key:"crownlands",title:"Crownlands Online (Incomplete)",emoji:"👑🌐",desc:"Enter a persistent online strategy world.",route:"/game/crownlands.html",category:"Strategy",modes:["multi"],launchMode:"realm",joinLabel:"Enter World"},
       {key:"rock",title:"Rock Paper Scissors MMO (Incomplete)",emoji:"✊📄✂️",desc:"Fast persistent RPS multiplayer.",route:"/game/rock.html",category:"Party",modes:["multi"],launchMode:"realm",joinLabel:"Enter Arena"},
-      {key:"stockkings",title:"Stock Kings (Incomplete)",emoji:"📈",desc:"Compete in a multiplayer market battle.",route:"/game/stockkings.html",category:"Strategy",modes:["multi"],maxPlayers:8,autoRedirect:true},
-      {key:"dutchblitz",title:"Dutch Blitz Arena (Incomplete)",emoji:"🃏",desc:"Rapid four-player card action.",route:"/game/dutchblitz.html",category:"Cards",modes:["multi"],maxPlayers:4,autoRedirect:true},
+
+
       {key:"splinters",title:"Splinters",emoji:"🃏",desc:"A cozy 3D card table with three curious creatures. Swap drawn symbols, discover magical sets, and burn your matches to cast them.",route:"/game/Splinters.html",category:"Cards",modes:["single"]},
       {key:"spelltower",title:"Spell Tower",emoji:"🗼",desc:"Defend a magical woodland tower with elemental spell combos. Electrify puddles, ignite vines, freeze paths, and pass the spellbook in hot-seat co-op. Play solo, with 2–4 on one device, or with up to 8 online.",route:"/game/spelltower.html",singleRoute:"/game/spelltower.html?mode=solo",singleLabel:"Solo",hotseatRoute:"/game/spelltower.html?mode=hotseat",hotseatLabel:"Hot Seat",category:"Strategy",modes:["single","multi"],launchMode:"lobby",minPlayers:1,maxPlayers:8,autoRedirect:true,autoUsername:true},
       {key:"zombiezone",title:"Zombie Zone (Incomplete)",emoji:"🧟‍♂️",desc:"Survive the horde with up to four players.",route:"/game/zombiezone.html",category:"Survival",modes:["multi"],maxPlayers:4,autoRedirect:true},
       {key:"biblegame",title:"Bible Game",emoji:"📖",desc:"Train solo in Scripture Quest and Bible challenges, or join a large multiplayer Bible match.",route:"/game/biblegame.html",category:"Faith",modes:["single","multi"],maxPlayers:20,autoRedirect:true},
       {key:"bibleroguelike",title:"Bible Game — Roguelike",emoji:"📖⚔️",desc:"Fight through Scripture Quest alone or together. Shared enemies, unique verse attacks, personal builds, compact co-op health bars and branching rooms.",route:"/game/biblegame.html",singleRoute:"/game/biblegame.html?mode=roguelike",category:"Faith",modes:["single","multi"],minPlayers:1,maxPlayers:5,autoRedirect:true,autoUsername:true},
       {key:"historyrush",title:"History Rush",emoji:"🏛️",desc:"Grow an empire across eight painted battle maps. Answer history questions, play offline against bots, or compete online with up to four players.",route:"/game/historyrush.html",singleRoute:"/game/historyrush.html?mode=solo",singleLabel:"Solo Arena",multiplayerRoute:"/game/historyrush.html?online=1",liveLobbyGame:"historyrush",liveJoinLabel:"Live Join",joinLabel:"Online Lobbies",maxPlayers:4,category:"Strategy",modes:["single","multi"],guestMultiplayer:true,launchMode:"matchmaking"},
-      {key:"crowncouncil",title:"Faction Forge",emoji:"👑",imagePath:"/lobby/assets/faction-forge-lobby.webp",desc:"Draft animated armies, conquer a campaign, and build your troop collection.",route:"/game/crowncouncil.html",singleRoute:"/game/crowncouncil.html?mode=solo",autoUsername:true,category:"Strategy",modes:["single","multi"],maxPlayers:2,autoRedirect:true},
+      {key:"crowncouncil",title:"Faction Forge",emoji:"👑",imagePath:"/lobby/assets/faction-forge-lobby.webp",desc:"Draft animated armies, conquer a campaign, and build your troop collection.",route:"/game/crowncouncil.html",singleRoute:"/game/crowncouncil.html?mode=solo",autoUsername:true,category:"Strategy",modes:["single","multi"],maxPlayers:2,autoRedirect:true,featured:true},
       {key:"thegame",title:"The Game  (Incomplete)",emoji:"🃏",desc:"A five-player card challenge.",route:"/game/thegame.html",category:"Cards",modes:["multi"],maxPlayers:5,autoRedirect:true},
       {key:"matchwars",title:"Match Wars",emoji:"🧩⚔️",desc:"Command 18 animated elemental classes through 134 battles. Master 36 specializations, chain strategic combos, discover rare rune events, and challenge the shared daily battlefield.",route:"/game/matchwars.html",category:"Arcade",modes:["single"]},
       {key:"catmobile",title:"Cat vs Mouse Mobile (Incomplete)",emoji:"🐭📱",desc:"Mobile-friendly eight-player chase.",route:"/game/catmousemobile.html",category:"Party",modes:["multi"],maxPlayers:8,autoRedirect:true},
       {key:"flag",title:"Flag Capture: Riftbound",emoji:"🚩",imagePath:"/lobby/assets/game-tiles/flag-riftbound-v2.webp",desc:"Choose 21 troops across three factions. Capture flags with formations and lasting ground effects in cooldown-based battles against AI or a friend on one screen. Five campaign missions.",route:"/game/Flag.html",category:"Strategy",modes:["single"]},
       {key:"microwars",title:"Micro Wars (Incomplete)",emoji:"🔬⚔️",desc:"Small units clash in a tactical battlefield.",route:"/game/microwars.html",category:"Strategy",modes:["single"]},
-      {key:"microwars2",title:"Monster Quest (Incomplete)",emoji:"🦎",desc:"Catch monsters, train them, and battle.",route:"/game/microwaves2.html",category:"RPG",modes:["single"]},
-      {key:"swarm",title:"Swarm Wars (Incomplete)",emoji:"⚔️",desc:"Vast armies collide.",route:"/game/swarms.html",category:"Strategy",modes:["single"]},
+
+
       {key:"microwars4",title:"Micro Wars Nexus",emoji:"🌐⚔️",desc:"A legacy Micro Wars battlefield.",route:"/game/microwaves4.html",category:"Strategy",modes:["single"]},
       {key:"border",title:"Border Trials",emoji:"🗺️⚔️",desc:"Hold the border and survive.",route:"/game/border.html",category:"Survival",modes:["single"]},
       {key:"gateguard",title:"The Last Five",emoji:"🛡️⚔️",desc:"Command five defenders in an endless tactical last stand.",route:"/game/gateguard.html",category:"Strategy",modes:["single"]},
       {key:"mobamania",title:"MOBA Mania",emoji:"🧙‍♂️🛡️",imagePath:"/lobby/assets/game-tiles/mobamania-v2.webp",desc:"A pixel-art MOBA with eighteen heroes. Play 3v3 online with six players and bot fill, or play solo up to Impossible 3v4.",route:"/game/CatLanes.html",multiplayerRoute:"/game/CatLanes.html?online=1",liveLobbyGame:"mobamania",liveJoinLabel:"Live Join",joinLabel:"Online Lobbies",maxPlayers:6,guestMultiplayer:true,launchMode:"matchmaking",category:"Action",modes:["single","multi"]},
-      {key:"trials",title:"Trials Rogue-like (Incomplete)",emoji:"⚔️📱",imagePath:"/graphics/titlegraphics/emojisquad.png", desc:"Survive an evolving rogue-like challenge.",route:"/game/trials.html",category:"RPG",modes:["single"]},
-      {key:"roguecards",title:"Tiny Troops Emoji Battle",emoji:"🧙‍♂️⚔️",desc:"Build a tiny squad, stack synergies, and fight waves.",route:"/game/roguecard.html",category:"Cards",modes:["single"],featured:true},
+
+      {key:"roguecards",title:"Tiny Troops Emoji Battle",emoji:"🧙‍♂️⚔️",desc:"Build a tiny squad, stack synergies, and fight waves.",route:"/game/roguecard.html",category:"Cards",modes:["single"],featured:false},
       {key:"cardrealms",title:"Orbital Rivals",emoji:"🃏⚔️",imagePath:"/lobby/assets/game-tiles/orbital-rivals.webp",desc:"Build a painted starship fleet, watch rival plays, and battle AI, the solo Gauntlet, or a friend in local two-player hotseat.",route:"/game/cardrealms.html",singleLabel:"Solo / Hotseat",category:"Cards",modes:["single"]},
       {key:"cardrealmsmulti",title:"Orbital Rivals — Online",emoji:"🃏⚔️",imagePath:"/lobby/assets/game-tiles/orbital-rivals.webp",desc:"Duel another captain in a two-player fleet deckbuilder with illustrated ships and a compact tactical board.",route:"/game/cardrealmsmulti.html",category:"Cards",modes:["multi"],launchMode:"matchmaking",joinLabel:"Find Match"},
       {key:"rogueworld",title:"Rogue World",emoji:"🌍🗡️",desc:"Explore a dangerous solo world.",route:"/game/rogueworld.html",category:"RPG",modes:["single"]},
-      {key:"rogueduel",title:"Rogue Duel (Incomplete)",emoji:"🂡",desc:"A two-player roguelike duel.",route:"/game/rogueduel.html",category:"Cards",modes:["multi"],maxPlayers:2,autoRedirect:true},
+
       {key:"versemem",title:"Verse Memorizer",emoji:"📜",desc:"Practice and remember Bible verses.",route:"/game/verse-memorizer.html",category:"Faith",modes:["single"]},
       {key:"pdfreader",title:"PDF Reader",emoji:"📚",desc:"Open and read PDFs from your library.",route:"/game/pdfreader.html",category:"Educational",modes:["single"]},
       {key:"village",title:"Village",emoji:"🏘️",desc:"Build and manage your village.",route:"/game/villagelobby.html",category:"Builder",modes:["single"],requiresUser:true,autoUsername:true},
       {key:"jesusjumper",title:"Jesus Runner",emoji:"✝️🦘",desc:"Explore 12 regions, combine miracles and face each guardian, or take on Endless Adventure.",route:"/game/jesus/",category:"Faith",modes:["single"]},
       {key:"castledefense",title:"Castle Defense (Incomplete)",emoji:"🏰",desc:"Defend a castle with up to four players.",route:"/game/castlepanic.html",category:"Strategy",modes:["multi"],maxPlayers:4,autoRedirect:true},
       {key:"trumprev",title:"Base Defense: Revenge (Incomplete)",emoji:"🏰🔥",desc:"Four-player base defense.",route:"/game/donrevenge.html",category:"Strategy",modes:["multi"],maxPlayers:4,autoRedirect:true},
-      {key:"warspan",title:"Warspan",multiTitle:"Warspan Online (Incomplete)",emoji:"⚔️🃏",desc:"Command a card-driven battlefield.",route:"/game/WarspanOnline.html",category:"Cards",modes:["single","multi"],maxPlayers:4,autoRedirect:true},
+
       {key:"balatle",title:"Felt & Fortune Multiplayer",emoji:"🃏",imagePath:"/lobby/assets/game-tiles/felt-and-fortune.webp",desc:"Build poker hands, stack Joker combos, and chase the highest score across five timed rounds with up to eight players.",route:"/game/balatle.html",category:"Cards",modes:["multi"],maxPlayers:8,autoRedirect:true},
       {key:"balatlesolo",title:"Felt & Fortune Solo",emoji:"🃏",imagePath:"/lobby/assets/game-tiles/felt-and-fortune.webp",desc:"Build a poker deck, stack Joker combos, and conquer eight rising antes before an endless run.",route:"/game/balatlesolo.html",category:"Cards",modes:["single"]},
       {key:"dwarfworld",title:"DwarfWorld",emoji:"⛏️🏔️",desc:"Explore, build, and survive underground.",route:"/game/DwarfWorld.html",category:"Builder",modes:["single"]},
       {key:"receiverwindowqb",title:"Receiver Window QB",emoji:"🏈",desc:"Build a receiving corps in an endless football franchise. Train athleticism, hands, size and jukes; earn cash on wins and losses; relive big throws with ball-cam replays. Local and cloud saves.",route:"/game/receiver-window-qb.html",category:"Sports",modes:["single"]},
-      {key:"arcanewilds",title:"Arcane Wilds",emoji:"🌌🪄",imagePath:"/graphics/titlegraphics/arcanewilds.png",desc:"Arcane Winds / Arcane Wilds: explore a sprawling isometric RPG with evolving spells, rare affixed gear, dangerous outer regions, living villages, quests, trinkets, materials and forging.",route:"/game/arcane-wilds.html",category:"RPG",modes:["single"],featured:true},
-      {key:"spacetyrants",title:"Space Tyrants: Galactic Mandate",emoji:"🪐⚔️",imagePath:"/graphics/titlegraphics/space_tyrants.png",desc:"Rule a living autonomous empire where planets, populations, supply chains, governors, and fleets act on your strategic mandates.",route:"/game/space-tyrants.html",category:"Strategy",modes:["single"],featured:true},
-      {key:"cheesehold",title:"Cheesehold 3D",emoji:"🐭🧀",desc:"Collect cheese, build defenses, upgrade your mouse, and survive escalating cats and minions.",route:"/game/Cheesehold_3D_Progression_Upgrade.html",category:"Survival",modes:["single"],featured:true},
-      {key:"neonbreach",title:"Neon Breach",emoji:"⚡🔫",desc:"Fight adaptive bots across three neon arenas, build destructible cover, or add a second local player with keyboard or controllers.",route:"/game/neon-arena/",category:"Action",modes:["single"],featured:true},
-      {key:"hearthmouse",title:"Hearthmouse",emoji:"🐭🏠",desc:"Raise a mouse colony, gather supplies beyond the garden gate and weave shortcuts past cats, spiders and the barn owl.",route:"/game/hearthmouse/",singleRoute:"/game/hearthmouse/?v=ca2b14d15617",downloadRoute:"/game/hearthmouse/Hearthmouse-Browser.zip",category:"Survival",modes:["single"],featured:true},
+      {key:"arcanewilds",title:"Arcane Wilds",emoji:"🌌🪄",imagePath:"/graphics/titlegraphics/arcanewilds.png",desc:"Arcane Winds / Arcane Wilds: explore a sprawling isometric RPG with evolving spells, rare affixed gear, dangerous outer regions, living villages, quests, trinkets, materials and forging.",route:"/game/arcane-wilds.html",category:"RPG",modes:["single"],featured:false},
+      {key:"spacetyrants",title:"Space Tyrants: Galactic Mandate",emoji:"🪐⚔️",imagePath:"/graphics/titlegraphics/space_tyrants.png",desc:"Rule a living autonomous empire where planets, populations, supply chains, governors, and fleets act on your strategic mandates.",route:"/game/space-tyrants.html",category:"Strategy",modes:["single"],featured:false},
+      {key:"cheesehold",title:"Cheesehold 3D",emoji:"🐭🧀",desc:"Collect cheese, build defenses, upgrade your mouse, and survive escalating cats and minions.",route:"/game/Cheesehold_3D_Progression_Upgrade.html",category:"Survival",modes:["single"],featured:false},
+      {key:"neonbreach",title:"Neon Breach",emoji:"⚡🔫",desc:"Fight adaptive bots across three neon arenas, build destructible cover, or add a second local player with keyboard or controllers.",route:"/game/neon-arena/",category:"Action",modes:["single"],featured:false},
+      {key:"hearthmouse",title:"Hearthmouse",emoji:"🐭🏠",desc:"Raise a mouse colony, gather supplies beyond the garden gate and weave shortcuts past cats, spiders and the barn owl.",route:"/game/hearthmouse/",singleRoute:"/game/hearthmouse/?v=ca2b14d15617",downloadRoute:"/game/hearthmouse/Hearthmouse-Browser.zip",category:"Survival",modes:["single"],featured:false},
       {key:"stoneyrelic",title:"Stoney's Relic",emoji:"🗿",desc:"A two-to-eight-player relic adventure with a Dungeon Master.",route:"/game/stoney.html",dmRoute:"/game/dungeonmaster.html",category:"RPG",modes:["multi"],maxPlayers:8,minPlayers:2,autoRedirect:true},
       {key:"starcraft2",title:"HTML Craft",emoji:"🚀🛠️",desc:"Command units in a browser RTS survival challenge.",route:"/game/starcraft2.html",category:"Strategy",modes:["single"]},
       {key:"knightwarfare",title:"World Quest",emoji:"🌍🚩",desc:"Explore countries, flags, regions, seas, GDP, and population in five global challenges.",route:"/game/Knight.html",category:"Party",modes:["single"]},
       {key:"goofywizard",title:"Goofy Wizard",emoji:"🧙✨",desc:"Cast quirky spells in a whimsical adventure.",route:"/game/Goofy Wizard.html",category:"Arcade",modes:["single"]},
       {key:"basketball2",title:"Basketball 2",emoji:"🏀",desc:"Hit the court in an arcade basketball challenge.",route:"/game/Basketball 2.html",category:"Sports",modes:["single"]},
-      {key:"chrisrunner",title:"Chris Runner",emoji:"🏃‍♂️⚡",imagePath:"/graphics/titlegraphics/chrisrunner.png",desc:"Sprint, dodge, and chase a high score.",route:"/game/chrisrunner.html",category:"Arcade",modes:["single"],featured:true},
+      {key:"chrisrunner",title:"Chris Runner",emoji:"🏃‍♂️⚡",imagePath:"/graphics/titlegraphics/chrisrunner.png",desc:"Sprint, dodge, and chase a high score.",route:"/game/chrisrunner.html",category:"Arcade",modes:["single"],featured:false},
       {key:"forgeflight",title:"Forge & Flight",emoji:"🔥🪽",desc:"Enter a fast solo aerial adventure.",route:"/game/forge&flight.html",category:"Action",modes:["single"]},
       {key:"onehitknight",title:"One Hit Knight",emoji:"🛡️⚔️",desc:"Dash, slash, and survive a one-hit challenge.",route:"/game/onehitknight.html",category:"Action",modes:["single"]},
       {key:"deepsea",title:"Deep Sea",emoji:"🐟🌊",desc:"Swim, grow, evolve, and survive below.",route:"/game/deep_sea.html",category:"Adventure",modes:["single"]},
       {key:"turncraft",title:"TurnCraft — Shattered Front",emoji:"⚙️⚔️",imagePath:"/game/turncraft/assets/factions/frontier.webp",desc:"Command three factions through a story campaign, endless survival and shared multiplayer battlefields.",route:"/game/turncraft.html",autoUsername:true,multiplayerRoute:"/game/turncraft-lobby.html",joinLabel:"Join Match",category:"Strategy",modes:["single","multi"],minPlayers:2,maxPlayers:4,autoRedirect:true},
       {key:"gridbound",title:"Gridbound Realms",emoji:"🏹",desc:"Enter a persistent shared isometric RPG world with every active adventurer.",route:"/game/Gridbound_RPG_MMO.html",category:"RPG",modes:["multi"],launchMode:"realm",realmId:"public-gridbound-realm",joinLabel:"Enter Realm",badges:["Always Online","Shared World","No Host Required"]},
-      {key:"chesswarlord",title:"Chess Warlord",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/chess warlord.png",desc:"An eight-player real-time faction chess war with territory control, kings, cooldowns, AI seats, and Firebase multiplayer.",route:"/game/chess_warlord.html",category:"Strategy",modes:["multi"],maxPlayers:8,autoRedirect:true,featured:true}
+      {key:"chesswarlord",title:"Chess Warlord",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/chess warlord.png",desc:"An eight-player real-time faction chess war with territory control, kings, cooldowns, AI seats, and Firebase multiplayer.",route:"/game/chess_warlord.html",category:"Strategy",modes:["multi"],maxPlayers:8,autoRedirect:true,featured:false}
     ];
 
     const MULTIPLAYER_LAUNCH_MODES = Object.freeze({LOBBY:"lobby",REALM:"realm",MATCHMAKING:"matchmaking"});
@@ -1714,7 +1714,7 @@
     }
     function lobbyMapFromSnapshot(snapshot){
       const next=new Map();
-      snapshot.forEach(item=>next.set(item.id,{id:item.id,...item.data()}));
+      snapshot.forEach(item=>{const data=item.data();if(GAME_BY_KEY[data.gameType])next.set(item.id,{id:item.id,...data});});
       return next;
     }
     function applyLobbyBrowserSnapshot(snapshot,sourceOrder){
@@ -1994,14 +1994,7 @@
         if(game.key==="warrealms"&&players.length<2){toast("War Realms multiplayer needs at least 2 players.","bad");return;}
         if(data.status==="started"){currentLobbyData={id:lobbyId,...data};redirectStartedGame(lobbyId,currentLobbyData);return;}
         const launchPatch={status:"started"};
-        if(game.key==="estate"){
-          const activeId=await joinOrCreateActiveEstate(data.players||[username]);
-          launchPatch.activeGameId=activeId;
-          await runTransaction(db,async tx=>{
-            const cur=await tx.get(ref);if(!cur.exists())throw new Error("Lobby closed.");
-            if(cur.data().status!=="started")tx.update(ref,{status:"started",activeGameId:activeId,updatedAt:Date.now()});
-          });
-        }else if(game.key==="stoneyrelic"){
+        if(game.key==="stoneyrelic"){
           const players=Array.isArray(data.players)?data.players:[];if(players.length<(game.minPlayers||2)){toast("Stoney's Relic needs at least 2 players.","bad");return;}
           const dm=data.dm&&players.includes(data.dm)?data.dm:players[Math.floor(Math.random()*players.length)];
           launchPatch.dm=dm;
@@ -2018,11 +2011,6 @@
         void logGamePlay(game).catch(()=>{});
       }catch(e){toast(e.message||"The game could not be started.","bad");}
       finally{startingLobbyGame=false;if(currentLobbyData?.status!=="started"){setBusy($("startGameBtn"),false);renderCurrentLobby();}}
-    }
-    async function joinOrCreateActiveEstate(extraPlayers){
-      const unique=arr=>Array.from(new Set(arr.filter(Boolean)));const qy=query(collection(db,"lobbies"),where("gameType","==","estate"),where("status","==","active"),limit(1));const snap=await getDocs(qy);
-      if(!snap.empty){const ref=doc(db,"lobbies",snap.docs[0].id);try{return await runTransaction(db,async tx=>{const cur=await tx.get(ref);if(!cur.exists()||cur.data().status!=="active")throw new Error("gone");tx.update(ref,{players:unique([...(cur.data().players||[]),...extraPlayers])});return ref.id;});}catch{}}
-      const ref=doc(collection(db,"lobbies"));await runTransaction(db,async tx=>tx.set(ref,{name:`Estate Defense — ${new Date().toLocaleTimeString()}`,gameType:"estate",category:"estate-defense",status:"active",players:unique(extraPlayers),host:username,createdAt:Date.now()}));return ref.id;
     }
     function redirectStartedGame(id,data){
       const players=Array.isArray(data?.players)?data.players:[];
@@ -2517,7 +2505,7 @@
     window.logout=logout;
     // Enhance the working launcher. The fallback stays usable if a module fails.
     if($("view-rankings") && document.body.classList.contains("arcade-hub")){
-      import("./nexus.mjs?v=2").then(({mount})=>{
+      import("./nexus.mjs?v=3").then(({mount})=>{
         nexus=mount({
           db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
           viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,

@@ -41,7 +41,7 @@
         "multi"
       ],
       "originalImagePath": "/graphics/titlegraphics/iron_thrones.png",
-      "tier": "flagship",
+      "tier": "showcase",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/graphics/titlegraphics/iron_thrones.png",
       "tile": "game-tiles/ironthrone.webp",
@@ -116,7 +116,7 @@
         "multi"
       ],
       "originalImagePath": "/graphics/titlegraphics/warrealms.png",
-      "tier": "flagship",
+      "tier": "showcase",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/graphics/titlegraphics/warrealms.png",
       "tile": "game-tiles/warrealms.webp",
@@ -124,24 +124,6 @@
       "hero": "game-heroes/warrealms.webp",
       "ready": true,
       "heroProvenance": "original-built-in-imagegen"
-    },
-    "estate": {
-      "key": "estate",
-      "title": "Estate Defense (Incomplete)",
-      "desc": "Defend the estate together.",
-      "route": "/game/estatedefense.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-aabb3676-6c1c-41f6-ae8b-5c0fdd0c3c54.png",
-      "tile": "game-tiles/estate.webp",
-      "thumb": "game-thumbnails/estate.webp",
-      "hero": "game-tiles/estate.webp",
-      "ready": true
     },
     "mountain": {
       "key": "mountain",
@@ -214,42 +196,6 @@
       "tile": "game-tiles/rock.webp",
       "thumb": "game-thumbnails/rock.webp",
       "hero": "game-tiles/rock.webp",
-      "ready": true
-    },
-    "stockkings": {
-      "key": "stockkings",
-      "title": "Stock Kings (Incomplete)",
-      "desc": "Compete in a multiplayer market battle.",
-      "route": "/game/stockkings.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-3ab4b0f7-1ccf-4b93-a3af-ede8b6baea8a.png",
-      "tile": "game-tiles/stockkings.webp",
-      "thumb": "game-thumbnails/stockkings.webp",
-      "hero": "game-tiles/stockkings.webp",
-      "ready": true
-    },
-    "dutchblitz": {
-      "key": "dutchblitz",
-      "title": "Dutch Blitz Arena (Incomplete)",
-      "desc": "Rapid four-player card action.",
-      "route": "/game/dutchblitz.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-9bd6634d-05d2-459f-99cb-d8bee9fc3a89.png",
-      "tile": "game-tiles/dutchblitz.webp",
-      "thumb": "game-thumbnails/dutchblitz.webp",
-      "hero": "game-tiles/dutchblitz.webp",
       "ready": true
     },
     "splinters": {
@@ -374,7 +320,7 @@
         "multi"
       ],
       "originalImagePath": "/lobby/assets/faction-forge-lobby.webp",
-      "tier": "showcase",
+      "tier": "flagship",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/lobby/assets/faction-forge-lobby.webp",
       "tile": "game-tiles/crowncouncil.webp",
@@ -470,42 +416,6 @@
       "tile": "game-tiles/microwars.webp",
       "thumb": "game-thumbnails/microwars.webp",
       "hero": "game-tiles/microwars.webp",
-      "ready": true
-    },
-    "microwars2": {
-      "key": "microwars2",
-      "title": "Monster Quest (Incomplete)",
-      "desc": "Catch monsters, train them, and battle.",
-      "route": "/game/microwaves2.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-111409e0-8929-4aab-8701-c51d35dd1c05.png",
-      "tile": "game-tiles/microwars2.webp",
-      "thumb": "game-thumbnails/microwars2.webp",
-      "hero": "game-tiles/microwars2.webp",
-      "ready": true
-    },
-    "swarm": {
-      "key": "swarm",
-      "title": "Swarm Wars (Incomplete)",
-      "desc": "Vast armies collide.",
-      "route": "/game/swarms.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-742f17f5-f825-4321-b94e-2fa9ee66399d.png",
-      "tile": "game-tiles/swarm.webp",
-      "thumb": "game-thumbnails/swarm.webp",
-      "hero": "game-tiles/swarm.webp",
       "ready": true
     },
     "microwars4": {
@@ -624,24 +534,6 @@
       "imagePath": "/lobby/assets/game-tiles/mobamania-v2.webp",
       "promptFile": "generation-prompts.json"
     },
-    "trials": {
-      "key": "trials",
-      "title": "Trials Rogue-like (Incomplete)",
-      "desc": "Survive an evolving rogue-like challenge.",
-      "route": "/game/trials.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": "/graphics/titlegraphics/emojisquad.png",
-      "tier": "experimental",
-      "provenance": "reused-existing-artwork",
-      "sourceArtwork": "/graphics/titlegraphics/emojisquad.png",
-      "tile": "game-tiles/trials.webp",
-      "thumb": "game-thumbnails/trials.webp",
-      "hero": "game-tiles/trials.webp",
-      "ready": true
-    },
     "roguecards": {
       "key": "roguecards",
       "title": "Tiny Troops Emoji Battle",
@@ -712,24 +604,6 @@
       "tile": "game-tiles/rogueworld.webp",
       "thumb": "game-thumbnails/rogueworld.webp",
       "hero": "game-tiles/rogueworld.webp",
-      "ready": true
-    },
-    "rogueduel": {
-      "key": "rogueduel",
-      "title": "Rogue Duel (Incomplete)",
-      "desc": "A two-player roguelike duel.",
-      "route": "/game/rogueduel.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-195d8d0b-6406-4ab7-84ae-4a05cbef2eca.png",
-      "tile": "game-tiles/rogueduel.webp",
-      "thumb": "game-thumbnails/rogueduel.webp",
-      "hero": "game-tiles/rogueduel.webp",
       "ready": true
     },
     "versemem": {
@@ -838,25 +712,6 @@
       "tile": "game-tiles/trumprev.webp",
       "thumb": "game-thumbnails/trumprev.webp",
       "hero": "game-tiles/trumprev.webp",
-      "ready": true
-    },
-    "warspan": {
-      "key": "warspan",
-      "title": "Warspan",
-      "desc": "Command a card-driven battlefield.",
-      "route": "/game/WarspanOnline.html",
-      "category": "Cards",
-      "modes": [
-        "single",
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-5e204aa3-94e6-48dd-ba6d-ba7c519e2ecb.png",
-      "tile": "game-tiles/warspan.webp",
-      "thumb": "game-thumbnails/warspan.webp",
-      "hero": "game-tiles/warspan.webp",
       "ready": true
     },
     "balatle": {
@@ -1360,7 +1215,7 @@
         "single"
       ],
       "originalImagePath": "/game/monkey-trails/tile.svg",
-      "tier": "in-production",
+      "tier": "flagship",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/game/monkey-trails/tile.svg",
       "tile": "game-tiles/monkeytrails.webp",
@@ -1820,18 +1675,6 @@
       "bytes": 304514,
       "sha256": "6044c57d95d4d965c561b9169637e519b623c4c651f12f8a8afa97e838b2112c"
     },
-    "game-tiles/estate.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 42400,
-      "sha256": "922525a10e4fc5ef2aef08d29e99bff63dd4ee2c2152892772dd4fd5899f830c"
-    },
-    "game-thumbnails/estate.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 6632,
-      "sha256": "2555eb60dc5785361c86ac7e03b5e3b4af864c43537428adcd65f1a4eac16934"
-    },
     "game-tiles/mountain.webp": {
       "width": 640,
       "height": 360,
@@ -1879,30 +1722,6 @@
       "height": 135,
       "bytes": 8050,
       "sha256": "35f10a6d5b77e0a7f9969440c0fb57c6cbca2544ee36ba0839276da64086081e"
-    },
-    "game-tiles/stockkings.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 41896,
-      "sha256": "495f0894ac1154d44ef6c40571e793b75cd220978df9baba4bd4466bc073e5c0"
-    },
-    "game-thumbnails/stockkings.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 7036,
-      "sha256": "df3c9e9aea12a58c5228fecc1e732e37a7dbff9fa3844ca17bff387db616c353"
-    },
-    "game-tiles/dutchblitz.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 43936,
-      "sha256": "f5e6e36dc99c7f50edfbb6e30e5d140e2409e8f10b804428a67402fe9fe443a7"
-    },
-    "game-thumbnails/dutchblitz.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8402,
-      "sha256": "41bfe689e3622df3df167bcf65ceac79bd390b436747195b032c638ba40112a3"
     },
     "game-tiles/splinters.webp": {
       "width": 640,
@@ -2048,30 +1867,6 @@
       "bytes": 8440,
       "sha256": "e0a451d225a63803c899ad03294d6d46ebe720687470d52c7f066df985072501"
     },
-    "game-tiles/microwars2.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 57794,
-      "sha256": "2377d3e7b384dde1355c80b55cc586a9332a963c154465ed2017481e556068d4"
-    },
-    "game-thumbnails/microwars2.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 9274,
-      "sha256": "ad92c03b530bf518391dda3fc2f1c1d17f26702344b6a54679f90cf11b9910f3"
-    },
-    "game-tiles/swarm.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 65348,
-      "sha256": "0cdb2c52d4059e93f6ba701c56d9969a12032af949f5117cb2101552f9264579"
-    },
-    "game-thumbnails/swarm.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 9722,
-      "sha256": "f62a2e3cb6d626756cf8f7e11de345169de5e4a5b28e0652210576446d68d8ff"
-    },
     "game-tiles/microwars4.webp": {
       "width": 640,
       "height": 360,
@@ -2120,18 +1915,6 @@
       "bytes": 7714,
       "sha256": "e0bf4a8dd6cca4017786a9f21c644f2278911eb080d5ddc645dbfdf1d6235a4e"
     },
-    "game-tiles/trials.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 41530,
-      "sha256": "75e886af892b388b1971cbb53783c6f8777817ed1e3c1b453da4d81cb8ebcb61"
-    },
-    "game-thumbnails/trials.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 6888,
-      "sha256": "b8742901296d64925b53dd796940668ac528b41bc53b53fd07ef95e945c8d1e9"
-    },
     "game-tiles/roguecards.webp": {
       "width": 640,
       "height": 360,
@@ -2179,18 +1962,6 @@
       "height": 135,
       "bytes": 7530,
       "sha256": "50d42ab5ac3abb1ab355ce185eaea3c3f518aebc173a27ba38b784e16a991cc9"
-    },
-    "game-tiles/rogueduel.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 29762,
-      "sha256": "d52a29044b608c4886b2709da22c862cb1262fcf1c7db531e0ad127c6d871b2f"
-    },
-    "game-thumbnails/rogueduel.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 5042,
-      "sha256": "762b2d61cd044fd12d5c701e38d53ed33800ebd0e2481602c4575ff6e7587992"
     },
     "game-tiles/versemem.webp": {
       "width": 640,
@@ -2263,18 +2034,6 @@
       "height": 135,
       "bytes": 8050,
       "sha256": "4bdafa1cc2ca4a4f762eea027cb13194aadaf4ec4043be0b94e68d1973565652"
-    },
-    "game-tiles/warspan.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 52172,
-      "sha256": "fca5d3ac2fa8bc4fb4580d54f96bb145fcef9c5beb1d8c2a88f3c54a7d05fd34"
-    },
-    "game-thumbnails/warspan.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8286,
-      "sha256": "78b06c34629b081a4c8c59486337338628c475d4b7b7059afbb5536748a60420"
     },
     "game-tiles/balatle.webp": {
       "width": 640,

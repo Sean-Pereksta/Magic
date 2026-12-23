@@ -19,9 +19,9 @@ test('invitation links take precedence without automatically joining', () => {
   assert.equal(layout.initialView('discover',true),'multiplayer');
 });
 test('four exact game keys, stable editorial order, missing games omitted', () => {
-  const games = [{key:'cat'},{key:'other'},{key:'ironthrone'},{key:'apestogetherstrong'},{key:'warrealms'}];
+  const games = [{key:'cat'},{key:'other'},{key:'monkeytrails'},{key:'apestogetherstrong'},{key:'crowncouncil'}];
   // Nexus orders the four existing flagships as requested in the design brief.
-  assert.deepEqual(layout.selectPicks(games).map(p=>p.key),['apestogetherstrong','ironthrone','warrealms','cat']);
+  assert.deepEqual(layout.selectPicks(games).map(p=>p.key),['apestogetherstrong','monkeytrails','crowncouncil','cat']);
   assert.deepEqual(layout.selectPicks([{key:'other'}]),[]);
 });
 test('recent games retain order, deduplicate and exclude stale saved keys', () => {

@@ -135,9 +135,9 @@
       "modes": [
         "single"
       ],
-      "featured": false,
+      "featured": true,
       "description": "Turn a walk into an adventure: collect 60 animated monkeys, lead a team of three, discover elemental supplies, and hunt eight extraordinary Ultras on your own safe route. Tactical team battles, a permanent sanctuary, and encrypted saves.",
-      "tier": "in-production",
+      "tier": "flagship",
       "actions": [
         {
           "type": "single",
@@ -214,7 +214,7 @@
       "joinLabel": "Get multiplayer edition",
       "featured": false,
       "description": "Survive a first-person wilderness arena. Hunt, build a fort, or host up to eight players with bots filling the 24 platforms.",
-      "tier": "library",
+      "tier": "playable",
       "actions": [
         {
           "type": "single",
@@ -554,7 +554,7 @@
       "modes": [
         "single"
       ],
-      "featured": false,
+      "featured": true,
       "description": "Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",
       "tier": "flagship",
       "actions": [
@@ -593,9 +593,9 @@
       "maxPlayers": 6,
       "autoRedirect": true,
       "autoUsername": true,
-      "featured": true,
+      "featured": false,
       "description": "Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",
-      "tier": "flagship",
+      "tier": "showcase",
       "actions": [
         {
           "type": "single",
@@ -652,7 +652,7 @@
       "singleRoute": "/game/catandmouse/edition/index.html",
       "localEditionRoute": "/game/catandmouse/edition/download.html",
       "autoRedirect": true,
-      "featured": false,
+      "featured": true,
       "description": "Gather cheese, build a fortress, and survive the Cat in painted battlefields.",
       "tier": "flagship",
       "actions": [
@@ -722,9 +722,9 @@
       "maxPlayers": 4,
       "autoRedirect": true,
       "autoUsername": true,
-      "featured": true,
+      "featured": false,
       "description": "Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",
-      "tier": "flagship",
+      "tier": "showcase",
       "actions": [
         {
           "type": "single",
@@ -737,29 +737,6 @@
       ],
       "art": "art/warrealms.webp",
       "hero": "art/warrealms-hero.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "estate",
-      "title": "Estate Defense (Incomplete)",
-      "emoji": "🏡",
-      "route": "/game/estatedefense.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "featured": false,
-      "description": "Defend the estate together.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/estate.webp",
-      "hero": "art/estate.webp",
       "screenshots": [],
       "offline": null
     },
@@ -882,56 +859,6 @@
       ],
       "art": "art/rock.webp",
       "hero": "art/rock.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "stockkings",
-      "title": "Stock Kings (Incomplete)",
-      "emoji": "📈",
-      "route": "/game/stockkings.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 8,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Compete in a multiplayer market battle.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/stockkings.webp",
-      "hero": "art/stockkings.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "dutchblitz",
-      "title": "Dutch Blitz Arena (Incomplete)",
-      "emoji": "🃏",
-      "route": "/game/dutchblitz.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Rapid four-player card action.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/dutchblitz.webp",
-      "hero": "art/dutchblitz.webp",
       "screenshots": [],
       "offline": null
     },
@@ -1146,7 +1073,8 @@
       "art": "art/historyrush.webp",
       "hero": "art/historyrush.webp",
       "screenshots": [],
-      "offline": null
+      "offline": null,
+      "featured": false
     },
     {
       "id": "crowncouncil",
@@ -1163,9 +1091,9 @@
       ],
       "maxPlayers": 2,
       "autoRedirect": true,
-      "featured": false,
+      "featured": true,
       "description": "Draft animated armies, conquer a campaign, and build your troop collection.",
-      "tier": "showcase",
+      "tier": "flagship",
       "actions": [
         {
           "type": "single",
@@ -1324,61 +1252,6 @@
       "offline": null
     },
     {
-      "id": "microwars2",
-      "title": "Monster Quest (Incomplete)",
-      "emoji": "🦎",
-      "route": "/game/microwaves2.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Catch monsters, train them, and battle.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/microwars2.webp",
-      "hero": "art/microwars2.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "swarm",
-      "title": "Swarm Wars (Incomplete)",
-      "emoji": "⚔️",
-      "route": "/game/swarms.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Vast armies collide.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/swarm.webp",
-      "hero": "art/swarm.webp",
-      "screenshots": [
-        "art/swarm-gameplay.webp"
-      ],
-      "offline": {
-        "type": "static",
-        "root": "packs/swarm",
-        "entry": "game/swarms.html",
-        "bytes": 65463,
-        "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-        "digest": "76018ea47cdb8ec383c45b5d2152d57b39fef6681c59377e926ee1f027a6265e"
-      }
-    },
-    {
       "id": "microwars4",
       "title": "Micro Wars Nexus",
       "emoji": "🌐⚔️",
@@ -1515,32 +1388,6 @@
       }
     },
     {
-      "id": "trials",
-      "title": "Trials Rogue-like (Incomplete)",
-      "emoji": "⚔️📱",
-      "imagePath": "/graphics/titlegraphics/emojisquad.png",
-      "route": "/game/trials.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Survive an evolving rogue-like challenge.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/trials.webp",
-      "hero": "art/trials.webp",
-      "screenshots": [
-        "art/trials-gameplay.webp"
-      ],
-      "offline": null
-    },
-    {
       "id": "roguecards",
       "title": "Tiny Troops Emoji Battle",
       "emoji": "🧙‍♂️⚔️",
@@ -1549,7 +1396,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Build a tiny squad, stack synergies, and fight waves.",
       "tier": "built-out",
       "actions": [
@@ -1646,31 +1493,6 @@
       "screenshots": [
         "art/rogueworld-gameplay.webp"
       ],
-      "offline": null
-    },
-    {
-      "id": "rogueduel",
-      "title": "Rogue Duel (Incomplete)",
-      "emoji": "🂡",
-      "route": "/game/rogueduel.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 2,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "A two-player roguelike duel.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/rogueduel.webp",
-      "hero": "art/rogueduel.webp",
-      "screenshots": [],
       "offline": null
     },
     {
@@ -1822,37 +1644,6 @@
       "offline": null
     },
     {
-      "id": "warspan",
-      "title": "Warspan",
-      "multiTitle": "Warspan Online (Incomplete)",
-      "emoji": "⚔️🃏",
-      "route": "/game/WarspanOnline.html",
-      "category": "Cards",
-      "modes": [
-        "single",
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Command a card-driven battlefield.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play Offline"
-        },
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/warspan.webp",
-      "hero": "art/warspan.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
       "id": "balatle",
       "title": "Felt & Fortune Multiplayer",
       "emoji": "🃏",
@@ -1976,7 +1767,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Arcane Winds / Arcane Wilds: explore a sprawling isometric RPG with evolving spells, rare affixed gear, dangerous outer regions, living villages, quests, trinkets, materials and forging.",
       "tier": "showcase",
       "actions": [
@@ -2002,7 +1793,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Rule a living autonomous empire where planets, populations, supply chains, governors, and fleets act on your strategic mandates.",
       "tier": "showcase",
       "actions": [
@@ -2436,7 +2227,7 @@
       ],
       "maxPlayers": 8,
       "autoRedirect": true,
-      "featured": true,
+      "featured": false,
       "description": "An eight-player real-time faction chess war with territory control, kings, cooldowns, AI seats, and Firebase multiplayer.",
       "tier": "showcase",
       "actions": [

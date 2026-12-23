@@ -8,13 +8,13 @@
     // Optional pick fields: badges:["New chapter"], categoryLabel:"Campaign".
     flagships: Object.freeze([
       {key:'apestogetherstrong', label:'Lead the uprising', pitch:'Rescue your tribe. Build your kingdom. Become a legend.', color:'#91e5b4'},
-      {key:'ironthrone', label:'A kingdom of your own', pitch:'Raise your banners. Forge alliances. Rewrite the map.', color:'#c0b4ff'},
-      {key:'warrealms', label:'Every card changes the war', pitch:'Build your command deck and challenge a Warbot or your friends.', color:'#ffd786'},
+      {key:'monkeytrails', label:'Find your wild companions', pitch:'Collect 60 animated monkeys and lead a trio into tactical battles.', color:'#ffd786'},
+      {key:'crowncouncil', label:'Draft your army', pitch:'Build a collection, fight through the campaign or challenge a rival.', color:'#efbf79'},
       {key:'cat', label:'The chase starts here', pitch:'Gather your friends. Build your defenses. Outsmart the cat.', color:'#ff9dbd'}
     ]),
     premium: Object.freeze([
       {key:'turncraft', label:'Three factions. One shattered front.', color:'#6ee7ff'},
-      {key:'crowncouncil', label:'Build an army worth collecting', color:'#efbf79'},
+      {key:'ironthrone', label:'Forge alliances and claim the throne', color:'#c0b4ff'},
       {key:'neonbreach', label:'Break into the arena', color:'#fb82dc'},
       {key:'arcanewilds', label:'Find your magic', color:'#b7a0ff'},
       {key:'chrisrunner', label:'One more run', color:'#ffbb78'},
@@ -24,6 +24,7 @@
     ]),
     // These complete experiences join the flagships/premium games in the top tier.
     builtOut: Object.freeze([
+      {key:'warrealms', label:'Build your deck and battle a rival realm', color:'#ffd786'},
       {key:'matchwars', label:'Match runes. Command an elemental army.', color:'#e6c589'},
       {key:'ironfield', label:'Every soldier. Every order.', color:'#d7bc88'},
       {key:'bramblebound', label:'A little traveler. An endless road.', color:'#bcd9a4'},
