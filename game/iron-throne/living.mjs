@@ -73,6 +73,12 @@ export function recordPoliticalMemory(s, observer, subject, kind, text, importan
   remember(s, observer, text, importance);
   const memory = kingdom(s, observer).memories.at(-1);
   memory.subject = subject; memory.kind = kind; memory.verified = true;
+  // Record the relationship at the event, independent of subsequent changes.
+  const r=relation(s,observer,subject);
+  if(r)memory.standing={
+    trust:Math.round(r.trust??0), opinion:Math.round(r.opinion??0),
+    allied:!!treaty(s,observer,subject,'alliance'), atWar:!!atWar(s,observer,subject)
+  };
 }
 export function contact(s, rulerId, key, text, cooldown = 4, actorHouseId = PLAYER) {
   if (rulerId === actorHouseId || !alive(s, rulerId)) return false;
@@ -423,6 +429,11 @@ export function validateLivingSave(s) {
       if (r.observedArmyTiles !== undefined && (!object(r.observedArmyTiles) || Object.keys(r.observedArmyTiles).length > 80 || Object.entries(r.observedArmyTiles).some(([id,tile]) => !text(id,60) || typeof tile !== 'string' || !s.tiles[tile]))) fail();
       if (Object.keys(r.movements).length > 80 || Object.entries(r.movements).some(([id, m]) => !text(id, 60) || !object(m) || !['approaching', 'withdrawing'].includes(m.direction) || !int(m.turn))) fail();
       for (const gift of r.gifts) if (!object(gift) || !int(gift.turn) || !RESOURCES.includes(gift.resource) || !int(gift.amount, 1000)) fail();
+    }
+    for (const {standing} of k.memories) {
+      if(standing===undefined)continue; // Saves before event snapshots.
+      if(!standing||![standing.trust,standing.opinion].every(n=>Number.isInteger(n)&&Math.abs(n)<=100)||
+         typeof standing.allied!=='boolean'||typeof standing.atWar!=='boolean')fail();
     }
     for (const m of k.memories) if ((m.subject !== undefined && !house(m.subject)) || (m.kind !== undefined && !text(m.kind, 40)) || (m.verified !== undefined && typeof m.verified !== 'boolean')) fail();
   }

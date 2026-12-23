@@ -1,0 +1,170 @@
+import { HEX_PATH, shoreGeometry } from './geography-art.mjs';
+import { maskEdges } from './geography.mjs';
+
+const paths=new Map();
+function coastPaths(mask){
+  if(!paths.has(mask)){
+    const runs=shoreGeometry(mask);
+    paths.set(mask,{
+      shore:new Path2D(runs.map(g=>g.shore).join(' ')),
+      water:new Path2D(runs.map(g=>g.water).join(' '))
+    });
+  }
+  return paths.get(mask);
+}
+
+// Move the centre of a coastal grove inland, away from each wet edge.
+export function inland(mask,distance=6){
+  let x=0,y=0;
+  for(const side of maskEdges(mask)){
+    x-=Math.cos(side*Math.PI/3);y-=Math.sin(side*Math.PI/3);
+  }
+  const scale=distance/Math.max(1,Math.hypot(x,y));
+  return {x:x*scale,y:y*scale};
+}
+
+function stroke(c,path,color,width,dash=[]){
+  c.setLineDash(dash);c.strokeStyle=color;c.lineWidth=width;c.stroke(path);
+}
+
+// Crossfade a narrow overlap on each axis without reflecting the waves.
+function seamlessTile(image){
+  let source=image;
+  const overlap=Math.floor(image.width/8);
+  for(const horizontal of [true,false]){
+    const tile=document.createElement('canvas');
+    const dx=horizontal?overlap:0,dy=horizontal?0:overlap;
+    tile.width=source.width-dx;tile.height=source.height-dy;
+    const c=tile.getContext('2d');
+    c.drawImage(source,0,0);
+    const gradient=c.createLinearGradient(0,0,dx,dy);
+    gradient.addColorStop(0,'#000');gradient.addColorStop(1,'#0000');
+    c.globalCompositeOperation='destination-out';
+    c.fillStyle=gradient;c.fillRect(0,0,tile.width,tile.height);
+    c.globalCompositeOperation='destination-over';
+    c.drawImage(source,horizontal?-tile.width:0,horizontal?0:-tile.height);
+    source=tile;
+  }
+  return source;
+}
+
+// Use the same curved geometry for the painted shore and the final water mask.
+// Filling the sea last also covers tall artwork from two or more hexes away.
+export class Shore {
+  constructor(update){
+    this.hex=new Path2D(HEX_PATH);
+    const sheet=new Image();
+    sheet.onload=()=>{this.sheet=sheet;update();};
+    sheet.src=new URL('./littoral.webp',import.meta.url).href;
+    const image=new Image();
+    image.onload=()=>{this.image=image;update();};
+    image.src=new URL('./ocean.webp',import.meta.url).href;
+  }
+  prepare(visible,geography,pixel){
+    if(this.geography===geography&&this.tiles?.length===visible.length&&visible.every((t,i)=>t===this.tiles[i]))return;
+    this.tiles=visible;this.geography=geography;
+    const sea=new Path2D(),surf=new Path2D(),sand=new Path2D(),rock=new Path2D();
+
+    let wet=false;
+    for(const t of visible){
+      const g=geography.get(t.id);
+      if(t.fog==='unknown'||(!g.coastMask&&t.terrain!=='water'))continue;
+      wet=true;
+      const p=pixel(t),matrix=new DOMMatrix().translate(p.x,p.y);
+      if(t.terrain==='water'){sea.addPath(this.hex,matrix);continue;}
+      const paths=coastPaths(g.coastMask);
+      sea.addPath(paths.water,matrix);
+      surf.addPath(paths.shore,matrix);
+      const cliff=['hills','mountain'].includes(g.ground);
+      (cliff?rock:sand).addPath(paths.shore,matrix);
+    }
+    this.sea=wet?sea:null;this.surf=surf;this.sand=sand;this.rock=rock;
+    this.land=new Path2D(sea);
+    this.land.rect(-1000,-1000,20000,20000);
+  }
+  materials(c){
+    if(!this.sheet||this.paints)return;
+    const w=this.sheet.width/2,h=this.sheet.height/2;
+    this.paints=[.17,.185,.135,.21].map((scale,i)=>{
+      const tile=document.createElement('canvas');
+      tile.width=w-8;tile.height=h-8;
+      tile.getContext('2d').drawImage(this.sheet,w*(i%2)+4,h*Math.floor(i/2)+4,
+        w-8,h-8,0,0,w-8,h-8);
+      const pattern=c.createPattern(seamlessTile(tile),'repeat');
+      pattern.setTransform(new DOMMatrix().scale(scale,scale*.86));
+      return pattern;
+    });
+  }
+  margin(c,zoom){
+    if(!this.sea)return;
+    this.materials(c);
+    const [sand,rock,,grass]=this.paints||['#edcf94','#968466',null,'#b5ac70'];
+    c.save();c.lineCap='round';c.lineJoin='round';
+    // The stroke is in board coordinates, so neighbouring tiles share the
+    // same grains, stones and grass even on long coastlines and inlets.
+    const band=(path,texture,width,alpha)=>{
+      c.globalAlpha=alpha;stroke(c,path,texture,width);
+    };
+    if(zoom>.6){
+      band(this.surf,grass,33,.22);
+      band(this.surf,grass,28,.46);
+      band(this.surf,grass,23,.6);
+      band(this.sand,sand,22,.32);
+      band(this.sand,sand,19,.5);
+      band(this.rock,rock,28,.35);
+      band(this.rock,rock,24,.65);
+    }
+    band(this.sand,sand,16,.96);
+    band(this.rock,rock,19,.98);
+    band(this.sand,'#8c612b',4,.22);
+    band(this.rock,'#2b2117',3,.26);
+    c.restore();
+  }
+  water(c,zoom){
+    if(!this.sea)return;
+    // Sprites can redraw several times a second. Reuse the water while
+    // geography, view, and loaded textures stay the same.
+    const {width,height}=c.canvas,matrix=c.getTransform();
+    const key=[width,height,matrix.a,matrix.d,matrix.e,matrix.f,!!this.image,!!this.paints].join('/');
+    if(width*height>6000000){this.paintWater(c,zoom);return;}
+    const buffer=this.buffer??=document.createElement('canvas');
+    if(this.cachedSea!==this.sea||key!==this.waterKey){
+      if(buffer.width!==width||buffer.height!==height){buffer.width=width;buffer.height=height;}
+      const layer=buffer.getContext('2d');
+      layer.resetTransform();layer.clearRect(0,0,width,height);
+      layer.setTransform(matrix);
+      this.paintWater(layer,zoom);
+      this.cachedSea=this.sea;this.waterKey=key;
+    }
+    c.save();c.resetTransform();c.drawImage(buffer,0,0);c.restore();
+  }
+  paintWater(c,zoom){
+    if(this.image&&!this.pattern){
+      this.pattern=c.createPattern(seamlessTile(this.image),'repeat');
+      this.pattern.setTransform(new DOMMatrix().scale(.205,.162));
+    }
+    c.save();c.clip(this.sea,'evenodd');
+    c.fillStyle=this.pattern||'#1b627d';c.fill(this.sea,'evenodd');
+    c.lineCap='round';c.lineJoin='round';
+    // Each pass follows the entire connected coast so hex joins don't darken.
+    const steps=zoom>1?28:8;
+    for(let i=steps;i>0;i--){
+      const fraction=i/steps;
+      const tone=fraction>.45?'#1cc7c1':fraction>.2?'#4adfce':'#c0ffe0';
+      c.globalAlpha=(.35+2.1*(1-fraction)**2)/steps;
+      stroke(c,this.surf,tone,58*fraction**1.5);
+    }
+    c.globalAlpha=1;
+    if(this.paints&&zoom>.6){
+      const foam=this.paints[2];
+      for(let i=14;i>0;i--){
+        c.globalAlpha=.04+.46*(1-i/14)**2;
+        stroke(c,this.surf,foam,1.35*i);
+      }
+      c.globalCompositeOperation='screen';
+      c.globalAlpha=.41;
+      stroke(c,this.surf,foam,4,[4,1.5,1.5,3,7,1]);
+    }
+    c.restore();
+  }
+}

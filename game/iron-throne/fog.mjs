@@ -13,7 +13,7 @@ import { worldTileKeys, worldTiles } from './world-index.mjs';
 
 // Observation records are authoritative snapshots. Rendering never consults the
 // current enemy board to fill holes in a remembered record.
-const clone=x=>structuredClone(x);
+const clone=x=>x!==null && typeof x==='object'?structuredClone(x):x;
 const level=(t,id)=>t.levels?.[id]||(t.building===id||t[id]?1:0);
 const size=a=>Object.values(a.units).reduce((n,v)=>n+v,0);
 export const unitVision=id=>['scout','lightCavalry'].includes(id)?5:UNITS[id]?.family==='mounted'?4:UNITS[id]?.family==='ranged'?3:UNITS[id]?.family==='siege'?1:2;
@@ -50,7 +50,11 @@ export function visionTiles(s,viewer,{allied=true}={}) {
   return seen;
 }
 const geographyKeys=['id','q','r','terrain','resource','quality','owner','building','road','river','capital','name','region','biome','mountainPass','levels','premiumRegion','premiumYield','premiumFactor'];
-function rememberedTile(t) { return Object.fromEntries(geographyKeys.filter(k=>t[k]!==undefined).map(k=>[k,clone(t[k])])); }
+function rememberedTile(t) {
+  const result={};
+  for(const key of geographyKeys)if(t[key]!==undefined)result[key]=clone(t[key]);
+  return result;
+}
 function record(s,viewer) { return initializeFog(s).houses[viewer]??={tiles:{},armies:{},battles:[],actions:[]}; }
 function observe(s,k,seen,source='sight',spy=null) {
   k.fleets||={};
@@ -111,15 +115,27 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
   delete v.warBaselines; delete v.warPositions;
   v.proposalFollowups=Object.fromEntries(Object.entries(s.proposalFollowups||{}).filter(([,c])=>c.actor===viewer&&c.turn===s.turn));
   if(s.kingdoms.some(k=>k.id===viewer))v.ownAccounting={economy:economyProjection(s,viewer),...(forecast?{population:populationProjection(s,viewer)}:{})};
-  v.tiles=Object.fromEntries(tiles.map(t=>{
-    if(seen.has(t.id))return [t.id,{...clone(t),fog:'visible',observedTurn:s.turn}];
+  // Most cells in a rival's view are unobserved. Allocate just one record
+  // per cell, without spreading a blank record or building an entries array.
+  for(const t of tiles){
+    if(seen.has(t.id)){
+      const visible=clone(t);
+      visible.fog='visible';visible.observedTurn=s.turn;
+      v.tiles[t.id]=visible;
+      continue;
+    }
     const old=k.tiles[t.id];
-    const known=old?{...blankTile(t),...clone(old.tile),fog:'explored',observedTurn:old.turn,intelligenceFresh:spyCurrent(s,old,viewer),intelligenceSource:old.source}: {...blankTile(t),fog:'unknown'};
+    const known=blankTile(t);
+    if(old){
+      Object.assign(known,clone(old.tile));
+      known.fog='explored';known.observedTurn=old.turn;
+      known.intelligenceFresh=spyCurrent(s,old,viewer);known.intelligenceSource=old.source;
+    }else known.fog='unknown';
     // Only the original site and name are public. Ownership and garrison are unknown.
     const capital=capitals.get(t.id)||(!s.founding&&t.capital);
     if(capital&&!old){known.capital=capital;known.knownCapital=capital;known.building='city';known.name=capitalName(capital);known.levels={city:1};}
-    return [t.id,known];
-  }));
+    v.tiles[t.id]=known;
+  }
   v.premiumRegions=projectPremiumRegions(v,viewer);
   v.kingdomDevelopments={version:1,houses:{[viewer]:{events:clone(s.kingdomDevelopments?.houses?.[viewer]?.events||[])}}};
   v.fleets=(s.fleets||[]).filter(f=>f.owner===viewer||seen.has(f.tile)).map(f=>f.owner===viewer?clone(f):publicFleet(f));
