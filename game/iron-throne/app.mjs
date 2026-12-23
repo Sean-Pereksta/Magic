@@ -353,7 +353,9 @@ $('panel').addEventListener('click', e => {
   if(d.jump){
     const target=$(d.jump);
     target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:'start'});
+    const anchor=target?.querySelector('.keep-tiers')||target;
+    const panel=$('panel');
+    if(anchor)panel.scrollTop+=anchor.getBoundingClientRect().top-panel.getBoundingClientRect().top-10;
     return;
   }
   if(d.decree){perform('royalDecree',{decree:d.decree},()=>chooseRoyalDecree(state,localHouse,d.decree));return;}
@@ -766,6 +768,11 @@ $('offer-type').onchange = updateOfferFields;
 $('trade-kind').onchange=()=>{const kind=$('trade-kind').value;$('offer-type').value=['recurring','strategic','preferential'].includes(kind)?'RECURRING':'EXCHANGE';if(kind==='purchase')$('give-resource').value='gold';updateOfferFields();};
 $('offer-form').addEventListener('submit', e => {
   e.preventDefault();
+  if(['WAR','BETRAY'].includes($('offer-type').value)){
+    if(proposalConversation){toast('Declare war in a private audience.');return;}
+    formalUI.open({ruler:activeRuler,intent:{type:'WAR'}});
+    return;
+  }
   const raw = { type: $('offer-type').value, giveResource: $('give-resource').value, giveAmount: Number($('give-amount').value), receiveResource: $('receive-resource').value, receiveAmount: Number($('receive-amount').value), targetId: $('target-label').hidden ? '' : $('offer-target').value, duration: Number($('duration').value) };
   if(['EXCHANGE','RECURRING'].includes(raw.type)){raw.giveItems=tradeRows.read('give');raw.receiveItems=tradeRows.read('receive');}
   if(raw.type==='MARRIAGE')for(const key of MARRIAGE_FIELDS){const el=$(`marriage-${key}`);raw[key]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;}
@@ -1072,6 +1079,22 @@ formalUI=installFormalProposalUI(document,{
   getState:()=>currentView(),getActor:()=>localHouse,getRuler:()=>activeRuler,
   canAct:()=>!planningLocked()&&(!onlineOptions||onlineStatus?.online&&onlineStatus?.meta?.activeHouse===localHouse&&!onlineStatus?.meta?.ready[localHouse]),
   isCouncilBusy:normalCouncilBusy,getCampaignIdentity:councilCampaignIdentity,
+  declareWar:async(id,breaksTreaty)=>{
+    if(planningLocked()||id!==activeRuler||!alive(state,id)||atWar(state,localHouse,id)||
+        !!treaty(state,localHouse,id)!==breaksTreaty)return {ok:false,error:'Relations changed. Review this House again.'};
+    const intent=validateIntent({type:breaksTreaty?'BETRAY':'WAR'});
+    if(onlineOptions){
+      try{return await online.submit('ratify',{targetHouseId:id,intent},{waitForApplied:true});}
+      catch(error){return {ok:false,error:error.message};}
+    }
+    const action=ratifyDeal(state,id,intent,localHouse);
+    if(action.ok){
+      state.diplomacy.offers[id]=[];
+      appendMessage(id,'council','War declared against '+kingdom(state,id).name+' on turn '+state.turn+'.');
+      changed();
+    }
+    return action;
+  },
   action:async(type,p)=>{if(planningLocked())return {ok:false,error:'Wait for the current turn.'};if(onlineOptions){try{return await online.submit(type,p,{waitForApplied:true});}catch(e){return {ok:false,error:e.message};}}const args=type==='formalSubmit'?[p]:['formalResolve','formalConsider','formalRetryVoice'].includes(type)?[p.id,p.house]:type==='formalAnswer'?[p.id,p.house,p.decision]:type==='formalVoice'?[p.id,p.house,p.message,p.source,p.diagnostic]:[p.id];const r=formalActions[type](state,localHouse,...args);if(r.ok){save();render();}return r;},
   voice:async(p,house)=>{
     const identity=councilCampaignIdentity(),turn=state.turn,row=p.responses[house];

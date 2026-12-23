@@ -1,3 +1,5 @@
+import { cityStyle } from './atlas.mjs';
+import { keepFrame, wardFrame } from './keep.mjs';
 import { tradeItems, itemText } from './trade-package.mjs';
 import { knowledgeView } from './fog.mjs';
 import { localHouseId } from './house-control.mjs';
@@ -13,10 +15,38 @@ const cost=c=>Object.entries(c).map(([r,n])=>`${art(ART.resources[r],r,'cost-art
 export const art=(url,alt,cls='catalog-art')=>`<img class="${cls}" data-iron-art src="${esc(displayArtURL(url))}" alt="${esc(alt)}" loading="lazy">`;
 export const systemTitle=id=>art(ART.titles[id],id.replaceAll('_',' '),'system-art');
 function cityBenefitText(level){const c=buildingSpec('city',level);return `+${c.growth} growth/turn · ${c.capacity} population capacity · +${c.food} food and +${c.gold} gold/turn before local bonuses · +${c.orders} kingdom build/recruit orders (8 total maximum).`;}
+function landmark(frame,name,cls='catalog-art'){
+  const {sheet,cols,rows,index}=frame;
+  const src=esc(new URL('./'+sheet+'.webp',import.meta.url).href);
+  const left=cols===1?50:index%cols*100/(cols-1),top=rows===1?50:Math.floor(index/cols)*100/(rows-1);
+  const dimensions=cols===1?'contain':cols*100+'% '+rows*100+'%';
+  return `<span class="${cls} landmark-art" role="img" aria-label="${esc(name)}" style="background-image:url(&quot;${src}&quot;);background-size:${dimensions};background-position:${left}% ${top}%"></span>`;
+}
+function structurePortrait(s,t,id,level,name){
+  const frame=id==='city'?keepFrame(cityStyle(s.tiles,t),level):wardFrame(id);
+  return frame?landmark(frame,name):art(ART.structures[id][level],name);
+}
+export function keepProgression(s,t){
+  if(t.building!=='city'||t.knownCapital||t.fog!=='visible')return '';
+  const current=buildingLevel(t,'city'),style=cityStyle(s.tiles,t);
+  const titles=['City','Chartered','Grand','Royal'];
+  const cards=BUILDINGS.city.levels.map(spec=>{
+    const level=spec.level,active=level===current;
+    const status=active?'Current':level<current?'Built':t.project?.type==='city'&&t.project.level===level?'Building':level===current+1?'Next':'Future';
+    return `<label class="keep-tier">
+      <input type="radio" name="keep-level" value="${level}" ${active?'checked':''} aria-label="${esc(spec.name)}, level ${level}, ${status}">
+      <span class="keep-face">${landmark(keepFrame(style,level),spec.name,'keep-mini')}
+        <b>${titles[level-1]}</b><small>${status}</small></span>
+      <span class="keep-effect"><strong>${esc(spec.name)} · Level ${level}</strong> ${cityBenefitText(level)}</span>
+    </label>`;
+  }).join('');
+  return `<section class="keep-tiers" aria-label="Compare keep upgrades"><h3>${style} keep</h3><div class="keep-choices">${cards}</div></section>`;
+}
+
 export function buildingInspection(s,t){s=knowledgeView(s,localHouseId(s));t=s.tiles[t.id];if(t.fog!=='visible')return '';
   let html=`<p class="fine">${esc((s.regions?.[t.region]||REGIONS[t.region])?.name)} · ${esc((s.regions?.[t.region]||REGIONS[t.region])?.description)}</p>`;
   const output=tileProduction(t,t.owner);
-  html+=Object.keys(BUILDINGS).filter(id=>buildingLevel(t,id)).map(id=>{const level=buildingLevel(t,id),b=BUILDINGS[id],spec=buildingSpec(id,level),next=constructionSpec(t,id,s,t.owner||localHouseId(s));return `<article class="realm-card inspection">${art(ART.structures[id][level],spec.name)}<div><strong>${esc(spec.name)} · Level ${level}</strong><p class="fine">Durability ${structureHealth(t,id)} / ${structureMaximum(t,id)}</p>${Object.keys(b.yield||{}).length?`<p class="fine">${Object.keys(b.yield).map(r=>`+${output[r]} ${r}/turn`).join(' · ')}</p>`:''}${b.recipe?`<p class="fine">Per production batch: ${cost(b.recipe.input)} → ${cost(b.recipe.output)}. Level ${level}.</p>`:''}${id==='city'?`<p class="fine">${level-1} / 3 city upgrades · ${cityBenefitText(level)}</p>`:''}${id==='wall'?`<p class="fine">Integrity ${t.walls}/${wallMaximum(t)}</p>`:id==='fort'?`<p class="fine">Defensive integrity ${t.fortIntegrity??fortMaximum(t)}/${fortMaximum(t)}</p>`:''}${next?`<p class="fine">${next.repair?'Repair':esc(next.name)} · ${constructionDuration(s,t.owner||localHouseId(s),t,id,next)} turns · ${cost(next.cost)}</p>`:'<p class="fine">Maximum level</p>'}</div></article>`;}).join('');
+  html+=Object.keys(BUILDINGS).filter(id=>buildingLevel(t,id)).map(id=>{const level=buildingLevel(t,id),b=BUILDINGS[id],spec=buildingSpec(id,level),next=constructionSpec(t,id,s,t.owner||localHouseId(s));return `<article class="realm-card inspection">${structurePortrait(s,t,id,level,spec.name)}<div><strong>${esc(spec.name)} · Level ${level}</strong><p class="fine">Durability ${structureHealth(t,id)} / ${structureMaximum(t,id)}</p>${Object.keys(b.yield||{}).length?`<p class="fine">${Object.keys(b.yield).map(r=>`+${output[r]} ${r}/turn`).join(' · ')}</p>`:''}${b.recipe?`<p class="fine">Per production batch: ${cost(b.recipe.input)} → ${cost(b.recipe.output)}. Level ${level}.</p>`:''}${id==='city'?`<p class="fine">${level-1} / 3 city upgrades · ${cityBenefitText(level)}</p>`:''}${id==='wall'?`<p class="fine">Integrity ${t.walls}/${wallMaximum(t)}</p>`:id==='fort'?`<p class="fine">Defensive integrity ${t.fortIntegrity??fortMaximum(t)}/${fortMaximum(t)}</p>`:''}${next?`<p class="fine">${next.repair?'Repair':esc(next.name)} · ${constructionDuration(s,t.owner||localHouseId(s),t,id,next)} turns · ${cost(next.cost)}</p>`:'<p class="fine">Maximum level</p>'}</div></article>`;}).join('');
   if(t.project){const p=t.project,spec=buildingSpec(p.type,p.level);html+=`<div class="realm-card inspection">${art(ART.construction[Math.min(2,Math.floor((1-p.remaining/p.total)*3))],'Under construction')}<div><strong>${esc(spec.name)} underway${p.repair?' · Repair':''}</strong><p>Turn ${p.total-p.remaining}/${p.total} · ${p.remaining} remaining</p><progress max="${p.total}" value="${p.total-p.remaining}"></progress><p class="fine">The completed tier stays active during an upgrade.</p></div></div>`;}
   const stalls=(t.owner===localHouseId(s)?economyProjection(s,t.owner).stalls:[]).filter(x=>x.tile===t.id);for(const x of stalls)html+=`<p class="negative">${x.type==='blockade'?'Naval blockade: fishing and harbor income suspended.':`${esc(BUILDINGS[x.type].name)} paused: needs ${cost(x.input)} per turn.`}</p>`;
   return html;
@@ -24,9 +54,10 @@ export function buildingInspection(s,t){s=knowledgeView(s,localHouseId(s));t=s.t
 export function constructionBrowser(s,t){s=knowledgeView(s,localHouseId(s));t=s.tiles[t.id];if(t.fog!=='visible')return '';
  const owner=localHouseId(s),existing=Object.keys(BUILDINGS).some(id=>buildingLevel(t,id)>0);
  const options=Object.entries(BUILDINGS).map(([id,b])=>({id,b,why:buildCheck(s,owner,t.id,id)})).filter(({why})=>!existing||!why);
- if(!options.length)return '<p class="fine">No construction options available here right now.</p>';
+ const progression=keepProgression(s,t);
+ if(!options.length)return progression+'<p class="fine">No construction options available here right now.</p>';
  const categories=['Economy','Trade','Military','Defense','Government','Great Projects'].filter(category=>options.some(({b})=>b.category===category));
- return `${systemTitle('construction')}<p class="fine">Select a project to start. Materials and one order are paid now. Upgrades activate after their final turn.</p>`+categories.map((category,index)=>`<details class="catalog-group" ${index===0?'open':''}><summary>${category}</summary>${category==='Great Projects'?systemTitle('great_projects'):''}<div class="build-list">${options.filter(({b})=>b.category===category).map(({id,b,why})=>{const spec=constructionSpec(t,id,s,t.owner||localHouseId(s)),level=spec?.level||buildingLevel(t,id)||1,turns=constructionDuration(s,t.owner||localHouseId(s),t,id,spec);return `<button class="build-card" data-build="${id}" ${why?'disabled':''} title="${esc(why||b.description)}">${art(ART.structures[id][level],spec?.name||b.name)}<span class="build-title">${esc(spec?.name||b.name)} ${spec?.repair?'· Repair':`· ${level}`}</span><span class="build-cost">${spec?`${cost(spec.cost)} · ${turns} turns · Ready turn ${s.turn+turns}`:'Complete'}</span><span class="build-desc">${why?esc(why):benefits(id,level)}</span></button>`;}).join('')}</div></details>`).join('');
+ return `${systemTitle('construction')}${progression}<p class="fine">Select a project to start. Materials and one order are paid now. Upgrades activate after their final turn.</p>`+categories.map((category,index)=>`<details class="catalog-group" ${index===0?'open':''}><summary>${category}</summary>${category==='Great Projects'?systemTitle('great_projects'):''}<div class="build-list">${options.filter(({b})=>b.category===category).map(({id,b,why})=>{const spec=constructionSpec(t,id,s,t.owner||localHouseId(s)),level=spec?.level||buildingLevel(t,id)||1,turns=constructionDuration(s,t.owner||localHouseId(s),t,id,spec);return `<button class="build-card" data-build="${id}" ${why?'disabled':''} title="${esc(why||b.description)}">${structurePortrait(s,t,id,level,spec?.name||b.name)}<span class="build-title">${esc(spec?.name||b.name)} ${spec?.repair?'· Repair':`· ${level}`}</span><span class="build-cost">${spec?`${cost(spec.cost)} · ${turns} turns · Ready turn ${s.turn+turns}`:'Complete'}</span><span class="build-desc">${why?esc(why):benefits(id,level)}</span></button>`;}).join('')}</div></details>`).join('');
 }
 function benefits(id,level){const b=BUILDINGS[id];if(id==='city')return esc(`${level-1} / 3 city upgrades. ${cityBenefitText(level)}`);if(b.recipe)return `Manufactures ${cost(b.recipe.output)} per batch by consuming ${cost(b.recipe.input)}.`;if(b.yield)return `Production scales with level${['farm','mine','quarry','lumber','ranch'].includes(id)?' and deposit quality':''}. ${cost(b.yield)} base.`;const unlock=Object.values(UNITS).filter(u=>u.requires[id]===level&&!u.legacy).map(u=>u.name);return esc(unlock.length?`Unlocks ${unlock.join(', ')}.`:id==='storehouse'?`+${level*400} storage per resource.`:id==='fort'||id==='wall'?'Protects defending troops in proportion to remaining integrity. Assault now or bombard to reduce protection.':id==='road'?'Faster travel; contiguous roads increase trade capacity and remove transport fees.':id==='greatGranary'?'2,400 extra food storage; halves famine attrition.':id==='greatStable'?'Horse production and a morale boost when recruiting mounted troops.':id==='siegeFoundry'?'Reduces advanced siege recruitment material costs by 20%.':id==='envoyOffice'?`Shared dispatches and ambassadors; upper tiers add ${(level-1)*2} envoy movement.`:id==='watchtower'?`Reveals ${5+level} surrounding hexes continuously and adds ${level*15}% tower defense.`:b.description);}
 export function musterBrowser(s,t){s=knowledgeView(s,localHouseId(s));t=s.tiles[t.id];if(t.fog!=='visible')return '';

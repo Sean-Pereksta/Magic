@@ -1,5 +1,4 @@
 import { maskEdges, shorelineRuns } from './geography.mjs';
-import { geographyLayers } from './geography-assets.mjs';
 
 export const HEX_RADIUS=25, APOTHEM=HEX_RADIUS*Math.sqrt(3)/2;
 const polar=(r,angle)=>[r*Math.cos(angle*Math.PI/180),r*Math.sin(angle*Math.PI/180)];
@@ -73,18 +72,69 @@ export function riverPaths(mask) {
     return `M ${xy(p)} C ${xy(control)} 0 0 0 0`;
   });
 }
-export function riverDrawing(mask,mouthMask=0,active=true) {
-  if(!active) return [];
-  const paths=riverPaths(mask),layers=[];
-  // Stroke all banks before all channels so fork intersections have no plugs.
-  for(const [color,width] of [['#38594b',6.8],['#b4ab7b',5.5],['#73a99e',4.5],['#286579',3.5]])
-    for(const d of paths) layers.push(layer(d,null,color,width));
-  if(maskEdges(mask).length<=1) {
-    layers.push(layer(circle(0,0,3.3),'#b4ab7b',null));
-    layers.push(layer(circle(0,0,2.5),'#286579',null));
-    layers.push(layer('M -1.3 -.6 Q 0 -1.5 1.3 -.6',null,'#c8e3d0',.45));
+// Paint a little relief into the channel. The same Bezier as riverPaths
+// determines the centerline and the bridge anchors. Narrowing the displacement
+// to zero near ports keeps both banks aligned on every adjoining tile.
+function streamBed(mask,variant) {
+  const edges=maskEdges(mask), bend=edges.length===2;
+  const paths=[],stones=[],tops=[],moss=[],riffles=[],eddies=[];
+  let seed=1+mask*13+variant*317;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
+  for(const edge of bend?edges.slice(0,1):edges){
+    const a=edgePort(edge), d=bend?edgePort(edges[1]):[0,0];
+    const b=mul(a,bend ? .35 : .45), c=mul(d,.35);
+    const points=[],steps=bend?36:19, phase=rand()*6;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,u=1-t;
+      const p=add(mul(a,u*u*u),mul(d,t*t*t));
+      const center=add(p,add(mul(b,3*u*u*t),mul(c,3*u*t*t)));
+      const [dx,dy]=a.map((v,j)=>u*u*(b[j]-v)+2*u*t*(c[j]-b[j])+t*t*(d[j]-c[j]));
+      const len=Math.hypot(dx,dy)||1;
+      const across=w=>add(center,[-dy*w/len,dx*w/len]);
+      const drift=Math.sin(t*Math.PI)**2*(.43*Math.sin(i*.33+phase)+.11*Math.sin(i*1.1));
+      const point=across(drift);
+      points.push(point);
+      // Stop the details short of joins, in particular inside a river fork.
+      if(i<3||i>steps-3||!bend&&Math.hypot(...point)<7)continue;
+      for(const side of [-1,1]){
+        const [x,y]=across(drift+side*(2.6+rand()*.98));
+        const r=.18+rand()*.52;
+        if(rand()>.48){
+          stones.push(circle(x,y,r));
+          tops.push(circle(x-r*.19,y-r*.26,r*.62));
+        }else moss.push(circle(x,y,r*1.4));
+      }
+      const w=drift+(rand()-.5)*3.4;
+      const start=across(w),end=add(across(w+.3*(rand()-.5)),[dx/len,dy/len]);
+      const mid=add(mix(start,end,.45),[.12,-.18]);
+      (rand()<.32?riffles:eddies).push('M '+xy(start)+' Q '+xy(mid)+' '+xy(end));
+    }
+    paths.push('M '+points.map(xy).join(' L '));
   }
-  for(const d of paths) layers.push(layer(d,null,'#b5d7c7',.4,{dash:[1.8,2.4]}));
+  const layers=[];
+  // Composite each colour across all branches before starting the next one.
+  // This keeps the wet edges out of junctions, even for six-way confluences.
+  const bed=paths.join(' ');
+  if(bed)for(const [color,width] of [
+    ['#33412442',8.4],['#4f522e94',7.5],['#71623d',6.8],['#c4a46c',6.2],
+    ['#e1c995',5.5],['#385c50',5.1],['#8ac5ac',4.7],['#3baba0',4.1],
+    ['#218581',3.6],['#126e75',2.9],['#0b5969',1.9],['#124b5f88',1]
+  ])layers.push(layer(bed,null,color,width));
+  for(const [parts,color] of [[moss,'#788044ae'],[stones,'#564f3d'],[tops,'#dec99d']])
+    if(parts.length)layers.push(layer(parts.join(' '),color,null));
+  if(eddies.length)layers.push(layer(eddies.join(' '),null,'#8cdbce88',.38));
+  if(riffles.length)layers.push(layer(riffles.join(' '),null,'#eaffeaad',.23));
+  return layers;
+}
+export function riverDrawing(mask,mouthMask=0,active=true,variant=0) {
+  if(!active) return [];
+  const layers=streamBed(mask,variant);
+  if(maskEdges(mask).length<=1) {
+    layers.push(layer(circle(0,0,3.2),'#428d7a',null));
+    layers.push(layer(circle(0,0,2.8),'#297b77',null));
+    layers.push(layer(circle(0,0,2.25),'#125c68',null));
+    layers.push(layer('M -2 -.3 Q -1 -2.4 1.2 -1.6 M .4 1.3 q .8 0 1.4 -.7',null,'#c8e3d0',.23));
+  }
   return layers.concat(mouthDrawing(mouthMask));
 }
 
@@ -108,34 +158,29 @@ export function drawingSVG(layers) {
 
 export class GeographyArt {
   constructor() { this.cache=new Map(); }
-  draw(c,g,x,y,assets,urls) {
+  draw(c,g,x,y) {
     if(!g.coastMask&&!g.hasRiver) return;
     // Render the existing shore transparently; opaque coast PNGs would hide water_01.
     if(g.coastMask) this.drawNative(c,{...g,hasRiver:false,riverMask:0,mouthMask:0},x,y);
     if(!g.hasRiver) return;
-    g={...g,coastMask:0};
-    // Wait for the entire set so a missing PNG never produces a partial river.
-    if(assets&&urls) {
-      const layers=geographyLayers(g).map(layer=>({...layer,image:assets.get(urls[layer.name])}));
-      if(layers.length&&layers.every(layer=>layer.image)) {
-        for(const layer of layers) {
-          c.save();c.translate(x,y);c.rotate(layer.rotation*Math.PI/3);
-          c.drawImage(layer.image,-25,-25,50,50);c.restore();
-        }
-        return;
-      }
-    }
-    this.drawNative(c,g,x,y);
+    // Use the painted channel consistently, even when the older PNG art loads.
+    this.drawNative(c,{...g,coastMask:0},x,y);
   }
   drawNative(c,g,x,y) {
     const style=['hills','mountain'].includes(g.ground)?'cliff':'beach';
-    const key=`${g.coastMask}:${g.riverMask}:${g.mouthMask}:${g.hasRiver}:${style}`;
+    const variant=g.hasRiver?(Math.round(x)+Math.round(y*2))&3:0;
+    const key=`${g.coastMask}:${g.riverMask}:${g.mouthMask}:${g.hasRiver}:${g.coastMask?style:variant}`;
     let sprite=this.cache.get(key);
     if(!sprite) {
       sprite=document.createElement('canvas');sprite.width=sprite.height=208;
       const ctx=sprite.getContext('2d');ctx.scale(4,4);ctx.translate(26,26);
-      ctx.lineCap=ctx.lineJoin='round';ctx.clip(new Path2D(HEX_PATH));
-      for(const p of [...coastDrawing(g.coastMask,style),...riverDrawing(g.riverMask,g.mouthMask,g.hasRiver)]) {
+      ctx.lineCap=ctx.lineJoin='round';
+      // A fraction of a pixel of bleed keeps hex antialiasing off the water.
+      ctx.save();
+      if(g.hasRiver)ctx.scale(1.01,1.01);
+      ctx.clip(new Path2D(HEX_PATH));
+      if(g.hasRiver)ctx.scale(1/1.01,1/1.01);
+      for(const p of [...coastDrawing(g.coastMask,style),...riverDrawing(g.riverMask,g.mouthMask,g.hasRiver,variant)]) {
         const path=new Path2D(p.d);
         if(p.fill){
           ctx.save();
@@ -145,6 +190,7 @@ export class GeographyArt {
         }
         if(p.stroke){ctx.strokeStyle=p.stroke;ctx.lineWidth=p.width;ctx.setLineDash(p.dash||[]);ctx.stroke(path);}
       }
+      ctx.restore();
       if(this.cache.size>=256) this.cache.delete(this.cache.keys().next().value);
       this.cache.set(key,sprite);
     }

@@ -50,23 +50,43 @@ function swords(c) {
   c.strokeStyle='#ff626a';c.fillStyle='#ff626a';c.lineWidth=2;
   for(const sign of [-1,1]){c.save();c.rotate(sign*.72);c.beginPath();c.moveTo(-2,1);c.lineTo(-2,-7);c.lineTo(0,-10);c.lineTo(2,-7);c.lineTo(2,1);c.closePath();c.fill();c.beginPath();c.moveTo(-4,2);c.lineTo(4,2);c.moveTo(0,2);c.lineTo(0,7);c.stroke();c.restore();}
 }
-export function drawOrderIndicators(map,c,s,pixel,inView) {
+function orderColor(o){
+  return o.kind==='attack'?'#ff626a':o.kind==='load'?'#8ee8ad':o.kind==='unload'?'#ffd17d':'#84ddff';
+}
+function trail(c,points,color){
+  if(points.length<2)return;
+  c.save();c.lineJoin='round';c.lineCap='round';c.beginPath();
+  c.moveTo(points[0].x,points[0].y);
+  for(let i=1;i<points.length;i++)c.lineTo(points[i].x,points[i].y);
+  c.strokeStyle='#071b2dd6';c.lineWidth=3.75;c.stroke();
+  c.setLineDash([5,4]);c.strokeStyle=color;c.lineWidth=1.95;c.stroke();c.restore();
+}
+// March trails lie under the tree canopy. Sea routes stay on the water and
+// all target symbols and arrival badges stay in the readable overlay pass.
+export function drawLandOrders(c,s,project) {
   const orders=mapOrders(s);
-  // Runs after water, terrain, fog and every unit sprite. Selection is irrelevant.
+  if(!orders.length)return orders;
+  const armies=new Set(s.armies.map(a=>a.id));
+  for(const o of orders)if(armies.has(o.id)&&o.kind!=='load'){
+    o.ground=project([o.from,...o.path,o.target]);
+    trail(c,o.ground,orderColor(o));
+  }
+  return orders;
+}
+export function drawOrderIndicators(map,c,s,pixel,inView,orders=mapOrders(s)) {
   for(const o of orders){
-    const from=pixel(s.tiles[o.from]),to=pixel(s.tiles[o.target]),color=o.kind==='attack'?'#ff626a':o.kind==='load'?'#8ee8ad':o.kind==='unload'?'#ffd17d':'#84ddff';
-    c.save();c.beginPath();c.moveTo(from.x,from.y);
-    for(const id of o.path){const p=pixel(s.tiles[id]);c.lineTo(p.x,p.y);}
-    c.lineTo(to.x,to.y);c.strokeStyle='#071b2d';c.lineWidth=5;c.stroke();c.setLineDash([6,4]);c.strokeStyle=color;c.lineWidth=2;c.stroke();c.setLineDash([]);
+    const from=pixel(s.tiles[o.from]),to=pixel(s.tiles[o.target]),color=orderColor(o);
+    const points=o.ground||[from,...o.path.map(id=>pixel(s.tiles[id])),to];
+    if(!o.ground)trail(c,points,color);
+    c.save();
     if(o.kind==='attack'&&inView(to)){
       c.translate(to.x,to.y-13);const scale=Math.max(1,.6/map.zoom);c.scale(scale,scale);swords(c);
     }
     c.restore();
     if(o.id===map.armyId&&o.turns!==null){
-      const points=[from,...o.path.map(id=>pixel(s.tiles[id])),to];
       const segments=[];
       // Clip each segment to the viewport so the badge sits on the visible route.
-      const width=map.width/map.zoom,height=map.height/map.zoom,left=(map.x||0)-width/2,top=(map.y||0)-height/2;
+      const width=map.width/map.zoom,height=map.height/map.zoom/(map.pitch||1),left=(map.x||0)-width/2,top=(map.y||0)-height/2;
       for(let i=1;i<points.length;i++){
         let p=points[i-1],q=points[i];
         if(Number.isFinite(width)&&Number.isFinite(height)){
@@ -81,7 +101,7 @@ export function drawOrderIndicators(map,c,s,pixel,inView) {
       let remaining=segments.reduce((n,v)=>n+v.length,0)/2,mid=from;
       for(const segment of segments){if(remaining<=segment.length){const t=remaining/segment.length;mid={x:segment.p.x+(segment.q.x-segment.p.x)*t,y:segment.p.y+(segment.q.y-segment.p.y)*t};break;}remaining-=segment.length;}
       if(!segments.length&&!inView(from))continue;
-      c.save();c.translate(mid.x,mid.y);c.scale(1/map.zoom,1/map.zoom);
+      c.save();c.translate(mid.x,mid.y);c.scale(1/map.zoom,1/(map.zoom*(map.pitch||1)));
       c.font='bold 12px sans-serif';c.textAlign='center';c.textBaseline='middle';
       const radius=Math.max(12,c.measureText(String(o.turns)).width/2+6);
       c.beginPath();c.arc(0,0,radius,0,Math.PI*2);c.fillStyle='#071b2d';c.fill();c.strokeStyle=color;c.lineWidth=2;c.stroke();
