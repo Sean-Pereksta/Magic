@@ -240,7 +240,7 @@ try{
     await page.locator('#gameSearch').fill('Village');
     check('retired Village is absent from search',await page.locator('#singleGameGrid [data-game-key="village"]').count()===0);
     await page.locator('#gameSearch').fill('Quip Clash');
-    await page.locator('#singleGameGrid [data-game-key="quipclash"] [data-game-action="lobby"]').click();
+    await page.locator('#singleGameGrid [data-game-key="quipclash"] [data-game-action="online"]').click();
     check('Quip Clash retains its guest account gate',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await navigation(page,'discover');
     await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .cnm-find-lobby').click();
