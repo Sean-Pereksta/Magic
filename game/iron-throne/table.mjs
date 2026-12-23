@@ -55,7 +55,10 @@ function marchCard(r){
 }
 export function installTable({map,state,owner,select,talk,issue,commit,cancel,refresh,notify}){
   const main=document.querySelector('main'),panel=el('panel'),dock=el('dock'),decree=el('decree');
-  let mode='',choice='',route=null;
+  let mode='',choice='',route=null,siteStyle='';
+  panel.addEventListener('change',event=>{
+    if(event.target.id==='site-style')siteStyle=event.target.value;
+  });
   function open(next=''){
     mode=next;main.classList.remove('folded');
     if(mode!=='route')clearRoute();
@@ -139,6 +142,8 @@ export function installTable({map,state,owner,select,talk,issue,commit,cancel,re
           if(t)panel.querySelector('h2')?.insertAdjacentHTML('afterend','<div class="site"><label>Find a site<select id="site-style"><option value="">Any terrain</option>'+['lowland','woodland','highland','harbor','sandstone'].map(id=>'<option value="'+id+'">'+id[0].toUpperCase()+id.slice(1)+'</option>').join('')+'</select></label><button data-board="suggest">Find nearby site</button></div><strong class="architecture">'+cityStyle(s.tiles,t)+' architecture</strong>');
         }
       }
+      if(founding&&el('site-style'))el('site-style').value=siteStyle;
+      if(!founding)siteStyle='';
       if(route&&(route.turn!==s.turn||route.owner!==h))clearRoute();
       const custom=!!mode&&!founding;
       main.classList.toggle('custom-panel',custom);
