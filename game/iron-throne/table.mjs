@@ -42,7 +42,7 @@ export function routePreview(s,owner,id,to,order){
   const alone=['city','town','fort'].includes(origin.building)&&origin.owner===owner&&!s.armies.some(x=>x.owner===owner&&x.id!==id&&x.tile===a.tile);
   return {id,owner,turn:s.turn,from:a.tile,to,order,path:[a.tile,...path],
     title:armyName(a),count:sizeOf(a),destination:label(t),terrain:t.fog==='unknown'?'Unscouted':TERRAINS[t.terrain].name+(t.river?' · River':''),
-    eta:turns===null?'Uncertain':turns===0?'This turn':'Turn '+(s.turn+turns),
+    eta:turns===null?'Uncertain':turns===0?'This turn':turns+' turn'+(turns===1?'':'s')+' · Turn '+(s.turn+turns),
     warning:alone?label(origin)+' will have no field army if you leave.':''};
 }
 function marchCard(r){
@@ -63,7 +63,7 @@ export function installTable({map,state,owner,select,talk,issue,commit,cancel,re
     if(mode!=='route')clearRoute();
     panel.scrollTop=0;
   }
-  function clearRoute(){route=null;map.previewPath=null;if(mode==='route')mode='';map.draw();}
+  function clearRoute(){route=null;map.previewPath=null;map.previewOrder=null;if(mode==='route')mode='';map.draw();}
   function showDecree(){
     choice='';el('issue').disabled=true;el('issue').textContent='Choose a decree';
     el('choices').innerHTML=Object.values(ROYAL_DECREES).map(d=>'<button data-choice="'+d.id+'" aria-pressed="false"><i></i><strong>'+esc(d.name.replace(' Decree',''))+'</strong>'+d.benefits.map(x=>'<span>'+esc(x)+'</span>').join('')+'</button>').join('');
@@ -121,7 +121,7 @@ export function installTable({map,state,owner,select,talk,issue,commit,cancel,re
     map.draw();
   };
   return {open,clearRoute,
-    preview(r){open('route');route=r;map.previewPath=r.path;el('toast').hidden=true;refresh();},
+    preview(r){open('route');route=r;map.previewPath=r.path;map.previewOrder=r;el('toast').hidden=true;refresh();},
     fold(){main.classList.add('folded');},
     draw(s,tab){
       const h=owner(),k=kingdom(s,h),founding=s.phase==='founding';

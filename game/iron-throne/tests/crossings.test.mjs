@@ -11,19 +11,19 @@ const tiles=Object.fromEntries([center,west,east,north,south].map(t=>[t.id,t]));
 const pixel=t=>({x:25*Math.sqrt(3)*(t.q+t.r/2),y:37.5*t.r});
 const road=(from,to,level=1,points=[pixel(from),pixel(to)])=>({from,to,level,points});
 function render(mask,roads,{zoom=4,tile=center}={}) {
-  const centers=[],angles=[],inks=new Set();
-  let state=0;
+  const centers=[],angles=[],inks=new Set(),fills=[];
+  let state=0,vertices=[];
   const c={
     save(){state++;},restore(){state--;},
     translate(x,y){centers.push({x,y});}, rotate(angle){angles.push(angle);},
-    beginPath(){},closePath(){},fill(){inks.add(this.fillStyle);},stroke(){inks.add(this.strokeStyle);},
-    moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));},
+    beginPath(){vertices=[];},closePath(){},fill(){inks.add(this.fillStyle);fills.push({vertices,ink:this.fillStyle});},stroke(){inks.add(this.strokeStyle);},
+    moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));vertices.push([x,y]);},
     lineTo(x,y){this.moveTo(x,y);},fillRect(x,y,w,h){this.moveTo(x,y);this.moveTo(w,h);}
   };
   const graph=new Map([[tile.id,{hasRiver:!!mask,riverMask:mask,kind:riverKind(mask)}]]);
   drawCrossings(c,tiles,graph,[tile],pixel,roads,zoom);
   assert.equal(state,0,'balanced canvas state');
-  return {centers,angles,inks};
+  return {centers,angles,inks,fills};
 }
 
 test('a continuous road crossing a river at the joint between tiles gets one aligned bridge',()=>{
@@ -90,4 +90,31 @@ test('dry, hidden, parallel, dead-end and river-following roads have no false sp
   assert.equal(render(6,across).centers.length,0);
   assert.equal(render(9,[road(west,east,1,[{x:-15,y:1},{x:0,y:0},{x:15,y:-1}])]).centers.length,0);
   assert.equal(render(1,[road(north,center),road(center,south)]).centers.length,0);
+});
+
+test('both bridge types span the widened banks, while approaches ending in the channel remain unbridged',()=>{
+  for(const level of [1,2]){
+    const {fills}=render(18,[road(west,center,level),road(center,east,level)]);
+    const [[left,back],[right]]=fills[0].vertices;
+    assert.ok(right-left>=17.5&&right-left<=22);
+    assert.ok(-2*back>=6.7&&-2*back<=8.5);
+    assert.equal(render(18,[road(west,east,level,[{x:-5,y:0},{x:5,y:0}])]).centers.length,0);
+  }
+});
+
+test('the stone arch leaves visible water between its two abutments',()=>{
+  const {fills}=render(18,[road(west,center,2),road(center,east,2)]);
+  function covered(x,y) {
+    return fills.some(({vertices,ink})=>{
+      if(ink.length!==7)return false; // shadows are translucent
+      let inside=false;
+      for(let i=0;i<vertices.length;i++){
+        const [a,b]=vertices[i],[c,d]=vertices[(i+1)%vertices.length];
+        if((b>y)!==(d>y)&&x<a+(c-a)*(y-b)/(d-b))inside=!inside;
+      }
+      return inside;
+    });
+  }
+  assert.ok(covered(-7,4)&&covered(7,4));
+  assert.ok(!covered(0,4)&&!covered(-3,4)&&!covered(3,4));
 });

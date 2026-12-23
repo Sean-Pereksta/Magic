@@ -118,8 +118,9 @@ main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32
   .side-panel .tabs button{min-height:29px;font-size:13px}
   body .topbar{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 8px}
   .topbar .brand{flex:1;min-width:0}.topbar .brand h1{display:block;white-space:nowrap;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+  .topbar .brand>div{min-width:0}
   .topbar .turn strong{font-size:15px}.topbar .brand .crown{font-size:22px}
-  #stocks{order:9;flex:1 0 100%;justify-content:space-between;border-top:1px solid #ac905e88;padding-top:3px}
+  #stocks{order:9;flex:1 0 100%;min-width:0;flex-wrap:wrap;justify-content:space-between;border-top:1px solid #ac905e88;padding-top:3px}
   #stocks span,#stores,#stocks em{font-size:13px;gap:3px}#stocks img{width:20px;height:20px}#stores{padding:3px 6px;min-height:30px}
   #layers{top:6px;left:5px;padding:2px}#layers button{padding:4px 8px;font-size:13px}
   .map-wrap .map-tools{right:5px;top:6px}.map-wrap .map-tools button{min-height:31px;width:37px;font-size:14px}
@@ -133,8 +134,108 @@ main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32
   #choices strong{font-size:17px}#choices i{width:64px;grid-row:1/4}#choices span{border:none;padding:0}
   #diplomacy[data-correspondence-ready].compact{width:98vw;margin:1dvh auto;height:98dvh;max-height:98dvh}
 }
+@media(max-width:364px){
+  .topbar .brand .crown{display:none}
+  .topbar #stocks #stores::before,.topbar #stocks #order-count::before{content:none}
+}
 @media(max-height:520px) and (orientation:landscape){
   body>main{flex-direction:row}main .side-panel{height:100%;width:43%}
   #stocks{flex:1;order:0;border:none;padding:0}#stocks #order-count,.topbar .brand{display:none}#dock button{min-height:32px;flex-direction:row}#dock i{display:none}
   body .topbar{min-height:40px}#layers{display:none}
 }
+
+/* Illustrated field armies. Keep the unit count attached to its portrait. */
+#panel .field-army{
+  padding:0;border:1px solid #a58a57;border-radius:10px;overflow:hidden;
+  background:linear-gradient(145deg,#fffbec,#f6e6c3);
+  box-shadow:0 2px 4px #5f3a141b;container-type:inline-size
+}
+#panel .field-army.selected{border-color:#a97420;box-shadow:0 0 0 2px #edc06e,0 4px 9px #50391528}
+#panel .field-army .field-banner{
+  display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;
+  border:0;border-bottom:1px solid #bf9343;border-radius:0;
+  text-align:left;background:linear-gradient(105deg,#415349,#273b36);color:#fff3d8;
+  box-shadow:inset 0 1px 0 #f3d49f42;white-space:normal
+}
+#panel .field-army.selected .field-banner{background:linear-gradient(105deg,#1b4942,#0b302f 74%,#0a2526)}
+#panel .field-army button.field-banner:hover{background:linear-gradient(105deg,#346059,#133b39)!important;color:#fff3d8!important}
+#panel .field-banner:focus-visible{outline-offset:-4px}
+.field-shield{flex:none;width:49px;aspect-ratio:1;background:url('./blazons.webp') var(--portrait-x) var(--portrait-y)/400% 300% no-repeat;filter:drop-shadow(0 2px 2px #0006)}
+.field-heading{min-width:0;flex:1;overflow-wrap:anywhere}
+.field-house,.field-total{display:block;text-transform:uppercase;letter-spacing:.09em;color:#f7d38a;font:700 10px/1.2 "Segoe UI",sans-serif}
+#panel .field-heading strong{display:block;font:bold 23px/1.12 Georgia,serif;color:#fff5db;margin-top:2px}
+.field-total{flex:none;text-align:center;border-left:1px solid #ceae706b;padding:2px 0 2px 12px}
+.field-total b{display:block;font:bold 23px/1.15 Georgia,serif;color:#fff5db}
+.field-strength{display:flex;justify-content:space-evenly;align-items:center;gap:3px;padding:7px 5px;color:#644c27;font-size:13px;background:#f5e3be;border-bottom:1px solid #e0be81}
+.field-strength span{display:flex;align-items:baseline;gap:.35em}
+.field-strength b{color:#263735;font:bold 16px Georgia,serif;font-variant-numeric:tabular-nums}
+#panel .company-roster{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;margin:0;
+  background:radial-gradient(ellipse at 50% 56%,#fffae9,transparent 80%),linear-gradient(#eed3a1aa,#fffae877);
+  row-gap:10px;padding:11px 8px 5px
+}
+#panel .company-roster.many{grid-template-columns:repeat(4,minmax(0,1fr))}
+#panel .company-roster:has(>:only-child){grid-template-columns:1fr}
+#panel .company-roster:has(>:nth-child(2):last-child){grid-template-columns:1fr 1fr}
+#panel .company{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;padding:0 2px;margin:0}
+#panel .company+.company{border-left:1px solid #cda96469}
+#panel .company-roster:not(.many) .company:nth-child(3n+1),#panel .company-roster.many .company:nth-child(4n+1){border-left-color:transparent}
+.company-portrait{
+  display:block;width:min(86%,84px);aspect-ratio:1;
+  background:url('./troop-portraits.webp') no-repeat;background-size:400% 400%;
+  filter:drop-shadow(0 2px 2px #6139104d)
+}
+.company-count{
+  position:relative;min-width:45px;color:#fff4ce;background:linear-gradient(120deg,#23514a,#0b302e);
+  border:1px solid #d6ab59;border-radius:5px;box-shadow:0 1px 1px #72501b55;
+  padding:1px 8px 2px;margin-top:-5px;font:700 19px/1 Georgia,serif
+}
+.company-type{color:#382608;font:700 13px/1.05 Georgia,serif;padding-top:4px;overflow-wrap:anywhere}
+.field-status{display:flex;justify-content:center;align-items:center;gap:8px;padding:5px 10px 9px;text-align:center;font:italic 15px/1.2 Georgia,serif;color:#5e4b2b}
+.field-status::before,.field-status::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#bb9554)}
+.field-status::after{transform:rotate(180deg)}
+.field-orders,.field-organize{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:0 10px;gap:6px}
+#panel .field-orders button,#panel .field-organize button{
+  display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 2px;
+  font:700 15px/1.1 Georgia,serif;min-width:0;min-height:43px;white-space:normal;
+  border-radius:6px;border:1px solid #aa884d;box-shadow:0 1px 2px #663f1517
+}
+#panel .field-orders svg{width:17px;height:17px;flex:none}
+#panel .field-orders button[data-order]{background:linear-gradient(#ffda70,#efad25)!important;border-color:#986211;box-shadow:inset 0 0 0 1px #fff3b7}
+#panel .field-orders button[data-attack-order]{background:linear-gradient(#a84429,#732914);color:#fff5d9!important;border-color:#812d16}
+#panel .field-orders button:hover{filter:brightness(1.12)}
+#panel .field-formation{padding:10px;margin-top:10px;border-top:1px solid #cdac71}
+#panel .field-formation label{display:flex;align-items:center;gap:10px;color:#403119;font:bold 15px Georgia,serif}
+#panel .field-formation select{flex:1;min-width:0;min-height:37px;font:600 14px "Segoe UI",sans-serif;padding:5px 8px;margin-top:0}
+#panel .field-formation p{color:#625132;line-height:1.25;font-size:13px;margin:6px 0 0}
+#panel .field-organize{padding-bottom:10px}
+#panel .field-organize button{font:600 13px "Segoe UI",sans-serif;min-height:38px}
+#panel .field-general{padding:0 10px 12px}
+#panel .field-army>.full{width:calc(100% - 20px);margin:0 10px 10px}
+@container (max-width:315px){
+  #panel .field-army .field-banner{padding:8px;gap:6px}
+  #panel .field-heading strong,.field-total b{font-size:20px}
+  .field-shield{width:43px}
+  .field-strength{font-size:12px}
+  .field-strength b{font-size:14px}
+  #panel .field-orders button{font-size:13px;gap:3px}
+  .field-orders,.field-organize{padding-inline:7px;gap:4px}
+  #panel .field-organize button,.company-type{font-size:12px}
+  #panel .company-roster.many{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #panel .company-roster.many .company:nth-child(4n+1){border-left-color:#cda96469}
+  #panel .company-roster.many .company:nth-child(3n+1){border-left-color:transparent}
+}
+@media(max-width:760px){
+  #panel .field-army .field-banner{padding-block:6px}
+  .field-shield{width:38px}
+  #panel .field-heading strong,.field-total b{font-size:19px}
+  .field-strength{padding-block:4px}
+  #panel .company-roster{padding-top:6px;padding-bottom:0}
+  .company-portrait{width:min(84%,57px)}
+  .company-count{font-size:17px}
+  .field-status{padding-block:4px 6px;font-size:14px}
+  @container (max-width:295px){
+    .company-portrait{width:min(84%,50px)}
+  }
+}
+

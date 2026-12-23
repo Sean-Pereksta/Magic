@@ -1,6 +1,7 @@
 import { drawKeep } from './keep.mjs';
 import { inland } from './shore.mjs';
 import { neighborId } from './geography.mjs';
+import { hexVertex } from './geography-art.mjs';
 
 // A settlement belongs to its landscape. Conquest changes only its colours.
 export function cityStyle(tiles,t){
@@ -13,14 +14,20 @@ export function cityStyle(tiles,t){
   return 'lowland';
 }
 const structures={town:1,fort:2,farm:3,lumber:8,quarry:9,mine:10,ranch:1};
-const washes={plains:'#8aaa563b',forest:'#47673589',mountain:'#8f886576',hills:'#9ba45048',desert:'#eab967b0'};
+const washes={plains:'#8aaa563b',forest:'#47673589',mountain:'#8f886576',hills:'#9ba45048'};
 export class Atlas {
   constructor(update){
-    for(const name of ['atlas','emberkeep','biomes','grass','ridges','woodland','citadels','southern-keeps','wards','frontier']){
+    for(const name of ['atlas','emberkeep','biomes','grass','dunes','ridges','woodland','citadels','southern-keeps','wards','frontier','miniatures','shipyard']){
       const image=new Image();
       image.onload=()=>{this[name]=image;update();};
       image.src=new URL('./'+name+'.webp',import.meta.url).href;
     }
+  }
+  // Two rows of three, aligned at ground / water level in each cell.
+  works(c,index,size,foot){
+    const image=this.shipyard,n=image.width/3;
+    c.imageSmoothingQuality='high';
+    c.drawImage(image,index%3*n,Math.floor(index/3)*n,n,n,-size/2,foot-.974*size,size,size);
   }
   stamp(c,index,x,y,size,img=this.atlas,n=4){
     if(!img)return false;
@@ -33,12 +40,52 @@ export class Atlas {
       c.fillStyle='#16496b';c.fillRect(x-26,y-26,52,52);
       return;
     }
+    if(t.terrain==='desert'){
+      // Sample one continuous painted dune field in world coordinates. Never
+      // restart the grain, highlights or slopes at a hex boundary.
+      if(this.dunes&&!this.sand){
+        this.sand=c.createPattern(this.dunes,'repeat');
+        this.sand.setTransform(new DOMMatrix().scale(.245,.215));
+      }
+      c.fillStyle=this.sand||'#e5bc76';c.fillRect(x-26,y-26,52,52);
+      return;
+    }
     if(this.grass&&!this.pattern){
       this.pattern=c.createPattern(this.grass,'repeat');
       this.pattern.setTransform(new DOMMatrix().scale(.48));
     }
     c.fillStyle=this.pattern||'#c8bc75';c.fillRect(x-26,y-26,52,52);
     c.fillStyle=washes[t.terrain]||washes.plains;c.fillRect(x-26,y-26,52,52);
+  }
+  sandMargins(c,tiles,geography,pixel,zoom){
+    if(!this.sand||zoom<.55)return;
+    // One shared stroke per falloff step prevents the corners of adjoining
+    // tiles building up dark, doubled ridges. Beaches have their own paint.
+    let rim;
+    for(const t of tiles){
+      if(t.fog==='unknown'||geography.get(t.id)?.ground!=='desert')continue;
+      const p=pixel(t);
+      for(let i=0;i<6;i++){
+        const next=geography.get(neighborId(t,i))?.ground;
+        if(!next||next==='desert'||next==='water')continue;
+        const [x,y]=hexVertex(i),[u,v]=hexVertex(i+1);
+        const bend=Math.sin(t.q*7+t.r*3+i*1.7)*.17;
+        rim??=new Path2D();
+        rim.moveTo(p.x+x,p.y+y);
+        rim.quadraticCurveTo(p.x+(x+u)/2+(y-v)*bend,p.y+(y+v)/2+(u-x)*bend,p.x+u,p.y+v);
+      }
+    }
+    if(!rim)return;
+    c.save();c.lineCap='round';c.strokeStyle=this.sand;
+    // Narrower, less opaque passes keep the dune colours from forming
+    // concentric bands at close range. Use fewer passes when zoomed out.
+    const steps=zoom>2?16:10;
+    for(let i=0;i<steps;i++){
+      c.lineWidth=24*(1-i/steps);
+      c.globalAlpha=(.25+8.8*(i/(steps-1))**2)/steps;
+      c.stroke(rim);
+    }
+    c.restore();
   }
   terrain(c,t,p,zoom,pitch=1,g={},spot=null){
     if(t.fog==='unknown'||t.building||t.project)return;
@@ -146,21 +193,5 @@ export class Atlas {
     const id={mounted:12,infantry:13,ranged:14,siege:15}[unit]??13;
     this.flag(c,x-11,y-10,color,sigil);
     return this.stamp(c,id,x,y-3,34);
-  }
-  route(c,tiles,ids,pixel,path,tip=false){
-    if(!ids?.length)return;
-    const points=path||ids.map(id=>tiles[id]).filter(Boolean).map(pixel);
-    if(points.length<2)return;
-    c.save();c.lineCap='round';c.lineJoin='round';
-    if(!tip){
-      c.beginPath();for(const p of points)c.lineTo(p.x,p.y);
-    c.setLineDash([.2,5.3]);c.lineWidth=3.1;c.strokeStyle='#56370f';c.stroke();
-    c.lineWidth=2.1;c.strokeStyle='#ffdd69';c.stroke();c.setLineDash([]);
-      c.restore();return;
-    }
-    const b=points.at(-1),a=points.at(-2);
-    c.translate(b.x,b.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x));
-    c.beginPath();c.moveTo(4,0);c.lineTo(-7,-6);c.lineTo(-4,0);c.lineTo(-7,6);c.closePath();
-    c.strokeStyle='#6e4814';c.lineWidth=1;c.stroke();c.fillStyle='#ffde64';c.fill();c.restore();
   }
 }
