@@ -70,7 +70,7 @@ main{padding:24px var(--gutter) 56px;margin:0 auto}#status{left:50%;border-color
 .account-invite .controls{margin:0 0 0 auto;flex-wrap:nowrap;white-space:nowrap}.account-invite .icon-button{background:transparent;border:0}
 .section{margin-top:31px}.section-title h2,.fleet-header h2{font-size:clamp(22px,2vw,32px)}
 .showcase,.host-grid,.podium{display:grid;gap:18px;margin-top:18px}
-.showcase{grid-template-columns:repeat(4,minmax(0,1fr))}.showcase article{position:relative}
+.showcase{grid-template-columns:repeat(3,minmax(0,1fr))}.showcase article{position:relative}
 .show-detail{position:relative;padding:0;text-align:left;width:100%;display:grid;gap:4px;border-radius:16px}
 .show-detail img{aspect-ratio:1.96;width:100%;object-fit:cover;border-radius:16px;margin-bottom:7px;border:1px solid #ffffff18;transition:transform .24s ease}
 .show-detail:hover img{transform:translateY(-4px);border-color:var(--gold)}

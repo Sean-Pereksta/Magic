@@ -307,7 +307,7 @@ for key,slug in [('pirates','pirates'),('monstermallexpanded','monster-mall-expa
 # The original campaign remains reachable from Golden Crossing's settings.
 build('operationwhiskerfall',truth,'crossing.html',
       edition=lambda p:copy_tree(truth/'games/operation-whiskerfall',p))
-for key in ['apestogetherstrong','balatlesolo','cardrealms','deepsea','microwars4','mountain','starcraft2','swarm']:
+for key in ['apestogetherstrong','balatlesolo','cardrealms','deepsea','mountain']:
     entry = records[key]['route'].lstrip('/')
     shared_folders = {'balatlesolo': ['game/balatle'], 'cardrealms': ['game/cardrealms'],
                       'deepsea': ['game/deep-sea']}

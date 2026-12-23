@@ -32,6 +32,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /lobby/
+            /desktop-hub/content/catalog.json
+            /desktop-hub/content/pack-index.json
             /shared/managed-servers.js
             /shared/tests/managed-servers.test.cjs
             /shared/tests/live-lobbies.test.mjs

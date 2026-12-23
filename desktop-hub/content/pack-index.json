@@ -111,14 +111,6 @@
     "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
     "digest": "5076ee4b91b0e0a5e3616d664bc9e8183cf66331dcb4f63e3196c3465571399f"
   },
-  "microwars4": {
-    "type": "static",
-    "root": "packs/microwars4",
-    "entry": "game/microwaves4.html",
-    "bytes": 70252,
-    "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-    "digest": "1f7d7ca7a6e628c88ea0c7531a8cc41e5643810d3661fe4663fb18f3e7162882"
-  },
   "mountain": {
     "type": "static",
     "root": "packs/mountain",
@@ -126,22 +118,6 @@
     "bytes": 238278,
     "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
     "digest": "eaf2b6c977011b3c688232aff238cdf35c3b4e382841c63edc195d3293ef9a64"
-  },
-  "starcraft2": {
-    "type": "static",
-    "root": "packs/starcraft2",
-    "entry": "game/starcraft2.html",
-    "bytes": 143828,
-    "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-    "digest": "4114e3a40276edbeb29bc53fab9335c2c5875661532b2802d8e6b531a72bb535"
-  },
-  "swarm": {
-    "type": "static",
-    "root": "packs/swarm",
-    "entry": "game/swarms.html",
-    "bytes": 65463,
-    "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-    "digest": "76018ea47cdb8ec383c45b5d2152d57b39fef6681c59377e926ee1f027a6265e"
   },
   "bramblebound": {
     "type": "static",

@@ -53,7 +53,7 @@
 .cnm-quick-grid button>span:last-child{color:#849bb9;margin-left:auto}.cnm-quick-grid strong{font-size:.84rem;display:block}.cnm-quick-grid small{color:var(--muted);font-size:.68rem;display:block;margin-top:5px}
 .cnm-premium-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .cnm-premium .game-content{gap:9px}.cnm-premium .game-art{aspect-ratio:16/10}.cnm-premium .game-description{display:none}.cnm-premium .game-name{font-size:1.02rem}.cnm-premium .cnm-card-kicker{font-size:.56rem;min-height:1.5em}
-.cnm-recent-grid,.cnm-library-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.cnm-recent-grid,.cnm-library-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .cnm-live-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.cnm-live-label{color:#86dfb3}.cnm-live-empty{grid-column:1/-1;padding:26px;border:1px solid #2a4a43;border-radius:15px;background:linear-gradient(110deg,#112626,#131f31);color:#b3cfc5;font-size:.85rem;line-height:1.6}
 .cnm-profile-offer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 26px;border:1px solid #3a375b;border-radius:18px;background:radial-gradient(ellipse at 92% 5%,#44336e50,transparent 65%),#151e32;margin-top:32px}
 .cnm-profile-offer strong{font-size:1.2rem;font-weight:750}.cnm-profile-offer p:not(.cnm-kicker){font-size:.82rem;line-height:1.5;color:var(--muted);margin:6px 0 0}.cnm-profile-offer>.btn{flex-shrink:0}

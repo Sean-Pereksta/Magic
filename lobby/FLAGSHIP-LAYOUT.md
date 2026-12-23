@@ -11,12 +11,11 @@ changed.
 - Discover is the default for a new visitor or an invalid saved tab. Valid
   `gh.lastTab` values still restore Library, Multiplayer, Profile or Discover.
   Invitation links select Multiplayer and retain their existing confirmation.
-- Four stationary flagship cards: Apes Together Strong, War Realms, Cat & Mouse,
-  Iron Thrones. Apes has the large lead panel. All artwork comes from the registry;
+- Six flagship cards show Cat & Mouse, Iron Thrones, Bannerlands, Pirates, Apes Together Strong and Stonefall. Cat & Mouse leads. All artwork comes from the registry;
   failed artwork retains the native fallback. No game bundles are prefetched.
 - Buttons reuse `GameHubLibrary.createGameCard` through the original `gameCard`
   bridge. The original account gates, route variants and launch reasons remain.
-  In particular, Cat & Mouse remains lobby-only; no nonexistent solo mode is added.
+  Cat & Mouse offers solo play and live lobbies.
 - Hosted games also have Find lobby: this selects the existing game and open-slot
   filters in Multiplayer. It does not create, join or launch a game.
 - After successful lobby creation or joining, Multiplayer opens and the current

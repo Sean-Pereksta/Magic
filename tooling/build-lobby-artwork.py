@@ -23,7 +23,6 @@ REUSED = {
     'cat': 'cat and mouse.png',
     'grass': 'grass realms.png',
     'warrealms': 'warrealms.png',
-    'trials': 'emojisquad.png',
     'arcanewilds': 'arcanewilds.png',
     'spacetyrants': 'space_tyrants.png',
     'chrisrunner': 'chrisrunner.png',

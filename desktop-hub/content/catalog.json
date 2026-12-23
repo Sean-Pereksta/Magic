@@ -137,7 +137,7 @@
       ],
       "featured": false,
       "description": "Turn a walk into an adventure: collect 60 animated monkeys, lead a team of three, discover elemental supplies, and hunt eight extraordinary Ultras on your own safe route. Tactical team battles, a permanent sanctuary, and encrypted saves.",
-      "tier": "in-production",
+      "tier": "showcase",
       "actions": [
         {
           "type": "single",
@@ -214,7 +214,7 @@
       "joinLabel": "Get multiplayer edition",
       "featured": false,
       "description": "Survive a first-person wilderness arena. Hunt, build a fort, or host up to eight players with bots filling the 24 platforms.",
-      "tier": "library",
+      "tier": "playable",
       "actions": [
         {
           "type": "single",
@@ -250,9 +250,9 @@
       ],
       "liveLobbyGame": "bannerlands",
       "localEditionRoute": "https://sean-pereksta.github.io/Truth/games/bannerlands/download.html",
-      "featured": false,
+      "featured": true,
       "description": "Lead companies under their own banners in The Age of Sieges. Build a royal capital, man the walls and command a siege across nine living landscapes.",
-      "tier": "playable",
+      "tier": "flagship",
       "actions": [
         {
           "type": "single",
@@ -354,9 +354,9 @@
       "modes": [
         "single"
       ],
-      "featured": false,
+      "featured": true,
       "description": "Sail the seas, trade for fortune, battle rival ships, and board enemy decks in a pirate adventure.",
-      "tier": "playable",
+      "tier": "flagship",
       "actions": [
         {
           "type": "single",
@@ -554,7 +554,7 @@
       "modes": [
         "single"
       ],
-      "featured": false,
+      "featured": true,
       "description": "Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",
       "tier": "flagship",
       "actions": [
@@ -652,7 +652,7 @@
       "singleRoute": "/game/catandmouse/edition/index.html",
       "localEditionRoute": "/game/catandmouse/edition/download.html",
       "autoRedirect": true,
-      "featured": false,
+      "featured": true,
       "description": "Gather cheese, build a fortress, and survive the Cat in painted battlefields.",
       "tier": "flagship",
       "actions": [
@@ -722,9 +722,9 @@
       "maxPlayers": 4,
       "autoRedirect": true,
       "autoUsername": true,
-      "featured": true,
+      "featured": false,
       "description": "Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",
-      "tier": "flagship",
+      "tier": "showcase",
       "actions": [
         {
           "type": "single",
@@ -737,29 +737,6 @@
       ],
       "art": "art/warrealms.webp",
       "hero": "art/warrealms-hero.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "estate",
-      "title": "Estate Defense (Incomplete)",
-      "emoji": "🏡",
-      "route": "/game/estatedefense.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "featured": false,
-      "description": "Defend the estate together.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/estate.webp",
-      "hero": "art/estate.webp",
       "screenshots": [],
       "offline": null
     },
@@ -861,81 +838,6 @@
       "offline": null
     },
     {
-      "id": "rock",
-      "title": "Rock Paper Scissors MMO (Incomplete)",
-      "emoji": "✊📄✂️",
-      "route": "/game/rock.html",
-      "category": "Party",
-      "modes": [
-        "multi"
-      ],
-      "launchMode": "realm",
-      "joinLabel": "Enter Arena",
-      "featured": false,
-      "description": "Fast persistent RPS multiplayer.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "online",
-          "label": "Enter Arena"
-        }
-      ],
-      "art": "art/rock.webp",
-      "hero": "art/rock.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "stockkings",
-      "title": "Stock Kings (Incomplete)",
-      "emoji": "📈",
-      "route": "/game/stockkings.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 8,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Compete in a multiplayer market battle.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/stockkings.webp",
-      "hero": "art/stockkings.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "dutchblitz",
-      "title": "Dutch Blitz Arena (Incomplete)",
-      "emoji": "🃏",
-      "route": "/game/dutchblitz.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Rapid four-player card action.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/dutchblitz.webp",
-      "hero": "art/dutchblitz.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
       "id": "splinters",
       "title": "Splinters",
       "emoji": "🃏",
@@ -1014,31 +916,6 @@
       "launchMode": "lobby",
       "minPlayers": 1,
       "autoUsername": true
-    },
-    {
-      "id": "zombiezone",
-      "title": "Zombie Zone (Incomplete)",
-      "emoji": "🧟‍♂️",
-      "route": "/game/zombiezone.html",
-      "category": "Survival",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Survive the horde with up to four players.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/zombiezone.webp",
-      "hero": "art/zombiezone.webp",
-      "screenshots": [],
-      "offline": null
     },
     {
       "id": "biblegame",
@@ -1146,7 +1023,8 @@
       "art": "art/historyrush.webp",
       "hero": "art/historyrush.webp",
       "screenshots": [],
-      "offline": null
+      "offline": null,
+      "featured": false
     },
     {
       "id": "crowncouncil",
@@ -1184,31 +1062,6 @@
       "offline": null
     },
     {
-      "id": "thegame",
-      "title": "The Game  (Incomplete)",
-      "emoji": "🃏",
-      "route": "/game/thegame.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 5,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "A five-player card challenge.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/thegame.webp",
-      "hero": "art/thegame.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
       "id": "matchwars",
       "title": "Match Wars",
       "emoji": "🧩⚔️",
@@ -1239,31 +1092,6 @@
         "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
         "digest": "759a4fb41b2b2b4a5f0f2465be7930479c4892bab94ade1080a42183d484a18f"
       }
-    },
-    {
-      "id": "catmobile",
-      "title": "Cat vs Mouse Mobile (Incomplete)",
-      "emoji": "🐭📱",
-      "route": "/game/catmousemobile.html",
-      "category": "Party",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 8,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Mobile-friendly eight-player chase.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/catmobile.webp",
-      "hero": "art/catmobile.webp",
-      "screenshots": [],
-      "offline": null
     },
     {
       "id": "flag",
@@ -1297,141 +1125,6 @@
         "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
         "digest": "72bc0f72f3bf29f9ac56459aefca136e6fafe39268aecd05d79322f1608e4fdb"
       }
-    },
-    {
-      "id": "microwars",
-      "title": "Micro Wars (Incomplete)",
-      "emoji": "🔬⚔️",
-      "route": "/game/microwars.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Small units clash in a tactical battlefield.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/microwars.webp",
-      "hero": "art/microwars.webp",
-      "screenshots": [
-        "art/microwars-gameplay.webp"
-      ],
-      "offline": null
-    },
-    {
-      "id": "microwars2",
-      "title": "Monster Quest (Incomplete)",
-      "emoji": "🦎",
-      "route": "/game/microwaves2.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Catch monsters, train them, and battle.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/microwars2.webp",
-      "hero": "art/microwars2.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "swarm",
-      "title": "Swarm Wars (Incomplete)",
-      "emoji": "⚔️",
-      "route": "/game/swarms.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Vast armies collide.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/swarm.webp",
-      "hero": "art/swarm.webp",
-      "screenshots": [
-        "art/swarm-gameplay.webp"
-      ],
-      "offline": {
-        "type": "static",
-        "root": "packs/swarm",
-        "entry": "game/swarms.html",
-        "bytes": 65463,
-        "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-        "digest": "76018ea47cdb8ec383c45b5d2152d57b39fef6681c59377e926ee1f027a6265e"
-      }
-    },
-    {
-      "id": "microwars4",
-      "title": "Micro Wars Nexus",
-      "emoji": "🌐⚔️",
-      "route": "/game/microwaves4.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "A legacy Micro Wars battlefield.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/microwars4.webp",
-      "hero": "art/microwars4.webp",
-      "screenshots": [
-        "art/microwars4-gameplay.webp"
-      ],
-      "offline": {
-        "type": "static",
-        "root": "packs/microwars4",
-        "entry": "game/microwaves4.html",
-        "bytes": 70252,
-        "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-        "digest": "1f7d7ca7a6e628c88ea0c7531a8cc41e5643810d3661fe4663fb18f3e7162882"
-      }
-    },
-    {
-      "id": "border",
-      "title": "Border Trials",
-      "emoji": "🗺️⚔️",
-      "route": "/game/border.html",
-      "category": "Survival",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Hold the border and survive.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/border.webp",
-      "hero": "art/border.webp",
-      "screenshots": [],
-      "offline": null
     },
     {
       "id": "gateguard",
@@ -1515,32 +1208,6 @@
       }
     },
     {
-      "id": "trials",
-      "title": "Trials Rogue-like (Incomplete)",
-      "emoji": "⚔️📱",
-      "imagePath": "/graphics/titlegraphics/emojisquad.png",
-      "route": "/game/trials.html",
-      "category": "RPG",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Survive an evolving rogue-like challenge.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/trials.webp",
-      "hero": "art/trials.webp",
-      "screenshots": [
-        "art/trials-gameplay.webp"
-      ],
-      "offline": null
-    },
-    {
       "id": "roguecards",
       "title": "Tiny Troops Emoji Battle",
       "emoji": "🧙‍♂️⚔️",
@@ -1549,7 +1216,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Build a tiny squad, stack synergies, and fight waves.",
       "tier": "built-out",
       "actions": [
@@ -1649,31 +1316,6 @@
       "offline": null
     },
     {
-      "id": "rogueduel",
-      "title": "Rogue Duel (Incomplete)",
-      "emoji": "🂡",
-      "route": "/game/rogueduel.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 2,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "A two-player roguelike duel.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/rogueduel.webp",
-      "hero": "art/rogueduel.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
       "id": "versemem",
       "title": "Verse Memorizer",
       "emoji": "📜",
@@ -1722,31 +1364,6 @@
       "offline": null
     },
     {
-      "id": "village",
-      "title": "Village",
-      "emoji": "🏘️",
-      "route": "/game/villagelobby.html",
-      "category": "Builder",
-      "modes": [
-        "single"
-      ],
-      "requiresUser": true,
-      "autoUsername": true,
-      "featured": false,
-      "description": "Build and manage your village.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/village.webp",
-      "hero": "art/village.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
       "id": "jesusjumper",
       "title": "Jesus Runner",
       "emoji": "✝️🦘",
@@ -1769,87 +1386,6 @@
       "screenshots": [
         "art/jesusjumper-gameplay.webp"
       ],
-      "offline": null
-    },
-    {
-      "id": "castledefense",
-      "title": "Castle Defense (Incomplete)",
-      "emoji": "🏰",
-      "route": "/game/castlepanic.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Defend a castle with up to four players.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/castledefense.webp",
-      "hero": "art/castledefense.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "trumprev",
-      "title": "Base Defense: Revenge (Incomplete)",
-      "emoji": "🏰🔥",
-      "route": "/game/donrevenge.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Four-player base defense.",
-      "tier": "experimental",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/trumprev.webp",
-      "hero": "art/trumprev.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "warspan",
-      "title": "Warspan",
-      "multiTitle": "Warspan Online (Incomplete)",
-      "emoji": "⚔️🃏",
-      "route": "/game/WarspanOnline.html",
-      "category": "Cards",
-      "modes": [
-        "single",
-        "multi"
-      ],
-      "maxPlayers": 4,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "Command a card-driven battlefield.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play Offline"
-        },
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/warspan.webp",
-      "hero": "art/warspan.webp",
-      "screenshots": [],
       "offline": null
     },
     {
@@ -1976,7 +1512,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Arcane Winds / Arcane Wilds: explore a sprawling isometric RPG with evolving spells, rare affixed gear, dangerous outer regions, living villages, quests, trinkets, materials and forging.",
       "tier": "showcase",
       "actions": [
@@ -2002,7 +1538,7 @@
       "modes": [
         "single"
       ],
-      "featured": true,
+      "featured": false,
       "description": "Rule a living autonomous empire where planets, populations, supply chains, governors, and fleets act on your strategic mandates.",
       "tier": "showcase",
       "actions": [
@@ -2103,90 +1639,6 @@
         "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
         "digest": "dc1ac7d4b2074b5765067d33bf1ce2f0a0f3b30b2d06a08787ea5fd079d63bd5"
       }
-    },
-    {
-      "id": "stoneyrelic",
-      "title": "Stoney's Relic",
-      "emoji": "🗿",
-      "route": "/game/stoney.html",
-      "dmRoute": "/game/dungeonmaster.html",
-      "category": "RPG",
-      "modes": [
-        "multi"
-      ],
-      "maxPlayers": 8,
-      "minPlayers": 2,
-      "autoRedirect": true,
-      "featured": false,
-      "description": "A two-to-eight-player relic adventure with a Dungeon Master.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "lobby",
-          "label": "Create Lobby"
-        }
-      ],
-      "art": "art/stoneyrelic.webp",
-      "hero": "art/stoneyrelic.webp",
-      "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "starcraft2",
-      "title": "HTML Craft",
-      "emoji": "🚀🛠️",
-      "route": "/game/starcraft2.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Command units in a browser RTS survival challenge.",
-      "tier": "in-production",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/starcraft2.webp",
-      "hero": "art/starcraft2.webp",
-      "screenshots": [
-        "art/starcraft2-gameplay.webp"
-      ],
-      "offline": {
-        "type": "static",
-        "root": "packs/starcraft2",
-        "entry": "game/starcraft2.html",
-        "bytes": 143828,
-        "version": "5ab7ad915bb42a6c3064f0490911f28277edcafc",
-        "digest": "4114e3a40276edbeb29bc53fab9335c2c5875661532b2802d8e6b531a72bb535"
-      }
-    },
-    {
-      "id": "knightwarfare",
-      "title": "World Quest",
-      "emoji": "🌍🚩",
-      "route": "/game/Knight.html",
-      "category": "Party",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Explore countries, flags, regions, seas, GDP, and population in five global challenges.",
-      "tier": "built-out",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/knightwarfare.webp",
-      "hero": "art/knightwarfare.webp",
-      "screenshots": [
-        "art/knightwarfare-gameplay.webp"
-      ],
-      "offline": null
     },
     {
       "id": "goofywizard",
@@ -2297,31 +1749,6 @@
       "art": "art/forgeflight.webp",
       "hero": "art/forgeflight.webp",
       "screenshots": [],
-      "offline": null
-    },
-    {
-      "id": "onehitknight",
-      "title": "One Hit Knight",
-      "emoji": "🛡️⚔️",
-      "route": "/game/onehitknight.html",
-      "category": "Action",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "description": "Dash, slash, and survive a one-hit challenge.",
-      "tier": "built-out",
-      "actions": [
-        {
-          "type": "single",
-          "label": "Play"
-        }
-      ],
-      "art": "art/onehitknight.webp",
-      "hero": "art/onehitknight.webp",
-      "screenshots": [
-        "art/onehitknight-gameplay.webp"
-      ],
       "offline": null
     },
     {
@@ -2436,7 +1863,7 @@
       ],
       "maxPlayers": 8,
       "autoRedirect": true,
-      "featured": true,
+      "featured": false,
       "description": "An eight-player real-time faction chess war with territory control, kings, cooldowns, AI seats, and Firebase multiplayer.",
       "tier": "showcase",
       "actions": [
@@ -2451,6 +1878,55 @@
         "art/chesswarlord-gameplay.webp"
       ],
       "offline": null
+    },
+    {
+      "id": "stonefall",
+      "title": "Stonefall",
+      "emoji": "🪨",
+      "imagePath": "/lobby/assets/game-tiles/stonefall.webp",
+      "route": "https://sean-pereksta.github.io/Truth/games/stonefall/",
+      "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/stonefall/?online=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "singleLabel": "Solo / Split-screen",
+      "joinLabel": "Rooms & codes",
+      "liveLobbyGame": "stonefall",
+      "liveJoinLabel": "Live Join",
+      "localEditionRoute": "/hub/download.html",
+      "onlineStatus": "Public & private servers",
+      "maxPlayers": 8,
+      "badges": [
+        "2–4 split-screen",
+        "Controllers",
+        "Up to 8 online"
+      ],
+      "featured": true,
+      "description": "Explore ten arenas with 12 armor sets and 18 weapons. Play solo, fight the undead, share a screen with up to four players or join public and private servers.",
+      "actions": [
+        {
+          "type": "single",
+          "label": "Solo / Split-screen"
+        },
+        {
+          "type": "online",
+          "label": "Rooms & codes"
+        },
+        {
+          "type": "live",
+          "label": "Live Join",
+          "href": "#live-lobbies"
+        }
+      ],
+      "art": "art/stonefall.webp",
+      "hero": "art/stonefall-hero.webp",
+      "screenshots": [],
+      "offline": null,
+      "tier": "flagship"
     }
   ]
 }

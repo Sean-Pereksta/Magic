@@ -1,4 +1,28 @@
-# Arcade Nexus — catalog curation and maturity evidence
+# Arcade Nexus flagship selection
+
+## December 23, 2026 — published selection
+
+The owner selected Cat & Mouse, Iron Thrones, Bannerlands, Pirates, Apes Together Strong and Stonefall in that order. This selection supersedes the preliminary scores below. Monkey Trails and Faction Forge remain in Premium. The separate multiplayer shelf focuses on online play.
+
+## Earlier editorial review
+
+The four Discover slots go to games scoring at least 90 in this editorial review of Magic games. Ratings reflect source and asset evidence. Reliability has a provisional three points for each contender pending live testing. Editing frequency alone earns no points for art or gameplay. The lobby's historical status labels have no weight.
+
+| Game | Art /30 | Depth /25 | UI /15 | Effects /10 | Replay /10 | Reliability /5 | Updates /5 | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apes Together Strong | 29 | 25 | 12 | 10 | 10 | 3 | 5 | 94 |
+| Monkey Trails | 30 | 23 | 13 | 9 | 10 | 3 | 4 | 92 |
+| Faction Forge | 28 | 24 | 13 | 9 | 9 | 3 | 5 | 91 |
+| Cat & Mouse | 27 | 24 | 13 | 9 | 10 | 3 | 4 | 90 |
+| TurnCraft | 26 | 24 | 13 | 8 | 10 | 3 | 4 | 88 |
+| Iron Thrones | 25 | 25 | 10 | 8 | 10 | 3 | 4 | 85 |
+| War Realms | 23 | 24 | 12 | 7 | 10 | 3 | 4 | 83 |
+
+Apes leads for its animated sieges and village development. Monkey Trails pairs original creature art with collection and tactical battles. Faction Forge combines illustrated drafting, 3D battles and campaign progression. Cat & Mouse combines painted environments, defensive construction and solo or live play. Iron Thrones moves to Premium and War Realms remains in the built-out collection.
+
+Edit `lobby/lobby-showcase.js` for the ordered list. Keep the desktop spotlight, offline catalog, fallback loader and artwork tiers aligned. The separate multiplayer shelf is curated for online play.
+
+## Historical review, October 2026
 
 Reviewed on 2026-10-14 against the user's redesign brief and the tracked repository state `2cd9d69` (the starting main checkout). This is an **editorial curation decision**, not a generated quality score, release certification or promise of a development schedule. No game code, launch mode or save format changes are implied.
 
