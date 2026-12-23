@@ -41,11 +41,11 @@ export function chronicle(s,actor) {
 function dispatchRecord(s,actor,id,m,heard){
   const linked=m.storyId&&storyById(s,actor,id,m.storyId);
   const title=dispatchTitle(m.kind||m.dispatch.reason);
-  const detail=linked?.text||m.fact||m.dispatch.text;
+  const detail=linked?.text||m.fact||m.dispatch.text||m.text;
   const info=linked&&m.tile?detail+' · Hex '+m.tile:detail;
   // A report remains visible when the service is offline. Never present it
   // as a quotation or append it to the model's delivered dialogue window.
-  return `<details class="court-notice" ${heard?'':'open'}><summary>${esc(title)} · ${turnOf(m)} <span>${heard?'Why now?':'Court report'}</span></summary>
+  return `<details class="court-notice" ${heard?'':'open'}><summary><span class="dispatch-divider">NEW DISPATCH · TURN ${esc(m.turn)} · ${esc(title)}</span> <span>${heard?'Why now?':'Court report'}</span></summary>
     <p>${esc(info)}</p>${linked?ask(id,linked):''}</details>`;
 }
 
@@ -53,7 +53,7 @@ function letter(s,actor,k,m) {
   const human=isHumanHouse(s,k.id), heard=m.source==='gemini'||m.voiced===true||human;
   const fact=m.dispatch?dispatchRecord(s,actor,k.id,m,heard):'';
   if(m.role==='ruler'&&!heard)return fact;
-  if(m.kind==='relationship')return '<div class="ledger-note">'+esc(m.text)+'</div>';
+  if(m.kind==='relationship')return '<div class="ledger-note relationship-notice">'+esc(m.text)+'</div>';
   const who=m.role==='player'?'You · '+kingdom(s,actor).name:m.role==='council'?'Council ruling':label(s,k.id);
   const linked=m.storyId&&!m.dispatch&&storyById(s,actor,k.id,m.storyId);
   return fact+`<div class="message ${esc(m.role)} ${m.kind==='relationship'?'relationship-notice':''}"><small>${esc(who.toUpperCase())}</small><span class="message-turn">${turnOf(m)}</span><br>${linked?`<span class="story-ref">Re · ${esc(linked.kind)} · ${turnOf(linked)}</span>`:''}${esc(m.text)}</div>`;

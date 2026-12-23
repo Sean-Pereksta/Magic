@@ -130,3 +130,5 @@
   #new-game-form .form-row {grid-template-columns:repeat(2,minmax(0,1fr))}
   #new-game-form label:last-child {grid-column:1 / -1}
 }
+.court-notice summary .dispatch-divider {display:inline;margin:0;padding:0;border:0;font:600 12px/1.4 "Segoe UI",sans-serif;letter-spacing:.03em;color:#67451b;background:none}
+#diplomacy #messages .ledger-note {opacity:1}
