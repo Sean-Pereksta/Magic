@@ -1,7 +1,7 @@
+import { portrait as courtPortrait } from './court-portraits.mjs';
 import { installChatComposer, installChatOptions } from './chat-workspace.mjs';
 import { OBJECTIVE_TYPES } from './strategic-locations.mjs';
 import { diagnosticDetails } from './diagnostics.mjs';
-import { ART } from './asset-manifest.mjs';
 import { councilParticipants, councilActive, councilUnread, ownCouncil } from './council-state.mjs';
 import { councilFacts } from './alliance-council.mjs';
 import { followupCredit } from './proposal-followup.mjs';
@@ -9,7 +9,7 @@ import { diplomaticCapacity } from './living.mjs';
 import { court, isAiHouse } from './house-control.mjs';
 import { isFormalCouncilBusy } from './formal-proposals.mjs';
 const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const portrait = h => `<span class="alliance-portrait" style="--house:${h.color}" role="img" aria-label="${esc(h.name)}"><span>${esc(h.sigil)}</span><img src="${esc(ART.portraits[h.id])}" alt="" data-iron-art loading="lazy"></span>`;
+const portrait = (s,h) => courtPortrait(s,h.id,'alliance-portrait');
 
 export function allianceButtons(s, actor) {
   const records=(s.allianceCouncils||[]).filter(c=>c.participants.includes(actor)&&councilActive(s,c));
@@ -86,7 +86,7 @@ export function installAllianceCouncil(doc, options) {
     if(!c){dialog.close();return;}
     dialog.dataset.councilId=currentId;
     const active=councilActive(s,c),facts=councilFacts(s,c);
-    el('.alliance-members').innerHTML=c.participants.map(id=>{const h=s.kingdoms.find(h=>h.id===id);return `<span title="${esc(h.ruler)}">${portrait(h)}<small>${esc(h.name.replace('House ',''))}</small></span>`;}).join('');
+    el('.alliance-members').innerHTML=c.participants.map(id=>{const h=s.kingdoms.find(h=>h.id===id);return `<span title="${esc(h.ruler)}">${portrait(s,h)}<small>${esc(h.name.replace('House ',''))}</small></span>`;}).join('');
     el('.alliance-member-actions').innerHTML=c.participants.filter(id=>id!==actor).map(id=>`<button type="button" data-alliance-terms="${id}" ${!active?'disabled':''}>${esc(s.kingdoms.find(k=>k.id===id).name)} · Terms</button>`).join('');
     el('.alliance-mood').textContent=active?`Council mood: ${facts?.mood||'Cordial'}`:'This coalition has changed. Open the current council to continue.';
     const next=JSON.stringify([c.messages,s.proposalFollowups,c.messages.map(m=>!!options.queued?.(c.id,m.id))]);
@@ -95,7 +95,7 @@ export function installAllianceCouncil(doc, options) {
       messageList.innerHTML=c.messages.map(m=>{
         const h=s.kingdoms.find(k=>k.id===m.speakerHouseId),credit=followupCredit(s,actor,h.id,c.id);
         if(isAiHouse(s,h.id)&&m.source!=='gemini')return options.queued?.(c.id,m.id)?`<p class="fine alliance-delivery-status" role="status">Waiting for ${esc(h.name)}’s Gemini reply…</p>`:'';
-        return `${m.initiated?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>Alliance Council · ${esc(m.reason||"Council Concern")}</span></div>`:''}<article class="alliance-message ${h.id===actor?'from-player':''}" style="--speaker-color:${h.color}">${portrait(h)}<div><small>${esc(h.id===actor?'YOU':h.ruler)} · ${esc(h.name)} · Turn ${m.turn}${options.queued?.(c.id,m.id)?' · Queued for Gemini':m.source==='gemini'?' · Gemini':m.source==='scripted'||m.initiated?' · Local dialogue':''}</small><p>${esc(m.message)}</p>${m.location?`<p>${esc(OBJECTIVE_TYPES[m.location.objectiveType])} · Hex ${esc(m.location.targetTile)} <button type="button" data-council-location="${m.id}">Plan operation here</button></p>`:''}${m.requestedIntent&&h.id!==actor&&active?`<button type="button" data-alliance-terms="${h.id}" data-message="${m.id}">${credit?'Requested terms · no extra envoy':'Review terms'}</button>`:''}</div></article>`;
+        return `${m.initiated?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>Alliance Council · ${esc(m.reason||"Council Concern")}</span></div>`:''}<article class="alliance-message ${h.id===actor?'from-player':''}" style="--speaker-color:${h.color}">${portrait(s,h)}<div><small>${esc(h.id===actor?'YOU':h.ruler)} · ${esc(h.name)} · Turn ${m.turn}${options.queued?.(c.id,m.id)?' · Queued for Gemini':m.source==='gemini'?' · Gemini':m.source==='scripted'||m.initiated?' · Local dialogue':''}</small><p>${esc(m.message)}</p>${m.location?`<p>${esc(OBJECTIVE_TYPES[m.location.objectiveType])} · Hex ${esc(m.location.targetTile)} <button type="button" data-council-location="${m.id}">Plan operation here</button></p>`:''}${m.requestedIntent&&h.id!==actor&&active?`<button type="button" data-alliance-terms="${h.id}" data-message="${m.id}">${credit?'Requested terms · no extra envoy':'Review terms'}</button>`:''}</div></article>`;
       }).join('')||'<p class="fine alliance-empty">The allied rulers await your first proposal. Each House speaks for its own interests.</p>';
       history.scrollTop=pinned?history.scrollHeight:top;el('.alliance-latest').hidden=pinned;
     }

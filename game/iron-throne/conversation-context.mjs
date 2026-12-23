@@ -1,5 +1,8 @@
 export const ACTIVE_CONVERSATION_TURNS=2;
 export function dispatchTitle(kind='') {
+  if(kind.startsWith('march-warning-'))return 'Marching deadline';
+  if(kind.startsWith('return-favor-'))return 'An offer of support';
+  if(kind.startsWith('reconsider-'))return 'Reconsidered terms';
   if(kind==='border')return 'Border Concern';
   if(kind==='withdrawal')return 'Border Withdrawal';
   if(kind==='border-report')return 'Border Report';
@@ -17,7 +20,7 @@ export function dispatchTitle(kind='') {
   return 'Diplomatic Dispatch';
 }
 export function conversationWindow(messages,turn) {
-  const dialogue=messages.filter(m=>['player','ruler'].includes(m.role)&&m.kind!=='relationship');
+  const dialogue=messages.filter(m=>['player','ruler'].includes(m.role)&&m.kind!=='relationship'&&(!m.dispatch||m.voiced===true||m.source==='gemini'));
   const recent=m=>Number.isInteger(m.turn)&&m.turn>=turn-ACTIVE_CONVERSATION_TURNS&&m.turn<=turn;
   return {
     history:dialogue.filter(recent).slice(-12).map(m=>({role:m.role,turn:m.turn,text:m.text.slice(0,600),...(m.dispatch?{initiated:true}:{})})),

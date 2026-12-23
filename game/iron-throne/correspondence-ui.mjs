@@ -1,3 +1,4 @@
+import { portraitStyle } from './court-portraits.mjs';
 import { displayArtURL } from './asset-manifest.mjs';
 // Presentation only. The original proposal nodes and their delegated handlers
 // remain authoritative. This module never evaluates, submits or ratifies a deal.
@@ -147,6 +148,14 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     frame.dataset.houseId = house?.id || '';
     const sigil = make('span', 'leader-sigil', house?.sigil || '♜');
     sigil.setAttribute('aria-hidden', 'true'); frame.append(sigil);
+    const mark=get('ruler-mark');
+    if(house?.id&&house.id===mark?.dataset.rulerId){
+      if(mark.dataset.human!=='true'){
+        frame.style.cssText=portraitStyle(house.id,mark.dataset.characterId||undefined);
+        frame.classList.add('court-face');
+      }
+      return frame;
+    }
     const url = house && displayArtURL(portraits[house.id]);
     if (url) {
       const image = make('img'); image.alt = ''; image.setAttribute('aria-hidden', 'true');
@@ -166,7 +175,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     }
     let previousSpeaker = null;
     for (const message of messages.children) {
-      if (!message.classList.contains('message')) continue;
+      if (!message.classList.contains('message')) {previousSpeaker=null;continue;}
       const isPlayer = message.classList.contains('player');
       const system = ['council', 'system', 'event'].some(role => message.classList.contains(role));
       const house = isPlayer ? houseFromLabel(message.querySelector('small')?.textContent, houses) : ruler;

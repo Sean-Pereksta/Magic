@@ -1,4 +1,5 @@
 // Personal feelings are directional, bounded simulation state, never model output.
+import { recordSharedDeed } from './stories.mjs';
 export const FEELINGS = {
   affection:'Affection', fondness:'Fondness', admiration:'Admiration', gratitude:'Gratitude',
   loyalty:'Loyalty', protectiveness:'Protectiveness', attachment:'Personal attachment',
@@ -87,6 +88,7 @@ export function emotionalEvent(s,observer,subject,kind,{key=`${kind}:${s.turn}`,
   p.history.push({key:String(key).slice(0,100),kind,turn:s.turn,text:String(text||kind).slice(0,220)});
   p.history=p.history.slice(-32);
   refreshBonds(s,observer,subject);
+  if(['rescue','defeat','capitalLost','campaign'].includes(kind))recordSharedDeed(s,observer,subject,kind,text,key);
   return true;
 }
 export function updateEmotions(s) {

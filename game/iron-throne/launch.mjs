@@ -26,3 +26,26 @@ export function launchFailure(error, retry, returnToMenu = launchMenu) {
   get('launch-return').onclick = returnToMenu;
 }
 export const paintLaunch = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+export async function installCastPreview() {
+  const preview = get('cast-preview'), mode = get('cast-mode'), seed = get('seed'), size = get('game-size');
+  if (!preview || !mode) return;
+  // Keep the launch screen independent of campaign data during boot.
+  const [{ seededRuler }, { CAMPAIGN_HOUSES }] = await Promise.all([import('./cast.mjs'), import('./data.mjs')]);
+  const update = () => {
+    const worldSeed = Number(seed.value) >>> 0 || 8147;
+    get('new-cast-seed').hidden=mode.value!=='changing';
+    preview.textContent = CAMPAIGN_HOUSES.slice(1, Number(size.value)).map(h => {
+      const profile = seededRuler(worldSeed, h.id, mode.value);
+      return profile.ruler + ' of ' + h.name.replace(/^House /, '');
+    }).join(' · ');
+  };
+  get('new-cast-seed').addEventListener('click',()=>{
+    seed.value=String(crypto.getRandomValues(new Uint32Array(1))[0]||1);
+    update();
+  });
+  seed.addEventListener('input', update);
+  mode.addEventListener('change', update);
+  size.addEventListener('change', update);
+  update();
+}

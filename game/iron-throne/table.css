@@ -72,12 +72,10 @@ main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32
 .task b,#dispatch-bar .dispatch-house b{display:block;font:bold 17px Georgia;color:#352813;overflow-wrap:anywhere}
 .task small,#dispatch-bar .dispatch-house small{display:block;font:13px/1.4 "Segoe UI",sans-serif;margin-top:4px;white-space:normal;overflow-wrap:anywhere}
 #dispatch-bar:not([hidden]){display:block;padding:0 15px 18px;overflow:auto;flex:1;min-height:0;background:none;border:none}
-.medallion,#choices i,#diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){display:block;background:#fff9eb url('./courtart.webp') var(--pos,0 0)/300% 300% no-repeat}
+.medallion,#choices i{display:block;background:#fff9eb url('./courtart.webp') var(--pos,0 0)/300% 300% no-repeat}
 .task .medallion,#dispatch-bar .medallion{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid #b38643;font-size:0;color:transparent;background-size:300% 300%}
 .medallion.army,#choices [data-choice=mobilization] i{--pos:50% 0}
 .medallion.decree,.medallion.tab,#choices [data-choice=influence] i{--pos:100% 0}
-.face-wintermere,[data-face=wintermere]{--pos:0 50%}.face-thornwall,[data-face=thornwall]{--pos:50% 50%}.face-sunspire,[data-face=sunspire]{--pos:100% 50%}
-.face-vesper,[data-face=vesper]{--pos:0 100%}.face-redharbor,[data-face=redharbor]{--pos:50% 100%}.face-ashen,[data-face=ashen]{--pos:100% 100%}
 #decree{max-width:94vw;width:930px;padding:24px;text-align:center;background:linear-gradient(135deg,#1e4240,#082324);border:2px solid #d7af60;color:#ffedc7}
 #decree h2{margin:0;font:bold clamp(25px,3vw,37px) Georgia}#decree p{margin:7px 0 15px}
 #choices{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0 auto 20px}
@@ -88,8 +86,6 @@ main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32
 #choices strong{font:bold 22px Georgia}#choices span{border-top:1px solid #d6bf91;padding-top:7px;width:100%}
 #diplomacy[data-correspondence-ready].compact{width:min(610px,94vw);height:calc(100dvh - 122px);margin:60px 8px 0 auto;border:2px solid #caab67;border-radius:12px}
 #diplomacy[data-correspondence-ready] .dialog-header{background:#103437;padding:10px 15px}
-#diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){border-radius:8px;width:84px;height:84px;flex:0 0 84px}
-#ruler-mark[data-face]:not([data-face=""])>*{visibility:hidden}
 #diplomacy[data-correspondence-ready] .conversation{background:#f4e5c6;padding:0}
 #diplomacy[data-correspondence-ready] .messages{padding:14px}
 #diplomacy[data-correspondence-ready] .messages :is(.message,.correspondence-body,.correspondence-text,.message span,.message small){color:#312913;background:#fff5dc;border-color:#b1945a}
@@ -103,8 +99,6 @@ main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32
 #stocks small{font:600 12px "Segoe UI",sans-serif;color:#f3ce83}
 #stocks small{text-transform:none;letter-spacing:normal}
 #dispatch-bar .dispatch-house{max-width:none}
-main .side-panel .dispatch-sigil:not(:is(.face-ashen,.face-wintermere,.face-sunspire,.face-thornwall,.face-redharbor,.face-vesper)){background:#123432;font-size:22px;color:var(--ivory)}
-main .side-panel .task .medallion[class*="face-"]:not(:is(.face-ashen,.face-wintermere,.face-sunspire,.face-thornwall,.face-redharbor,.face-vesper)){background:#123432}
 @media(max-width:760px){
   #stocks small{font-size:11px}
   #toast{bottom:auto;top:14%;pointer-events:none;font-size:12px;padding:7px}
@@ -138,7 +132,6 @@ main .side-panel .task .medallion[class*="face-"]:not(:is(.face-ashen,.face-wint
   #decree #choices button{display:grid;grid-template-columns:64px 1fr;text-align:left;padding:6px;gap:3px 7px;font-size:13px}
   #choices strong{font-size:17px}#choices i{width:64px;grid-row:1/4}#choices span{border:none;padding:0}
   #diplomacy[data-correspondence-ready].compact{width:98vw;margin:1dvh auto;height:98dvh;max-height:98dvh}
-  #diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){width:56px;height:56px;flex-basis:56px}
 }
 @media(max-height:520px) and (orientation:landscape){
   body>main{flex-direction:row}main .side-panel{height:100%;width:43%}

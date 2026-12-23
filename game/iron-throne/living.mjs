@@ -1,4 +1,6 @@
 import { hasRoyalDecree } from './opening.mjs';
+import { initializeStories, recordSharedDeed, storyById, validateStories } from './stories.mjs';
+import { noteArgument } from './convictions.mjs';
 import { vassalBond } from './vassal-role.mjs';
 import { militaryArmiesOf } from './core.mjs';
 import { initializeCourtIntelligence, recordCourtConversation } from './court-intelligence.mjs';
@@ -21,6 +23,7 @@ const powerOf = (s, owner) => militaryArmiesOf(s, owner).reduce((n, a) => n + st
 const houseName = (s, id) => kingdom(s, id)?.name || id;
 
 export function initializeLiving(s) {
+  initializeStories(s);
   initializeEmotions(s); initializeMarriage(s); initializeCourtIntelligence(s);
   s.ambassadors ||= [];
   s.diplomacy ||= { messages: { turn: s.turn, regular: 0, hosts: {} }, tradeHistory: [], incidents: [], warHistory: [], offers: {}, processedTurn: 0 };
@@ -36,13 +39,17 @@ export function initializeLiving(s) {
   return s;
 }
 
-export function appendConversation(s, rulerId, role, text, { unread = false, kind = '', proposal = null, actorHouseId = PLAYER, source = null } = {}) {
+export function appendConversation(s, rulerId, role, text, { unread = false, kind = '', proposal = null, actorHouseId = PLAYER, source = null, storyId = null } = {}) {
   if (role === 'player') recordCourtConversation(s, rulerId, actorHouseId, String(text), { kind });
   const history = court(s, actorHouseId).conversations[rulerId] ||= [];
   const entry = { role, text: String(text).slice(0, 1600), turn: s.turn, kind };
   if (source === 'gemini') entry.source = source;
   if (proposal) entry.proposal = proposal;
   if(unread&&role==='ruler'&&kind&&!kind.startsWith('human'))entry.dispatch=dispatchContext({text:entry.text,kind},s.turn,rulerId,actorHouseId);
+  if(storyId&&storyById(s,actorHouseId,rulerId,storyId)){
+    entry.storyId=storyId;
+    if(entry.dispatch)entry.dispatch.storyId=storyId;
+  }
   history.push(entry);
   // Important actions live in the ledger and structured memory after chat rolls off.
   if (history.length > 50) history.splice(0, history.length - 50);
@@ -69,7 +76,7 @@ export function changeRelation(s, observer, subject, changes, reason) {
     if (significant.length) appendConversation(s, observer, 'council', `${significant.map(([key, n]) => `${key.toUpperCase()} ${n > 0 ? '+' : ''}${n}`).join(' · ')} — ${reason}`, { kind: 'relationship', actorHouseId: subject });
   }
 }
-export function recordPoliticalMemory(s, observer, subject, kind, text, importance = 7) {
+export function recordPoliticalMemory(s, observer, subject, kind, text, importance = 7, action = '') {
   remember(s, observer, text, importance);
   const memory = kingdom(s, observer).memories.at(-1);
   memory.subject = subject; memory.kind = kind; memory.verified = true;
@@ -79,8 +86,10 @@ export function recordPoliticalMemory(s, observer, subject, kind, text, importan
     trust:Math.round(r.trust??0), opinion:Math.round(r.opinion??0),
     allied:!!treaty(s,observer,subject,'alliance'), atWar:!!atWar(s,observer,subject)
   };
+  // The private account of war aid names an enemy. Only sender and recipient share the transfer.
+  if(kind!=='war-aid')recordSharedDeed(s,observer,subject,kind,text,action);
 }
-export function contact(s, rulerId, key, text, cooldown = 4, actorHouseId = PLAYER) {
+export function contact(s, rulerId, key, text, cooldown = 4, actorHouseId = PLAYER, storyId = null) {
   if (rulerId === actorHouseId || !alive(s, rulerId)) return false;
   const r = relation(s, rulerId, actorHouseId), last = r.contacts?.[key];
   if (last !== undefined && s.turn - last < cooldown) return false;
@@ -89,7 +98,7 @@ export function contact(s, rulerId, key, text, cooldown = 4, actorHouseId = PLAY
   r.contacts ||= {}; r.contacts[key] = s.turn;
   // Keep per-event contact IDs bounded, even in a very long campaign.
   r.contacts = Object.fromEntries(Object.entries(r.contacts).sort((a, b) => b[1] - a[1]).slice(0, 36));
-  appendConversation(s, rulerId, s.controllers&&isHumanHouse(s,rulerId)?'council':'ruler', text, { unread: true, kind: key, actorHouseId });
+  appendConversation(s, rulerId, s.controllers&&isHumanHouse(s,rulerId)?'council':'ruler', text, { unread: true, kind: key, actorHouseId, storyId });
   return true;
 }
 
@@ -129,10 +138,11 @@ export function speechKind(message) {
   if (/\b(?:amazing|respect|friend|honou?r|admire|great ruler|wonderful)\b/.test(text)) return 'praise';
   return 'negotiation';
 }
-export function applySpeech(s, rulerId, message, actorHouseId = PLAYER) {
+export function applySpeech(s, rulerId, message, actorHouseId = PLAYER, storyId = null) {
   discussMarriage(s,rulerId,message,actorHouseId);
   const r = relation(s, rulerId, actorHouseId), kind = speechKind(message);
   applyTradeSpeech(s,rulerId,message,actorHouseId,['insult','threat'].includes(kind));
+  noteArgument(s,rulerId,actorHouseId,message,storyId);
   if(['praise','apology','reassurance'].includes(kind))emotionalEvent(s,rulerId,actorHouseId,'courtesy',{text:'Respectful conversation, still awaiting deeds.'});
   if(['insult','threat'].includes(kind)){
     emotionalEvent(s,rulerId,actorHouseId,kind,{text:kind==='insult'?'Insulted our ruler in council.':'Threatened our House in council.'});
@@ -167,11 +177,13 @@ export function applyGift(s, giver, receiver, resource, amount) {
   }
   r.gifts.push({ turn: s.turn, resource, amount }); r.gifts = r.gifts.slice(-12);
   if (need) recordPoliticalMemory(s, receiver, giver, 'relief', `${houseName(s, giver)} supplied ${amount} ${resource} during our shortage.`, 9);
+  else recordSharedDeed(s,receiver,giver,'gift',`${houseName(s,giver)} sent ${amount} ${resource} to ${houseName(s,receiver)} as a gift.`);
 }
 
 export function grossProduction(s,owner) { return productionPlan(s,owner).gross; }
 export function recordTrade(s, from, to, resource, amount, kind = 'exchange') {
   if (!amount) return;
+  if(kind==='war-aid')recordSharedDeed(s,to,from,kind,`${houseName(s,from)} sent ${amount} ${resource} to ${houseName(s,to)} as war aid.`);
   if(['recurring','ai-trade'].includes(kind)&&amount>=10&&!atWar(s,from,to))emotionalEvent(s,to,from,'cooperation',{text:`A dependable ${resource} shipment arrived.`});
   const history = s.diplomacy.tradeHistory;
   history.push({ turn: s.turn, from, to, resource, amount, kind });
@@ -248,7 +260,12 @@ export function diplomaticPriorities(s, owner) {
   if (production.iron < 8 && k.aggression > .5) tasks.push('Secure iron for a stronger army.');
   return tasks.slice(0, 4);
 }
-export function updatePoliticalState(s, { sendDispatches = true } = {}) {
+export function updatePoliticalState(s, { sendDispatches = true, deferRoutine = false } = {}) {
+  const candidates=[];
+  function routine(ruler,key,text,cooldown,actor,priority){
+    if(deferRoutine)candidates.push({ruler,actor,key,text,cooldown,priority});
+    else contact(s,ruler,key,text,cooldown,actor);
+  }
   updateEmotions(s);
   const views=new Map(s.kingdoms.map(k=>[k.id,planningView(s,k.id)]));
   for (const observer of s.kingdoms) for (const subject of s.kingdoms) {
@@ -270,14 +287,14 @@ export function updatePoliticalState(s, { sendDispatches = true } = {}) {
     if (fresh && sendDispatches) {
       if (!threat.liege && loss.length) contact(s, observer.id, 'territory-loss', `Your forces captured ${loss.slice(-3).map(e=>`${s.tiles[e.tile].name||e.tile}${e.capital?', our capital':''}`).join('; ')}. This is a serious military loss for our House. We must confront what this defeat means for the war.`, 1, subject.id);
       else if (threat.score >= 20 && threat.score > wasWary + 8) contact(s, observer.id, 'border', `${subject.name}'s armies stand near ${observer.name}'s territory near ${capitalOf(s, observer.id)?.name || 'the frontier'}. Tell me their current purpose, Regent.`, 4, subject.id);
-      else if (victory.length) contact(s, observer.id, 'shared-victory', `Your capture of ${victory.slice(-3).map(e=>s.tiles[e.tile].name||e.tile).join(', ')} has struck our common enemy. Your forces there are serving our shared war. Let us discuss the next objective.`, 1, subject.id);
+      else if (victory.length) routine(observer.id, 'shared-victory', `Your capture of ${victory.slice(-3).map(e=>s.tiles[e.tile].name||e.tile).join(', ')} has struck our common enemy. Your forces there are serving our shared war. Let us discuss the next objective.`, 1, subject.id, 75);
       else if (!threat.liege && wasWary >= 20 && threat.score < wasWary - 12) {
-        if (threat.withdrawalObserved) contact(s, observer.id, 'withdrawal', `Our scouts observed ${subject.name}'s forces moving away from our frontier. We recognize that withdrawal.`, 4, subject.id);
-        else contact(s, observer.id, 'border-report', `Our current observations do not confirm the earlier concentration of ${subject.name}'s forces. Their current position is uncertain; we are seeking a fresh report.`, 4, subject.id);
+        if (threat.withdrawalObserved) routine(observer.id, 'withdrawal', `Our scouts observed ${subject.name}'s forces moving away from our frontier. We recognize that withdrawal.`, 4, subject.id, 35);
+        else routine(observer.id, 'border-report', `Our current observations do not confirm the earlier concentration of ${subject.name}'s forces. Their current position is uncertain; we are seeking a fresh report.`, 4, subject.id, 60);
       }
 
-      if (!threat.liege && threat.sharedEnemies.length && r.trust >= 0) contact(s, observer.id, 'shared-enemy', `${houseName(s, threat.sharedEnemies[0])} threatens us both. Shall we agree on actual military aid?`, 8, subject.id);
-      if (!threat.liege && r.trust > 40 && !atWar(s, observer.id, subject.id) && !treaty(s, observer.id, subject.id, 'alliance')) contact(s, observer.id, 'alliance', 'You have given us reason to rely on your word. Let us discuss an alliance and its obligations.', 10, subject.id);
+      if (!threat.liege && threat.sharedEnemies.length && r.trust >= 0) routine(observer.id, 'shared-enemy', `${houseName(s, threat.sharedEnemies[0])} threatens us both. Shall we agree on actual military aid?`, 8, subject.id, 35);
+      if (!threat.liege && r.trust > 40 && !atWar(s, observer.id, subject.id) && !treaty(s, observer.id, subject.id, 'alliance')) routine(observer.id, 'alliance', 'You have given us reason to rely on your word. Let us discuss an alliance and its obligations.', 10, subject.id, 20);
     }
     r.observedArmyTiles = Object.fromEntries(armiesOf(view, subject.id).slice(0, 80).map(a=>[a.id,a.tile]));
     r.observations = Object.fromEntries(armiesOf(view, subject.id).slice(0, 80).map(a => {
@@ -295,6 +312,7 @@ export function updatePoliticalState(s, { sendDispatches = true } = {}) {
     k.memorySummary = k.relationshipSummaries[PLAYER] || k.memories.filter(m=>m.importance>=8).slice(-3).map(m=>m.text).join(' ').slice(0,900);
   }
   updateAttitudes(s);
+  return candidates;
 }
 export function relationDescriptions(s, rulerId, actorHouseId = PLAYER) {
   const r = relation(s, rulerId, actorHouseId), k = kingdom(s, rulerId), pending = s.pledges.find(p => p.debtor === actorHouseId && p.creditor === rulerId && p.status === 'pending');
@@ -401,6 +419,7 @@ export function resolveAmbassadors(s) {
 }
 
 export function validateLivingSave(s) {
+  validateStories(s);
   const fail = () => { throw new Error('Damaged living diplomacy data.'); };
   const number = (v, max = 100000) => Number.isFinite(v) && v >= 0 && v <= max;
   const int = (v, max = 100000) => Number.isInteger(v) && number(v, max);

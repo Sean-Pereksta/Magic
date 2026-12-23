@@ -1,4 +1,6 @@
 import { projectPremiumRegions } from './premium-regions.mjs';
+import { projectStories } from './stories.mjs';
+import { repairOptions } from './reparations.mjs';
 import { isAiHouse } from './house-control.mjs';
 import { vassalBond, vassalMuster } from './vassal-role.mjs';
 import { fleetVision, publicFleet, SHIPS } from './naval-state.mjs';
@@ -100,10 +102,11 @@ function spyCurrent(s,x,viewer) {return x.source==='spy'&&s.turn-x.turn<=2&&s.in
 export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={}) {
   if(s.knowledgeView)return s;
   if(refresh)refreshKnowledge(s,[viewer]);
-  const v=clone({...s,fog:undefined,kingdomDevelopments:undefined,tiles:{},armies:[]}),k=s.fog?.houses[viewer]||{tiles:{},armies:{},battles:[],actions:[]},setup=setupVisible(s,viewer),seen=setup?new Set(worldTileKeys(s)):visionTiles(s,viewer);
+  const v=clone({...s,fog:undefined,stories:undefined,kingdomDevelopments:undefined,tiles:{},armies:[]}),k=s.fog?.houses[viewer]||{tiles:{},armies:{},battles:[],actions:[]},setup=setupVisible(s,viewer),seen=setup?new Set(worldTileKeys(s)):visionTiles(s,viewer);
   const tiles=worldTiles(s),livingHouses=new Set(tiles.filter(t=>t.building==='city'||t.building==='town').map(t=>t.owner));
   const capitals=new Map(Object.entries(s.founding?.houses||{}).map(([id,f])=>[f.capital,id]));
   v.knowledgeView=viewer;v.viewHouseId=viewer;delete v.fog;
+  v.stories=projectStories(s,viewer);
   v.courtIntelligence=projectCourtIntelligence(s,viewer);
   v.marriageBriefings=s.kingdoms.some(h=>h.id===viewer)
     ? Object.fromEntries(s.kingdoms.filter(h=>h.id!==viewer).map(h=>[h.id,marriageReadiness(s,h.id,viewer)])) : {};
@@ -154,6 +157,7 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
   v.cooperation.vassalOrders=(s.cooperation?.vassalOrders||[]).filter(o=>[o.liege,o.vassal].includes(viewer)).map(clone);
   for(const o of v.cooperation.operations)for(const member of o.participants)member.reportedProgress=operationProgress(s,o,member);
   v.pledges=(v.pledges||[]).filter(p=>[p.debtor,p.creditor].includes(viewer)||p.operationId&&v.cooperation.operations.some(o=>o.id===p.operationId));
+  for(const p of v.pledges)if(p.status==='broken'&&p.creditor===viewer)p.repairOptions=repairOptions(s,viewer,p.id);
   v.commerce={...v.commerce,offers:(v.commerce?.offers||[]).filter(o=>(o.to||'ashen')===viewer),aiTrades:{},cooldowns:{}};
   v.strategy={...v.strategy,history:(v.strategy?.history||[]).map(round=>({...round,houses:round.houses.map(h=>({...h,goal:'UNKNOWN',reason:'',orders:0,omitted:0,actions:h.actions.filter((a,i)=>['war','peace'].includes(a.kind)||k.actions.includes(`${round.turn}:${h.owner}:${i}`))}))}))};
   if(v.royalBonds){
@@ -170,7 +174,7 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
     h.knownAlive=livingHouses.has(h.id);
     for(const r of Object.values(h.id===viewer?{}:h.relations)){r.observations={};r.observedArmyTiles={};r.movements={};r.contacts={};r.history=[];}
     if(h.id===viewer)continue;
-    for(const [id,r]of Object.entries(h.relations))if(id!==viewer){delete r.personal;delete r.negotiation;}
+    for(const [id,r]of Object.entries(h.relations))if(id!==viewer){delete r.personal;delete r.negotiation;delete r.convictions;}
     h.confidantConcerns=h.relations[viewer]?.personal?.bonds.includes('Trusted Confidant')?(h.priorities||[]).slice(0,2).map(text=>text.replace(/\s*\(\d+\)/g,'')):[];
     h.resources=Object.fromEntries(RESOURCES.map(r=>[r,0]));h.population=0;h.happiness=0;h.commands=0;h.goal='UNKNOWN';delete h.economicPlan;delete h.opening;
     h.memories=h.memories.filter(m=>m.subject===viewer&&['interpretation','speech','agreement','cooperation','war','espionage','threat','insult','relief','trade-interrupted','promise-fulfilled','promise-broken','promise-released','marriage','marriage-strained','marriage-broken'].includes(m.kind));h.memorySummary='';h.priorities=[];h.relationshipSummaries={};h.conversationSummaries={[viewer]:h.conversationSummaries?.[viewer]||''};if(s.controllers)h.conversationSummary='';

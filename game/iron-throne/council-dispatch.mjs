@@ -1,11 +1,21 @@
 import { councilForActor, makeCouncilContext, validateCouncilResponse } from './alliance-council.mjs';
 import { isAiHouse } from './house-control.mjs';
 import { councilDiagnostic } from './council-state.mjs';
+import { treaty } from './core.mjs';
 
 export const councilDispatchKey = d => `${d.turn}:${d.councilId}:${d.entries[0].id}`;
 function automaticEntries(s, c, index) {
   const opening=c.messages[index],reaction=c.messages[index+1],entries=[opening];
-  if (reaction && !reaction.initiated && reaction.turn === opening.turn && isAiHouse(s,reaction.speakerHouseId)) entries.push(reaction);
+  if (opening.operationId) {
+    const operation=s.cooperation?.operations?.find(o=>o.id===opening.operationId);
+    if (!operation || operation.status!=='Preparing' || operation.attackStart!==opening.attackStart ||
+        operation.targetTile!==opening.location?.targetTile || (operation.objectiveType||'attack')!==opening.location?.objectiveType ||
+        !c.participants.every(id=>operation.participants.some(p=>p.house===id && p.status==='accepted'))) return [];
+  }
+  if (opening.allianceExpiry && treaty(s,c.host,opening.speakerHouseId,'alliance')?.expires!==opening.allianceExpiry) return [];
+  if (opening.storyId && !s.pledges.some(p=>'pledge:'+p.id===opening.storyId && p.status==='broken' &&
+    !['agreed','forgiven','settled'].includes(p.repair?.status))) return [];
+  if (reaction?.anchorMessageId===opening.id && !reaction.initiated && reaction.turn === opening.turn && isAiHouse(s,reaction.speakerHouseId)) entries.push(reaction);
   return entries.filter(m=>!m.voiced&&!m.voiceFailed&&m.source==='scripted');
 }
 export function nextCouncilDispatch(s, actor, excluded = new Set()) {
@@ -44,8 +54,9 @@ export function councilDispatchCurrent(s, actor, dispatch) {
   });
 }
 export function makeCouncilDispatchContext(s, c, actor, dispatch) {
-  if (!councilDispatchCurrent(s, actor, dispatch)) return null;
-  const context = makeCouncilContext(s, c, actor, 'Voice the supplied council event and the other rulers’ reactions.');
+  if (!councilDispatchCurrent(s, actor, dispatch) || c?.id !== dispatch.councilId) return null;
+  const opening=c.messages.find(m=>m.id===(dispatch.openingId??dispatch.entries[0].id));
+  const context = makeCouncilContext(s, c, actor, "Voice the supplied council event and the other rulers' reactions.",opening?.location);
   if (!context) return null;
   // Subsequent dialogue is not part of an earlier automatic opening.
   context.history = c.messages.filter(m => m.id < dispatch.entries[0].id && m.turn >= s.turn - 2 && (!isAiHouse(s,m.speakerHouseId) || m.source === 'gemini')).slice(-10)
