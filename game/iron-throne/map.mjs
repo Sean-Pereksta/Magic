@@ -1,8 +1,12 @@
 import { Shore, inland } from './shore.mjs';
-import { Atlas } from './atlas.mjs';
+import { keepScale } from './keep.mjs';
+import { Atlas, cityStyle } from './atlas.mjs';
+import { roadNetwork, routePoints, drawRoads } from './roads.mjs';
+import { drawCrossings } from './crossings.mjs';
+import { planting, paintTree, outcrop } from './woodland.mjs';
 import { strategicMarkers } from './strategic-locations.mjs';
 import { premiumMapMarkers } from './ambition-ui.mjs';
-import { drawOrderIndicators } from './map-orders.mjs';
+import { drawOrderIndicators, drawLandOrders } from './map-orders.mjs';
 import { drawFleets } from './naval-art.mjs';
 import { capitalSeparation, foundedCapitals } from './founding.mjs';
 import { distance as hexDistance } from './world-hex.mjs';
@@ -109,7 +113,20 @@ export class WorldMap {
     return Math.min(111,57+Math.max(0,this.zoom-1)*23);
   }
   setZoom(zoom) { this.zoom = Math.min(4.5, Math.max(.08, zoom)); this.draw(); }
-  center(id) { const t = this.getState().tiles[id]; if (!t) return; const p = hexPixel(t); this.x = p.x; this.y = p.y-(t.building==="city"&&!t.knownCapital?(this.citySize*.5-17)/this.pitch:0); this.draw(); }
+  center(id) {
+    const t=this.getState().tiles[id];if(!t)return;
+    const p=hexPixel(t);
+    this.x=p.x;this.y=p.y;
+    if(t.building==='city'&&!t.knownCapital){
+      const level=buildingLevel(t,'city');
+      const height=this.keepWidth(level)*(level===1 ? .43 : .5);
+      this.y-=(height-17)/this.pitch;
+    }
+    this.draw();
+  }
+  keepWidth(level,width=this.citySize){
+    return Math.min(width,Math.max(60,width*keepScale(level)));
+  }
   home() {
     const state=this.getState(), capital=settlements(state,localHouseId(state))[0];
     if(state.phase==='founding'&&!capital){this.fit();return;}
@@ -200,7 +217,6 @@ export class WorldMap {
     }
     this.shore?.prepare(visible,geography,hexPixel);
     this.shore?.margin(c,this.zoom);
-    if(this.layer!=='borders')for(const t of visible)this.atlas?.terrain(c,t,hexPixel(t),this.zoom,this.pitch,geography.get(t.id));
     const placements=new Map();
     for(const t of visible){
       if(!t.building||t.knownCapital)continue;
@@ -215,18 +231,30 @@ export class WorldMap {
           if(!city||city.building!=='city'||city.knownCapital)continue;
           const detail=Math.min(1,Math.max(0,(this.citySize-56)/45));
           const side=Math.sign(p.x-hexPixel(city).x);
-          spot.x+=side*(dr===0?11:5)*detail;
-          spot.y+=(dr===0?8:dr<0?9:-6)*detail;
+          spot.x+=side*(dr===0?11:5)*detail*(mask ? .3 : 1);
+          spot.y+=(dr===0?8:dr<0?9:-6)*detail*(mask ? .3 : 1);
           spot.size=Math.min(spot.size||33,33-9*detail);
           break;
         }
       }
-      placements.set(t.id,spot);
+      const site=t.building==='city'&&this.shore?.sea?this.shore.cityPlacement(c,spot,this.citySize,this.pitch):spot;
+      // Keep tactical markers readable at small scales. At full detail the
+      // silhouette and footprint grow together through all four city tiers.
+      if(t.building==='city'&&this.citySize>60){
+        const size=this.keepWidth(buildingLevel(t,'city'),site.size);
+        placements.set(t.id,{...site,size});
+      }else placements.set(t.id,site);
     }
-    const approach=(tile,point)=>{
-      const spot=placements.get(tile.id)||point;
-      if(tile.building==='city')return {x:spot.x,y:spot.y+14/this.pitch};
-      return {x:spot.x,y:spot.y+(tile.building?5:0)};
+    const approach=tile=>{
+      const spot=placements.get(tile.id);
+      if(!spot)return hexPixel(tile);
+      if(tile.building!=='city')return {x:spot.x,y:spot.y+5/this.pitch};
+      const style=cityStyle(s.tiles,tile);
+      const terraced=buildingLevel(tile,'city')===3,size=spot.size||this.citySize;
+      // The illustrated lowland gate is just east of centre. The other
+      // fortresses have a central gate. Match the projected foot of each.
+      return {x:spot.x+(terraced&&style==='lowland' ? .097*size : 0),
+        y:spot.y+(17-.068*size)/this.pitch};
     };
     for(const t of visible){
       const p=hexPixel(t);
@@ -241,25 +269,46 @@ export class WorldMap {
         if(t.owner&&n?.owner!==t.owner){this.edge(p,i);c.strokeStyle='#122630a0';c.lineWidth=3.5;c.stroke();c.strokeStyle=colors[t.owner];c.lineWidth=1.6;c.stroke();}
       });
       c.restore();
-      const g=geography.get(t.id);
-      this.geographyArt.draw(c,this.shore&&g.coastMask?{...g,coastMask:0}:g,p.x,p.y,this.assets,ART.geography);
-      if(t.road){
-        for(const [dq,dr] of DIRECTIONS.slice(0,3)){
-          const n=s.tiles[tileId(t.q+dq,t.r+dr)];if(!n?.road)continue;const v=hexPixel(n);
-          const a=approach(t,p),b=approach(n,v);
-          const bend=(t.building==='city'||n.building==='city')?9:3;
-          c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo((a.x+b.x)/2+2,(a.y+b.y)/2+bend,b.x,b.y);
-          c.strokeStyle='#927048';c.lineWidth=3.2;c.stroke();c.strokeStyle='#f3d596';c.lineWidth=Math.min(buildingLevel(t,'road'),buildingLevel(n,'road'))+1;c.stroke();
-          c.setLineDash([1,3]);c.strokeStyle='#f3dfac';c.lineWidth=.6;c.stroke();c.setLineDash([]);
+    }
+    for(const t of visible){
+      const p=hexPixel(t),g=geography.get(t.id);
+      this.geographyArt.draw(c,this.shore&&g.coastMask?{...g,coastMask:0}:g,p.x,p.y);
+    }
+    // All ground surfaces must be finished before anything rises above them.
+    const network=roadNetwork(s.tiles,visible,approach);
+    drawRoads(c,network.roads,this.zoom);
+    drawCrossings(c,s.tiles,geography,visible,hexPixel,network.roads,this.zoom);
+    const project=ids=>routePoints(ids,s.tiles,network,approach);
+    const orders=drawLandOrders(c,s,project);
+    const preview=this.previewPath?.length?project(this.previewPath):null;
+    if(preview)this.atlas?.route(c,s.tiles,this.previewPath,hexPixel,preview);
+    // Interleave upright sprites by their contact with the ground. A tree
+    // behind a quarry cannot cover it, but a nearer crown can hide its base.
+    const objects=[];
+    for(const t of visible){
+      const p=hexPixel(t),g=geography.get(t.id),spot=placements.get(t.id);
+      if(this.atlas&&this.layer!=='borders'&&t.fog!=='unknown'&&!t.building&&!t.project){
+        const lanes=network.byTile.get(t.id)||[];
+        const detailed=this.atlas.woodland&&this.zoom>=1.12;
+        if(detailed&&(g.ground==='forest'||lanes.length||g.hasRiver)){
+          for(const tree of planting(t,p,g,lanes,this.pitch))objects.push({tree,depth:tree.depth});
         }
-        if(geography.get(t.id).hasRiver&&!this.structureArt(c,ART.overlays[buildingLevel(t,'road')>1?'bridge_stone':'bridge_wood'],p.x-22,p.y-16,44,32,colors[t.owner])){c.save();c.translate(p.x,p.y);c.rotate(-.5);c.fillStyle='#ad9973';c.fillRect(-8,-3,16,6);c.strokeStyle='#efdab1';c.lineWidth=.8;c.strokeRect(-8,-3,16,6);c.restore();}
+        if((g.ground==='forest'&&!detailed)||g.ground==='hills'||g.ground==='mountain'){
+          const rock=outcrop(t,p,g,lanes);
+          objects.push({terrain:t,p,g,rock,depth:rock?.y??p.y+(g.coastMask?7:15)});
+        }
+      }
+      if(t.building||t.project||t.resource||t.shipyard){
+        const offset=t.building==='city'?14:spot?(spot.size||33)*.28:18;
+        objects.push({tile:t,p,depth:(spot?.y??p.y)+offset/this.pitch});
       }
     }
-    // Anchor depth to the ground. Same-row workshops sit in front of the city skirts.
-    const objectTiles=[...visible].sort((a,b)=>a.r-b.r||Number(b.building==='city')-Number(a.building==='city')||a.q-b.q);
+    objects.sort((a,b)=>a.depth-b.depth);
     const shipbuilding=new Map();for(const queue of s.shipQueues||[])if(!shipbuilding.has(queue.tile))shipbuilding.set(queue.tile,queue);
-    for(const t of objectTiles){
-      const p=hexPixel(t);
+    for(const item of objects){
+      if(item.tree){paintTree(c,this.atlas.woodland,item.tree,this.pitch);continue;}
+      if(item.terrain){this.atlas.terrain(c,item.terrain,item.p,this.zoom,this.pitch,item.g,item.rock);continue;}
+      const {tile:t,p}=item;
       if(t.building&&!t.knownCapital){
         const rendered=this.atlas?.structure(c,s,t,p,s.kingdoms.find(h=>h.id===t.owner),this.citySize,this.pitch,placements.get(t.id))||this.structureArt(c,ART.structures[t.building]?.[buildingLevel(t,t.building)],p.x-31,p.y-45,62,62,colors[t.owner]);
         if(!rendered)this.art.building(c,t,p.x,p.y,colors[t.owner]||'#d7d3b5');
@@ -300,9 +349,10 @@ export class WorldMap {
     for(const t of visible.filter(t=>['city','town'].includes(t.building))){
       if(this.zoom<.65&&!t.capital)continue;const p=placements.get(t.id)||hexPixel(t),label=(t.name||'Town')+(s.controllers&&isHumanHouse(s,t.owner)?' · HUMAN':'');
       if(t.building==='city'&&!t.knownCapital&&this.atlas?.atlas&&this.zoom>=1.1){
-        const y=p.y+(17-this.citySize*.44)/this.pitch,scale=this.citySize/116;
+        const level=buildingLevel(t,'city'),size=p.size||this.citySize;
+        const y=p.y+(17-size*(level===1 ? .385 : .44))/this.pitch,scale=size/122;
         c.save();c.translate(p.x,y);c.scale(scale,scale/this.pitch);
-        const w=this.atlas.ribbon(c,label,colors[t.owner]);c.restore();
+        const w=this.atlas.ribbon(c,label,colors[t.owner],level);c.restore();
         if(!this.selectionOnly&&!this.aiming)this.hits.push({tile:t.id,left:p.x-w*scale,right:p.x+w*scale,top:y-8*scale/this.pitch,bottom:y+8*scale/this.pitch});
         continue;
       }
@@ -332,11 +382,13 @@ export class WorldMap {
       const selected=group.some(a=>a.id===this.armyId),total=group.reduce((n,a)=>n+sizeOf(a),0),color=colors[army.owner];
       const garrison=tile.building==='city'&&this.atlas?.atlas;
       const coastal=geography.get(tile.id)?.coastMask;
-      if(coastal){
+      if(garrison&&placements.has(tile.id)){
+        const spot=placements.get(tile.id);p.x=spot.x;p.y=spot.y;
+      }else if(coastal){
         const shift=inland(coastal,9);
         p.x+=shift.x;p.y+=shift.y;
       }
-      const badgeScale=Math.max(.49,.72/this.zoom), badgeY=p.y+(coastal?5:garrison?23:15)/this.pitch+row*23;
+      const badgeScale=Math.max(.49,.72/this.zoom), badgeY=p.y+(garrison?23:coastal?5:15)/this.pitch+row*23;
       const hit={tile:army.tile,left:p.x-19*badgeScale,right:p.x+19*badgeScale,top:badgeY-8*badgeScale/this.pitch,bottom:badgeY+12*badgeScale/this.pitch};
       const units=Object.fromEntries(Object.keys(UNITS).map(u=>[u,group.reduce((n,a)=>n+(a.units[u]||0),0)]));
       if(!garrison){
@@ -366,8 +418,8 @@ export class WorldMap {
       this.hits.push({tile:marker.tile,left:x-9,right:x+9,top:y-10,bottom:y+10});
     }
     if(s.fleets?.length||s.lastSeenFleets?.length)drawFleets(this,c,s,hexPixel,inView,colors);
-    drawOrderIndicators(this,c,s,hexPixel,inView);
-    this.atlas?.route(c,s.tiles,this.previewPath,hexPixel);
+    drawOrderIndicators(this,c,s,hexPixel,inView,orders);
+    if(preview)this.atlas?.route(c,s.tiles,this.previewPath,hexPixel,preview,true);
     // Troop counts are the final world overlay, above selections and area names.
     for(const drawBadge of troopBadges)drawBadge();
     c.setTransform(this.dpr,0,0,this.dpr,0,0);

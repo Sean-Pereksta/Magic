@@ -61,7 +61,10 @@ try {
     await page.locator('#map').focus(); await page.keyboard.press('ArrowRight'); await page.locator('#home').click();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const bounds=await page.locator('#map').boundingBox(), zoom=Math.min(bounds.width<600?2.45:3.6,Math.max(1.35,bounds.height/150));
-    const citySize=Math.min(111,57+(zoom-1)*23), badgeOffset=(citySize/2-17+23+3)*zoom;
+    // Home now frames the legacy save's level-one palisade at its own height.
+    const citySize=Math.min(111,57+(zoom-1)*23);
+    const palisadeWidth=Math.min(citySize,Math.max(60,citySize*.68));
+    const badgeOffset=(palisadeWidth*.43-17+23+3)*zoom;
     await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2+badgeOffset);
     assert.match(await page.locator('#coordinates').textContent(), /5,6$/, 'clicking the lower edge of an army banner selects its real tile');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'viewport must not overflow horizontally');

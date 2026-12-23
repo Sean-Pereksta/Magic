@@ -82,6 +82,41 @@ export class Shore {
     this.land=new Path2D(sea);
     this.land.rect(-1000,-1000,20000,20000);
   }
+
+  // Measure the actual curved shore in board coordinates, including bends in
+  // neighbouring hexes. Keep the gate close to its hex and prefer full size.
+  cityPlacement(c,spot,size,pitch){
+    if(!this.sea||size<=54)return spot;
+    if(this.placementSea!==this.sea||this.placementSize!==size||this.placementPitch!==pitch){
+      this.placementSea=this.sea;this.placementSize=size;this.placementPitch=pitch;
+      this.citySpots=new Map();
+    }
+    const key=spot.x+','+spot.y;
+    if(this.citySpots.has(key))return this.citySpots.get(key);
+    c.save();c.resetTransform();
+    let best=Infinity,chosen=spot;
+    const probes=[[0,.075,8],[-.24,.105,4],[.24,.105,4],[-.36,.185,3],[.36,.185,3],
+      [-.41,.30,2],[.41,.30,2],[-.386,.45,2],[.386,.45,2],[-.324,.59,1],[.324,.59,1],
+      [-.24,.7,1],[.24,.7,1],[0,.82,1]];
+    for(const ratio of [1,.9,.8,.68,.55]){
+      const width=size*ratio;
+      for(const dx of [0,9,-9,18,-18,26,-26])for(const dy of [0,9,-9,16,-16]){
+        const x=spot.x+dx,y=spot.y+dy;
+        let cost=Math.hypot(dx,dy*1.4)+(1-ratio)*74;
+        if(cost>=best)continue;
+        for(const [u,v,weight] of probes){
+          if(c.isPointInPath(this.sea,x+width*u,y+(17-width*v)/pitch))cost+=weight*19;
+          if(cost>=best)break;
+        }
+        if(cost<best){chosen={x,y,size:width};best=cost;}
+      }
+      if(!best)break;
+    }
+    c.restore();
+    this.citySpots.set(key,chosen);
+    return chosen;
+  }
+
   materials(c){
     if(!this.sheet||this.paints)return;
     const w=this.sheet.width/2,h=this.sheet.height/2;

@@ -1,8 +1,8 @@
 import { LABELS, describeIntent } from './diplomacy.mjs';
 import { RESOURCES } from './data.mjs';
-import { alive } from './core.mjs';
+import { alive, atWar, treaty } from './core.mjs';
 import { isAiHouse } from './house-control.mjs';
-import { isFactionPeace, formalDescription, formalConversationCurrent, formalReplyAvailable, runFormalResponseQueue } from './formal-proposals.mjs';
+import { defaultProposalDirection, isFactionPeace, formalDescription, formalConversationCurrent, formalReplyAvailable, runFormalResponseQueue } from './formal-proposals.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tileTypes=new Set(['PLEDGE_ATTACK','DEFEND','PLEDGE_DEFEND','POSITION','BUILD_DEFENSES','PLEDGE_BUILD','TERRITORY']);
 const houseTypes=new Set(['JOINT_WAR','PLEDGE_WAR','EMBARGO','GUARANTEE','PLEDGE_PEACE','MAKE_PEACE']);
@@ -20,42 +20,301 @@ export function installFormalProposalUI(doc,options){
   function open({councilId=null,ruler=null,proposal=null,intent=null,direction=null,replyTo=null,requestedHouses=null}={}){
     const s=options.getState(),actor=active(),c=councilId&&s.allianceCouncils?.find(c=>c.id===councilId),members=replyTo?[replyTo.house]:c?c.participants.filter(h=>h!==actor):[ruler||options.getRuler()];
     if(councilId&&options.isCouncilBusy?.(councilId)){options.error('Wait for the current council conversation to finish.');return;}
-    scope={councilId,members,replyTo};modifyId=proposal?.status==='draft'?proposal.id:null;
-    const i=intent||proposal?.intent||{type:'JOINT_WAR',duration:10},actionType=isFactionPeace(i)?'MAKE_PEACE':i.type;
-    dialog.innerHTML=`<header class="dialog-header"><h2 id="formal-builder-title">${replyTo?'Modify counteroffer':'Offer / Request'}</h2><button type="button" data-formal-close aria-label="Close proposal">×</button></header><form>${replyTo?'<p class="fine">The earlier counteroffer stays open until you send this revision. Sending closes those earlier terms and asks this House to consider your new offer.</p>':''}<p class="fine">Sending approves these exact terms. Each ruler decides independently. Accepted terms become active immediately.</p><label>Action<select name="type">${Object.entries({...LABELS,MAKE_PEACE:'Make peace with a faction'}).filter(([id])=>!['MARRIAGE','INTELLIGENCE'].includes(id)&&(!c||!['WAR','BETRAY','VASSALAGE'].includes(id))).map(([id,label])=>`<option value="${id}" ${id===actionType?'selected':''}>${esc(id==='PLEDGE_ATTACK'?'Attack a specific location':id==='PLEDGE_DEFEND'?'Promise defense of a location':label)}</option>`).join('')}<option value="OPERATION" ${!intent&&proposal?.operationId?'selected':''}>Join a coordinated operation</option></select></label><label>Commitment<select name="direction"><option value="request">Request from selected ruler(s)</option><option value="offer">Offer my commitment / mutual agreement</option></select></label><label class="formal-target">Target<select name="target"></select><button type="button" data-select-map="Choose proposal location">Select on Map</button></label><label class="formal-operation" hidden>Operation<select name="operation">${(s.cooperation?.operations||[]).filter(o=>o.owner===actor&&o.status==='Preparing').map(o=>`<option value="${o.id}">${esc(o.name)} · Hex ${esc(o.targetTile)}</option>`).join('')}</select></label><p class="fine formal-peace-help" hidden>Both warring Houses must agree. Acceptance ends their war immediately and creates a peace treaty. No resources change hands. A human-controlled target must agree through direct diplomacy.</p><label><span data-formal-duration-label>Within turns</span><input name="duration" type="number" min="2" max="20" value="${i.duration||10}"></label><div class="formal-resources"><p class="fine">Resource amounts per participating House. Requests ask them to send; offers send from your treasury.</p>${Array.from({length:8},(_,n)=>n).map(n=>`<div class="form-row" data-resource-side="give" ${n>=Math.max(3,i.giveItems?.length||0)?'hidden':''}><label>Resource<select name="resource${n}">${RESOURCES.map(r=>`<option>${r}</option>`).join('')}</select></label><label>Amount<input name="amount${n}" type="number" min="0" max="1000" value="0"></label></div>`).join('')}<button type="button" data-add-formal-resource="give">Add resource</button></div><div class="formal-receive"><div class="form-row" data-resource-side="receive"><label><span data-formal-return-resource>Receive resource</span><select name="receiveResource">${RESOURCES.map(r=>`<option>${r}</option>`).join('')}</select></label><label><span data-formal-return-amount>Receive amount</span><input name="receiveAmount" type="number" min="0" max="1000" value="${i.receiveAmount||0}"></label></div>${Array.from({length:7},(_,n)=>n+1).map(n=>`<div class="form-row" data-resource-side="receive" ${n>=(i.receiveItems?.length||1)?'hidden':''}><label>Resource<select name="receiveResource${n}">${RESOURCES.map(r=>`<option>${r}</option>`).join('')}</select></label><label>Amount<input name="receiveAmount${n}" type="number" min="0" max="1000" value="0"></label></div>`).join('')}<button type="button" data-add-formal-resource="receive">Add resource</button></div><fieldset><legend>${replyTo?'Reply to':'Ask these rulers'}</legend>${members.map(h=>`<label><input type="checkbox" name="house" value="${h}" ${!proposal||proposal.requestedHouses.includes(h)?'checked':''}> ${esc(s.kingdoms.find(k=>k.id===h)?.name||h)}</label>`).join('')}</fieldset><p class="formal-error" role="alert"></p><div class="button-row"><button type="button" data-formal-close>Cancel</button><button type="submit" class="primary">${replyTo?'Send revised offer':c?'Send to Council':'Send Proposal'}</button></div></form>`;
-    const f=form();f.elements.direction.value=direction||proposal?.direction||'request';f.elements.receiveResource.value=i.receiveResource||'food';
+    scope={councilId,members,replyTo,actor,turn:s.turn,campaign:options.getCampaignIdentity?.()};modifyId=proposal?.status==='draft'?proposal.id:null;
+    const i=intent||proposal?.intent||{type:'EXCHANGE',giveResource:'gold',receiveResource:'food',duration:10};
+    const actionType=isFactionPeace(i)?'MAKE_PEACE':!intent&&proposal?.operationId?'OPERATION':i.type;
+    const name=h=>s.kingdoms.find(k=>k.id===h)?.name||h;
+    const recipient=members.length===1?name(members[0]):'Alliance Council';
+    scope.stock=s.kingdoms.find(k=>k.id===actor)?.resources||{};
+    const labels={...LABELS,MAKE_PEACE:'Make peace with a faction',OPERATION:'Join a coordinated operation',
+      PLEDGE_ATTACK:'Attack a specific location',PLEDGE_DEFEND:'Promise defense of a location'};
+    const groups=[
+      ['Resources',['EXCHANGE','AID','RECURRING','LOAN','TRADE','TRIBUTE']],
+      ['Treaties',['ALLIANCE','NON_AGGRESSION','ACCESS','GUARANTEE','PEACE','MAKE_PEACE','TERRITORY','VASSALAGE']],
+      ['Military',['DEFEND','POSITION','WITHDRAW','BUILD_DEFENSES','JOINT_WAR','OPERATION','EMBARGO','WAR','BETRAY']],
+      ['Promises',Object.keys(labels).filter(key=>key==='PROMISE'||key.startsWith('PLEDGE_'))]
+    ];
+    const presets=[['trade','Trade'],['give','Give aid'],['request','Request aid'],['treaty','Treaty']];
+    if(!c&&!replyTo)presets.push(['aggression','Aggression']);
+    const actions=groups.map(([group,keys])=>`<optgroup label="${group}">${keys.filter(key=>!(replyTo&&['WAR','BETRAY'].includes(key))&&(!c||!['WAR','BETRAY','VASSALAGE'].includes(key)))
+      .map(key=>`<option value="${key}" ${key===actionType?'selected':''}>${esc(labels[key])}</option>`).join('')}</optgroup>`).join('');
+    const goods=(side,items)=>{
+      const give=side==='give';
+      return `<div class="${give?'formal-resources':'formal-receive'}">
+        <h3></h3>${RESOURCES.map((_,n)=>{
+          const item=items?.[n],suffix=n||'',first=!give&&!n;
+          return `<div class="form-row" data-resource-side="${side}" ${n&&!item?'hidden':''}>
+            <i class="trade-resource" aria-hidden="true"></i>
+            <label><span ${first?'data-formal-return-resource':''}>Resource</span>
+              <select name="${give?'resource'+n:'receiveResource'+suffix}">${RESOURCES.map(r=>`<option value="${r}" ${r===item?.resource?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select></label>
+            <label><span ${first?'data-formal-return-amount':''}>Amount</span>
+              <input name="${give?'amount'+n:'receiveAmount'+suffix}" type="number" inputmode="numeric" min="0" max="1000" placeholder="0" value="${item?.amount||''}"></label>
+            <small class="formal-balance"></small>
+            ${n?'<button type="button" data-drop-resource aria-label="Remove resource">Remove</button>':''}
+          </div>`;
+        }).join('')}<button type="button" data-add-formal-resource="${side}">+ Add resource</button>
+      </div>`;
+    };
+    dialog.innerHTML=`<header class="dialog-header">
+      <div><span class="eyebrow">${esc(recipient)}</span><h2 id="formal-builder-title">${replyTo?'Modify counteroffer':'Offer / Request'}</h2></div>
+      <button type="button" data-formal-close aria-label="Close proposal">×</button></header>
+      <form>
+        ${replyTo?'<p class="fine">Sending a revision replaces the earlier terms.</p>':''}
+        <div class="proposal-presets" role="group" aria-label="Quick proposals">
+          ${presets.map(([key,label])=>`<button type="button" data-preset="${key}">${label}</button>`).join('')}
+        </div>
+        ${c||replyTo?'':`<section class="pressure-panel" hidden>
+          <button type="button" data-aggression="war">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l4 1 12 13-3 3L4 7zM14 20l6-6M17 17l5 5M15 7l3-3 4-1-1 4-4 4M10 15l-5 5-2-2 4-5M4 14l6 6M6 18l-4 4"/></svg>
+            <span><strong>Declare war</strong><small data-war-context></small></span>
+          </button>
+          <button type="button" data-aggression="threat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 5l9 7 9-7M3 19l7-8m11 8-7-8"/></svg>
+            <span><strong>Threaten</strong><small>Draft a warning. Edit it before you send.</small></span>
+          </button>
+          <button type="button" data-aggression="vassalage">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l5 5 4-7 4 7 5-5-2 11H5zM5 20h14"/></svg>
+            <span><strong>Demand vassalage</strong><small data-vassal-context></small></span>
+          </button>
+          <div class="pressure-review" aria-live="polite" hidden>
+            <h3></h3><p></p><button type="button" data-confirm-war></button>
+            <button type="button" data-demand-vassalage>Send demand</button>
+          </div>
+          <p class="pressure-error" role="alert"></p>
+          <button type="button" data-formal-close>Cancel</button>
+        </section>`}
+        <fieldset class="proposal-body">
+        <div class="proposal-terms">
+          <label>Agreement<select name="type">${actions}</select></label>
+          <label>Commitment<select name="direction"><option value="offer">I offer</option><option value="request">I request</option></select></label>
+          <label class="formal-duration"><span data-formal-duration-label>Duration (turns)</span><input name="duration" type="number" min="2" max="20" value="${i.duration||10}"></label>
+        </div>
+        <label class="formal-target">Target<select name="target"></select><button type="button" data-select-map="Choose proposal location">Select on Map</button></label>
+        <label class="formal-operation" hidden>Operation<select name="operation">${(s.cooperation?.operations||[]).filter(o=>o.owner===actor&&o.status==='Preparing').map(o=>`<option value="${esc(o.id)}" ${o.id===proposal?.operationId?'selected':''}>${esc(o.name)} · Hex ${esc(o.targetTile)}</option>`).join('')}</select></label>
+        <p class="fine formal-peace-help" hidden>Both warring Houses must agree. Acceptance ends their war immediately. No resources change hands. A human ruler must agree through direct diplomacy.</p>
+        <div class="formal-goods">
+          ${goods('give',i.giveItems||[{resource:i.giveResource||'gold',amount:i.giveAmount}])}
+          ${goods('receive',i.receiveItems||[{resource:i.receiveResource||'food',amount:i.receiveAmount}])}
+        </div>
+        <fieldset ${members.length===1?'hidden':''}><legend>Send to</legend>${members.map(h=>`<label><input type="checkbox" name="house" value="${esc(h)}" ${!proposal||proposal.requestedHouses.includes(h)?'checked':''}> ${esc(name(h))}</label>`).join('')}</fieldset>
+        <div class="formal-confirm">
+          <p class="formal-error" role="alert"></p>
+          <p class="fine formal-summary" aria-live="polite"></p>
+          <div class="button-row"><button type="button" data-formal-close>Cancel</button><button type="submit" class="primary">${replyTo?'Send revised offer':c?'Send to Council':'Send Proposal'}</button></div>
+        </div>
+        </fieldset>
+      </form>`;
+    const f=form();
+    f.elements.direction.value=direction||proposal?.direction||defaultProposalDirection(i);
     if(requestedHouses)for(const box of f.querySelectorAll('[name=house]'))box.checked=requestedHouses.includes(box.value);
-    (i.giveItems||[{resource:i.giveResource||'food',amount:i.giveAmount||0}]).slice(0,8).forEach((x,n)=>{f.elements[`resource${n}`].value=x.resource;f.elements[`amount${n}`].value=x.amount;});
-    (i.receiveItems||[]).slice(0,8).forEach((x,n)=>{f.elements[`receiveResource${n||''}`].value=x.resource;f.elements[`receiveAmount${n||''}`].value=x.amount;});
-    updateTargets(i.targetId||proposal?.targetTile);if(!dialog.open)dialog.showModal();f.elements.type.focus();
+    updateTargets(i.targetId||proposal?.targetTile);
+    if(!dialog.open)dialog.showModal();
+    dialog.scrollTop=0;
+    if(['WAR','BETRAY'].includes(actionType))showPressure('war');
+    else f.elements.type.focus({preventScroll:true});
+  }
+  function pressureFacts(){
+    const s=options.getState(),id=scope.members[0],actor=active();
+    const other=s.kingdoms.find(k=>k.id===id);
+    const valid=!scope.councilId&&scope.members.length===1&&scope.actor===actor&&scope.turn===s.turn&&
+      scope.campaign===options.getCampaignIdentity?.()&&options.getRuler()===id&&alive(s,actor)&&alive(s,id)&&id!==actor&&!s.outcome;
+    const treaties=s.treaties.filter(t=>t.expires>s.turn&&t.parties.includes(actor)&&t.parties.includes(id));
+    return {valid,id,name:other?.name||id,atWar:atWar(s,actor,id),bond:treaty(s,actor,id,'vassalage'),
+      ties:treaties.map(t=>t.type==='access'?'military access':t.type).sort().join(', ')};
+  }
+  function showPressure(choice=''){
+    const f=form(),panel=f.querySelector('.pressure-panel');
+    if(!panel)return;
+    f.querySelector('.proposal-body').disabled=f.querySelector('.proposal-body').hidden=true;
+    panel.hidden=false;
+    for(const b of f.querySelectorAll('[data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset==='aggression'));
+    const facts=pressureFacts(),{name,ties,atWar:war,bond}=facts;
+    scope.pressure=facts;
+    panel.querySelector('[data-aggression=war]').disabled=war;
+    panel.querySelector('[data-aggression=vassalage]').disabled=!!bond;
+    panel.querySelector('[data-war-context]').textContent=war?'Already at war.':ties?'Break your signed agreements.':'Begin hostilities immediately.';
+    panel.querySelector('[data-vassal-context]').textContent=bond?'An oath of allegiance is already in force.':war?'Demand surrender and an end to the war.':'Ask this House to swear allegiance to you.';
+    for(const b of panel.querySelectorAll('[data-aggression]'))b.setAttribute('aria-pressed',String(choice===b.dataset.aggression));
+    const help=panel.querySelector('.pressure-review');
+    help.hidden=!choice;
+    const title=help.querySelector('h3'),detail=help.querySelector('p');
+    const declaration=help.querySelector('[data-confirm-war]'),demand=help.querySelector('[data-demand-vassalage]');
+    declaration.hidden=choice!=='war'||war;
+    demand.hidden=choice!=='vassalage'||!!bond;
+    panel.querySelector('.pressure-error').textContent='';
+    if(choice==='war'){
+      title.textContent=war?'Already at war with '+name:'Declare war on '+name+'?';
+      detail.textContent=war?'Your Houses are already at war.':(ties?'You will break your agreements ('+ties+') and lose standing with every other House. ':'')+
+        'Hostilities begin immediately. Their allies will resent the attack. Your armies still need orders.';
+      declaration.textContent=ties?'Break treaties and declare war':'Confirm declaration';
+    }else if(choice==='vassalage'){
+      title.textContent='Demand allegiance from '+name+'?';
+      detail.textContent=bond?'An oath of allegiance is already in force.':'If accepted, you become their liege for 10 turns. '+(war?'Surrender ends this war. ':'')+'No payment is offered. They can refuse.';
+    }
+    if(choice)help.scrollIntoView({block:'nearest'});
+  }
+  async function pressureAction(action){
+    const f=form(),panel=f.querySelector('.pressure-panel'),error=panel.querySelector('.pressure-error');
+    const previous=scope.pressure,facts=pressureFacts();
+    if(!previous||!facts.valid){error.textContent='The audience has changed. Reopen this House to continue.';return;}
+    if(action==='threat'){
+      const field=doc.getElementById('chat-message');
+      if(field.value.trim()){
+        error.textContent='Your unsent letter is still here. Finish or clear it before drafting a threat.';
+        return;
+      }
+      dialog.close();
+      field.value='Keep your soldiers off my land. Cross my border and I will crush you.';
+      field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
+      return;
+    }
+    if(action==='war'||action==='vassalage'){showPressure(action);return;}
+    if(!options.canAct()){error.textContent='Wait for your active House turn.';return;}
+    const war=action==='confirm-war';
+    if(facts.ties!==previous.ties||facts.atWar!==previous.atWar||war&&facts.atWar||!war&&facts.bond){
+      showPressure();error.textContent='Diplomatic relations changed. Review the latest terms.';return;
+    }
+    if(scope.acting)return;
+    scope.acting=true;
+    const control=panel.querySelector(war?'[data-confirm-war]':'[data-demand-vassalage]');
+    control.disabled=true;
+    try{
+      const result=war?await options.declareWar(facts.id,!!facts.ties):
+        await submit({requestedHouses:[facts.id],direction:'offer',intent:{type:'VASSALAGE',duration:10,giveAmount:0}});
+      if(!f.isConnected)return;
+      if(result?.ok)dialog.close();
+      else error.textContent=result?.error||'This action is no longer available.';
+    }finally{if(f.isConnected){scope.acting=false;control.disabled=false;}}
+  }
+  function reviewTerms(){
+    const f=form(),type=f.elements.type.value,request=f.elements.direction.value==='request';
+    const count=f.querySelectorAll('[name=house]:checked').length;
+    const multi=count>1,net=new Map();
+    const activeRows=[...f.querySelectorAll('[data-resource-side]')].filter(row=>!row.closest('[hidden]'));
+    for(const row of activeRows){
+      const resource=row.querySelector('select').value,amount=Number(row.querySelector('input').value);
+      const outgoing=(row.dataset.resourceSide==='give')!==request;
+      row.querySelector('i').className='trade-resource resource-'+resource;
+      net.set(resource,(net.get(resource)||0)+amount*(outgoing?-1:1));
+    }
+    const immediate=['AID','EXCHANGE','RECURRING'].includes(type);
+    for(const row of activeRows){
+      const resource=row.querySelector('select').value,before=scope.stock[resource];
+      const change=net.get(resource);
+      const after=immediate&&change&&!multi&&count?' → '+Math.round((before+change)*10)/10:'';
+      const note=row.querySelector('small');
+      note.textContent=Number.isFinite(before)?'In stores  '+Math.round(before*10)/10+after:'';
+      note.classList.toggle('shortfall',!!after&&before+change<0);
+    }
+    const timing=type==='RECURRING'?'Balances show the first delivery. ':'';
+    f.querySelector('.formal-summary').textContent=!count?'Choose at least one House.':timing+
+      (multi?'Amounts are per House. Each acceptance takes effect immediately.':'Accepted terms take effect immediately.');
+    for(const b of f.querySelectorAll('[data-preset]')){
+      const active=type==='EXCHANGE'?'trade':type==='AID'?request?'request':'give':['ALLIANCE','PEACE','NON_AGGRESSION','ACCESS','GUARANTEE','MAKE_PEACE'].includes(type)?'treaty':'';
+      b.setAttribute('aria-pressed',String(b.dataset.preset===active));
+    }
   }
   function updateTargets(chosen){
     const s=options.getState(),f=form(),type=f.elements.type.value,tile=tileTypes.has(type),house=houseTypes.has(type),peace=type==='MAKE_PEACE';
-    f.elements.direction.disabled=peace;if(peace)f.elements.direction.value='request';
+    f.elements.direction.disabled=peace;
+    if(peace)f.elements.direction.value='request';
+    const exchange=['EXCHANGE','RECURRING'].includes(type),gift=type==='AID',loan=type==='LOAN';
+    const flex=gift||loan||type==='PROMISE'||type.startsWith('PLEDGE_')||['DEFEND','POSITION','BUILD_DEFENSES','WITHDRAW','EMBARGO'].includes(type);
+    f.elements.direction.closest('label').hidden=!flex;
+    f.elements.duration.closest('label').hidden=['AID','EXCHANGE','WAR','BETRAY','OPERATION'].includes(type);
+    f.elements.duration.disabled=f.elements.duration.closest('label').hidden;
     dialog.querySelector('.formal-peace-help').hidden=!peace;
-    dialog.querySelector('[data-formal-duration-label]').textContent=peace||type==='PEACE'?'Peace treaty duration (turns)':'Within turns';
+    dialog.querySelector('[data-formal-duration-label]').textContent=peace||type==='PEACE'?'Peace term (turns)':type.startsWith('PLEDGE_')||type==='PROMISE'||loan?'Due in turns':'Duration (turns)';
     dialog.querySelector('.formal-target').hidden=!tile&&!house;dialog.querySelector('[data-select-map]').hidden=!tile;dialog.querySelector('.formal-operation').hidden=type!=='OPERATION';
-    dialog.querySelector('.formal-resources').hidden=type==='OPERATION'||peace||['WAR','BETRAY','WITHDRAW','PLEDGE_WAR','PLEDGE_ATTACK','PLEDGE_DEFEND','PLEDGE_BUILD','PLEDGE_PEACE','GUARANTEE'].includes(type);
-    const requested=f.elements.direction.value==='request'&&['EXCHANGE','RECURRING','LOAN'].includes(type);
-    for(const label of dialog.querySelectorAll('[data-resource-side=give] label:first-child'))label.firstChild.textContent=requested?'Resource you receive':'Resource you give';
-    dialog.querySelector('[data-formal-return-resource]').textContent=requested?'Resource you return':'Resource you receive';
-    dialog.querySelector('[data-formal-return-amount]').textContent=type==='LOAN'?(requested?'Amount you repay at deadline':'Repayment you receive at deadline'):(requested?'Amount you return':'Amount you receive');
-    for(const button of dialog.querySelectorAll('[data-add-formal-resource]'))button.hidden=!['AID','EXCHANGE','RECURRING'].includes(type)||button.dataset.addFormalResource==='receive'&&!['EXCHANGE','RECURRING'].includes(type);
-    for(const row of dialog.querySelectorAll('[data-resource-side=receive]'))if(!row.querySelector('[name=receiveResource]'))row.hidden=!['EXCHANGE','RECURRING'].includes(type)||!Number(row.querySelector('input').value);
-    dialog.querySelector('.formal-receive').hidden=!['EXCHANGE','RECURRING','TRIBUTE','LOAN'].includes(type);
+    const give=f.querySelector('.formal-resources'),receive=f.querySelector('.formal-receive');
+    give.hidden=type==='OPERATION'||peace||['WAR','BETRAY','WITHDRAW','PLEDGE_WAR','PLEDGE_ATTACK','PLEDGE_DEFEND','PLEDGE_BUILD','PLEDGE_PEACE','GUARANTEE'].includes(type);
+    receive.hidden=!exchange&&type!=='TRIBUTE'&&!loan;
+    f.querySelector('.formal-goods').hidden=give.hidden&&receive.hidden;
+    const request=f.elements.direction.value==='request'&&(exchange||flex);
+    give.querySelector('h3').textContent=loan?(request?'You borrow':'You lend'):(request?'You receive':'You give');
+    receive.querySelector('h3').textContent=loan?(request?'You repay':'You get back'):(request?'You return':'You receive');
+    for(const group of [give,receive]){
+      const many=exchange||gift&&group===give;
+      for(const row of [...group.querySelectorAll('[data-resource-side]')].slice(1))row.hidden=!many||!Number(row.querySelector('input').value);
+      group.querySelector('[data-add-formal-resource]').hidden=!many||!group.querySelector('[data-resource-side][hidden]');
+      for(const row of group.querySelectorAll('[data-resource-side]')){
+        const input=row.querySelector('input');
+        input.disabled=group.hidden||row.hidden;
+        input.required=!input.disabled&&(exchange||gift||loan)&&row===group.querySelector('[data-resource-side]');
+        input.min=input.required?'1':'0';
+      }
+    }
     const choices=tile?Object.values(s.tiles).filter(t=>t.fog!=='unknown'||t.knownCapital||t.id===chosen).map(t=>[t.id,t.fog==='unknown'?`Unexplored — Hex ${t.id}`:`${t.name||t.terrain} · Hex ${t.id}`]):s.kingdoms.filter(k=>k.id!==active()&&(!peace||alive(s,k.id)&&(scope.councilId||!scope.members.includes(k.id)))).map(k=>[k.id,k.name]);
     f.elements.target.innerHTML=choices.map(([id,label])=>`<option value="${id}">${esc(label)}</option>`).join('');if(choices.some(([id])=>id===chosen))f.elements.target.value=chosen;
     for(const box of f.querySelectorAll('[name=house]')){box.disabled=peace&&box.value===f.elements.target.value;if(box.disabled)box.checked=false;}
     f.querySelector('[type=submit]').disabled=peace&&!choices.length;
+    reviewTerms();
   }
-  dialog.addEventListener('change',e=>{if(['type','direction'].includes(e.target.name)||e.target.name==='target'&&form().elements.type.value==='MAKE_PEACE')updateTargets(form().elements.target.value);});
-  dialog.addEventListener('click',e=>{if(e.target.closest('[data-formal-close]'))dialog.close();const add=e.target.closest('[data-add-formal-resource]');if(add){const row=dialog.querySelector(`[data-resource-side=${add.dataset.addFormalResource}][hidden]`);if(row){row.hidden=false;row.querySelector('select').focus();}if(!dialog.querySelector(`[data-resource-side=${add.dataset.addFormalResource}][hidden]`))add.hidden=true;}});
+  dialog.addEventListener('change',e=>{
+    const f=form(),type=f.elements.type.value;
+    if(e.target.name==='type'){
+      if(['WAR','BETRAY'].includes(type)){showPressure('war');return;}
+      for(const field of f.querySelectorAll('[data-resource-side] input'))field.value='';
+      f.elements.direction.value=type==='MAKE_PEACE'?'request':defaultProposalDirection({type});
+    }
+    if(['type','direction'].includes(e.target.name)||e.target.name==='target'&&type==='MAKE_PEACE')updateTargets(f.elements.target.value);
+    else reviewTerms();
+  });
+  dialog.addEventListener('input',()=>{form().querySelector('.formal-error').textContent='';reviewTerms();});
+  dialog.addEventListener('click',e=>{
+    if(e.target.closest('[data-formal-close]'))return dialog.close();
+    const shortcut=e.target.closest('[data-preset]'),f=form();
+    if(scope.acting)return;
+    const pressure=e.target.closest('[data-aggression],[data-confirm-war],[data-demand-vassalage]');
+    if(pressure)return pressureAction(pressure.dataset.aggression||(pressure.hasAttribute('data-confirm-war')?'confirm-war':'demand'));
+    const remove=e.target.closest('[data-drop-resource]');
+    if(remove){
+      const row=remove.closest('[data-resource-side]'),input=row.querySelector('input'),add=row.parentElement.querySelector('[data-add-formal-resource]');
+      input.value='';input.disabled=true;row.hidden=true;add.hidden=false;add.focus();reviewTerms();return;
+    }
+    if(shortcut){
+      const preset=shortcut.dataset.preset;
+      if(preset==='aggression'){showPressure();return;}
+      const panel=f.querySelector('.pressure-panel');
+      if(panel)panel.hidden=true;
+      f.querySelector('.proposal-body').disabled=f.querySelector('.proposal-body').hidden=false;
+      scope.pressure=null;
+      const type={trade:'EXCHANGE',give:'AID',request:'AID',treaty:'ALLIANCE'}[preset];
+      if(f.elements.type.value!==type){
+        // Switching from a priced deal to aid must not silently offer payment.
+        for(const field of f.querySelectorAll('[data-resource-side] input'))field.value='';
+        f.elements.resource0.value=type==='AID'?'food':'gold';f.elements.receiveResource.value='food';
+      }
+      f.elements.type.value=type;
+      f.elements.direction.value=preset==='request'?'request':'offer';
+      f.querySelector('.formal-error').textContent='';
+      updateTargets();
+    }
+    const add=e.target.closest('[data-add-formal-resource]');
+    if(add){
+      const selector=`[data-resource-side=${add.dataset.addFormalResource}][hidden]`;
+      const row=dialog.querySelector(selector);
+      if(row){
+        row.hidden=false;row.querySelector('input').disabled=false;
+        const used=[...row.parentElement.querySelectorAll('[data-resource-side]:not([hidden])')].filter(other=>other!==row).map(other=>other.querySelector('select').value);
+        const select=row.querySelector('select');select.value=RESOURCES.find(r=>!used.includes(r))||'food';select.focus();
+      }
+      if(!dialog.querySelector(selector))add.hidden=true;
+      reviewTerms();
+    }
+  });
   async function submit(raw){const result=await options.action('formalSubmit',raw);if(!result?.ok){options.error(result?.error||'Proposal could not be submitted.');return result;}render();pump();return result;}
   dialog.addEventListener('submit',async e=>{
-    e.preventDefault();const f=form(),type=f.elements.type.value,houses=[...f.querySelectorAll('[name=house]:checked')].map(x=>x.value),intent={type:type==='MAKE_PEACE'?'PEACE':type,duration:Number(f.elements.duration.value),targetId:tileTypes.has(type)||houseTypes.has(type)?f.elements.target.value:''};
-    const items=Array.from({length:8},(_,n)=>n).map(n=>({resource:f.elements[`resource${n}`].value,amount:Number(f.elements[`amount${n}`].value)})).filter(x=>x.amount>0);
+    e.preventDefault();const f=form(),type=f.elements.type.value,houses=[...f.querySelectorAll('[name=house]:checked')].map(x=>x.value),intent={type:type==='MAKE_PEACE'?'PEACE':type,duration:f.elements.duration.disabled?10:Number(f.elements.duration.value),targetId:tileTypes.has(type)||houseTypes.has(type)?f.elements.target.value:''};
+    if(scope.pressure||scope.acting)return;
+    if(['WAR','BETRAY'].includes(type)){showPressure('war');return;}
+    const readItems=side=>[...f.querySelectorAll('[data-resource-side='+side+']')]
+      .filter(row=>!row.closest('[hidden]')&&!row.querySelector('input').disabled)
+      .map(row=>({resource:row.querySelector('select').value,amount:Number(row.querySelector('input').value)}))
+      .filter(x=>x.amount>0);
+    const items=readItems('give');
     if(!dialog.querySelector('.formal-resources').hidden){intent.giveResource=items[0]?.resource||'gold';intent.giveAmount=items[0]?.amount||0;if(type==='AID'&&items.length)intent.giveItems=items;if(['EXCHANGE','RECURRING'].includes(type)&&items.length)intent.giveItems=items;}
-    if(!dialog.querySelector('.formal-receive').hidden){intent.receiveResource=f.elements.receiveResource.value;intent.receiveAmount=Number(f.elements.receiveAmount.value);if(['EXCHANGE','RECURRING'].includes(type)){intent.receiveItems=Array.from({length:8},(_,n)=>({resource:f.elements[`receiveResource${n||''}`].value,amount:Number(f.elements[`receiveAmount${n||''}`].value)})).filter(x=>x.amount>0);}}
+    if(!dialog.querySelector('.formal-receive').hidden){intent.receiveResource=f.elements.receiveResource.value;intent.receiveAmount=Number(f.elements.receiveAmount.value);if(['EXCHANGE','RECURRING'].includes(type)){intent.receiveItems=readItems('receive');}}
     const raw={...(scope.replyTo?{replyTo:scope.replyTo}:{}),councilId:scope.councilId,requestedHouses:houses,direction:f.elements.direction.value,...(type==='OPERATION'?{operationId:f.elements.operation.value}:{intent})};
     const button=f.querySelector('[type=submit]');if(button.disabled)return;button.disabled=true;
     try{const result=await submit(raw);if(result?.ok){if(modifyId)await options.action('formalDismiss',{id:modifyId});dialog.close();}else dialog.querySelector('.formal-error').textContent=result?.error||'Review the terms.';}finally{button.disabled=false;}
