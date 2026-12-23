@@ -32,7 +32,10 @@ export function constructionSpec(t, type, s=null, owner=null) {
 export function constructionDuration(s,owner,t,type,spec=constructionSpec(t,type,s,owner)) {
   if(!spec)return null;
   const efficient=spec.turns>=4&&(buildingLevel(t,'workshop')>=3||buildingLevel(t,'siegeFoundry')&&type==='siegeWorks'||worldTiles(s).some(n=>n.owner===owner&&buildingLevel(n,'lumber')===3));
-  return spec.turns-(efficient?1:0);
+  // A working town workshop can take one turn off long local projects.
+  // Never stack this with the existing late-game efficiency bonus.
+  const localCrew=spec.turns>=5&&buildingLevel(t,'workshop')>=1;
+  return spec.turns-(efficient||localCrew?1:0);
 }
 export function tileProduction(t, owner) {
   const output = emptyResources();

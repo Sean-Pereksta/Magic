@@ -23,9 +23,11 @@ try{
     await page.goto(`${base}/game/iron-throne/index.html`);await page.locator('#launch-new').click();await page.locator('#start-game').click();await page.locator('#welcome').waitFor({state:'hidden'});
     const site=await page.evaluate(async()=>{const {planFoundings}=await import('./founding.mjs');return planFoundings(JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')))[0].capital;});
     await select(page,site);await page.locator('[data-found-city]').click();await page.waitForFunction(()=>document.getElementById('turn').textContent==='Turn 1');
+    await page.locator('#dock [data-value=realm]').click();
     assert.equal(await page.locator('[data-decree]').count(),3);assert.match(await page.locator('.royal-opening').textContent(),/after turn 6/);assert.match(await page.locator('.charter-status').textContent(),/25%/);
     const commands=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).kingdoms[0].commands);
-    await page.locator('[data-decree="mobilization"]').click();assert.equal(await page.locator('[data-decree]').count(),0);
+    await page.locator('#dock [data-board=queue]').click();await page.locator('[data-board=decree]').click();
+    await page.locator('[data-choice="mobilization"]').click();await page.locator('#issue').click();await page.locator('#dock [data-value=realm]').click();assert.equal(await page.locator('[data-decree]').count(),0);
     let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));assert.equal(saved.kingdoms[0].opening.decree,'mobilization');assert.equal(saved.kingdoms[0].commands,commands);
     await page.locator('[data-tab="realm"]').click();assert.match(await page.locator('.royal-opening>summary').textContent(),/6 turns left/);assert.equal(await page.locator('.opening-briefing').count(),1);
     const discovered=await page.evaluate(async()=>{
@@ -33,7 +35,7 @@ try{
       const region=Object.values(s.premiumRegions)[0],scout=s.armies.find(a=>a.owner==='ashen'&&a.scout);scout.tile=region.center;
       refreshKnowledge(s);recordKingdomDevelopments(s,['ashen']);localStorage.setItem(key,JSON.stringify(s));return {tile:region.center,name:region.name};
     });
-    await page.reload();await page.locator('#resume').click();await page.locator('#developments-button').click();
+    await page.reload();await page.locator('#resume').click();await page.locator('#dock [data-board=queue]').click();await page.locator('[data-board=news]').click();
     assert.equal(await page.locator('#developments-dialog').evaluate(el=>el.open),true);assert.match(await page.locator('#developments-body').textContent(),new RegExp(discovered.name));
     await page.locator('#developments-body .development-card').filter({hasText:discovered.name}).locator('[data-goto]').first().click();assert.equal(await page.locator('#developments-dialog').evaluate(el=>el.open),false);
     assert.match(await page.locator('.premium-region').textContent(),new RegExp(discovered.name));assert.match(await page.locator('.premium-region').textContent(),/normal base quality/);

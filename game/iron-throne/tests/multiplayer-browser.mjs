@@ -89,7 +89,7 @@ try{
  assert.equal((await decodePayload((await read(`${prefix}/iron_throne/state`)).payload)).mapProfile,founding.mapProfile);
  console.log('PASS shared founding, visible capital, conflicting tile disabled, reconnect during founding, and atomic all-six transition');
  for(const r of [a,b]){assert.equal(await r.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.equal(await r.page.evaluate(()=>localStorage.getItem('catnmice.iron-throne.v1')),null);}
- await a.page.locator('[data-tab="realm"]').click();await b.page.locator('[data-tab="realm"]').click();
+ await a.page.locator('#dock [data-value=realm]').click();await b.page.locator('#dock [data-value=realm]').click();
  await a.page.locator(`[data-goto="${capA}"]`).first().click();await b.page.locator(`[data-goto="${capB}"]`).first().click();
  await Promise.all([a.page.locator('[data-recruit="levy"]').click(),b.page.locator('[data-recruit="levy"]').click()]);
  await eventually(async()=>{const s=await decodePayload((await read(`${prefix}/iron_throne/state`)).payload);return s.kingdoms[0].population===72&&s.kingdoms[1].population===80;});
@@ -98,7 +98,7 @@ try{
  console.log('Only the active browser recruitment persisted');
  // Formal AI responses must wait for each authoritative command and state update.
  const beforeAid=await decodePayload((await read(`${prefix}/iron_throne/state`)).payload);
- await a.page.locator('[data-dispatch="thornwall"]').click();await clickChatAction(a.page,'#private-offer-request');
+ await a.page.locator('#dock [data-board=people]').click();await a.page.locator('[data-dispatch="thornwall"]').click();await clickChatAction(a.page,'#private-offer-request');
  const builder=a.page.locator('#formal-proposal-builder');await builder.locator('[name=type]').selectOption('AID');await builder.locator('[name=direction]').selectOption('offer');
  await builder.locator('[name=resource0]').selectOption('food');await builder.locator('[name=amount0]').fill('10');await builder.locator('[type=submit]').click();await builder.waitFor({state:'hidden'});
  // The empty config deliberately has no Gemini endpoint. The authoritative
@@ -110,7 +110,7 @@ try{
  assert.equal(afterAid.cooperation.formalProposals.length,1);assert.equal(afterAid.cooperation.formalProposals[0].status,'resolved');
  const aidResponse=afterAid.cooperation.formalProposals[0].responses.thornwall;
  assert.equal(aidResponse.spoken,false);assert.equal(aidResponse.source,'failed');assert.equal(aidResponse.voice,undefined);
- await a.page.locator('[data-close="diplomacy"]').click();console.log('PASS authoritative online formal submission, AI decision, single transfer and voice queue');await a.page.locator('[data-dispatch="wintermere"]').click();await b.page.locator('[data-dispatch="ashen"]').click();
+ await a.page.locator('[data-close="diplomacy"]').click();console.log('PASS authoritative online formal submission, AI decision, single transfer and voice queue');await a.page.locator('#dock [data-board=people]').click();await a.page.locator('[data-dispatch="wintermere"]').click();await b.page.locator('#dock [data-board=people]').click();await b.page.locator('[data-dispatch="ashen"]').click();
  await a.page.locator('#chat-message').fill('Let us form an alliance.');await a.page.locator('#send-chat').click();
  await eventually(async()=>(await b.page.locator('#messages').textContent()).includes('Let us form an alliance.'));
  assert.equal((await decodePayload((await read(`${prefix}/iron_throne/state`)).payload)).treaties.length,0);
@@ -125,7 +125,7 @@ try{
  await b.page.locator('[data-formal-answer][data-decision=accept]').click();
  await eventually(async()=>!!(await decodePayload((await read(`${prefix}/iron_throne/state`)).payload)).treaties.find(t=>t.type==='alliance'));
  await b.page.locator('[data-close="diplomacy"]').click();
- await b.page.locator('[data-tab="realm"]').click();await b.page.locator(`[data-goto="${capB}"]`).first().click();
+ await b.page.locator('#dock [data-value=realm]').click();await b.page.locator(`[data-goto="${capB}"]`).first().click();
  await b.page.locator('[data-recruit="levy"]').click();
  await eventually(async()=>(await decodePayload((await read(`${prefix}/iron_throne/state`)).payload)).kingdoms[1].population===72);
  await eventually(async()=>b.page.locator('#end-turn').isEnabled());await b.page.locator('#end-turn').click();
@@ -149,7 +149,7 @@ try{
  assert.equal(m.lease.uid,a.uid);await a.context.close();
  await eventually(async()=>{const m=await read(`${prefix}/iron_throne/meta`);return m.lease.uid===b.uid&&m.epoch>oldEpoch;},45000);
  m=await read(`${prefix}/iron_throne/meta`);assert.equal(m.turn,oldTurn);assert.equal(m.stateVersion,oldVersion);
- await b.page.locator('[data-tab="realm"]').click();await b.page.locator('#tax').selectOption('low');
+ await b.page.locator('#dock [data-value=realm]').click();await b.page.locator('#tax').selectOption('low');
  await eventually(async()=>(await read(`${prefix}/iron_throne/meta`)).stateVersion>oldVersion);
  canonical=await decodePayload((await read(`${prefix}/iron_throne/state`)).payload);assert.equal(canonical.kingdoms[1].tax,'low');
  console.log('PASS real disconnect: offline orders blocked, same UID reconnects, controller replaced without a turn restart, new controller accepts orders');

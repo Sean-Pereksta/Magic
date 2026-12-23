@@ -1,0 +1,147 @@
+/* Tabletop campaign. Existing game controls keep their handlers and focus order. */
+:root{--brass:#d6aa58;--sea:#0b282a;--ivory:#ffefd0;--paper:#fbf0da;--gold:#f4ca75;--bg:#102b2e}
+[hidden],#dispatch-bar[hidden],#dock[hidden]{display:none!important}
+body{background:#102b2e;font:15px/1.42 "Segoe UI",sans-serif}
+button{transition:background-color .12s,color .12s}
+button.primary,#end-turn.primary,#issue{color:#291e09;background:linear-gradient(#ffdc73,#ecac30);border:1px solid #9b6616;box-shadow:inset 0 0 0 2px #fff0bd88,0 2px 4px #34250733;font:700 17px Georgia;padding:10px 16px;border-radius:8px}
+button.primary:hover,#end-turn.primary:hover{filter:brightness(1.06)}
+body .topbar,#dock,#layers,.map-tools{background:linear-gradient(105deg,#133938,#092426);color:var(--ivory);border:1px solid var(--brass);box-shadow:0 3px 13px #09242754}
+body .topbar{padding:7px 14px;gap:15px;min-height:58px;border-width:0 0 2px;flex:none;z-index:3}
+.topbar .brand{gap:10px;flex:0 1 auto}.topbar .brand small,.topbar .hub,.map-bottom,body>footer{display:none}
+.topbar .brand h1{font:bold clamp(17px,1.7vw,25px) Georgia;color:var(--ivory);white-space:nowrap;max-width:none}
+.topbar .crown{font:32px Georgia;color:#f4be48}.topbar .turn strong{font:bold 19px Georgia;white-space:nowrap}
+.topbar .turn small{font-size:10px;color:#d0c6a8}
+#stocks{display:flex;flex:1;align-items:center;justify-content:space-evenly;gap:5px}
+#stocks>span,#stores{font:700 17px Georgia;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#stocks img{width:29px;height:29px;object-fit:contain}#stocks em{color:#b2da7a;font-style:normal;font-size:15px}
+#stocks .loss{color:#ff9d75}#stores,#menu-button{border:1px solid #c9aa6f75;background:#123739;color:#f3dfaf}
+#stores:after{content:"⌄"}#stores[aria-expanded=true]{background:#704813}
+body:not(.show-stores) #resources{display:none}
+body.show-stores #resources{display:flex;flex-wrap:wrap;gap:8px 14px;padding:9px 16px;justify-content:center;max-height:26dvh;overflow:auto;background:#163838;flex:none}
+body.show-stores .resource{flex:none;width:auto;gap:4px}
+body>main{position:relative;display:flex;flex-direction:row;min-height:0;flex:1;overflow:hidden}
+main .map-wrap{flex:1;min-height:0;height:100%;min-width:0}
+main .side-panel,#decree #choices button,#diplomacy[data-correspondence-ready] .messages{
+  color-scheme:light;--ink:#2e291e;--muted:#645943;--gold:#78501a;--line:#cbba97;--panel:#fff7e6;--green:#39663a;--red:#963a22;
+  background:radial-gradient(ellipse at 42% 32%,#fffaf0,#f3e1be);color:var(--ink)
+}
+main .side-panel{position:relative;display:flex;flex-direction:column;flex:none;width:clamp(320px,29vw,416px);height:100%;min-height:0;border:2px solid #aa8040;box-shadow:0 0 0 3px #f6dc9b inset,-4px 0 12px #11251633;z-index:2}
+main.folded .side-panel{display:none}
+main .panel-scroll{flex:1;overflow:auto;min-height:0;padding:16px 18px 28px;scrollbar-width:thin;scrollbar-color:#a88955 transparent;overscroll-behavior:contain}
+.side-panel .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none;gap:2px;background:#eedbb5;padding:5px 44px 5px 5px;overflow:visible;border-bottom:1px solid #c1a775}
+.side-panel .tabs button{background:none;border:0;min-width:0;min-height:31px;padding:3px;color:#62502f;font:700 14px Georgia}
+.side-panel .tabs button.active,.side-panel .tabs button:hover{background:#123432;color:var(--ivory);border-radius:5px}
+main.custom-panel .tabs,main.founding .tabs{display:none}
+#sheet-close{position:absolute;top:7px;right:8px;min-height:36px;height:36px;width:36px;padding:0;border:0;background:transparent;font:28px Georgia;color:#3b341e;z-index:2}
+main:is(.custom-panel,.founding) .panel-scroll>h2:first-of-type{padding-right:32px}
+.side-panel h2,.side-panel h3,.side-panel h4,.side-panel strong{color:#302716;font-weight:bold}
+.side-panel h2{font-size:27px;line-height:1.08;margin:5px 0 14px}
+.side-panel h3{font-size:20px}.side-panel .fine,.side-panel small{font-size:13px;color:#68583e}
+.side-panel :is(.badge,.stat-grid,.army-card,.realm-card,.pledge-card,.decree-choice,.army-stats span,.trade-card,.trade-dispatch,.house-card,.premium-region,.development-card,.envoy-card,.battle-report,.proposal,details,.selection-title,.opening-panel,.kingdom-card,.structure-card,.unit-card,.building-card,.muster-card,.category,.build-item,.resource-card,.founding-card){
+  color:#382c18;background:#fffcf083;border-color:#d3b984;box-shadow:none
+}
+.side-panel :is(.section-label,summary,.eyebrow,.army-name,.army-stats,.stat-grid b){color:#78521c}
+.side-panel :is(input,select,textarea,button:not(.primary,.active,.danger,#sheet-close,.task,.dispatch-house)){color:#302813;background:#fff9e8;border:1px solid #b5a178}
+.side-panel .tabs button:not(.active){border-color:transparent!important;background:transparent!important}
+.side-panel :is(button:not(:disabled):hover,summary:hover){background-color:#efd698!important;color:#3a290b!important}
+.side-panel .army-card.selected{border:2px solid #b5832e;background:#fff6de}
+.side-panel [data-order]{background:#f5c45a!important}
+.side-panel :is(.negative,.warning,.danger,.risk){color:#8b3420;background:#f9d6bd;border-color:#c78065}
+.side-panel .risk{padding:12px;border-radius:7px;margin-top:18px}
+.side-panel .full+.full{margin-top:8px}.side-panel .site{display:flex;align-items:center;gap:8px;justify-content:space-between;text-transform:capitalize;margin-bottom:12px}
+.side-panel .site b{font:bold 16px Georgia}.side-panel .site button{padding:6px;font-size:13px}
+#layers,#dock{display:flex;gap:2px;border-radius:10px;padding:3px;align-items:stretch}
+#layers{position:absolute;left:14px;top:13px}
+#layers button,#dock button{background:none;color:#faeac5;border:0;padding:6px 12px;min-height:32px;font:700 15px Georgia;display:flex;gap:7px;align-items:center;justify-content:center}
+#layers button[aria-pressed=true],#layers button:hover{background:#ffebbb;color:#362619}
+.map-wrap .map-caption{left:12px;bottom:12px;top:auto;padding:7px 10px;background:#0b2928d9;border:1px solid #d4b97f80;border-radius:5px;max-width:calc(100% - 110px);line-height:1.25}
+.map-caption .eyebrow{display:none}.map-wrap .map-caption #objective{font:14px Georgia;margin:0}
+.map-wrap .map-tools{right:12px;top:12px;gap:2px;border-radius:8px;padding:3px;overflow:hidden}
+.map-wrap .map-tools button{background:none;color:var(--ivory);border:0;min-height:36px;width:47px;padding:3px}
+.map-wrap .order-hint{top:auto;bottom:58px;background:#102b2e;color:#ffda7e}
+#dock{align-self:center;margin:4px auto;padding:1px 7px;flex:none;max-width:100%;box-shadow:none}
+#dock button{min-height:46px;padding:4px clamp(18px,4vw,78px);font-size:17px;border-radius:6px}
+#dock i{font:24px Georgia;color:#ebc06d}
+#dock button.lit,#dock button:hover{background:#275552;color:#ffdc8b;box-shadow:0 0 0 1px #c7ab62 inset}
+#dock b:not(:empty){font:bold 13px system-ui;border-radius:18px;color:#302009;background:#f6c75b;min-width:20px;padding:1px 4px}
+#panel .house-card p,#panel .trade-dispatch p{color:#51432d}
+#panel .house-card:hover{background:#fffbeb}
+#panel .shared-record{padding:7px;margin:8px 0;font-size:14px}
+#panel .task,#dispatch-bar .dispatch-house{width:100%;min-width:0;display:flex;gap:12px;align-items:center;justify-content:flex-start;min-height:74px;text-align:left;white-space:normal;background:#fffcf0b5;border:1px solid #c8ad79;color:#392e19;padding:9px;margin-bottom:9px;border-radius:9px;box-shadow:0 2px 3px #9b76301a}
+.task>span,#dispatch-bar .dispatch-house>span:nth-child(2){flex:1;min-width:0}
+.task b,#dispatch-bar .dispatch-house b{display:block;font:bold 17px Georgia;color:#352813;overflow-wrap:anywhere}
+.task small,#dispatch-bar .dispatch-house small{display:block;font:13px/1.4 "Segoe UI",sans-serif;margin-top:4px;white-space:normal;overflow-wrap:anywhere}
+#dispatch-bar:not([hidden]){display:block;padding:0 15px 18px;overflow:auto;flex:1;min-height:0;background:none;border:none}
+.medallion,#choices i,#diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){display:block;background:#fff9eb url('./courtart.webp') var(--pos,0 0)/300% 300% no-repeat}
+.task .medallion,#dispatch-bar .medallion{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid #b38643;font-size:0;color:transparent;background-size:300% 300%}
+.medallion.army,#choices [data-choice=mobilization] i{--pos:50% 0}
+.medallion.decree,.medallion.tab,#choices [data-choice=influence] i{--pos:100% 0}
+.face-wintermere,[data-face=wintermere]{--pos:0 50%}.face-thornwall,[data-face=thornwall]{--pos:50% 50%}.face-sunspire,[data-face=sunspire]{--pos:100% 50%}
+.face-vesper,[data-face=vesper]{--pos:0 100%}.face-redharbor,[data-face=redharbor]{--pos:50% 100%}.face-ashen,[data-face=ashen]{--pos:100% 100%}
+#decree{max-width:94vw;width:930px;padding:24px;text-align:center;background:linear-gradient(135deg,#1e4240,#082324);border:2px solid #d7af60;color:#ffedc7}
+#decree h2{margin:0;font:bold clamp(25px,3vw,37px) Georgia}#decree p{margin:7px 0 15px}
+#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0 auto 20px}
+#decree #choices button{display:flex;flex-direction:column;align-items:center;padding:14px 15px;gap:8px;border:3px solid #cfb57c;font:15px/1.38 "Segoe UI",sans-serif;border-radius:12px;position:relative}
+#decree #choices button[aria-pressed=true]{border-color:#ffc342;box-shadow:0 0 0 3px #8b6218 inset,0 0 12px #e6b949}
+#choices button[aria-pressed=true]:after{content:"✓";position:absolute;top:9px;right:9px;background:#ffce52;padding:4px 8px;border-radius:100%;font-weight:bold}
+#choices i{width:min(150px,18vh);aspect-ratio:1;mix-blend-mode:multiply}
+#choices strong{font:bold 22px Georgia}#choices span{border-top:1px solid #d6bf91;padding-top:7px;width:100%}
+#diplomacy[data-correspondence-ready].compact{width:min(610px,94vw);height:calc(100dvh - 122px);margin:60px 8px 0 auto;border:2px solid #caab67;border-radius:12px}
+#diplomacy[data-correspondence-ready] .dialog-header{background:#103437;padding:10px 15px}
+#diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){border-radius:8px;width:84px;height:84px;flex:0 0 84px}
+#ruler-mark[data-face]:not([data-face=""])>*{visibility:hidden}
+#diplomacy[data-correspondence-ready] .conversation{background:#f4e5c6;padding:0}
+#diplomacy[data-correspondence-ready] .messages{padding:14px}
+#diplomacy[data-correspondence-ready] .messages :is(.message,.correspondence-body,.correspondence-text,.message span,.message small){color:#312913;background:#fff5dc;border-color:#b1945a}
+#diplomacy[data-correspondence-ready] .messages .message span{font:17px/1.48 Georgia}
+#diplomacy #chat-form{background:#133537;padding:9px}
+#diplomacy #send-chat{color:#30270b;background:#efc254}
+#toast{z-index:20}
+#diplomacy[data-correspondence-ready].compact{inset:0 0 auto auto}
+#diplomacy[data-correspondence-ready] .dialog-header .close{margin-left:auto}
+#choices i{clip-path:inset(0 0 8% 0);mask-image:radial-gradient(ellipse closest-side,#000 78%,#000b 94%,transparent 105%)}
+#stocks small{font:600 12px "Segoe UI",sans-serif;color:#f3ce83}
+#stocks small{text-transform:none;letter-spacing:normal}
+#dispatch-bar .dispatch-house{max-width:none}
+main .side-panel .dispatch-sigil:not(:is(.face-ashen,.face-wintermere,.face-sunspire,.face-thornwall,.face-redharbor,.face-vesper)){background:#123432;font-size:22px;color:var(--ivory)}
+main .side-panel .task .medallion[class*="face-"]:not(:is(.face-ashen,.face-wintermere,.face-sunspire,.face-thornwall,.face-redharbor,.face-vesper)){background:#123432}
+@media(max-width:760px){
+  #stocks small{font-size:11px}
+  #toast{bottom:auto;top:14%;pointer-events:none;font-size:12px;padding:7px}
+  #diplomacy[data-correspondence-ready].compact{inset:0}
+}
+@media(max-width:1000px){
+  .topbar .brand h1,#season{display:none}#stocks>span,#stores{font-size:14px}
+  body .topbar{gap:8px;padding:6px}#stocks img{width:23px;height:23px}
+  #dock button{padding:4px 16px}.topbar #end-turn{font-size:14px;padding:8px}
+}
+@media(max-width:760px){
+  body>main{flex-direction:column}
+  main .side-panel{width:100%;height:47%;min-height:0;border-radius:14px 14px 0 0;border-width:1px 0 0}
+  main .map-wrap{height:auto;min-height:0}
+  main .panel-scroll{padding:12px 15px 25px}
+  .side-panel .tabs{grid-template-columns:repeat(3,1fr);padding-top:2px;padding-bottom:2px}
+  .side-panel .tabs button{min-height:29px;font-size:13px}
+  body .topbar{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 8px}
+  .topbar .brand{flex:1;min-width:0}.topbar .brand h1{display:block;white-space:nowrap;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+  .topbar .turn strong{font-size:15px}.topbar .brand .crown{font-size:22px}
+  #stocks{order:9;flex:1 0 100%;justify-content:space-between;border-top:1px solid #ac905e88;padding-top:3px}
+  #stocks span,#stores,#stocks em{font-size:13px;gap:3px}#stocks img{width:20px;height:20px}#stores{padding:3px 6px;min-height:30px}
+  #layers{top:6px;left:5px;padding:2px}#layers button{padding:4px 8px;font-size:13px}
+  .map-wrap .map-tools{right:5px;top:6px}.map-wrap .map-tools button{min-height:31px;width:37px;font-size:14px}
+  .map-wrap .map-caption{display:none}
+  #dock{width:100%;margin:0;border-radius:0;padding:3px 3px max(3px,env(safe-area-inset-bottom))}
+  #dock button{flex:1;font-size:13px;min-width:0;position:relative;display:flex;flex-direction:column;gap:0;min-height:52px;padding:0}
+  #dock button b{position:absolute;top:0;right:4px}#dock i{font-size:21px}
+  #choices{grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+  #decree{padding:14px;max-height:95dvh;overflow:auto}
+  #decree #choices button{display:grid;grid-template-columns:64px 1fr;text-align:left;padding:6px;gap:3px 7px;font-size:13px}
+  #choices strong{font-size:17px}#choices i{width:64px;grid-row:1/4}#choices span{border:none;padding:0}
+  #diplomacy[data-correspondence-ready].compact{width:98vw;margin:1dvh auto;height:98dvh;max-height:98dvh}
+  #diplomacy[data-correspondence-ready] #ruler-mark[data-face]:not([data-face=""]){width:56px;height:56px;flex-basis:56px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  body>main{flex-direction:row}main .side-panel{height:100%;width:43%}
+  #stocks{flex:1;order:0;border:none;padding:0}#stocks #order-count,.topbar .brand{display:none}#dock button{min-height:32px;flex-direction:row}#dock i{display:none}
+  body .topbar{min-height:40px}#layers{display:none}
+}

@@ -52,7 +52,7 @@ try {
     await page.locator('#resume').click();
     assert.equal(await page.locator('#turn').textContent(), 'Turn 1');
     assert.equal(await page.locator('#latest-events').isVisible(), false);
-    await page.locator('#chronicle-button').click();
+    await page.locator('#dock [data-board=chronicle]').click();
     assert.equal(await page.locator('#latest-events').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#chronicle-dialog').isVisible(), false);
@@ -60,8 +60,9 @@ try {
     assert.equal(await page.locator('#chat-notice').isVisible(), false);
     await page.locator('#map').focus(); await page.keyboard.press('ArrowRight'); await page.locator('#home').click();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const bounds=await page.locator('#map').boundingBox(), zoom=bounds.width<600?.85:1.25;
-    await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2+26*zoom);
+    const bounds=await page.locator('#map').boundingBox(), zoom=Math.min(bounds.width<600?2.45:3.6,Math.max(1.35,bounds.height/150));
+    const citySize=Math.min(111,57+(zoom-1)*23), badgeOffset=(citySize/2-17+23+3)*zoom;
+    await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2+badgeOffset);
     assert.match(await page.locator('#coordinates').textContent(), /5,6$/, 'clicking the lower edge of an army banner selects its real tile');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'viewport must not overflow horizontally');
     await page.locator('#map').focus(); await page.keyboard.press('ArrowDown');
@@ -70,7 +71,7 @@ try {
     await page.locator('#end-turn').click();
     await page.waitForFunction(()=>document.getElementById('turn').textContent==='Turn 2'&&!document.getElementById('end-turn').disabled);
     assert.ok(!(await page.locator('#panel').textContent()).includes('Farmstead underway'));
-    await page.locator('[data-tab="realm"]').click();
+    await page.locator('#dock [data-value=realm]').click();
     assert.equal(await page.locator('[data-rival-turn]').count(),5);
     await page.locator('[data-rival-turn="wintermere"] > summary').click();
     assert.match(await page.locator('[data-rival-turn="wintermere"]').textContent(),/Private priorities and unobserved orders require intelligence/);
@@ -79,7 +80,7 @@ try {
     assert.ok(firstRound.history[0].houses.find(h=>h.owner==='wintermere')?.actions.length, 'the canonical council still acts behind its private report');
     await page.locator('[data-goto="5,6"]').first().click();
     await page.locator('[data-recruit="levy"]').click(); assert.match(await page.locator('#panel').textContent(), /36 troops/);
-    await page.locator('[data-order]').first().click(); await page.locator('#map').focus(); await page.keyboard.press('ArrowDown'); await page.locator('#end-turn').click();
+    await page.locator('[data-order]').first().click(); await page.locator('#map').focus(); await page.keyboard.press('ArrowDown'); await page.locator('[data-board=commit]').click(); await page.locator('#end-turn').click();
     await page.waitForFunction(()=>document.getElementById('turn').textContent==='Turn 3'&&!document.getElementById('end-turn').disabled);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));
     assert.equal(saved.armies.find(a => a.owner === 'ashen').tile, '5,7');
@@ -96,7 +97,7 @@ try {
     assert.match(await page.locator('#messages').textContent(), /ratified/);
     await page.locator('[data-close="diplomacy"]').click(); await page.locator('[data-tab="ledger"]').click();
     assert.match(await page.locator('#panel').textContent(), /alliance/);
-    await page.locator('[data-dispatch="wintermere"]').click();
+    { await page.locator('#dock [data-board=people]').click(); await page.locator('[data-dispatch="wintermere"]').click(); }
     assert.equal(await page.locator('#diplomacy').evaluate(el => el.classList.contains('compact')),true);
     assert.match(await page.locator('#messages').textContent(),/ratified/);
     await page.locator('#chat-message').fill("I'll send you 20 food next turn."); await page.locator('#send-chat').click();
@@ -139,7 +140,7 @@ try {
     await page.locator('[data-recruit="knight"]').click();
     await page.locator('[data-formation]').first().selectOption('flanking');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).armies[0].formation),'flanking');
-    await page.locator('[data-tab="realm"]').click();
+    await page.locator('#dock [data-value=realm]').click();
     assert.equal(await page.locator('[data-trade-review]').count(),1);
     const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).kingdoms[0].resources);
     await page.locator('[data-trade-review]').click();
@@ -155,7 +156,7 @@ try {
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).tiles['6,6'].levels.farm),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const loaded=await page.locator('.catalog-art').first().evaluate(image=>image.complete&&image.naturalWidth>0);assert.equal(loaded,true);
-    await page.locator('[data-tab="realm"]').click();await page.locator('[data-goto="5,6"]').first().click();
+    await page.locator('#dock [data-value=realm]').click();await page.locator('[data-goto="5,6"]').first().click();
     await page.locator('.catalog-group').filter({has:page.locator('summary',{hasText:'Government'})}).locator('summary').click();
     assert.match(await page.locator('[data-build="city"]').textContent(),/Chartered City.*1 \/ 3 city upgrades/);
     await page.locator('[data-build="city"]').click();
@@ -274,7 +275,7 @@ try {
     });
     await page.goto(`${base}/game/iron-throne/index.html`);await page.locator('#resume').click();
     if(viewport.width>700){await page.locator('[data-tab="council"]').click();await page.locator('[data-talk="wintermere"]').click();}
-    else await page.locator('[data-dispatch="wintermere"]').click();
+    else { await page.locator('#dock [data-board=people]').click(); await page.locator('[data-dispatch="wintermere"]').click(); }
     await page.waitForFunction(()=>document.getElementById('chat-notice').textContent.includes('Missing from the running Worker'));
     assert.equal(await page.locator('#gemini-diagnostics').evaluate(el=>!el.hidden),false);
     await page.locator('#chat-message').fill('What would you need to support my claim?');await page.locator('#send-chat').click();
@@ -296,7 +297,7 @@ try {
     assert.equal(await page.locator('#gemini-diagnostics-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'diagnostics fit a mobile dialog');
     assert.equal(sessionCalls,1);assert.equal(modelCalls,0,'opening and copying use no requests');
     await page.locator('[data-close="gemini-diagnostics-dialog"]').click();await page.locator('[data-close="diplomacy"]').click();
-    configured=true;await page.locator('[data-dispatch="wintermere"]').click();
+    configured=true;{ await page.locator('#dock [data-board=people]').click(); await page.locator('[data-dispatch="wintermere"]').click(); }
     await page.waitForFunction(()=>document.getElementById('chat-notice').textContent.includes('Gemini ready'));
     await page.locator('#chat-message').fill('Name your terms.');await page.locator('#send-chat').click();
     await page.waitForFunction(()=>document.getElementById('send-chat').textContent==='Send envoy →');

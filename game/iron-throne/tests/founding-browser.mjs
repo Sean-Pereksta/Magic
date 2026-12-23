@@ -33,6 +33,7 @@ try{
   await page.locator('[data-found-city]').click();await page.waitForFunction(()=>document.getElementById('turn').textContent==='Turn 1');
   const founded=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));assert.equal(Object.values(founded.founding.houses).filter(h=>h.founded).length,6);assert.equal(founded.founding.houses.ashen.capital,site);
   const natural=s=>Object.values(s.tiles).map(t=>[t.id,t.terrain,t.resource,t.quality,t.river]);assert.deepEqual(natural(founded),natural(saved));
+  await page.locator('[data-board=army]').first().click();await page.locator('[data-jump=muster]').click();
   await page.locator('[data-recruit="levy"]').click();assert.match(await page.locator('#panel').textContent(),/36 troops/);
   await page.locator('#end-turn').click();await page.waitForFunction(()=>document.getElementById('turn').textContent==='Turn 2'&&!document.getElementById('end-turn').disabled);
   await page.reload();await page.locator('#resume').click();await page.locator('#welcome').waitFor({state:'hidden'});assert.equal(await page.locator('#turn').textContent(),'Turn 2');

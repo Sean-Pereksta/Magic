@@ -484,7 +484,20 @@ export function endTurn(s,onProgress=()=>{}) {
 }
 export function retrieveMemories(s, rulerId, message, actorHouseId = PLAYER) {
   const words = new Set(message.toLowerCase().split(/\W+/).filter(w => w.length > 3));
-  return kingdom(s, rulerId).memories.filter(m=>!m.subject||m.subject===actorHouseId).map(m => ({ ...m, score: .5 * Math.exp(-(s.turn - m.turn) / 20) + .3 * m.importance / 10 + .2 * m.text.toLowerCase().split(/\W+/).filter(w => words.has(w)).length })).sort((a, b) => b.score - a.score).slice(0, 5).map(m => `Turn ${m.turn}: ${m.text}`);
+  const house=kingdom(s,rulerId),current=house.relations[actorHouseId];
+  const weight=m=>{
+    const matches=new Set(m.text.toLowerCase().split(/\W+/).filter(w=>words.has(w)));
+    const lasting=['promise-broken','promise-fulfilled','war','marriage','relief'].includes(m.kind);
+    return .5*Math.exp(-(s.turn-m.turn)/20)+.3*m.importance/10+.2*matches.size+(lasting ? .25 : 0);
+  };
+  return house.memories.filter(m=>!m.subject||m.subject===actorHouseId)
+    .map(m=>({m,score:weight(m)})).sort((a,b)=>b.score-a.score||b.m.turn-a.m.turn)
+    .slice(0,5).map(({m})=>{
+      const then=m.subject===actorHouseId&&m.verified&&m.standing;
+      const detail=then&&current?' ['+(then.atWar?'at war':then.allied?'allied':'unaligned')+
+        ' then, trust '+then.trust+' then / '+Math.round(current.trust)+' now, opinion '+then.opinion+' then / '+Math.round(current.opinion)+' now]':'';
+      return 'Turn '+m.turn+detail+': '+m.text;
+    });
 }
 export const negotiationKey=(rulerId,raw)=>`${rulerId}:${JSON.stringify(validateIntent(raw))}`;
 export function disclosedDeal(s,rulerId,raw,actorHouseId=PLAYER) {
@@ -571,7 +584,7 @@ export function makeContext(s, rulerId, message, { proposal = null, event = null
   const context = {
     turn: s.turn, rulerId, actorHouseId, targetHouseId: rulerId, message: message.slice(0, 600),
     history: window.history,
-    memories: [...window.historical,...retrieveMemories(s, rulerId, message, actorHouseId).map(m => m.slice(0, 500))].slice(0,5), summary: (k.relationshipSummaries?.[actorHouseId] || k.memorySummary).slice(0, 900),
+    memories: [...window.historical,...retrieveMemories(s, rulerId, dispatch ? dispatch.text : message, actorHouseId).map(m => m.slice(0, 500))].slice(0,5), summary: (k.relationshipSummaries?.[actorHouseId] || k.memorySummary).slice(0, 900),
     world: {
       conversationMode:dispatch?'ai-initiated-dispatch':'player-message',
       ...(commerce?{tradeDiscussion:{phase:commerce.phase,verdict:commerce.verdict}}:{}),

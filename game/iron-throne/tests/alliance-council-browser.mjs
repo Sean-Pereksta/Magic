@@ -52,7 +52,7 @@ try {
       return r.fulfill({json:{responses:[{speakerHouseId:speaker,message:decision?.reason||'Put the terms before me. I will consider joining the campaign.',...(!decision?{requestedIntent:{type:'JOINT_WAR',targetId:'vesper'}}:{})}]}});
     });
     await page.goto(`${base}/game/iron-throne/index.html`);await page.locator('#resume').click();
-    await page.locator('[data-alliance]').first().click();
+    await page.locator('#dock [data-board=people]').click();await page.locator('[data-alliance]').first().click();
     await page.waitForFunction(()=>document.getElementById('ai-status').textContent==='Gemini council connected');
     assert.equal(await page.locator('#alliance-council').isVisible(),true);
     assert.equal(await page.locator('.alliance-members>span').count(),3);
@@ -76,7 +76,7 @@ try {
     await page.locator('.treaty-drawer-close').click();
     assert.equal(await page.locator('#diplomacy').isVisible(),false);assert.equal(await page.locator('#alliance-council').isVisible(),true);
     await page.locator('#alliance-council .close').click();
-    await page.locator('[data-dispatch="wintermere"]').click();assert.equal(await page.locator('#chat-form').isVisible(),true);
+    await page.locator('#dock [data-board=people]').click();await page.locator('[data-dispatch="wintermere"]').click();assert.equal(await page.locator('#chat-form').isVisible(),true);
     assert.match(await page.locator('#messages .dispatch-divider').textContent(),/NEW DISPATCH · TURN 1.*Border Concern/);
     assert.match(await page.locator('#messages .relationship-notice').textContent(),/WARINESS \+9 \/ FEAR \+21/);
     assert.deepEqual(errors,[]);console.log(`Council and requested Treaty Desk flow passed at ${viewport.width}px`);
