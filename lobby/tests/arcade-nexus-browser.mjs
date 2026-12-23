@@ -238,8 +238,10 @@ try{
     const titleOrder=await page.locator('#singleGameGrid .game-name').allTextContents();
     check('alphabetical sort orders the complete collection',titleOrder.length>50&&titleOrder.every((value,index)=>!index||titleOrder[index-1].localeCompare(value)<=0));
     await page.locator('#gameSearch').fill('Village');
-    await page.locator('#singleGameGrid [data-game-key="village"] [data-game-action="single"]').click();
-    check('account-required solo game retains its gate',await page.locator('#accountGateModal').isVisible());await closeModal(page);
+    check('retired Village is absent from search',await page.locator('#singleGameGrid [data-game-key="village"]').count()===0);
+    await page.locator('#gameSearch').fill('Quip Clash');
+    await page.locator('#singleGameGrid [data-game-key="quipclash"] [data-game-action="lobby"]').click();
+    check('Quip Clash retains its guest account gate',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await navigation(page,'discover');
     await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .cnm-find-lobby').click();
     check('find lobby sets correct game/open filters',await page.locator('#lobbyGameFilter').inputValue()==='ironthrone'&&await page.locator('#lobbySlotFilter').inputValue()==='open');
