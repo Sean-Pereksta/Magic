@@ -201,7 +201,7 @@ export class DiplomacyClient {
     const key = JSON.stringify(context);
     // Respect Retry-After for this message only. A failed ruler must not hold
     // other council speakers or unrelated private/general conversations.
-    const retryKey=JSON.stringify([state.seed,context.turn,options.actorHouseId||context.actorHouseId||'ashen',options.councilId||null,general||rulerId,options.speaker||null,options.formalDecision?.proposalId||null,options.diagnosticOnly?'connection-test':message]);
+    const retryKey=JSON.stringify([state.seed,context.turn,options.actorHouseId||context.actorHouseId||'ashen',options.councilId||null,general||rulerId,options.speaker||null,options.formalDecision?.proposalId||null,options.storyId||options.event?.storyId||null,options.event?.reason||null,options.diagnosticOnly?'connection-test':message]);
     const previous=this.retryFailures.get(retryKey);
     if(previous?.retryAt>this.now()){
       requestDiagnostic=previous;this.lastDiagnostic=previous;

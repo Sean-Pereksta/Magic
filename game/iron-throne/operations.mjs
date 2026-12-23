@@ -1,5 +1,6 @@
 import { OBJECTIVE_TYPES, offensiveObjective } from './strategic-locations.mjs';
 import { emotionalEvent } from './emotions.mjs';
+import { recordPledgeStory } from './stories.mjs';
 import { planningView } from './ai-knowledge.mjs';
 import { alive, armiesOf, atWar, canAfford, canEnter, declareWar, distance, findPath, kingdom, orderArmy, pay, relation, settlements, sizeOf, treaty } from './core.mjs';
 import { isAiHouse } from './house-control.mjs';
@@ -138,7 +139,10 @@ function closeOperation(s,o,status,reason) {
   }
   // A changed objective releases unbroken tasks; abandonment never erases a
   // recorded breach. Deadlines are settled by the shared pledge verifier.
-  for(const p of pendingPledges(s,o))if(!p.breached && !p.delivered && s.turn<=p.deadline)p.status='released';
+  for(const p of pendingPledges(s,o))if(!p.breached && !p.delivered && s.turn<=p.deadline){
+    p.status='released';
+    recordPledgeStory(s,p);
+  }
 }
 export function operationProgress(s,o,p) {
   if(s.knowledgeView&&p.reportedProgress)return p.reportedProgress;

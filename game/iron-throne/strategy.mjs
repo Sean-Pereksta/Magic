@@ -1,4 +1,5 @@
 import { economicNeeds } from './trade-economy.mjs';
+import { castProfile } from './cast.mjs';
 import { premiumExpansionScore, premiumObjectives } from './ambition-ai.mjs';
 import { chooseRoyalDecree, openingActive, openingEnabled } from './opening.mjs';
 import { prepareNavalEconomy, directNavalForces, navalInvasionReady } from './naval-ai.mjs';
@@ -121,6 +122,25 @@ function canSpend(k, c, cost, essential = false) {
   return canAfford(k, cost) && Object.entries(cost).every(([r, n]) =>
     k.resources[r] - n >= (essential && r === 'gold' ? 0 : c.reserves[r]));
 }
+
+// Preferences break close decisions among viable plans. They never create
+// orders, override a threatened settlement, or alter the Classic AI.
+const courtPriorities = {
+  envoy:      { decree: 'influence',    builds: ['envoyOffice', 'chancery', 'tradeOutpost'] },
+  conqueror:  { decree: 'mobilization', builds: ['town', 'siegeWorks', 'armory'] },
+  steward:    { decree: 'prosperity',   builds: ['farm', 'storehouse', 'lumber'] },
+  marshal:    { decree: 'mobilization', builds: ['barracks', 'stable', 'range'] },
+  builder:    { decree: 'prosperity',   builds: ['quarry', 'workshop', 'wall'] },
+  warden:     { decree: 'influence',    builds: ['watchtower', 'wall', 'range'] },
+  merchant:   { decree: 'prosperity',   builds: ['market', 'tradeOutpost', 'harbor'] },
+  admiral:    { decree: 'mobilization', builds: ['harbor', 'lumber', 'tradeOutpost'] },
+  spymaster:  { decree: 'influence',    builds: ['intelligenceOffice', 'watchtower', 'envoyOffice'] }
+};
+function courtPriority(s, owner) {
+  if (s.cast?.mode !== 'changing') return null;
+  const ruler = castProfile(owner, s.cast.byHouse[owner]);
+  return ruler?.portraitIndex ? courtPriorities[ruler.role] : null;
+}
 export function chooseAIOpeningDecree(s, owner) {
   const k=kingdom(s,owner);
   if(!k||!openingEnabled(s,owner)||!openingActive(s,owner)||k.opening.decree)return null;
@@ -133,6 +153,8 @@ export function chooseAIOpeningDecree(s, owner) {
   const scores={prosperity:30+(crisis?18:0)+k.greed*12+(objectives.length?4:0),
     mobilization:k.aggression*44+k.ambition*12+(security?30:0)+(contested?12:0),
     influence:k.honor*24+(tradeOpportunity?20:0)+(wary?12:0)+(k.paranoia>.7?6:0)};
+  const priority = courtPriority(s, owner);
+  if (priority && !crisis && !security) scores[priority.decree] += 18;
   const decree=Object.keys(scores).sort((a,b)=>scores[b]-scores[a]||a.localeCompare(b))[0];
   return chooseRoyalDecree(s,owner,decree).ok?decree:null;
 }
@@ -173,6 +195,10 @@ function buildingCandidates(s, k, c) {
     storehouse: RESOURCES.some(r => r !== 'gold' && k.resources[r] > 540) && totalLevel('storehouse') < c.towns.length ? 28 : 0,
     town: !c.crisis && !c.threats.length && k.population >= (opening?45:strategic?50:70) && c.towns.length + pending('town') < settlementAmbition(s,k,c) ? 60 + k.ambition * 15 + (difficulty(s).expansion-1)*55 + (grow?28:0) : 0
   };
+  const priority = courtPriority(s, k.id);
+  if (priority && !c.crisis && !c.threats.length) {
+    for (const type of priority.builds) if (weights[type] > 0) weights[type] += 16;
+  }
   for(const p of plans) if(p.building && weights[p.building]>0) weights[p.building]+=35;
   const defensePledge = c.pledges.find(p => ['BUILD_DEFENSES','PLEDGE_BUILD'].includes(p.intent.type));
   const candidates = [];

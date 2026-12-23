@@ -1,6 +1,7 @@
 import { difficultyOptions } from './difficulty.mjs';
 import { showTurnProgress } from './turn-progress.mjs';
 import { mapOptions, MAP_PROFILES } from './map-profiles.mjs';
+import { seededRuler } from './cast.mjs';
 import {HOUSES} from './data.mjs';
 import {alive,treaty} from './core.mjs';
 import {present,seatFor,millis,GRACE_MS} from './multiplayer-rounds.mjs';
@@ -28,7 +29,7 @@ export class MultiplayerUI {
     });
     this.dialog.addEventListener('submit',e=>{
       if(e.target.id!=='online-settings')return;e.preventDefault();const f=new FormData(e.target);
-      run(()=>network.setup('configure',{seed:Number(f.get('seed')),preset:f.get('preset'),timerSeconds:Number(f.get('timerSeconds')),absent:f.get('absent'),difficulty:f.get('difficulty')}));
+      run(()=>network.setup('configure',{seed:Number(f.get('seed')),preset:f.get('preset'),timerSeconds:Number(f.get('timerSeconds')),absent:f.get('absent'),difficulty:f.get('difficulty'),castMode:f.get('castMode')}));
     });
     this.bar.addEventListener('click',e=>{
       const b=e.target.closest('[data-takeover]');if(!b)return;
@@ -47,7 +48,13 @@ export class MultiplayerUI {
     const actor=seatFor(meta,uid),host=meta.hostUid===uid,now=this.network.now(),setup=meta.phase==='setup';
     const statusFor=id=>{
       const seat=meta.seats[id];
-      if(seat.kind==='open')return 'Open';if(seat.kind==='ai')return 'AI';
+      if (seat.kind === 'open' || seat.kind === 'ai') {
+        const ruler = setup
+          ? seededRuler(meta.options.seed, id, meta.options.castMode).ruler
+          : state?.kingdoms.find(k => k.id === id)?.ruler;
+        if (seat.kind === 'open') return 'Open · ' + ruler + ' if unclaimed';
+        return ruler ? 'AI · ' + ruler : 'AI';
+      }
       if(meta.phase==='founding')return `${seat.name} · ${state?.founding?.houses[id]?.founded?'Capital founded':'Choosing a home'}`;
       if(state&&!alive(state,id))return `${seat.name} · House fallen`;
       return `${seat.name} · ${seat.substitute?'AI substitute':present(presence[seat.uid],now)?meta.activeHouse===id?'Active turn':'Waiting':'Disconnected'}`;
@@ -55,7 +62,7 @@ export class MultiplayerUI {
     if(setup){
       if(!this.dialog.open)this.dialog.showModal();
       document.getElementById('online-lobby-status').textContent=online?'Choose an open House. The host begins the campaign when everyone is seated.':'RECONNECTING… Your House remains reserved.';
-      const signature=JSON.stringify([meta.seats,meta.hostUid,uid]);
+      const signature=JSON.stringify([meta.seats,meta.hostUid,uid,meta.options.seed,meta.options.castMode]);
       if(signature!==this.seatSignature){
         this.seatSignature=signature;
         document.getElementById('online-seats').innerHTML=HOUSES.map(h=>{const seat=meta.seats[h.id];return `<article class="house-card" style="--house:${h.color}"><span class="house-sigil">${h.sigil}</span><h3>${esc(h.name)}</h3><p>${esc(statusFor(h.id))}</p><button data-claim="${h.id}" ${seat.kind==='ai'||seat.uid&&seat.uid!==uid?'disabled':''}>${seat.uid===uid?'Your House':'Claim House'}</button>${host&&!seat.uid?`<button data-seat="${h.id}" data-kind="${seat.kind==='ai'?'open':'ai'}">${seat.kind==='ai'?'Open to humans':'Assign AI'}</button>`:''}</article>`;}).join('');
@@ -64,7 +71,7 @@ export class MultiplayerUI {
       if(optSig!==this.optionSignature){
         this.optionSignature=optSig;
         const o=meta.options;
-        document.getElementById('online-options').innerHTML=host?`<form id="online-settings"><div class="form-row"><label>World<select name="preset">${mapOptions(o.preset)}</select></label><label>Map seed<input name="seed" type="number" min="1" max="4294967295" value="${o.seed}" required></label></div><div class="form-row"><label>AI difficulty<select name="difficulty">${difficultyOptions(o.difficulty)}</select></label><label>House turn timer<select name="timerSeconds">${[0,120,300,600].map(n=>`<option value="${n}" ${o.timerSeconds===n?'selected':''}>${n?n/60+' minutes':'No timer'}</option>`).join('')}</select></label><label>Absent rulers<select name="absent"><option value="hold" ${o.absent==='hold'?'selected':''}>Hold remaining orders</option><option value="ai" ${o.absent==='ai'?'selected':''}>Temporary AI substitute</option></select></label></div><button>Save campaign options</button></form>`:`<p>Map seed ${o.seed} · ${o.preset} · ${o.timerSeconds?o.timerSeconds/60+' minute turns':'No timer'}</p>`;
+        document.getElementById('online-options').innerHTML=host?`<form id="online-settings"><div class="form-row"><label>World<select name="preset">${mapOptions(o.preset)}</select></label><label>Map seed<input name="seed" type="number" min="1" max="4294967295" value="${o.seed}" required></label></div><div class="form-row"><label>Rulers<select name="castMode"><option value="classic">Classic</option><option value="changing" ${o.castMode==="changing"?"selected":""}>Changing Courts</option></select></label><label>AI difficulty<select name="difficulty">${difficultyOptions(o.difficulty)}</select></label><label>House turn timer<select name="timerSeconds">${[0,120,300,600].map(n=>`<option value="${n}" ${o.timerSeconds===n?'selected':''}>${n?n/60+' minutes':'No timer'}</option>`).join('')}</select></label><label>Absent rulers<select name="absent"><option value="hold" ${o.absent==='hold'?'selected':''}>Hold remaining orders</option><option value="ai" ${o.absent==='ai'?'selected':''}>Temporary AI substitute</option></select></label></div><button>Save campaign options</button></form>`:`<p>${o.castMode==="changing"?"Changing Courts":"Classic rulers"} · Map seed ${o.seed} · ${o.preset} · ${o.timerSeconds?o.timerSeconds/60+' minute turns':'No timer'}</p>`;
       }
       document.getElementById('online-start').hidden=!host;
       document.getElementById('online-start').disabled=!actor||!online;

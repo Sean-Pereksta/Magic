@@ -3,8 +3,9 @@ import { vassalBond } from './vassal-role.mjs';
 import { worstWarPosition, qualitativeWarPosition } from './war-desperation.mjs';
 import { alive, atWar, kingdom, relation, treaty } from './core.mjs';
 import { knowledgeView } from './fog.mjs';
-import { isAiHouse, humanControlledHouseIds, court } from './house-control.mjs';
-import { appendConversation, diplomaticCapacity, borderThreat } from './living.mjs';
+import { isAiHouse, isHumanHouse, humanControlledHouseIds, court } from './house-control.mjs';
+import { diplomaticCapacity, borderThreat } from './living.mjs';
+import { deliverCourtInitiative } from './initiative.mjs';
 import { validateIntent, describeIntent } from './diplomacy.mjs';
 import { councilParticipants, councilActive, ownCouncil, appendCouncil, councilDiagnostic } from './council-state.mjs';
 import { expireFollowups, grantFollowup, topicIntent } from './proposal-followup.mjs';
@@ -45,7 +46,8 @@ export function councilFacts(s, c) {
     const wars = s.kingdoms.filter(o => atWar(s,id,o.id)).map(o => o.id);
     const frontierThreats = wars.filter(enemy => borderThreat(own,id,enemy).score >= 12);
     const committed = s.pledges.some(p => p.debtor === id && ongoing(p) && ['JOINT_WAR','DEFEND','POSITION','BUILD_DEFENSES','PLEDGE_WAR','PLEDGE_ATTACK','PLEDGE_DEFEND'].includes(p.intent.type)) || s.cooperation?.operations.some(o => ['Preparing','Executing'].includes(o.status) && o.participants.some(p => p.house === id && p.status === 'accepted'));
-    return {id,name:k.name,ruler:k.ruler,ai:isAiHouse(s,id),personality:{honor:k.honor,aggression:k.aggression,ambition:k.ambition,greed:k.greed,paranoia:k.paranoia},wars,frontierThreats,
+    return {id,name:k.name,ruler:k.ruler,ai:isAiHouse(s,id),...(s.cast?.byHouse?.[id]?{characterId:s.cast.byHouse[id]}:{}),
+      personality:{honor:k.honor,aggression:k.aggression,ambition:k.ambition,greed:k.greed,paranoia:k.paranoia},wars,frontierThreats,
       warPositions:wars.map(enemy=>({enemy,...qualitativeWarPosition(s,id,enemy)})),
       concern:worstWarPosition(s,id)?.score>=55?'war survival':frontierThreats.length?'frontier threatened':k.resources.food < 20?'food shortage':committed?'forces committed elsewhere':'available to discuss support'};
   });
@@ -54,9 +56,10 @@ export function councilFacts(s, c) {
     family:(s.royalBonds?.marriages||[]).filter(m => m.parties.every(id => c.participants.includes(id))).map(m => ({parties:m.parties,status:m.status})).slice(-6),
     commitments:s.pledges.filter(p => c.participants.every(id => [p.debtor,p.creditor].includes(id)) ||
       p.operationId && s.cooperation?.operations.some(o => o.id === p.operationId && c.participants.every(id => o.participants.some(p => p.house === id && p.status === 'accepted'))))
-      .slice(-8).map(p => ({debtor:p.debtor,creditor:p.creditor,type:p.intent.type,status:p.status,deadline:p.deadline})),
+      .slice(-8).map(p => ({id:p.id,debtor:p.debtor,creditor:p.creditor,type:p.intent.type,status:p.status,deadline:p.deadline,
+        ...(p.repair?{repairStatus:p.repair.status}:{})})),
     operations:(s.cooperation?.operations||[]).filter(o => c.participants.every(id => o.participants.some(p => p.house === id && p.status === 'accepted'))).slice(-3)
-      .map(o => ({name:o.name,status:o.status,targetTile:o.targetTile,targetHouse:o.targetHouse??o.target,objectiveType:o.objectiveType||'attack',attackStart:o.attackStart,attackEnd:o.attackEnd,roles:o.participants.filter(p => p.status === 'accepted').map(p => ({house:p.house,role:p.role}))})),
+      .map(o => ({id:o.id,name:o.name,status:o.status,targetTile:o.targetTile,targetHouse:o.targetHouse??o.target,objectiveType:o.objectiveType||'attack',attackStart:o.attackStart,attackEnd:o.attackEnd,roles:o.participants.filter(p => p.status === 'accepted').map(p => ({house:p.house,role:p.role}))})),
     events:events.map(e => ({turn:e.turn,attacker:e.attacker,defender:e.defender,winner:e.winner,action:e.action})),
     observedForces:s.armies.filter(a => views.every(v => v.armies.some(x => x.id === a.id))).slice(0,12).map(a => ({owner:a.owner,tile:a.tile})),
     locations:visibleTiles.filter(t => t.building).slice(0,16).map(t => ({id:t.id,owner:t.owner,building:t.building,name:t.name})),
@@ -105,8 +108,11 @@ export function validateCouncilResponse(raw, participants, aiIds = participants)
 }
 
 export function scriptedCouncil(s,c,actor,message,location=null,speakerHouseId=null) {
+  return councilReplies(s,c,actor,message,location,speakerHouseId,councilFacts(s,c));
+}
+function councilReplies(s,c,actor,message,location,speakerHouseId,facts) {
   location=normalizeLocation(s,location)||c.messages.findLast(m=>m.speakerHouseId===actor&&m.message===message&&m.turn===s.turn)?.location||null;
-  const facts = councilFacts(s,c), intent = location?(['defend','hold','reinforce','rally','flank','move'].includes(location.objectiveType)?validateIntent({type:'POSITION',targetId:location.targetTile}):null):topicIntent(s,message), responses = [];
+  const intent = location?(['defend','hold','reinforce','rally','flank','move'].includes(location.objectiveType)?validateIntent({type:'POSITION',targetId:location.targetTile}):null):topicIntent(s,message), responses = [];
   if (!facts) return {responses};
   const eligible = facts.participants.filter(p => p.ai && p.id !== actor);
   const rel = (a,b) => { const row = facts.relationships.find(r => r[0] === a && r[1] === b); return Object.fromEntries(relationFields.map((f,i) => [f,row?.[i+2] || 0])); };
@@ -251,52 +257,92 @@ export function sendCouncilMessage(s,actor,id,message,response=null,location=nul
   const start=beginCouncilMessage(s,actor,id,message,location);return start.ok?finishCouncilMessage(s,actor,start,message,response):start;
 }
 
+// Score every possible opening using only the facts available to this council.
+// An unresolved event stays in the record, but it does not start a new debate
+// every five rounds. An altered deadline, opponent or objective creates a new key.
+function chooseOpening(s,c,facts,speakers) {
+  const candidates=[];
+  const operation=facts.operations.find(o=>o.status==='Preparing' && o.attackStart>=s.turn && o.attackStart<=s.turn+1);
+  for (const p of speakers) {
+    const previous=c.messages.findLast(m=>m.speakerHouseId===p.id);
+    const silence=previous ? Math.min(6,s.turn-previous.turn) : 6;
+    const {honor,paranoia,ambition,aggression}=p.personality;
+    function add(key,priority,text,extra={}) {
+      if (!Object.hasOwn(c.topics,key)) candidates.push({key,speaker:p.id,score:priority+silence,text,...extra});
+    }
+    if (p.concern==='war survival') add(`survival:${p.id}:${p.wars.join(',')}`,110+paranoia*5,
+      'Our losses threaten the survival of my realm. I ask this council for immediate defense and relief.');
+    const loss=facts.events.findLast(e=>s.turn-e.turn<=1 && [e.attacker,e.defender].includes(p.id) && e.winner && e.winner!==p.id);
+    if (loss) add(`loss:${loss.turn}:${p.id}`,88+paranoia*6,
+      `We suffered a defeat on turn ${loss.turn}. Where can our remaining strength hold?`);
+    if (p.concern==='frontier threatened') add(`frontier:${p.id}:${p.frontierThreats.join(',')}`,84+paranoia*7,
+      `We see ${p.frontierThreats.map(id=>name(s,id)).join(' and ')} forces near ${name(s,p.id)} territory. Who can help defend our frontier?`);
+    const broken=facts.commitments.findLast(o=>o.creditor===p.id && o.status==='broken' &&
+      !['agreed','settled','forgiven'].includes(o.repairStatus) && s.turn-o.deadline<=3);
+    if (broken) add(`promise:${broken.id}:${broken.deadline}`,70+honor*12,
+      `${name(s,broken.debtor)}, our agreement due on turn ${broken.deadline} went unfulfilled. How will you make amends?`,
+      {respondent:broken.debtor,storyId:`pledge:${broken.id}`});
+    if (p.concern==='food shortage') add(`food:${p.id}`,76+paranoia*6,
+      'My realm is short of food. Can we arrange relief before our armies are forced to stand down?');
+    const hostile=facts.relationships.find(r=>r[0]===p.id && (r[6]>=45 || r[3]<-25));
+    if (hostile) add(`friction:${p.id}:${hostile[1]}`,45+paranoia*8,
+      `We cannot coordinate while these grievances with ${name(s,hostile[1])} remain. I want assurances before our next campaign.`, {respondent:hostile[1]});
+    const opening=facts.locations.find(t=>t.owner && p.wars.includes(t.owner) && !c.participants.includes(t.owner));
+    if (opening) add(`opening:${p.id}:${opening.id}:${opening.owner}`,40+aggression*10,
+      `Our scouts can see ${opening.name||opening.id}. Shall we discuss a coordinated advance?`, {location:{objectiveType:'attack',targetTile:opening.id}});
+    if (operation) {
+      const threatened=['war survival','frontier threatened','food shortage'].includes(p.concern);
+      const role=operation.roles.find(r=>r.house===p.id)?.role;
+      const opening=threatened
+        ? `My ${role||'assigned'} duties in ${operation.name} may be at risk. Can we agree on a reserve before turn ${operation.attackStart}?`
+        : `${operation.name} starts on turn ${operation.attackStart}. Can each banner still carry out its part?`;
+      add(`operation:${operation.id}:${operation.attackStart}`,92+ambition*5+(threatened?9:0),opening,
+        {location:normalizeLocation(s,operation),operationId:operation.id,attackStart:operation.attackStart});
+    }
+    const expiry=treaty(s,c.host,p.id,'alliance');
+    if (expiry && expiry.expires-s.turn<=2) add(`expiry:${p.id}:${expiry.expires}`,60+honor*8,
+      `Our alliance ends on turn ${expiry.expires}. Shall we renew it?`,{allianceExpiry:expiry.expires});
+  }
+  return candidates.sort((a,b)=>b.score-a.score || a.key.localeCompare(b.key) || a.speaker.localeCompare(b.speaker))[0];
+}
+
 export function initiateCouncilDiscussions(s) {
   s.councilInitiationTurns ||= {};
   for (const host of humanControlledHouseIds(s).filter(id=>alive(s,id))) {
     const c = ownCouncil(s,host,true); if (!c || c.initiatedTurn===s.turn || c.participants.some(id=>s.councilInitiationTurns[id]===s.turn)) continue;
-    const facts=councilFacts(s,c); let topic;
-    for (const p of facts.participants.filter(p=>p.ai)) {
-      const loss=facts.events.find(e=>s.turn-e.turn<=1&&[e.attacker,e.defender].includes(p.id)&&e.winner!==p.id);
-      const broken=facts.commitments.find(o=>o.creditor===p.id&&o.status==='broken');
-      const expiry=s.treaties.find(t=>t.type==='alliance'&&t.parties.includes(host)&&t.parties.includes(p.id)&&t.expires-s.turn<=2);
-      const opening=facts.locations.find(t=>t.owner&&p.wars.includes(t.owner)&&!facts.observedForces.some(a=>a.owner===t.owner&&a.tile===t.id));
-      const operation=facts.operations.find(o=>o.status==='Preparing'&&o.attackStart<=s.turn+1);
-      const hostile=facts.relationships.find(r=>r[0]===p.id&&(r[6]>=45||r[3]<-25));
-      const options=[
-        p.concern==='war survival'&&{key:`survival:${p.id}`,text:'Our losses threaten the survival of my realm. I ask this council for immediate defense and relief.'},
-        loss&&{key:`loss:${loss.turn}:${p.id}`,text:'Our recent defeat cannot be ignored. We need to agree where our remaining strength can hold.'},
-        p.concern==='frontier threatened'&&{key:`frontier:${p.id}`,text:`${p.frontierThreats.map(id=>name(s,id)).join(' and ')} armies are approaching ${name(s,p.id)} territory. Who can help defend our frontier while the rest hold their ground?`},
-        broken&&{key:`promise:${p.id}:${broken.deadline}`,text:`${name(s,broken.debtor)}, the promised support did not come. This council must address that before asking for more.`},
-        p.concern==='food shortage'&&{key:`food:${p.id}`,text:'My realm is short of food. Can we arrange relief before our armies are forced to stand down?'},
-        hostile&&{key:`friction:${p.id}:${hostile[1]}`,text:`We cannot coordinate while these grievances with ${name(s,hostile[1])} remain. I want assurances before our next campaign.`},
-        opening&&{key:`opening:${p.id}:${opening.id}`,text:`Our scouts can see ${opening.name||opening.id} without a defending host. Shall we discuss a coordinated advance before that changes?`},
-        operation&&{key:`operation:${operation.name}`,text:`Our agreed offensive, ${operation.name}, is nearly due. Are the participating banners ready to honor their roles?`},
-        expiry&&{key:`expiry:${p.id}:${expiry.expires}`,text:'Our alliance parchment is nearing its end. Let us discuss whether the common cause should continue.'}
-      ].filter(Boolean);
-      topic=options.find(o=>c.topics[o.key]===undefined||s.turn-c.topics[o.key]>=5);
-      if(topic){topic.speaker=p.id;break;}
-    }
+    const facts=councilFacts(s,c);
+    const speakers=facts.participants.filter(p=>p.ai && !isHumanHouse(s,p.id));
+    const topic=chooseOpening(s,c,facts,speakers);
     if (!topic) continue;
-    for (const id of c.participants) {expireFollowups(s,id,c.id);if(!isAiHouse(s,id))s.councilInitiationTurns[id]=s.turn;}
-    appendCouncil(s,c,topic.speaker,topic.text,{initiated:true,source:'scripted',reason:topic.key.split(':')[0]});c.initiatedTurn=s.turn;c.topics[topic.key]=s.turn;
+    for (const id of c.participants) {expireFollowups(s,id,c.id);if(isHumanHouse(s,id))s.councilInitiationTurns[id]=s.turn;}
+    appendCouncil(s,c,topic.speaker,topic.text,{initiated:true,anchored:true,source:'scripted',reason:topic.key.split(':')[0],
+      ...(topic.operationId?{operationId:topic.operationId,attackStart:topic.attackStart}:{}),
+      ...(topic.allianceExpiry?{allianceExpiry:topic.allianceExpiry}:{}),
+      ...(topic.location?{location:topic.location}:{}),...(topic.storyId?{storyId:topic.storyId}:{})});
+    c.initiatedTurn=s.turn;c.topics[topic.key]=s.turn;
     c.topics=Object.fromEntries(Object.entries(c.topics).sort((a,b)=>b[1]-a[1]).slice(0,20));
-    const answer=scriptedCouncil(s,c,topic.speaker,topic.text).responses.find(r=>r.speakerHouseId!==topic.speaker);
-    if(answer)appendCouncil(s,c,answer.speakerHouseId,answer.message,{source:'scripted'});
+    // Give an affected or dissenting ruler the floor, even if they appear last
+    // in the participant list. Reuse the same audience-filtered observations.
+    const other=speakers.filter(p=>p.id!==topic.speaker);
+    const respondent=other.find(p=>p.id===topic.respondent) ||
+      other.find(p=>facts.relationships.some(r=>r[0]===p.id && r[1]===topic.speaker && (r[6]>=45 || r[3]<-25))) ||
+      other.find(p=>['food shortage','frontier threatened','war survival'].includes(p.concern)) || other[0];
+    if (!respondent) continue;
+    const answer=councilReplies(s,c,topic.speaker,topic.text,topic.location,respondent.id,facts).responses[0];
+    if(answer)appendCouncil(s,c,answer.speakerHouseId,answer.message,{source:'scripted',anchorMessageId:c.sequence});
   }
 }
 
-export function allianceRenewalOutreach(s, expired) {
+export function allianceRenewalOutreach(s, expired, routine=null) {
   for (const t of expired) for (const actor of t.parties.filter(id=>humanControlledHouseIds(s).includes(id))) {
     const ruler=t.parties.find(id=>id!==actor),r=relation(s,ruler,actor);
-    if (!isAiHouse(s,ruler)||!alive(s,ruler)||!alive(s,actor)||atWar(s,actor,ruler)||treaty(s,actor,ruler,'alliance')||
+    if (isHumanHouse(s,ruler)||!alive(s,ruler)||!alive(s,actor)||atWar(s,actor,ruler)||treaty(s,actor,ruler,'alliance')||
       r.trust<55||r.opinion<50||r.reliability<65||r.grievance>15) continue;
-    r.contacts ||= {};
-    if (r.contacts.allianceRenewal === t.expires) continue;
-    r.contacts.allianceRenewal=t.expires;
-    const intent=validateIntent({type:'ALLIANCE',duration:10});
-    appendConversation(s,ruler,'ruler','Our formal pact has ended, but our banners have served one another well. Shall we renew our alliance? You may accept these terms, suggest changes, or let the parchment rest.',{actorHouseId:actor,unread:true,kind:'alliance-renewal',proposal:intent});
-    const offers=court(s,actor).offers;offers[ruler]=[intent,...(offers[ruler]||[]).filter(i=>i.type!=='ALLIANCE')].slice(0,4);
+    const candidate={ruler,actor,key:'alliance-renewal',priority:72,cooldown:1,
+      text:`Our pact ended on turn ${t.expires}. Our banners served one another well. Shall we renew for ten turns?`,
+      proposal:validateIntent({type:'ALLIANCE',duration:10})};
+    if (routine) routine.push(candidate);
+    else deliverCourtInitiative(s,actor,candidate);
   }
 }
 

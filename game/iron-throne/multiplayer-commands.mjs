@@ -1,3 +1,5 @@
+import { pendingLetter, deliverLetter } from './letter-delivery.mjs';
+import { repairPledge } from './reparations.mjs';
 import { chooseRoyalDecree } from './opening.mjs';
 import { reorganizeArmy } from './army-organization.mjs';
 import { applyCouncilDispatch } from './council-dispatch.mjs';
@@ -16,14 +18,14 @@ import { build, buildHighway, recruit, orderArmy, orderStructureAttack, splitArm
 import { setFormation } from './warfare.mjs';
 import { recruitSpy, assignSpy, paySpyRansom, resolveCaptive } from './espionage.mjs';
 import { recruitAmbassador, assignAmbassador, ambassadorIncident, appendConversation, applySpeech, markRead } from './living.mjs';
-import { commitDeal, deliverPledge, validateIntent, validateResponse, acceptRulerMemories, describeIntent } from './diplomacy.mjs';
+import { commitDeal, ratifyDeal, declineTrade, deliverPledge, validateIntent, validateResponse, acceptRulerMemories, describeIntent } from './diplomacy.mjs';
 import { court, isHumanHouse } from './house-control.mjs';
 import { houseIds, requestTakeover } from './multiplayer-rounds.mjs';
 import { submitFormalProposal, ratifyFormalProposal, dismissFormalProposal, markFormalConsidering, resolveFormalResponse, answerFormalProposal, recordFormalVoice, retryFormalVoice, stageConversationProposal } from './formal-proposals.mjs';
 
 const ok=()=>({ok:true}), fail=error=>({ok:false,error});
 const TEXT_LIMIT=600;
-export const COMMAND_TYPES=['royalDecree','formalSubmit','formalRatify','formalDismiss','formalConsider','formalResolve','formalAnswer','formalRetryVoice','formalVoice','shipBuild','shipCancel','fleetEmbark','fleetOrder','fleetMerge','reorganize','generalHire','generalAssign','generalDetach','generalOrder','generalChat','vassalCommand','vassalAccept','endActivation','councilOpen','councilBegin','councilConsider','councilCommit','councilRetry','councilFinalize','councilChat','councilVoice','councilRead','operationCreate','operationAnswer','operationSupply','operationLeave','cooperationAnswer','found','build','highway','recruit','order','structure','split','merge','formation','tax','recruitSpy','assignSpy','ransom','captive','recruitAmbassador','assignAmbassador','ambassadorIncident','deliver','ratify','declineTrade','chat','humanProposal','respondProposal','read','ready','takeover'];
+export const COMMAND_TYPES=['royalDecree','formalSubmit','formalRatify','formalDismiss','formalConsider','formalResolve','formalAnswer','formalRetryVoice','formalVoice','shipBuild','shipCancel','fleetEmbark','fleetOrder','fleetMerge','reorganize','generalHire','generalAssign','generalDetach','generalOrder','generalChat','vassalCommand','vassalAccept','endActivation','councilOpen','councilBegin','councilConsider','councilCommit','councilRetry','councilFinalize','councilChat','councilVoice','councilRead','operationCreate','operationAnswer','operationSupply','operationLeave','cooperationAnswer','found','build','highway','recruit','order','structure','split','merge','formation','tax','recruitSpy','assignSpy','ransom','captive','recruitAmbassador','assignAmbassador','ambassadorIncident','deliver','repair','ratify','declineTrade','chat','humanProposal','respondProposal','read','ready','takeover'];
 export function commandError(s, meta, command) {
   if(!command||!COMMAND_TYPES.includes(command.type)||!command.args||Array.isArray(command.args)||typeof command.args!=='object'||JSON.stringify(command.args).length>14000)return 'Invalid command.';
   if(typeof command.id!=='string'||command.id.length>120||typeof command.clientId!=='string'||!/^[a-zA-Z0-9_-]{8,64}$/.test(command.clientId)||!Number.isSafeInteger(command.sequence)||command.sequence<1)return 'Invalid command identity.';
@@ -128,25 +130,29 @@ export function applyCommand(s, meta, c, {presence={},now=0}={}) {
     case 'recruitAmbassador':result=recruitAmbassador(s,a);break;
     case 'assignAmbassador':result=assignAmbassador(s,a,p.envoy,p.host);break;
     case 'ambassadorIncident':result=ambassadorIncident(s,a,p.envoy,p.action,p.confirmed===true);break;
+    case 'repair':result=repairPledge(s,a,p.pledge,p.choice);break;
     case 'deliver':result=deliverPledge(s,p.pledge,a);break;
     case 'read':if(!validTarget())return fail('Unknown ruler.');markRead(s,target,a);result=ok();break;
     case 'ratify':{
       if(!validTarget())return fail('Unknown ruler.');
       const i=validateIntent(p.intent);if(!i)return fail('Invalid terms.');
-      result=commitDeal(s,target,i,a);
+      result=ratifyDeal(s,target,i,a,p.tradeId);
       if(result.ok){
-        const offer=s.commerce.offers.find(o=>o.id===p.tradeId&&o.from===target&&(o.to||'ashen')===a);
-        if(offer)offer.status='accepted';
         appendConversation(s,target,'council',`${describeIntent(i)} — ratified on turn ${s.turn}.`,{actorHouseId:a});
         announceCouncilAgreement(s,a,target,p.conversationId,i);
         court(s,a).offers[target]=[];
       }break;
     }
-    case 'declineTrade':{
-      const offer=s.commerce.offers.find(o=>o.id===p.id&&(o.to||'ashen')===a&&o.status==='pending');
-      if(!offer)return fail('Offer no longer available.');offer.status='declined';result=ok();break;
-    }
+    case 'declineTrade':result=declineTrade(s,a,p);break;
     case 'chat':{
+      if(p.letterVersion!==undefined){
+        const entry=validTarget()&&pendingLetter(s,a,target,p.letterVersion);
+        const model=entry&&p.response?.source==='gemini'&&validateResponse(p.response);
+        if(!model||p.message||p.proposal||model.intents.length||model.proposal||model.counterProposal||model.promiseDetected||
+          !geminiRelationshipResponse(s,target,'',model,{actorHouseId:a,event:entry.dispatch}))return fail('The dispatch is no longer awaiting this reply.');
+        deliverLetter(entry,model.reply);
+        result=ok();break;
+      }
       if(!validTarget()||typeof p.message!=='string'||!p.message.trim()||p.message.length>TEXT_LIMIT)return fail('Enter a message of up to 600 characters.');
       if(p.proposal&&(!validateIntent(p.proposal)||p.message!==describeIntent(validateIntent(p.proposal))))return fail('Submit the requested structured terms without a separate chat message.');
       const human=isHumanHouse(s,target),options={actorHouseId:a,proposal:p.proposal||null};
@@ -158,19 +164,19 @@ export function applyCommand(s, meta, c, {presence={},now=0}={}) {
       const chatState=human?s:structuredClone(s);
       const spent=consumeDiplomaticMessage(chatState,target,a,p.proposal||null,p.conversationId||privateConversation(target));if(!spent.ok)return spent;
       if(!p.proposal){expireFollowups(chatState,a,privateConversation(target));stageConversationProposal(chatState,a,p.message,{ruler:target});}
-      appendConversation(chatState,target,'player',p.message,{actorHouseId:a,kind:p.proposal?'proposal':''});
+      appendConversation(chatState,target,'player',p.message,{actorHouseId:a,kind:p.proposal?'proposal':'',storyId:human?null:p.storyId});
       if(human){
         discussMarriage(s,target,p.message,a);
         appendConversation(s,a,'ruler',p.message,{actorHouseId:target,unread:true,kind:'human'});
         const prior=court(s,target).conversations[a]?.findLast(m=>m.role==='player'&&m.turn===s.turn);
         if(prior&&!prior.kind&&!prior.followupGranted&&grantFollowup(s,target,a,privateConversation(a),prior.text,{reply:p.message},{paid:true}))prior.followupGranted=true;
       }else{
-        if(!p.proposal)applySpeech(chatState,target,p.message,a);
+        if(!p.proposal)applySpeech(chatState,target,p.message,a,p.storyId);
         else if(p.proposal.type==='MARRIAGE')continueMarriageReview(chatState,target,a);
         const response=geminiRelationshipResponse(chatState,target,p.message,model,options);
         if(!response)return fail('The Gemini reply conflicts with the current diplomacy facts. Retry Gemini.');
         // A model reply is untrusted dialogue/proposals. Rule checks run only on ratification.
-        appendConversation(chatState,target,'ruler',response.reply,{actorHouseId:a,unread:true,source:'gemini'});
+        appendConversation(chatState,target,'ruler',response.reply,{actorHouseId:a,unread:true,source:'gemini',storyId:p.storyId});
         grantFollowup(chatState,a,target,p.conversationId||privateConversation(target),p.message,response,{paid:!p.proposal&&!spent.free,requestedIntent:response.proposal||response.intents[0]});
         acceptRulerMemories(chatState,target,response,a);
         const candidates=[p.proposal,...response.intents,response.proposal,response.counterProposal,response.promiseDetected].filter(Boolean);

@@ -1,4 +1,11 @@
-import { launchProgress, launchMenu, launchFailure, paintLaunch } from './launch.mjs';
+import { configureTradeCards } from './correspondence-ui.mjs';
+import { councilParticipants as alliedSeats } from './council-state.mjs';
+import { installCourts, chronicle } from './courts-ui.mjs';
+import { repairPledge } from './reparations.mjs';
+import { letterVersion, pendingLetter, deliverLetter } from './letter-delivery.mjs';
+import { noteArgument } from './convictions.mjs';
+import { portrait, bannerStyle } from './court-portraits.mjs';
+import { installCastPreview, launchProgress, launchMenu, launchFailure, paintLaunch } from './launch.mjs';
 import { diplomaticActions, installDiplomaticActionSearch } from './diplomatic-action-search.mjs';
 import { installTable, routePreview } from './table.mjs';
 import { configureOfflineBattles, pendingEncounter, resolveEncounterAutomatically, returnFromEncounter } from './offline-encounters.mjs';
@@ -45,7 +52,7 @@ import { BUILDINGS, RESOURCE_ICONS, RESOURCES, TERRAINS, UNITS } from './data.mj
 import { populationProjection, alive, armiesOf, atWar, build, buildHighway, buildCheck, commandLimit, createGame, economyProjection, kingdom, mergeArmies, orderArmy, orderStructureAttack, parseSave, recruit, settlements, sizeOf, splitArmy, strength, treaty } from './core.mjs';
 import { appendConversation, applySpeech, ambassadorCapacity, ambassadorIncident, assignAmbassador, diplomaticCapacity, economicRelationship, markRead, messageAllowance, recruitAmbassador, relationDescriptions } from './living.mjs';
 import { isPlayerPromise } from './promises.mjs';
-import { acceptRulerMemories, LABELS, commitDeal, deliverPledge, describeIntent, disclosedDeal, validateIntent } from './diplomacy.mjs';
+import { acceptRulerMemories, LABELS, incomingTrade, ratifyDeal, declineTrade, deliverPledge, describeIntent, disclosedDeal, validateIntent } from './diplomacy.mjs';
 import { DiplomacyClient } from './chat.mjs';
 import { createCouncilSequenceRunner, runCouncilSequence, COUNCIL_RESPONSE_GAP_MS } from './council-sequence.mjs';
 import { CHECK_NAMES, CHECK_LABELS, diagnosticDetails, diagnosticReport } from './diagnostics.mjs';
@@ -102,7 +109,7 @@ const councilJobs = new Map();
 const councilSequences = createCouncilSequenceRunner();
 const interruptedCouncilSequences = new Map();
 const failedPrivateReplies = new Map();
-const privateDispatchJobs = new Set();
+const privateDispatchJobs = new Set(), quietLetters = new Map();
 let cancellingInterruptedCouncils = false;
 function takeCouncilChallenge() { const token=challengeToken;challengeToken='';return token; }
 async function cancelInterruptedCouncilSequences() {
@@ -254,7 +261,7 @@ function render() {
     const total=$(r+'-total');
     total.title=name+' in storage'+(founding?'':', '+(amount>=0?'+':'')+amount+' projected next turn');
     total.setAttribute('aria-label',name+' '+k.resources[r]+(founding?'':', '+(amount>=0?'+':'')+amount+' next turn'));
-    total.innerHTML='<small>'+name+'</small> '+Number(k.resources[r])+(founding?'':' <em class="'+(amount<0?'loss':'')+'">'+(amount>=0?'+':'')+amount+'</em>');
+    total.innerHTML='<i class="trade-resource resource-'+r+'" aria-hidden="true"></i><small>'+name+'</small> '+Number(k.resources[r])+(founding?'':' <em class="'+(amount<0?'loss':'')+'">'+(amount>=0?'+':'')+amount+'</em>');
   }
   const rivals = state.kingdoms.filter(h => h.id !== localHouse && alive(state, h.id)), allies = rivals.filter(h => treaty(state, localHouse, h.id, 'alliance') || treaty(state, localHouse, h.id, 'vassalage'));
   const held=settlements(state,localHouse).length;
@@ -265,7 +272,7 @@ function render() {
   const scroll = $('panel').scrollTop;
   $('panel').innerHTML = state.phase==='founding'?foundingPanel(view,localHouse,selected):tab === 'land' ? landPanel() : tab === 'realm' ? realmPanel() : tab === 'council' ? councilPanel() : tab === 'intelligence' ? intelligencePanel(view) : tab === 'war-room' ? warRoomPanel(view)+vassalPanel(view,localHouse) : ledgerPanel();
   $('panel').scrollTop = scroll;
-  $('latest-events').innerHTML = view.events.map(e => `<div class="event"><b>T${e.turn}</b>${escape(e.message)}</div>`).join('');
+  $('latest-events').innerHTML = chronicle(view,localHouse)+view.events.map(e => `<div class="event"><b>T${e.turn}</b>${escape(e.message)}</div>`).join('');
   $('developments-body').innerHTML = kingdomDevelopmentsPanel(view,localHouse,12);
   const developments=kingdomDevelopments(view,localHouse,24),recent=developments.filter(e=>e.turn===state.turn).length;
   $('developments-button').textContent=`Developments${recent?` · ${recent}`:''}`;
@@ -328,7 +335,7 @@ function sharedRecord(house) {
 }
 function councilPanel() {
   const state=displayedState;
-  return `${systemTitle('diplomacy')}${allianceButtons(state,localHouse)}${vassalPanel(state,localHouse)}${tradePanel(state)}<span class="eyebrow">${state.kingdoms.length-1} RULERS. MANY AMBITIONS.</span><h2>The great houses</h2><p class="fine">Send exact terms for each ruler to consider. Accepted proposals become active; chat interpretations require Ratify & Send.</p>${state.kingdoms.filter(k => k.id !== localHouse).map(k => { const r = k.relations[localHouse], status = !alive(state, k.id) ? 'Fallen' : atWar(state, localHouse, k.id) ? 'At war' : treaty(state, localHouse, k.id, 'alliance') ? 'Allied' : 'At peace'; return `<article class="house-card" style="--house:${k.color}"><span class="house-sigil">${k.sigil}</span><h3>${escape(k.name)}</h3><p>${escape(state.controllers?.[k.id]?.kind==='human'?state.controllers[k.id].name+' · HUMAN':k.ruler)} · ${status}</p><p>Opinion ${r.opinion > 0 ? '+' : ''}${r.opinion} · Trust ${r.trust > 0 ? '+' : ''}${r.trust}<br>${k.honor > .8 ? 'Honorable' : k.honor < .4 ? 'Unpredictable' : 'Pragmatic'} · ${k.aggression > .7 ? 'Warlike' : k.greed > .8 ? 'Mercantile' : 'Watchful'}</p>${sharedRecord(k)}${politicalCard(state,k.id)}${foreignEconomy(state,k.id)}<button data-talk="${k.id}" ${!alive(state, k.id) ? 'disabled' : ''}>Enter the council chamber →</button></article>`; }).join('')}`;
+  return `${systemTitle('diplomacy')}${allianceButtons(state,localHouse)}${vassalPanel(state,localHouse)}${tradePanel(state)}<span class="eyebrow">${state.kingdoms.length-1} RULERS. MANY AMBITIONS.</span><h2>The great houses</h2><p class="fine">Send exact terms for each ruler to consider. Accepted proposals become active; chat interpretations require Ratify & Send.</p>${state.kingdoms.filter(k => k.id !== localHouse).map(k => { const r = k.relations[localHouse], status = !alive(state, k.id) ? 'Fallen' : atWar(state, localHouse, k.id) ? 'At war' : treaty(state, localHouse, k.id, 'alliance') ? 'Allied' : 'At peace'; return `<article class="house-card" style="--house:${k.color}">${portrait(state,k.id,'house-sigil')}<h3>${escape(k.name)}</h3><p>${escape(state.controllers?.[k.id]?.kind==='human'?state.controllers[k.id].name+' · HUMAN':k.ruler)} · ${status}</p><p>Opinion ${r.opinion > 0 ? '+' : ''}${r.opinion} · Trust ${r.trust > 0 ? '+' : ''}${r.trust}<br>${k.honor > .8 ? 'Honorable' : k.honor < .4 ? 'Unpredictable' : 'Pragmatic'} · ${k.aggression > .7 ? 'Warlike' : k.greed > .8 ? 'Mercantile' : 'Watchful'}</p>${sharedRecord(k)}${politicalCard(state,k.id)}${foreignEconomy(state,k.id)}<button data-talk="${k.id}" ${!alive(state, k.id) ? 'disabled' : ''}>Enter the council chamber →</button></article>`; }).join('')}`;
 }
 function ledgerPanel(rulerId = null) {
   const state=displayedState;
@@ -381,8 +388,8 @@ $('panel').addEventListener('click', e => {
   if(d.captiveSpy && (d.captiveAction!=='execute'||confirm('Execute this captive spy? Their House will remember this; executing an allied spy in peacetime causes a major diplomatic incident.')))perform('captive',{spy:d.captiveSpy,action:d.captiveAction},()=>resolveCaptive(state,localHouse,d.captiveSpy,d.captiveAction));
   if(d.structureArmy)perform('structure',{army:d.structureArmy,tile:d.structureTile,structure:d.structureType,mode:d.structureMode},()=>orderStructureAttack(state,localHouse,d.structureArmy,d.structureTile,d.structureType,d.structureMode));
   if(d.attackOrder){selectedArmy=d.attackOrder;orderMode='attack';table.fold();map.armyId=selectedArmy;render();toast('Select an enemy tile to attack. For a specific building, select it and use Structure Targets.');}
-  if(d.tradeDecline)perform('declineTrade',{id:Number(d.tradeDecline)},()=>{const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeDecline));if(offer)offer.status='declined';return {ok:true};});
-  if(d.tradeReview||d.tradeCounter){const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeReview||d.tradeCounter)&&o.expires>=state.turn&&o.status==='pending');if(offer){openDiplomacy(offer.from,false);reviewedTrade=offer.id;proposals=[offer.intent];storeOffers();save();renderProposals();if(d.tradeCounter)loadOffer(offer.intent);}}
+  if(d.tradeDecline)perform('declineTrade',{id:Number(d.tradeDecline)},()=>declineTrade(state,localHouse,{id:Number(d.tradeDecline)}));
+  if(d.tradeReview||d.tradeCounter){const offer=state.commerce.offers.find(o=>o.id===Number(d.tradeReview||d.tradeCounter)&&(o.to||'ashen')===localHouse&&o.expires>=state.turn&&o.status==='pending');if(offer){openDiplomacy(offer.from,false);reviewedTrade=offer.id;proposals=[offer.intent];storeOffers();save();renderProposals();if(d.tradeCounter)loadOffer(offer.intent);}}
 
   if(d.highwayFrom){const copy=structuredClone(state),preview=buildHighway(copy,localHouse,d.highwayFrom,d.highwayTo);if(!preview.ok)toast(preview.error);else if(confirm(`Upgrade ${preview.tiles} road hexes to Royal Highway? Cost: ${costText(preview.cost)}. Construction takes up to 5 turns.`))perform('highway',{from:d.highwayFrom,to:d.highwayTo},()=>buildHighway(state,localHouse,d.highwayFrom,d.highwayTo));}
   if (d.build) perform('build',{tile:selected,building:d.build},()=>build(state,localHouse,selected,d.build));
@@ -482,11 +489,11 @@ async function loadCampaign(kind) {
   try {
     const saved = kind === 'continue' && localStorage.getItem(SAVE_KEY);
     if (kind === 'continue' && !saved) throw new Error('No saved campaign was found on this device.');
-    const next = kind === 'new' ? createGame(settings.seed, settings.preset, settings.size, settings.difficulty) : parseSave(saved);
+    const next = kind === 'new' ? createGame(settings.seed, settings.preset, settings.size, settings.difficulty, $('cast-mode').value) : parseSave(saved);
     launchProgress(kind === 'new' ? 'Preparing your founding expedition' : 'Restoring your saved position', 1, 3);
     await paintLaunch();
     client.cancel(); councilJobs.clear(); councilSequences.clear(); replyDiagnostics.clear();
-    state = boardCampaign(next); table.open(); if (kind === 'continue') lastSavedCampaign = saved;
+    courts.reset(); quietLetters.clear(); failedPrivateReplies.clear(); state = boardCampaign(next); table.open(); if (kind === 'continue') lastSavedCampaign = saved;
     abandonRestoredCouncilSequences(); epoch++; selectedArmy = null; tab = 'land'; orderMode = null; outcomeShown = false;
     displayedState = knowledgeView(state, localHouse);
     if (kind === 'continue') restoreBoardPosition();
@@ -506,6 +513,7 @@ async function loadCampaign(kind) {
 $('new-campaign').onclick = showNewCampaign; $('play-again').onclick = showNewCampaign;
 $('launch-new').onclick = showNewCampaign;
 $('launch-back').onclick = launchMenu;
+installCastPreview();
 $('new-game-form').addEventListener('submit', e => { e.preventDefault(); void loadCampaign('new'); });
 $('resume').onclick = () => loadCampaign('continue');
 window.addEventListener('pagehide', () => {
@@ -538,9 +546,10 @@ function openDiplomacy(id, compact = false) {
   if(!alive(state,id)||id===localHouse)return;
   if(onlineOptions)perform('read',{targetHouseId:id},()=>({ok:true}));
   proposalConversation=null; $('diplomacy').classList.remove('council-terms');
-  table.portrait(id);
+  document.getElementById('toast').hidden=true;
+  courts.switchTo(id);
   reviewedTrade=null; activeRuler = id; proposals = state.diplomacy.offers?.[id] || []; state.conversations[id] ||= [];
-  const incoming=state.commerce.offers.find(o=>o.from===id&&o.status==='pending'&&o.expires>=state.turn);if(incoming&&!proposals.length){proposals=[incoming.intent];reviewedTrade=incoming.id;}
+  const incoming=incomingTrade(state,localHouse,id);if(incoming&&!proposals.length){proposals=[incoming.intent];reviewedTrade=incoming.id;}
   markRead(state, id, localHouse); compactCouncil = compact;
   $('give-amount').value = '60'; $('receive-amount').value = '0'; $('offer-type').value = atWar(state, localHouse, id) ? 'PEACE' : 'ALLIANCE';
   updateOfferFields(); setCouncilMode(compact); renderDiplomacy(); renderDispatches(); save();
@@ -551,6 +560,8 @@ function renderDiplomacy() {
   const state=currentView();
   const k = kingdom(state, activeRuler), r = k.relations[localHouse];
   $('diplomacy').style.setProperty('--house', k.color);
+  $('ruler-mark').parentElement.style.cssText=bannerStyle(state,k.id);
+  Object.assign($('ruler-mark').dataset,{rulerId:k.id,characterId:state.cast?.byHouse?.[k.id]||'',human:String(isHumanHouse(state,k.id))});
   $('ruler-mark').textContent = k.sigil; $('ruler-house').textContent = k.name; $('ruler-name').textContent=onlineOptions&&isHumanHouse(state,k.id)?`${state.controllers[k.id].name} · HUMAN`:k.ruler; $('ruler-motto').textContent = `“${k.motto}”`;
   const allegiance = treaty(state, localHouse, k.id, 'vassalage');
   const statuses = atWar(state, localHouse, k.id) ? ['Enemy · At war'] : [
@@ -561,8 +572,13 @@ function renderDiplomacy() {
     treaty(state, localHouse, k.id, 'trade') && 'Trade partner',
     treaty(state, localHouse, k.id, 'access') && 'Military access'
   ].filter(Boolean);
-  $('ruler-relation').textContent = `${statuses.length ? statuses.join(' · ') : 'At peace'} · Opinion ${r.opinion} · Trust ${r.trust}`;
-  $('messages').innerHTML = (state.conversations[activeRuler] || []).filter(m=>m.role!=='ruler'||isHumanHouse(state,activeRuler)||m.source==='gemini'||m.voiced===true).map(m => `${m.dispatch?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>${escape(dispatchTitle(m.dispatch.reason||m.kind))}</span></div>`:''}<div class="message ${escape(m.role)} ${m.kind==='relationship'?'relationship-notice':''}"><small>${m.role === 'player' ? `YOU · ${kingdom(state,localHouse).name.toUpperCase()}` : m.role === 'council' ? 'COUNCIL RULING' : escape(k.ruler.toUpperCase())}</small><span class="message-turn">${Number.isInteger(m.turn)?`Turn ${m.turn}`:''}</span>${escape(m.text)}</div>`).join('') || `<div class="message"><small>${escape(k.ruler.toUpperCase())}</small>“${escape(k.motto)}”</div>`;
+  const relationLabel=statuses[0]||'At peace', trust=r.trust>0?'+'+r.trust:String(r.trust);
+  const badge=$('ruler-relation');
+  badge.title=(statuses.join(' · ')||relationLabel)+' · Opinion '+r.opinion+' · Trust '+trust;
+  badge.setAttribute('aria-label',badge.title);
+  badge.innerHTML=escape(relationLabel)+' <span>·</span> Trust <b class="'+(r.trust<0?'wary':'')+'">'+escape(trust)+'</b>';
+  $('chat-message').placeholder='Write to '+(isHumanHouse(state,k.id)?state.controllers?.[k.id]?.name||k.name:k.ruler.split(' ').at(-1))+'…';
+  courts.draw(state,localHouse,k);
   $('messages').scrollTop = $('messages').scrollHeight;
   if ($('diplomacy').open) markRead(state, activeRuler, localHouse);
   $('relations-summary').innerHTML = relationDescriptions(state, activeRuler, localHouse).map(([label, text]) => `<div><b>${escape(label)}</b><span>${escape(text)}</span></div>`).join('');
@@ -579,7 +595,7 @@ function updateChatControls() {
   if(credit)$('message-allowance').textContent+=' · Requested proposal: no extra envoy';
   $('offer-form').querySelector('button[type="submit"]').disabled = sending || !!state.outcome || a.remaining === 0 && !credit;
   const failed=failedPrivateReplies.get(activeRuler);retryPrivateButton.hidden=!failed||failed.turn!==state.turn;retryPrivateButton.disabled=sending;
-  retryPrivateDispatchButton.hidden=!!onlineOptions||!(state.conversations[activeRuler]||[]).some(m=>m.voiceFailed&&m.turn===state.turn);retryPrivateDispatchButton.disabled=sending||!client.hasSession();
+  retryPrivateDispatchButton.hidden=!(state.conversations[activeRuler]||[]).some(m=>m.turn===state.turn&&(m.voiceFailed||quietLetters.has(letterVersion(state,localHouse,activeRuler,m))));retryPrivateDispatchButton.disabled=sending||!client.hasSession();
   updateDiagnostics();
 }
 function recordReplyDiagnostic(rulerId, response) {
@@ -638,6 +654,11 @@ $('copy-diagnostics').onclick = async () => {
 function enableMarriageOffer(){
   if(!$('offer-type').querySelector('option[value="MARRIAGE"]')){const option=document.createElement('option');option.value='MARRIAGE';option.textContent='Discussed marriage settlement';$('offer-type').append(option);}
 }
+function privateTerms(intent) {
+  const words=describeIntent(intent);
+  return ['EXCHANGE','RECURRING'].includes(intent.type)
+    ? words.replace('Proposer gives','You give').replace('Proposer receives','You receive') : words;
+}
 function renderProposals() {
   formalUI?.render();
   renderCourtOptions(state,activeRuler,localHouse);
@@ -650,7 +671,7 @@ function renderProposals() {
   $('proposals').innerHTML = proposals.map((i, index) => {
     if(state.cooperation?.formalProposals?.some(p=>p.source==='conversation_inferred'&&p.created===state.turn&&p.requestedHouses.includes(activeRuler)&&p.intent?.type===i.type&&p.intent.targetId===i.targetId))return '';
     const v = disclosedDeal(state,activeRuler,i,localHouse), promise = isPlayerPromise(i);
-    return `<div class="proposal ${v.status}"><h4>${promise ? 'PROPOSED PROMISE' : escape(LABELS[i.type])} · ${v.status.toUpperCase()}</h4><p>${escape(describeIntent(i))}</p>${promise ? `<p><strong>Deadline: Turn ${state.turn + i.duration}</strong></p>` : ''}<p>${escape(v.reason)}</p>${v.status === 'accept' ? `<button data-ratify="${index}" class="${['WAR', 'BETRAY'].includes(i.type) ? 'danger' : 'primary'}">${promise ? 'Give My Word' : ['WAR', 'BETRAY'].includes(i.type) ? 'Declare war with these consequences' : 'Accept & Ratify'}</button>` : v.status === 'counter' ? `<div class="counter-terms"><strong>${escape(kingdom(state, activeRuler).name)} counteroffer</strong><p>${escape(describeIntent(v.counter))}</p><button class="primary" data-ratify-counter="${index}">Accept & Ratify</button><button data-counter="${index}">Review counteroffer</button></div>` : ''}<div class="button-row"><button data-modify="${index}">${promise ? 'Clarify' : 'Modify Offer'}</button><button data-reply="${index}">${promise ? 'I Make No Such Promise' : 'Reply'}</button></div></div>`;
+    return `<div class="proposal ${v.status}"><h4>${promise ? 'PROPOSED PROMISE' : escape(LABELS[i.type])} · ${v.status.toUpperCase()}</h4><p>${escape(privateTerms(i))}</p>${promise ? `<p><strong>Deadline: Turn ${state.turn + i.duration}</strong></p>` : ''}<p>${escape(v.reason)}</p>${v.status === 'accept' ? `<button data-ratify="${index}" class="${['WAR', 'BETRAY'].includes(i.type) ? 'danger' : 'primary'}">${promise ? 'Give My Word' : ['WAR', 'BETRAY'].includes(i.type) ? 'Declare war with these consequences' : 'Accept & Ratify'}</button>` : v.status === 'counter' ? `<div class="counter-terms"><strong>${escape(kingdom(state, activeRuler).name)} counteroffer</strong><p>${escape(privateTerms(v.counter))}</p><button class="primary" data-ratify-counter="${index}">Accept & Ratify</button><button data-counter="${index}">Review counteroffer</button></div>` : ''}<div class="button-row"><button data-modify="${index}">${promise ? 'Clarify' : 'Modify Offer'}</button><button data-reply="${index}">${promise ? 'I Make No Such Promise' : 'Reply'}</button></div></div>`;
   }).join('');
 }
 function storeOffers() { state.diplomacy.offers ||= {}; state.diplomacy.offers[activeRuler] = proposals.slice(0, 4); }
@@ -661,7 +682,7 @@ function loadOffer(i) {
   $('give-resource').value = i.giveResource; $('give-amount').value = i.giveAmount;
   $('receive-resource').value = i.receiveResource; $('receive-amount').value = i.receiveAmount;
   if(['EXCHANGE','RECURRING'].includes(i.type))tradeRows.load(i);
-  $('trade-kind').value=i.tradeKind||'immediate';
+  $('trade-kind').value=i.tradeKind||(i.type==='RECURRING'?'recurring':'immediate');
   if(i.type==='MARRIAGE')for(const key of MARRIAGE_FIELDS){const el=$(`marriage-${key}`);if(el.type==='checkbox')el.checked=i[key];else el.value=i[key];}
   $('duration').value = i.duration; $('offer-target').value = i.targetId;
   if (i.conditionHouseId) $('condition-target').value = i.conditionHouseId;
@@ -684,9 +705,10 @@ $('proposals').addEventListener('click', e => {
   if (b.dataset.ratify !== undefined || b.dataset.ratifyCounter !== undefined) {
     const index = Number(b.dataset.ratify ?? b.dataset.ratifyCounter);
     const proposal = b.dataset.ratifyCounter !== undefined ? disclosedDeal(state,activeRuler,proposals[index],localHouse).counter : proposals[index];
-    if(onlineOptions){perform('ratify',{targetHouseId:activeRuler,intent:proposal,tradeId:reviewedTrade,conversationId:proposalConversation},()=>({ok:true}));return;}
-    const r = commitDeal(state,activeRuler,proposal,localHouse);
-    if (r.ok) { state.diplomacy.offers[activeRuler]=[];proposals=[];announceCouncilAgreement(state,localHouse,activeRuler,proposalConversation,proposal); if(reviewedTrade){const offer=state.commerce.offers.find(o=>o.id===reviewedTrade);if(offer)offer.status='accepted';reviewedTrade=null;} appendMessage(activeRuler, 'council', `${describeIntent(proposal)} — ratified on turn ${state.turn}.`); toast('Your word is recorded. The ledger tracks what happens next.'); }
+    const tradeId=incomingTrade(state,localHouse,activeRuler,proposals[index],reviewedTrade)?.id??null;
+    if(onlineOptions){perform('ratify',{targetHouseId:activeRuler,intent:proposal,tradeId,conversationId:proposalConversation},()=>({ok:true}));return;}
+    const r = ratifyDeal(state,activeRuler,proposal,localHouse,tradeId);
+    if (r.ok) { state.diplomacy.offers[activeRuler]=[];proposals=[];announceCouncilAgreement(state,localHouse,activeRuler,proposalConversation,proposal); reviewedTrade=null; appendMessage(activeRuler, 'council', `${describeIntent(proposal)} — ratified on turn ${state.turn}.`); toast('Your word is recorded. The ledger tracks what happens next.'); }
     result(r);
 
   }
@@ -696,6 +718,22 @@ $('offer-type').innerHTML = Object.entries(LABELS).filter(([id])=>!['MARRIAGE','
 for (const id of ['give-resource', 'receive-resource']) $(id).innerHTML = RESOURCES.map(r => `<option>${r}</option>`).join('');
 $('give-resource').value = 'gold';
 const tradeRows=mountTradeItems($('offer-form'));
+configureTradeCards(document,{
+  tradeContext:()=>({state,actor:localHouse,ruler:activeRuler,proposals,reviewedTrade}),
+  getCounter:intent=>disclosedDeal(state,activeRuler,intent,localHouse).counter,
+  onTradeReview:()=>{if(compactCouncil&&window.innerWidth>760)setCouncilMode(false);},
+  onTradeCounter:intent=>loadOffer(intent),
+  onTradeDecline:({index,tradeId,intent})=>{
+    if(proposals[index]!==intent)return toast('The offer changed. Review the latest terms.');
+    const args={targetHouseId:activeRuler,intent,...(tradeId!=null?{id:tradeId}:{})};
+    if(!perform('declineTrade',args,()=>declineTrade(state,localHouse,args)))return;
+    reviewedTrade=null;
+    if(!onlineOptions){
+      proposals=state.diplomacy.offers[activeRuler]||[];
+      renderDiplomacy();renderDispatches();
+    }
+  }
+});
 const offerMapButton=document.createElement('button');offerMapButton.type='button';offerMapButton.dataset.selectMap='Select strategic location';offerMapButton.textContent='Select on Map';$('target-label').append(offerMapButton);
 function updateOfferFields() {
   const state=currentView();
@@ -739,10 +777,11 @@ $('offer-form').addEventListener('submit', e => {
 });
 const retryPrivateButton=document.createElement('button');retryPrivateButton.type='button';retryPrivateButton.id='retry-private-gemini';retryPrivateButton.textContent='Retry Gemini';retryPrivateButton.hidden=true;$('chat-form').after(retryPrivateButton);
 const retryPrivateDispatchButton=document.createElement('button');retryPrivateDispatchButton.type='button';retryPrivateDispatchButton.id='retry-private-dispatch-gemini';retryPrivateDispatchButton.textContent='Retry Gemini dispatch';retryPrivateDispatchButton.hidden=true;retryPrivateButton.after(retryPrivateDispatchButton);
-retryPrivateDispatchButton.onclick=()=>{for(const m of state.conversations[activeRuler]||[])if(m.voiceFailed&&m.turn===state.turn)delete m.voiceFailed;void voiceNextDispatch();renderDiplomacy();};
+retryPrivateDispatchButton.onclick=()=>{for(const m of state.conversations[activeRuler]||[])if(m.turn===state.turn){quietLetters.delete(letterVersion(state,localHouse,activeRuler,m));delete m.voiceFailed;}void voiceNextDispatch();renderDiplomacy();};
 retryPrivateButton.onclick=()=>{const r=failedPrivateReplies.get(activeRuler);if(r)sendDiplomatic(r.message,r.proposal,r);};
 $('chat-form').addEventListener('submit', e => { e.preventDefault(); sendDiplomatic($('chat-message').value.trim()); });
 async function sendDiplomatic(message, proposal = null, retry = null) {
+  const storyId=proposal?null:retry?retry.storyId:courts.storyId();
   if(onlineOptions){
     if(!online?.online||!message||sending||state.outcome)return;
     if(isHumanHouse(state,activeRuler)){
@@ -751,15 +790,17 @@ async function sendDiplomatic(message, proposal = null, retry = null) {
     }
     sending=true;const rulerId=activeRuler,turn=state.turn,activation=onlineStatus?.meta?.activationId;updateChatControls();
     try{
-      const response=await client.send(state,rulerId,message,challengeToken,$('use-gemini').checked,{proposal,actorHouseId:localHouse,bypassCache:!!retry,isCurrent:()=>state.turn===turn&&onlineStatus?.meta?.activationId===activation&&onlineStatus?.meta?.activeHouse===localHouse});
+      const preview=proposal?state:structuredClone(state);
+      if(!proposal)noteArgument(preview,rulerId,localHouse,message,storyId);
+      const response=await client.send(preview,rulerId,message,challengeToken,$('use-gemini').checked,{proposal,storyId,actorHouseId:localHouse,bypassCache:!!retry,isCurrent:()=>state.turn===turn&&onlineStatus?.meta?.activationId===activation&&onlineStatus?.meta?.activeHouse===localHouse});
       recordReplyDiagnostic(rulerId, response);
       if(state.turn!==turn||onlineStatus?.meta?.activationId!==activation||onlineStatus?.meta?.activeHouse!==localHouse){toast('The round advanced. Review your message before sending again.');return;}
-      if(response.source!=='gemini'){failedPrivateReplies.set(rulerId,{message,proposal,turn,campaign:state,online:true});$('chat-notice').textContent=response.notice||'Gemini did not deliver a reply. Retry when the connection is ready.';return;}
+      if(response.source!=='gemini'){failedPrivateReplies.set(rulerId,{message,proposal,storyId,turn,campaign:state,online:true});$('chat-notice').textContent=response.notice||'Gemini did not deliver a reply. Retry when the connection is ready.';return;}
       failedPrivateReplies.delete(rulerId);
       const {reply,intents,tone,counterProposal,promiseDetected,relationshipSummary,memoryCandidates}=response;
       const model=Object.fromEntries(Object.entries({reply,intents,tone,counterProposal,promiseDetected,relationshipSummary,memoryCandidates,source:'gemini'}).filter(([,v])=>v!==undefined));
-      await online.submit('chat',{targetHouseId:rulerId,message,proposal,response:model,conversationId:proposal?proposalConversation||privateConversation(rulerId):privateConversation(rulerId)});
-      $('chat-message').value='';$('chat-notice').textContent=response.notice;
+      await online.submit('chat',{targetHouseId:rulerId,message,proposal,storyId,response:model,conversationId:proposal?proposalConversation||privateConversation(rulerId):privateConversation(rulerId)});
+      if(!proposal)courts.clear(rulerId);$('chat-notice').textContent=response.notice;
     }catch(e){toast(e.message);}finally{sending=false;challengeToken='';if($('diplomacy').open)renderDiplomacy();}return;
   }
   if (!message || sending || planningLocked() || state.outcome) return;
@@ -768,12 +809,12 @@ async function sendDiplomatic(message, proposal = null, retry = null) {
   if(retry&&(retry.campaign!==state||retry.turn!==state.turn)){failedPrivateReplies.delete(activeRuler);toast('This conversation changed. Send a new message.');return;}
   const spent = retry?retry.spent:consumeDiplomaticMessage(state,activeRuler,localHouse,proposal,conversation); if (!spent.ok) { toast(spent.error); return; }
   const rulerId = activeRuler, requestEpoch = epoch, campaign = state;
-  if (!retry&&!proposal){applySpeech(campaign,rulerId,message,localHouse);stageConversationProposal(campaign,localHouse,message,{ruler:rulerId});}
+  if (!retry&&!proposal){applySpeech(campaign,rulerId,message,localHouse,storyId);stageConversationProposal(campaign,localHouse,message,{ruler:rulerId});}
   else if(!retry&&proposal?.type==='MARRIAGE')continueMarriageReview(campaign,rulerId,localHouse);
   sending = true;
   prepareCourtInquiry(campaign,rulerId,message,localHouse);
-  const pending = client.send(campaign, rulerId, message, challengeToken, $('use-gemini').checked, { proposal, actorHouseId:localHouse, bypassCache:!!retry,isCurrent:()=>campaign===state&&epoch===requestEpoch });
-  if(!retry)appendMessage(rulerId, 'player', message); $('chat-message').value = ''; save(); renderDiplomacy(); renderDispatches();
+  const pending = client.send(campaign, rulerId, message, challengeToken, $('use-gemini').checked, { proposal, storyId, actorHouseId:localHouse, bypassCache:!!retry,isCurrent:()=>campaign===state&&epoch===requestEpoch });
+  if(!retry)appendMessage(rulerId, 'player', message,{storyId}); if(!proposal&&!retry)courts.clear(rulerId); save(); renderDiplomacy(); renderDispatches();
   try {
     const response = await pending;
     if (epoch !== requestEpoch || campaign !== state) {
@@ -782,11 +823,11 @@ async function sendDiplomatic(message, proposal = null, retry = null) {
     }
     recordReplyDiagnostic(rulerId, response);
     if(response.source!=='gemini'){
-      if(response.source!=='cancelled')failedPrivateReplies.set(rulerId,{message,proposal,spent,campaign,turn:state.turn});
+      if(response.source!=='cancelled')failedPrivateReplies.set(rulerId,{message,proposal,storyId,spent,campaign,turn:state.turn});
       $('chat-notice').textContent=response.notice||'Gemini did not deliver a reply. Retry when the connection is ready.';save();return;
     }
     failedPrivateReplies.delete(rulerId);
-    appendMessage(rulerId, 'ruler', response.reply,{source:'gemini'});
+    appendMessage(rulerId, 'ruler', response.reply,{source:'gemini',storyId});
     grantFollowup(state,localHouse,rulerId,conversation,message,response,{paid:!proposal&&!spent.free,requestedIntent:response.proposal||response.intents[0]});
     if (response.source === 'gemini') acceptRulerMemories(state,rulerId,response,localHouse);
     const candidates = [proposal, ...response.intents, response.proposal, response.counterProposal, response.promiseDetected].filter(Boolean);
@@ -882,10 +923,18 @@ fetch('./config.json', { cache: 'no-store' }).then(r => { configStatus = r.statu
 function renderDispatches(view) {
   formalUI?.render();
   const state=view||currentView();
+  const shortcut=$('allies-chat');
+  const allies=alliedSeats(state,localHouse).filter(id=>id!==localHouse);
+  shortcut.hidden=state.phase==='founding'||!allies.length;
+  if(shortcut.hidden)delete shortcut.dataset.alliance;
+  else {
+    shortcut.dataset.alliance='';
+    shortcut.innerHTML=allies.slice(0,3).map(id=>portrait(state,id)).join('')+'<span>Alliance Council</span>';
+  }
   $('dispatch-bar').innerHTML = allianceButtons(state,localHouse) + state.kingdoms.filter(k => k.id !== localHouse && alive(state, k.id)).map(k => {
-    const r = k.relations[localHouse], messages = state.conversations[k.id] || [], last = messages.filter(m => m.role === 'ruler'&&(isHumanHouse(state,k.id)||m.source==='gemini'||m.voiced===true)).at(-1);
+    const r = k.relations[localHouse], messages = state.conversations[k.id] || [], last = messages.filter(m => m.role === 'ruler'&&(m.dispatch||isHumanHouse(state,k.id)||m.source==='gemini'||m.voiced===true)).at(-1);
     const urgent = state.pledges.some(p => p.creditor === k.id && p.debtor === localHouse && p.status === 'pending' && p.deadline - state.turn <= 2);
-    return `<button class="dispatch-house ${urgent ? 'urgent' : ''}" data-dispatch="${k.id}" style="--house:${k.color}" aria-label="Open ${escape(k.name)} conversation${r.unread ? `, ${r.unread} unread` : ''}"><span class="dispatch-sigil medallion face-${k.id}">${k.sigil}</span><span><b>${escape(k.name.replace('House ', ''))}<i class="relation-dot ${r.trust < 0 ? 'distrust' : r.opinion > 25 ? 'friendly' : ''}"></i>${r.unread ? `<em>${r.unread}</em>` : ''}${urgent ? ' ⏳' : ''}${state.commerce.offers.some(o=>o.from===k.id&&o.status==='pending'&&o.expires>=state.turn)?' ⚖':''}</b><small>${escape(last?.text.slice(0, 64) || k.ruler)}</small></span></button>`;
+    return `<button class="dispatch-house ${urgent ? 'urgent' : ''}" data-dispatch="${k.id}" style="--house:${k.color}" aria-label="Open ${escape(k.name)} conversation${r.unread ? `, ${r.unread} unread` : ''}">${portrait(state,k.id,'dispatch-sigil medallion')}<span><b>${escape(k.name.replace('House ', ''))}<i class="relation-dot ${r.trust < 0 ? 'distrust' : r.opinion > 25 ? 'friendly' : ''}"></i>${r.unread ? `<em>${r.unread}</em>` : ''}${urgent ? ' ⏳' : ''}${state.commerce.offers.some(o=>o.from===k.id&&o.status==='pending'&&o.expires>=state.turn)?' ⚖':''}</b><small>${escape(last?.dispatch&&!last.voiced?dispatchTitle(last.kind):last?.text.slice(0, 64)||state.controllers?.[k.id]?.name||k.ruler)}</small></span></button>`;
   }).join('');
 }
 function setCouncilMode(compact) {
@@ -1037,6 +1086,15 @@ formalUI=installFormalProposalUI(document,{
 });
 
 installPrivateChatWorkspace(document,{connection:chatConnection});
+const courts=installCourts({
+  getView:currentView,getActor:()=>localHouse,getRuler:()=>activeRuler,openRuler:openDiplomacy,toast,
+  settle:(pledge,choice)=>{
+    if(perform('repair',{pledge,choice},()=>repairPledge(state,localHouse,pledge,choice))&&!onlineOptions){
+      if($('diplomacy').open)renderDiplomacy();
+      toast('Settlement recorded in the Chronicle.');
+    }
+  }
+});
 for (const details of [$('private-chat-options'), allianceUI.dialog.querySelector('.chat-options')]) {
   const scope = () => ({ actor: localHouse, ruler: activeRuler, councilId: details.id === 'private-chat-options' ? null : allianceUI.dialog.dataset.councilId });
   installDiplomaticActionSearch(details, {
@@ -1099,21 +1157,47 @@ async function voiceNextDispatch(retry = false) {
   allianceUI?.render();
   // Each private dispatch has its own direct lifecycle and never waits behind
   // a council sequence. A failed voice remains an event fact, not AI dialogue.
-  if (onlineOptions || !client.hasSession() || client.now() < client.cooldownUntil) return;
+  if (!client.hasSession() || client.now() < client.cooldownUntil) return;
+  for(const [key,turn] of quietLetters) if(turn!==state.turn) quietLetters.delete(key);
   for(const k of state.kingdoms.filter(k=>k.id!==localHouse&&!isHumanHouse(state,k.id))) {
-    const entry=state.conversations[k.id]?.find(m=>m.role==='ruler'&&m.turn===state.turn&&m.dispatch&&!m.voiced&&!m.voiceFailed);
-    if(!entry||privateDispatchJobs.has(k.id))continue;
-    privateDispatchJobs.add(k.id);
-    const campaign=state,turn=state.turn,isCurrent=()=>state===campaign&&state.turn===turn&&!planningLocked();
-    client.send(campaign,k.id,'Deliver the supplied diplomatic dispatch in your own voice.','',true,
-      {actorHouseId:localHouse,background:true,isCurrent,event:entry.dispatch})
-      .then(response=>{
-        if(!isCurrent()||response.source==='cancelled')return;
-        recordReplyDiagnostic(k.id,response);
-        if(response.source==='gemini'){entry.voiced=true;entry.source='gemini';entry.fact=entry.text;entry.text=response.reply;}
-        else{entry.voiceFailed=true;entry.voiceDiagnostic=response.diagnostic;}
-      }).catch(()=>{if(isCurrent())entry.voiceFailed=true;})
-      .finally(()=>{privateDispatchJobs.delete(k.id);save();renderDispatches();if($('diplomacy').open&&activeRuler===k.id)renderDiplomacy();if(isCurrent())queueMicrotask(()=>voiceNextDispatch());});
+    const actor=localHouse,id=k.id,activation=onlineStatus?.meta?.activationId;
+    if(privateDispatchJobs.has(id))continue;
+    const entry=state.conversations[id]?.find(m=>{
+      const key=letterVersion(state,actor,id,m);
+      return key&&!m.voiceFailed&&!m.superseded&&!quietLetters.has(key);
+    });
+    if(!entry)continue;
+    const campaign=state,turn=state.turn,version=letterVersion(state,actor,id,entry);
+    const isCurrent=()=>actor===localHouse&&active()&&!planningLocked()&&
+      (onlineOptions?activation===onlineStatus?.meta?.activationId:state===campaign)&&
+      !!pendingLetter(state,actor,id,version);
+    privateDispatchJobs.add(id);
+    client.send(campaign,id,'Deliver the supplied diplomatic dispatch in your own voice.','',true,
+      {actorHouseId:actor,background:true,isCurrent,event:entry.dispatch})
+      .then(async response=>{
+        if(!isCurrent()||response.source==='cancelled'){
+          if(state.turn===turn&&entry.storyId&&letterVersion(state,actor,id,entry)!==version)entry.superseded=true;
+          return;
+        }
+        recordReplyDiagnostic(id,response);
+        if(response.source==='gemini'){
+          if(onlineOptions){
+            quietLetters.set(version,turn);
+            await online.submit('chat',{targetHouseId:id,letterVersion:version,
+              response:{source:'gemini',reply:response.reply,tone:response.tone,intents:[]}},{waitForApplied:true});
+          }else deliverLetter(entry,response.reply);
+        }else{
+          quietLetters.set(version,turn);
+          entry.voiceFailed=true;entry.voiceDiagnostic=response.diagnostic;
+        }
+      }).catch(()=>{quietLetters.set(version,turn);entry.voiceFailed=true;})
+      .finally(()=>{
+        privateDispatchJobs.delete(id);
+        if(actor!==localHouse||(!onlineOptions&&campaign!==state))return;
+        save();renderDispatches();
+        if($('diplomacy').open&&activeRuler===id)renderDiplomacy();
+        if(state.turn===turn&&!planningLocked()&&(entry.voiced||entry.voiceFailed||quietLetters.has(version)))queueMicrotask(()=>voiceNextDispatch());
+      });
   }
 }
 
@@ -1141,6 +1225,7 @@ if(onlineOptions){
   let received=false;
   online=new FirebaseCampaign({...onlineOptions,onState:next=>{
     const changedHouse=localHouse!==localHouseId(next),newCapital=!state.founding?.houses[localHouse]?.founded&&next.founding?.houses[localHouse]?.founded,realmFounded=received&&state.phase==='founding'&&next.phase==='playing';localHouse=localHouseId(next);state=next;epoch++;
+    if(changedHouse){courts.reset();quietLetters.clear();failedPrivateReplies.clear();}
     if(!received||changedHouse||newCapital||realmFounded){table.open(realmFounded?'queue':'');currentView();selected=settlements(state,localHouse)[0]?.id||'5,6';selectedArmy=state.armies.find(a=>a.owner===localHouse)?.id||null;activeRuler=state.kingdoms.find(k=>k.id!==localHouse).id;map.home();received=true;}
     if(!state.armies.some(a=>a.id===selectedArmy))selectedArmy=state.armies.find(a=>a.owner===localHouse&&a.tile===selected)?.id||null;
     proposals=state.diplomacy.offers[activeRuler]||[];render();$('welcome').close();if(realmFounded)toast('THE REALM IS FOUNDED. Turn 1 begins.');

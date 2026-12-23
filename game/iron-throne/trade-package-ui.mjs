@@ -16,6 +16,7 @@ export function mountTradeItems(form) {
     for(const [side,box] of Object.entries(containers)){
       const rows=[...box.querySelectorAll('[data-trade-row]')],used=rows.map(r=>r.querySelector('select').value);
       rows.forEach((row,index)=>{
+        row.querySelector('label').firstChild.textContent=index===0?(side==='give'?'You give':'You receive'):'Amount';
         row.querySelector('input').id=index===0?`${side}-amount`:'';row.querySelector('select').id=index===0?`${side}-resource`:'';
         row.querySelector('button').disabled=rows.length===1;
         for(const option of row.querySelectorAll('option'))option.disabled=used.includes(option.value)&&option.value!==row.querySelector('select').value;

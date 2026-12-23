@@ -1,3 +1,4 @@
+import { portrait as courtPortrait } from './court-portraits.mjs';
 import { kingdom, sizeOf, commandLimit, findPath, alive } from './core.mjs';
 import { openingActive, ROYAL_DECREES } from './opening.mjs';
 import { armyArrivalTurns } from './movement-timing.mjs';
@@ -8,8 +9,6 @@ import { foundingCheck } from './founding.mjs';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const el=id=>document.getElementById(id);
-const faces=['wintermere','thornwall','sunspire','vesper','redharbor','ashen'];
-const portrait=id=>'<i aria-hidden="true" class="medallion face-'+esc(id)+'"></i>';
 const label=t=>t.name||TERRAINS[t.terrain].name+' · '+t.id;
 
 export function decisions(s,owner){
@@ -154,13 +153,12 @@ export function installTable({map,state,owner,select,talk,issue,commit,cancel,re
       }else {
         panel.style.flex='';
         if(mode==='queue'){
-          panel.innerHTML='<h2>Your decisions</h2>'+ (list.map(row=>'<button class="task" data-board="'+row.kind+'" data-value="'+esc(row.target)+'">'+(row.face?portrait(row.face):'<i class="medallion '+row.kind+'"></i>')+'<span><b>'+esc(row.title)+'</b><small>'+esc(row.detail)+'</small></span>›</button>').join('')||'<p>No pending decisions.</p>')+
+          panel.innerHTML='<h2>Your decisions</h2>'+ (list.map(row=>'<button class="task" data-board="'+row.kind+'" data-value="'+esc(row.target)+'">'+(row.face?courtPortrait(s,row.face,'medallion'):'<i class="medallion '+row.kind+'"></i>')+'<span><b>'+esc(row.title)+'</b><small>'+esc(row.detail)+'</small></span>›</button>').join('')||'<p>No pending decisions.</p>')+
           '<div class="button-row"><button data-board="news">Developments</button><button data-board="tab" data-value="war-room">War Room</button><button data-board="tab" data-value="intelligence">Intel</button></div>';
         }else if(route){panel.innerHTML=marchCard(route);el('order-hint').hidden=true;}
         else if(tab==='land'&&!founding&&list.some(r=>r.kind==='decree'))panel.insertAdjacentHTML('beforeend','<button class="full" data-board="decree">Compare royal decrees</button>');
       }
       for(const b of dock.children)b.classList.toggle('lit',!main.classList.contains('folded')&&(mode?b.dataset.board===mode:tab===b.dataset.value));
-    },
-    portrait(id){el('ruler-mark').dataset.face=faces.includes(id)?id:'';}
+    }
   };
 }

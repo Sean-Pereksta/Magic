@@ -1,3 +1,7 @@
+import { recordPledgeStory, storyById, storyContext } from './stories.mjs';
+import { advanceCourtInitiatives } from './initiative.mjs';
+import { canPayRepair, finishRepair, retainRepair, repairOptions } from './reparations.mjs';
+import { convictionView, stanceFor } from './convictions.mjs';
 import { recordKingdomDevelopments } from './kingdom-developments.mjs';
 import { normalizeItems } from './trade-package.mjs';
 import { vassalBond, vassalMuster, vassalRole } from './vassal-role.mjs';
@@ -95,7 +99,8 @@ export function describeIntent(i) {
 }
 export function dealFactors(s, rulerId, i, actorHouseId = PLAYER) {
   const r = relation(s, rulerId, actorHouseId), k = kingdom(s, rulerId), military = borderThreat(s, rulerId, actorHouseId), economic = economicRelationship(s, rulerId, actorHouseId);
-  const factors = [];
+  const position = stanceFor(s,rulerId,actorHouseId,i);
+  const factors = position ? [position.explanation] : [];
   if (r.trust < 0) factors.push('Broken confidence makes future obligations costly.');
   if ((r.grievance || 0) > 25) factors.push('Past hostilities have left serious grievances.');
   if (military.score >= 20) factors.push('Your armies are concentrated near our frontier.');
@@ -212,6 +217,7 @@ export function evaluateDeal(s, rulerId, raw, actorHouseId = PLAYER, { consentin
   const material = i.giveAmount * VALUES[i.giveResource] * scarcity(i.giveResource) - i.receiveAmount * VALUES[i.receiveResource] * scarcity(i.receiveResource);
   let utility = material * (.7 + k.greed * .35) + r.opinion * .5 + r.trust * (.4 + k.honor * .6) + economic.dependency * .3 - (r.grievance || 0) * k.honor * .4 - military.score * k.paranoia * .4 + ((r.reliability ?? 50) - 50) * k.honor * .35;
   utility += difficulty(s).negotiation;
+  if (!consentingHuman) utility += stanceFor(s,rulerId,actorHouseId,i)?.weight || 0;
   utility += ((r.respect ?? 15) - 15) * .1 + (r.generosity || 0) * .1 - (r.aggression || 0) * k.paranoia * .1;
   if(['ALLIANCE','DEFEND','POSITION','BUILD_DEFENSES','JOINT_WAR','ACCESS'].includes(i.type))utility+=personalWillingness(s,rulerId,actorHouseId)+marriageSupport(s,rulerId,actorHouseId);
   if (military.sharedEnemies.length) utility += 12 + k.ambition * 8;
@@ -292,7 +298,7 @@ export function commitDeal(s, rulerId, raw, actorHouseId = PLAYER, options = {})
     }
     s.pledges.push({ id: `pledge-${s.nextId++}`, debtor: rulerId, creditor: actorHouseId, eventAfter: s.nextId - 1, intent: i, deadline: s.turn + i.duration, status: 'pending', delivered: false, created: s.turn, held: 0, breached: false,...(pendingWarParties.length?{pendingWarParties}:{}) });
   }
-  recordPoliticalMemory(s, rulerId, actorHouseId, 'agreement', packageTrade(i)?`${LABELS[i.type]} agreed with ${player.name}; ${itemText(tradeItems(i,'give'))} for ${itemText(tradeItems(i,'receive'))}.`:`${LABELS[i.type]} agreed with ${player.name}; ${i.giveAmount} ${i.giveResource}${i.type === 'PROMISE' ? ' promised' : ' paid'}.`, 7);
+  recordPoliticalMemory(s, rulerId, actorHouseId, 'agreement', packageTrade(i)?`${LABELS[i.type]} agreed with ${player.name}; ${itemText(tradeItems(i,'give'))} for ${itemText(tradeItems(i,'receive'))}.`:`${LABELS[i.type]} agreed with ${player.name}; ${i.giveAmount} ${i.giveResource}${i.type === 'PROMISE' ? ' promised' : ' paid'}.`, 7, i.type);
   log(s, `${LABELS[i.type]} with ${k.name} ratified.`, 'diplomacy', {audience:[actorHouseId,rulerId]});
   court(s,actorHouseId).offers[rulerId]=[];
   return { ok: true };
@@ -314,8 +320,49 @@ export function activateWarCommitments(s,owner){
   }
 }
 function stateTransfer(s, tileId, owner) { s.tiles[tileId].owner = owner; rebuildTerritory(s); }
+// A saved draft may have lost the UI's selection. Bind it to commerce by
+// its terms, sender and recipient, never just the currently open ruler.
+export function incomingTrade(s,actor,other,intent,tradeId=null) {
+  const key=intent&&JSON.stringify(validateIntent(intent));
+  return s.commerce.offers.find(o=>o.from===other&&(o.to||PLAYER)===actor&&
+    o.status==='pending'&&o.expires>=s.turn&&(tradeId==null||o.id===tradeId)&&
+    (!intent||key===JSON.stringify(validateIntent(o.intent))));
+}
+
+export function ratifyDeal(s,other,intent,actor,tradeId) {
+  const offer=tradeId!=null?incomingTrade(s,actor,other,null,tradeId):null;
+  if(tradeId!=null){
+    const accepted=validateIntent(intent);
+    const matches=i=>accepted&&JSON.stringify(accepted)===JSON.stringify(validateIntent(i));
+    if(!offer||!matches(offer.intent)&&!matches(disclosedDeal(s,other,offer.intent,actor).counter))
+      return {ok:false,error:'The trade changed. Review the latest terms.'};
+  }
+  const result=commitDeal(s,other,intent,actor);
+  if(result.ok&&offer)offer.status='accepted';
+  return result;
+}
+
+// Declining closes only the named, current trade and any matching copy in
+// that pair's private proposals. Never let an array index select a new offer.
+export function declineTrade(s,actor,{id,targetHouseId,intent}) {
+  const unavailable=()=>({ok:false,error:'Those trade terms are no longer available.'});
+  const incoming=id!=null&&s.commerce.offers.find(o=>o.id===id&&(o.to||'ashen')===actor&&o.status==='pending'&&o.expires>=s.turn);
+  if(id!=null&&!incoming)return unavailable();
+  const other=incoming?.from||targetHouseId, terms=incoming?.intent||intent;
+  if(!other||!kingdom(s,other)||other===actor||(targetHouseId&&targetHouseId!==other)||!terms)return unavailable();
+  const valid=validateIntent(terms);
+  if(!valid||(!incoming&&!['EXCHANGE','RECURRING'].includes(valid.type)))return unavailable();
+  const key=JSON.stringify(valid),same=i=>JSON.stringify(validateIntent(i))===key;
+  const offers=court(s,actor).offers, rows=offers[other]||[];
+  if(intent&&!same(intent)||!incoming&&!rows.some(same))return unavailable();
+  if(incoming)incoming.status='declined';
+  offers[other]=rows.filter(i=>!same(i));
+  return {ok:true};
+}
+
 export function deliverPledge(s, id, actorHouseId = PLAYER) {
   const p = s.pledges.find(p => p.id === id && p.debtor === actorHouseId && p.status === 'pending');
+  if(p?.repairOf && !canPayRepair(s,p))return {ok:false,error:'This settlement is blocked.'};
   if(p?.operationId)return supplyOperation(s,actorHouseId,p.operationId);
   if (s.outcome || !p || p.intent.type !== 'PROMISE') return { ok: false, error: 'That promise is no longer pending.' };
   const cost = { [p.intent.giveResource]: p.intent.giveAmount }, player = kingdom(s, actorHouseId);
@@ -335,27 +382,29 @@ function finishPledge(s, p, fulfilled) {
   changeRelation(s, p.creditor, p.debtor, { opinion: fulfilled ? 8 : -18, trust, respect: fulfilled ? 8 : -10, grievance: fulfilled ? -3 : 20, reliability: fulfilled ? 8 : -18 }, `${LABELS[p.intent.type]} promise ${p.status}.`);
   if (!fulfilled && !p.operationId) for (const k of s.kingdoms.filter(k => ![p.creditor, p.debtor].includes(k.id))) changeRelation(s, k.id, p.debtor, { opinion: -5, trust: -7, reliability: -4 }, 'A public oath to another House was broken.');
   recordPoliticalMemory(s, p.creditor, p.debtor, `promise-${p.status}`, `${debtor.name} ${p.status} a promise: ${LABELS[p.intent.type]}${p.intent.targetId ? ` against/at ${p.intent.targetId}` : ''}.`, 10);
-  if(!p.operationId)remember(s, p.debtor, `Our ${LABELS[p.intent.type]} pledge was ${p.status}.`, 8);
-  if (isHumanHouse(s, p.debtor)) contact(s, p.creditor, `oath-${p.id}`, fulfilled ? 'Your word was followed by deeds. We remember who stood by us when it mattered.' : `You gave your word: ${LABELS[p.intent.type]}. The deadline passed without your help. Do not expect another courteous speech to repair this.`, 100000, p.debtor);
-  else if (isHumanHouse(s, p.creditor)) contact(s, p.debtor, `oath-${p.id}`, fulfilled ? 'Our council has fulfilled the terms we agreed. Let the record show that our word was kept.' : 'We have failed to meet our obligation. I will not pretend otherwise.', 100000, p.creditor);
+  if(!p.operationId)recordPoliticalMemory(s,p.debtor,p.creditor,'promise-'+p.status,`Our ${LABELS[p.intent.type]} pledge to ${observer.name} was ${p.status}.`, 8);
+  if(p.repairOf) finishRepair(s,p);
+  recordPledgeStory(s,p);
+  if (isHumanHouse(s, p.debtor)) contact(s, p.creditor, `oath-${p.id}`, fulfilled ? 'Your word was followed by deeds. We remember who stood by us when it mattered.' : `You gave your word: ${LABELS[p.intent.type]}. The deadline passed without your help. Do not expect another courteous speech to repair this.`, 100000, p.debtor, 'pledge:'+p.id);
+  else if (isHumanHouse(s, p.creditor)) contact(s, p.debtor, `oath-${p.id}`, fulfilled ? 'Our council has fulfilled the terms we agreed. Let the record show that our word was kept.' : 'We have failed to meet our obligation. I will not pretend otherwise.', 100000, p.creditor, 'pledge:'+p.id);
   if(!p.operationId)log(s, `${debtor.name}: ${LABELS[p.intent.type]} pledge ${p.status}.`, 'diplomacy', {audience:[p.debtor,p.creditor]});
   if(p.operationId&&!fulfilled&&relation(s,p.creditor,p.debtor).trust<0)s.treaties=s.treaties.filter(t=>!(['alliance','access'].includes(t.type)&&t.parties.includes(p.creditor)&&t.parties.includes(p.debtor)));
 }
 export function verifyPledges(s,{operationsOnly=false,skipOperations=false}={}) {
   for (const p of s.pledges.filter(p => p.status === 'pending'&&(!operationsOnly||p.operationId)&&(!skipOperations||!p.operationId))) {
     const i = p.intent, forces = armiesOf(s, p.debtor), target = s.tiles[i.targetId];
-    if (p.loan && s.turn >= p.deadline && canAfford(kingdom(s, p.debtor), { [i.giveResource]: i.giveAmount })) {
+    if (p.loan && !p.delivered && (!p.repairOf || canPayRepair(s,p)) && s.turn >= p.deadline && canAfford(kingdom(s, p.debtor), { [i.giveResource]: i.giveAmount })) {
       pay(kingdom(s, p.debtor), { [i.giveResource]: i.giveAmount }); pay(kingdom(s, p.creditor), { [i.giveResource]: i.giveAmount }, 1); p.delivered = true;
       recordTrade(s, p.debtor, p.creditor, i.giveResource, i.giveAmount, 'repayment');
     }
     if(p.operationId){
       const progress=operationPledgeProgress(s,p);
-      if(progress==='released')p.status='released';
+      if(progress==='released'){p.status='released';recordPledgeStory(s,p);}
       else if(progress!=='pending')finishPledge(s,p,progress==='fulfilled');
     } else if (isPlayerPromise(i)) {
       const triggered = p.triggered, progress = promiseProgress(s, p);
       if (!triggered && p.triggered) contact(s, p.creditor, `called-${p.id}`, `${kingdom(s, p.conditionHouseId).name} has attacked us. Your oath is now called. We expect your banners by turn ${p.deadline}.`, 100000, p.debtor);
-      if (progress === 'released') { p.status = 'released'; appendConversation(s, p.creditor, 'council', 'Conditional oath expired without its trigger. No penalty or reward.', { kind: 'pledge', actorHouseId: p.debtor }); }
+      if (progress === 'released') { p.status = 'released'; recordPledgeStory(s,p); appendConversation(s, p.creditor, 'council', 'Conditional oath expired without its trigger. No penalty or reward.', { kind: 'pledge', actorHouseId: p.debtor }); }
       else if (progress !== 'pending') finishPledge(s, p, progress === 'fulfilled');
     } else {
       let complete = p.delivered;
@@ -376,7 +425,7 @@ export function verifyPledges(s,{operationsOnly=false,skipOperations=false}={}) 
       if (p.lastReminder !== s.turn) { appendConversation(s, p.creditor, 'council', `PROMISE DUE IN ${p.deadline - s.turn} TURNS`, { kind: 'pledge', actorHouseId: p.debtor }); p.lastReminder = s.turn; }
     }
   }
-  s.pledges = s.pledges.filter((p, i, all) => p.operationId || p.status === 'pending' || i >= all.length - 60);
+  s.pledges = s.pledges.filter((p, i, all) => p.operationId || p.status === 'pending' || retainRepair(s,p) || i >= all.length - 60);
 }
 export function resolveRecurringTrade(s) {
   for (const t of s.treaties.filter(t => t.type === 'recurring' && t.expires > s.turn && t.lastPaid < s.turn)) {
@@ -449,15 +498,16 @@ export function finishRound(s) {
   s.roundFinished=s.turn;
   resolveEspionage(s);resolveEconomy(s);musterGenerals(s);resolveAmbassadors(s);
   finishStrategyRound(s);refreshKnowledge(s);
-  s.turn++;resolveRecurringTrade(s);resolveMarriages(s);verifyPledges(s,{skipOperations:true});updatePoliticalState(s);
+  s.turn++;resolveRecurringTrade(s);resolveMarriages(s);verifyPledges(s,{skipOperations:true});
+  const routine=updatePoliticalState(s,{deferRoutine:true});
   for(const actor of humanControlledHouseIds(s))scheduleTrade(s,actor);
   resetMessages(s);s.proposalFollowups={};s.diplomacy.processedTurn=s.turn;
   const expiredAlliances=s.treaties.filter(t=>t.type==='alliance'&&t.expires===s.turn);
-  allianceRenewalOutreach(s,expiredAlliances);
+  allianceRenewalOutreach(s,expiredAlliances,routine);
   s.treaties=s.treaties.filter(t=>t.expires>s.turn&&t.parties.every(id=>alive(s,id)));
   updateFealty(s,{allowRebellion:!s.sequential});refreshGeneralCandidates(s);
   checkVictory(s);rebuildTerritory(s);refreshKnowledge(s);recordKingdomDevelopments(s);
-  if(!s.outcome){desperateDiplomacy(s);initiateCouncilDiscussions(s);}
+  if(!s.outcome){desperateDiplomacy(s);advanceCourtInitiatives(s,routine);initiateCouncilDiscussions(s);}
   return s;
 }
 export function endTurn(s,onProgress=()=>{}) {
@@ -568,7 +618,7 @@ function commercialResponse(s,rulerId,message,response,options){
   if(entryFee||unsupportedGold)out.reply=discussion.reply;
   return out;
 }
-export function makeContext(s, rulerId, message, { proposal = null, event = null, actorHouseId = PLAYER, formalDecision = null } = {}) {
+export function makeContext(s, rulerId, message, { proposal = null, event = null, actorHouseId = PLAYER, formalDecision = null, storyId = null } = {}) {
   const source=s,commerce=commercialDiscussion(s,rulerId,message,{proposal,event,actorHouseId});s=knowledgeView(s,actorHouseId,{refresh:false});
   const k = kingdom(s, rulerId), r = relation(s, rulerId, actorHouseId), military = borderThreat(s, rulerId, actorHouseId), economy = economicRelationship(s, rulerId, actorHouseId);
   const interpretation = s.controllers ? k.conversationSummaries?.[actorHouseId] || '' : k.conversationSummary;
@@ -581,11 +631,34 @@ export function makeContext(s, rulerId, message, { proposal = null, event = null
   const relationship = Object.fromEntries(['opinion', 'trust', 'respect', 'fear', 'wariness', 'dependency', 'grievance', 'reliability', 'generosity', 'aggression'].map(key => [key, r[key] ?? 0]));
   const window=conversationWindow(court(s,actorHouseId).conversations[rulerId]||[],s.turn);
   const dispatch=dispatchContext(event,s.turn,rulerId,actorHouseId);
+  const query=dispatch?.text||message;
+  const selected=storyById(s,rulerId,actorHouseId,storyId||event?.storyId);
+  const history=storyContext(s,rulerId,actorHouseId,{message:query,storyId:selected?.id});
+  const stories=history.map(m=>m.text.slice(0,500));
+  const recent=window.historical.at(-1);
+  const memories=[...stories.slice(0,4),...(recent?[recent]:[]),...stories.slice(4)];
+  for(const row of retrieveMemories(s,rulerId,query,actorHouseId)){
+    if(memories.length>=5)break;
+    if(!memories.some(text=>text.includes(row.slice(-60))))memories.push(row.slice(0,500));
+  }
+  // Keep the focused record last so that prompt trimming removes it last.
+  const focus=selected?.pledgeId||history.find(m=>m.pledgeId)?.pledgeId;
+  const relevant=s.pledges.filter(p=>[p.debtor,p.creditor].includes(rulerId)&&[p.debtor,p.creditor].includes(actorHouseId)&&
+    (!p.operationId||operationMember(operationFor(s,p.operationId),actorHouseId)?.status==='accepted'));
+  const rank=p=>p.id===focus?3:p.status==='pending'||p.status==='broken'&&p.intent.type==='PROMISE'&&!p.repair?2:1;
+  const pledges=relevant.sort((a,b)=>rank(a)-rank(b)).slice(-8).map(p=>({
+    id:p.id, debtor:p.debtor, creditor:p.creditor, intent:p.intent, deadline:p.deadline, status:p.status, triggered:p.triggered, held:p.held,
+    ...(p.repair?{repair:p.repair}:{}),...(p.repairOf?{repairOf:p.repairOf}:{}),
+    ...(p.status==='broken'&&p.creditor===actorHouseId?{availableSettlements:repairOptions(s,actorHouseId,p.id).map(o=>o.label)}:{})
+  }));
+  const positions=convictionView(s,rulerId,actorHouseId).slice(0,4).map(({title,leaning,reason,next,through})=>({title,leaning,reason,next,through}));
   const context = {
     turn: s.turn, rulerId, actorHouseId, targetHouseId: rulerId, message: message.slice(0, 600),
     history: window.history,
-    memories: [...window.historical,...retrieveMemories(s, rulerId, dispatch ? dispatch.text : message, actorHouseId).map(m => m.slice(0, 500))].slice(0,5), summary: (k.relationshipSummaries?.[actorHouseId] || k.memorySummary).slice(0, 900),
+    memories, summary: (k.relationshipSummaries?.[actorHouseId] || k.memorySummary).slice(0, 900),
     world: {
+      characterId:s.cast?.byHouse?.[rulerId],positions,
+      ...(selected?{focusedStory:selected.id}:{}),
       conversationMode:dispatch?'ai-initiated-dispatch':'player-message',
       ...(commerce?{tradeDiscussion:{phase:commerce.phase,verdict:commerce.verdict}}:{}),
       vassalRelationship:vassalRole(source,actorHouseId,rulerId),
@@ -611,7 +684,7 @@ export function makeContext(s, rulerId, message, { proposal = null, event = null
       playerReputation: { ...kingdom(s, actorHouseId).reputation },
       openNegotiations: (court(s, actorHouseId).offers?.[rulerId] || []).slice(0, 3).map(i => { const v = disclosedDeal(source, rulerId, i, actorHouseId); return { proposal: v.intent, status: v.status, reason: v.reason, counter: v.counter || null }; }),
       wars: s.wars.slice(0, 15), treaties: s.treaties.filter(t => t.parties.includes(rulerId) && t.expires > s.turn).slice(-12).map(t => ({ type: t.type, parties: t.parties, expires: t.expires, targetId: t.targetId })),
-      pledges: s.pledges.filter(p => [p.debtor, p.creditor].includes(rulerId)&&(!p.operationId||operationMember(operationFor(s,p.operationId),actorHouseId)?.status==='accepted')).slice(-8).map(p => ({ debtor: p.debtor, creditor: p.creditor, intent: p.intent, deadline: p.deadline, status: p.status, triggered: p.triggered, held: p.held })),
+      pledges,
       recentMilitaryEvents: s.militaryEvents.filter(e => [e.attacker, e.defender].includes(rulerId) || e.attacker === actorHouseId).slice(-6),
       otherHouseRelations: knownRelationships(s,actorHouseId,rulerId),
       ambassadorPresent: stationedAmbassador(s, actorHouseId, rulerId),
@@ -632,15 +705,25 @@ export function makeContext(s, rulerId, message, { proposal = null, event = null
   // Fixed collections plus a final whole-payload bound prevent save growth from
   // ever expanding model prompts. Drop old context first, never the current terms.
   while (JSON.stringify(context.world).length > 13000 && context.world.recentMilitaryEvents.length) context.world.recentMilitaryEvents.shift();
-  while (JSON.stringify(context.world).length > 13000 && context.world.pledges.length) context.world.pledges.shift();
+  while (JSON.stringify(context.world).length > 13000 && context.world.pledges.length>1) context.world.pledges.shift();
   if (JSON.stringify(context.world).length > 13000) { context.world.self.buildings = []; context.world.recentChanges = []; context.world.economicRelationship.recent = []; }
   const bytes = () => new TextEncoder().encode(JSON.stringify(context)).length;
   while (bytes() > 22000 && context.history.length) context.history.shift();
-  while (bytes() > 22000 && context.memories.length) context.memories.shift();
+  while (bytes() > 22000 && context.memories.length>1) context.memories.pop();
   if (bytes() > 22000) { context.world.recentMilitaryEvents = []; context.world.recentChanges = []; context.world.self.buildings = []; context.world.knownPlayerConstruction = []; }
   // An imported save may have arbitrarily verbose optional event metadata. Only
   // the compact canonical projections above are required for a useful council.
-  if (bytes() > 22000) { context.world.pledges = context.world.pledges.map(p => ({ debtor: p.debtor, creditor: p.creditor, type: p.intent.type, status: p.status, deadline: p.deadline })); context.world.economicRelationship.recent = []; context.world.economicRelationship.recurring = []; }
+  const tooBig=()=>bytes()>22000||JSON.stringify(context.world).length>13950;
+  if(tooBig()){
+    context.world.economicRelationship.recurring=[];
+    for(const h of houses)h.settlements=[];
+    for(const field of ['recentChanges','knownPlayerConstruction','discoveredOperations','intelligenceIncidents','sharedOperations','disclosedPlans']){
+      if(!tooBig())break;
+      context.world[field]=[];
+    }
+    while(tooBig()&&context.world.pledges.length>1)context.world.pledges.shift();
+    if(tooBig())return null;
+  }
   return context;
 }
 export function acceptRulerMemories(s, rulerId, response, actorHouseId = PLAYER) {

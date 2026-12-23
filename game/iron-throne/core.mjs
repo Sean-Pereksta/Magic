@@ -1,3 +1,6 @@
+import { initializeCast, restoreCast } from './cast.mjs';
+import { validateRepairs } from './reparations.mjs';
+import { validateConvictions } from './convictions.mjs';
 import { FOUNDING_WAGON, OPENING_RESOURCES, openingCommandBonus, applyOpeningRecruitment, validateOpening } from './opening.mjs';
 import { validateKingdomDevelopments } from './kingdom-developments.mjs';
 import { validateFormalProposals } from './formal-proposal-state.mjs';
@@ -105,7 +108,7 @@ export function makePeace(s, a, b) {
   for (const army of s.armies) if ((army.owner === a || army.owner === b) && army.path.length) army.path = [];
 }
 
-export function createGame(seed = 8147, preset = 'random', houseCount = 6, difficulty = 'medium') {
+export function createGame(seed = 8147, preset = 'random', houseCount = 6, difficulty = 'medium', castMode = 'classic') {
   if(!Object.hasOwn(WORLD_SIZES,houseCount))throw new Error('Choose 6, 8, 10 or 12 Houses.');
   const roster=CAMPAIGN_HOUSES.slice(0,Number(houseCount));
   seed = Number(seed) >>> 0 || 8147;
@@ -115,7 +118,7 @@ export function createGame(seed = 8147, preset = 'random', houseCount = 6, diffi
     for (const other of roster) if (other.id !== k.id) k.relations[other.id] = { opinion: k.honor > .8 ? 18 : k.aggression > .8 ? -12 : 5, trust: 15 };
     s.kingdoms.push(k);
   }
-  initializeNaval(s); validateDifficulty(s); initializeCommanders(s); initializeFounding(s);
+  initializeCast(s, castMode); initializeNaval(s); validateDifficulty(s); initializeCommanders(s); initializeFounding(s);
   generateWorld(s, preset);
   s.commerce = {offers:[],lastOfferTurn:0,cooldowns:{},aiTrades:{}};
   log(s, `FOUND YOUR KINGDOM. Inspect the world, then choose your capital. Starting capitals must be at least ${capitalSeparation(s)} hexes apart.`, 'council', {public:true});
@@ -614,6 +617,7 @@ export function parseSave(raw) {
   s.version=SAVE_VERSION;
   migrateTradePackages(s);
   validateNaval(s);validateCommanders(s);
+  restoreCast(s); validateConvictions(s); validateRepairs(s);
   validateLivingSave(s); validateCouncilSave(s); validateFormalProposals(s);
   validateEmotions(s); validateMarriage(s); validateCourtIntelligence(s);
   validateFoundingSave(s); validateOpening(s);

@@ -1,6 +1,18 @@
+import { portraitStyle } from './court-portraits.mjs';
 import { displayArtURL } from './asset-manifest.mjs';
+import { createTradeCard, tradeForFormal, tradeForProposal } from './trade-card.mjs';
 // Presentation only. The original proposal nodes and their delegated handlers
 // remain authoritative. This module never evaluates, submits or ratifies a deal.
+const tradeHooks = new WeakMap();
+const refreshers = new WeakMap();
+
+// The menu and correspondence entry points load independently. Either one
+// may be first, including when resuming an online campaign.
+export function configureTradeCards(doc, hooks) {
+  tradeHooks.set(doc, hooks);
+  refreshers.get(doc)?.();
+}
+
 export function houseFromLabel(label, houses) {
   const name = String(label || '').replace(/^YOU\s*·\s*/i, '').trim().toLowerCase();
   return houses.find(h => h.id === name || h.name.toLowerCase() === name) || null;
@@ -74,7 +86,10 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     if (drawerOpen && narrow.matches) desk.setAttribute('aria-modal', 'true');
     else desk.removeAttribute('aria-modal');
   }
-  function openDrawer(trigger, focusTarget) {
+  function openDrawer(trigger, focusTarget, view = '') {
+    desk.dataset.view = view;
+    title.textContent = view === 'review' ? 'Review trade' : view === 'counter' ? 'Counteroffer' : 'The Treaty Desk';
+    desk.scrollTop = 0;
     if (trigger && !desk.contains(trigger)) returnFocus = trigger;
     drawerOpen = true; syncDrawer();
     // Existing quick-action handlers may switch modal/compact mode and update
@@ -87,7 +102,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     });
   }
   function closeDrawer(restore = true) {
-    drawerOpen = false; syncDrawer();
+    drawerOpen = false; syncDrawer(); delete desk.dataset.view;
     if (restore && dialog.open) {
       const original = returnFocus?.isConnected ? returnFocus : get('quick-offer');
       const target = original?.closest('.chat-options:not([open])')?.querySelector('summary') || original;
@@ -126,7 +141,9 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   dialog.addEventListener('click', event => {
     const target = event.target.closest('button');
     if (!target || target.disabled || forwarding) return;
-    if (actions.includes(target)) {
+    if (proposals.contains(target) && target.hasAttribute('data-reply')) {
+      closeDrawer(false);
+    } else if (actions.includes(target)) {
       openDrawer(target, target.id === 'quick-promises' ? get('council-records')?.querySelector('summary') : get('offer-type'));
     } else if (proposals.contains(target) && (target.dataset.modify !== undefined || target.dataset.counter !== undefined)) {
       openDrawer(target, target);
@@ -137,7 +154,10 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   doc.addEventListener('click', event => {
     const target = event.target.closest('[data-trade-review], [data-trade-counter]');
     if (target && !target.disabled) queueMicrotask(() => {
-      if (dialog.open) openDrawer(target, proposals.querySelector('button') || close);
+      if (dialog.open) {
+        const editing = target.hasAttribute('data-trade-counter');
+        openDrawer(target, editing ? get('give-amount') : proposals.querySelector('button') || close, editing ? 'counter' : 'review');
+      }
     });
   });
 
@@ -147,6 +167,14 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     frame.dataset.houseId = house?.id || '';
     const sigil = make('span', 'leader-sigil', house?.sigil || '♜');
     sigil.setAttribute('aria-hidden', 'true'); frame.append(sigil);
+    const mark=get('ruler-mark');
+    if(house?.id&&house.id===mark?.dataset.rulerId){
+      if(mark.dataset.human!=='true'){
+        frame.style.cssText=portraitStyle(house.id,mark.dataset.characterId||undefined);
+        frame.classList.add('court-face');
+      }
+      return frame;
+    }
     const url = house && displayArtURL(portraits[house.id]);
     if (url) {
       const image = make('img'); image.alt = ''; image.setAttribute('aria-hidden', 'true');
@@ -166,7 +194,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     }
     let previousSpeaker = null;
     for (const message of messages.children) {
-      if (!message.classList.contains('message')) continue;
+      if (!message.classList.contains('message')) {previousSpeaker=null;continue;}
       const isPlayer = message.classList.contains('player');
       const system = ['council', 'system', 'event'].some(role => message.classList.contains(role));
       const house = isPlayer ? houseFromLabel(message.querySelector('small')?.textContent, houses) : ruler;
@@ -193,39 +221,143 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     // must never resolve by array index to a different live proposal.
     return source.textContent + '\n' + [...source.querySelectorAll('button')].map(b => JSON.stringify(b.dataset)).join('|');
   }
-  function reviewSource(source, fingerprint, trigger, counter = false) {
+  function reviewSource(source, fingerprint, trigger, counter = false, loadFields = true) {
     if (!proposals.contains(source) || proposalFingerprint(source) !== fingerprint) {
       trigger.disabled = true; trigger.textContent = 'Terms changed — review the latest card'; return;
     }
     const index = [...proposals.children].indexOf(source);
     forwarding = true;
     try {
-      openDrawer(trigger, close);
+      if (!loadFields) tradeHooks.get(doc)?.onTradeReview?.();
+      openDrawer(trigger, close, loadFields ? '' : 'review');
       if (counter) {
         const original = source.querySelector('[data-counter]');
         if (!original || original.disabled) return;
         original.click(); // original handler validates and stores the counter
         source = proposals.children[index];
       }
-      source?.querySelector('[data-modify]')?.click(); // loads exact terms; never ratifies
+      if (loadFields) source?.querySelector('[data-modify]')?.click(); // loads exact terms; never ratifies
     } finally { forwarding = false; }
     if (!source || !proposals.contains(source)) return;
     proposals.querySelectorAll('.reviewing-proposal').forEach(el => el.classList.remove('reviewing-proposal'));
     source.classList.add('reviewing-proposal'); source.tabIndex = -1;
     queueMicrotask(() => {
       if (!drawerOpen || !source.isConnected) return;
-      source.focus({ preventScroll: true }); source.scrollIntoView?.({ block: 'nearest' });
+      source.focus({ preventScroll: true }); source.scrollIntoView?.({ block: 'start' });
     });
+  }
+  function tradeContext() {
+    const hooks = tradeHooks.get(doc);
+    const context = hooks?.tradeContext();
+    if (!context?.state || !context.actor || !context.ruler) return null;
+    return {...context, getCounter:hooks.getCounter || context.getCounter};
+  }
+  function proposalTrade(source, position) {
+    const c = tradeContext();
+    if (!c) return null;
+    const index = source.querySelector('[data-modify]')?.dataset.modify;
+    if (index !== undefined) return tradeForProposal(c, {index:Number(index), counter:!!source.querySelector('[data-counter]')});
+    if (source.querySelector('[data-human-war]')) return null;
+    const humanId = source.querySelector('[data-human-decline]')?.dataset.humanDecline ||
+      c.state.humanProposals?.filter(p => p.status === 'pending' && p.expires >= c.state.turn &&
+        [p.from,p.to].includes(c.actor) && [p.from,p.to].includes(c.ruler))[position]?.id;
+    return humanId === undefined ? null : tradeForProposal(c, {humanId});
+  }
+  function editTrade(trigger, model) {
+    // Never invoke the original "review counteroffer" button here. It replaces
+    // the stored draft. The Counter action should only populate the editor.
+    tradeHooks.get(doc).onTradeCounter(model.intent);
+    openDrawer(trigger, get('give-amount'), 'counter');
+  }
+  function stale(trigger) {
+    trigger.disabled = true;
+    trigger.textContent = 'Terms changed - review the latest card';
+  }
+  function proposalCard(source, position, model) {
+    if (source.querySelector('[data-human-decline]')) {
+      // Human offers are persisted from the sender's perspective. Keep the
+      // review drawer consistent with the recipient's card and counter form.
+      const summary = source.querySelector('p');
+      const amounts = rows => rows.map(x => x.amount + ' ' + x.resource).join(' + ');
+      if (summary) summary.textContent = 'You give ' + amounts(model.give) + '. You receive ' + amounts(model.receive) +
+        (model.intent.type === 'RECURRING' ? ' each turn for ' + model.intent.duration + ' turns.' : '.');
+    }
+    const fingerprint = proposalFingerprint(source), terms = JSON.stringify(model);
+    return createTradeCard(doc, model, (action, trigger) => {
+      if (!proposals.contains(source) || proposalFingerprint(source) !== fingerprint ||
+          JSON.stringify(proposalTrade(source, position)) !== terms) return stale(trigger);
+      if (action === 'review') return reviewSource(source, fingerprint, trigger, false, false);
+      if (action === 'counter') return editTrade(trigger, model);
+      const decline = source.querySelector('[data-human-decline]');
+      if (decline) decline.click();
+      else if (model.decline) tradeHooks.get(doc).onTradeDecline(model.decline);
+    });
+  }
+  // Formal private proposals are separate from the Treaty Desk. Keep their
+  // original controls in place for ratification, dismissal and linked replies.
+  const formalCards = new WeakMap();
+  function decorateFormalTrades() {
+    const panel = get('private-formal-proposals'), context = tradeContext();
+    if (!panel || !context) return;
+    if (panel.parentNode !== scroll) cards.before(panel);
+    for (const source of panel.children) {
+      const id = source.dataset.formalCard;
+      if (!id) continue;
+      const model = tradeForFormal(context, id), last = formalCards.get(source);
+      const terms = JSON.stringify(model);
+      if (last && source.contains(last.card)) {
+        if (terms === last.terms) continue;
+        last.card.remove();
+        last.review.replaceWith(...last.review.childNodes);
+        formalCards.delete(source);
+      }
+      source.classList.toggle('trade-formal', !!model);
+      if (!model) continue;
+      const details = make('section', 'trade-review-panel');
+      details.hidden = true; details.tabIndex = -1;
+      details.append(...source.childNodes);
+      const voice = details.querySelector('blockquote');
+      if (voice) source.append(voice);
+      const card = createTradeCard(doc, model, (action, trigger) => {
+        const current = tradeContext();
+        if (!current || !panel.contains(source) || !source.contains(card) ||
+            JSON.stringify(tradeForFormal(current, id)) !== terms) return stale(trigger);
+        if (action === 'review') {
+          details.hidden = false;
+          details.focus({preventScroll:true}); details.scrollIntoView?.({block:'nearest'});
+        } else if (action === 'counter') {
+          const edit = details.querySelector('[data-formal-modify]');
+          if (edit) edit.click();
+          else editTrade(trigger, model);
+        } else {
+          details.querySelector('[data-formal-dismiss], [data-formal-answer][data-decision="decline"]')?.click();
+        }
+      });
+      source.append(card, details);
+      formalCards.set(source, {card, review:details, terms});
+    }
   }
   let proposalHTML = '';
   function decorateProposals() {
     // Do not rebuild cards on unrelated header refreshes (preserve focus).
-    const signature = [...proposals.children].map(proposalFingerprint).join('\n');
+    const sources = [...proposals.children], trades = sources.map(proposalTrade);
+    if (desk.dataset.view === 'review' && !sources.length) {
+      delete desk.dataset.view;
+      title.textContent = 'The Treaty Desk';
+      desk.scrollTop = 0;
+    }
+    const signature = JSON.stringify([sources.map(proposalFingerprint), trades]);
     const sourcesChanged = [...cards.children].some(card => !proposals.contains(card._proposalSource));
     if (signature === proposalHTML && !sourcesChanged) return;
     proposalHTML = signature; cards.replaceChildren();
-    for (const source of proposals.children) {
+    for (const [position, source] of sources.entries()) {
       if (!source.classList.contains('proposal')) continue;
+      if (trades[position]) {
+        const card = proposalCard(source, position, trades[position]);
+        card._proposalSource = source;
+        cards.append(card);
+        continue;
+      }
       const originalTitle = source.querySelector('h4')?.textContent || 'Proposed agreement';
       const isPromise = /promise|oath/i.test(originalTitle);
       const label = isPromise ? '◈ Proposed promise' : /marriage/i.test(originalTitle) ? 'Marriage arrangement' : 'Proposed agreement';
@@ -263,7 +395,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     }
     const logKey = [...messages.children].map(m => (m.querySelector('.correspondence-body') || m).textContent).join('\n') + '\n' + proposals.textContent;
     const changedLog = previousLog !== logKey; previousLog = logKey;
-    decorateMessages(ruler); decorateProposals();
+    decorateMessages(ruler); decorateProposals(); decorateFormalTrades();
     if (pinned) scroll.scrollTop = scroll.scrollHeight;
     else {
       scroll.scrollTop = savedTop;
@@ -274,11 +406,18 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   function observe() {
     observer.observe(messages, { childList: true, subtree: true });
     observer.observe(proposals, { childList: true, subtree: true });
+    const panel = get('private-formal-proposals');
+    if (panel) observer.observe(panel, {childList:true, subtree:true});
+    else {
+      observer.observe(conversation, {childList:true});
+      observer.observe(scroll, {childList:true});
+    }
     for (const id of ['ruler-house', 'ruler-mark']) {
       const node = get(id); if (node) observer.observe(node, { childList: true, subtree: true, characterData: true });
     }
   }
   observer = new win.MutationObserver(refresh);
+  refreshers.set(doc, refresh);
   syncDrawer(); refresh();
   return { openDrawer, closeDrawer, refresh };
 }

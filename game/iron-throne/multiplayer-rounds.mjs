@@ -1,4 +1,5 @@
 import { hash } from './world-hex.mjs';
+import { initializeCast } from './cast.mjs';
 import { MAP_PROFILES } from './map-profiles.mjs';
 import { HOUSES } from './data.mjs';
 import { alive, createGame } from './core.mjs';
@@ -18,7 +19,7 @@ export const ownsLease = (meta, uid, token, now) => meta?.lease?.uid === uid && 
 export function setupMeta(lobby, now) {
   return { schema:2,activeHouse:null,activationId:0,turnOrder:[], phase:'setup', turn:0, stateVersion:0, epoch:0, hostUid:lobby.hostUid,
     seats:Object.fromEntries(houseIds.map(id=>[id,{kind:'open',uid:null,name:''}])), ready:{}, sequences:{},
-    options:{seed:hash(now,'online-world',lobby.hostUid)||8147,preset:'random',difficulty:'medium',timerSeconds:0,absent:'hold'}, planningAt:now, deadline:0, lease:null };
+    options:{seed:hash(now,'online-world',lobby.hostUid)||8147,preset:'random',difficulty:'medium',castMode:'classic',timerSeconds:0,absent:'hold'}, planningAt:now, deadline:0, lease:null };
 }
 export function claimSeat(meta, uid, name, houseId) {
   if(meta.phase!=='setup'||!houseIds.includes(houseId))throw new Error('House selection is locked.');
@@ -37,13 +38,18 @@ export function configureCampaign(meta, uid, options) {
   if(meta.phase!=='setup'||meta.hostUid!==uid)throw new Error('Only the host can configure this campaign.');
   const {seed,preset,timerSeconds,absent}=options;const difficulty=options.difficulty||'medium';
   if(!Object.hasOwn(DIFFICULTIES,difficulty)||!Number.isInteger(seed)||seed<1||seed>4294967295||!['random','crossroads','highlands',...Object.keys(MAP_PROFILES)].includes(preset)||![0,120,300,600].includes(timerSeconds)||!['hold','ai'].includes(absent))throw new Error('Choose a valid seed, map and round timer.');
-  meta.options={seed,preset,timerSeconds,absent,difficulty};return meta;
+  const castMode = options.castMode ?? 'classic';
+  if (!['classic', 'changing'].includes(castMode)) throw new Error('Choose Classic or Changing Courts.');
+  meta.options={seed,preset,timerSeconds,absent,difficulty,castMode};return meta;
 }
 export function startCampaign(meta, uid, now) {
   if(meta.phase!=='setup'||meta.hostUid!==uid||!seatFor(meta,uid))throw new Error('The host must choose a House before starting.');
   for(const id of houseIds)if(meta.seats[id].kind==='open')meta.seats[id]={kind:'ai',uid:null,name:''};
   const state=createGame(meta.options.seed,meta.options.preset,6,meta.options.difficulty||'medium');
   state.controllers=structuredClone(meta.seats);state.courts={};state.humanProposals=[];
+  // Only the host draws the roster, after all human seats are known. The
+  // assignment then travels in every saved state and player projection.
+  initializeCast(state, meta.options.castMode);
   for(const id of houseIds)court(state,id);
   meta.phase='founding';meta.mapProfile=state.mapProfile;meta.seed=state.seed;meta.turn=state.turn;meta.stateVersion=1;meta.ready={};
   meta.startedAt=now;meta.planningAt=now;meta.deadline=0;
