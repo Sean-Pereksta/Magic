@@ -36,7 +36,10 @@ export class WorldMap {
     this.shore=new Shore(()=>this.draw()); this.atlas = new Atlas(()=>this.draw());this.layer='terrain';this.art = new MapArt(); this.assets=new AssetCache(()=>this.draw()); this.effects = new BattleEffects(); this.reducedEffects = false; this.motion = matchMedia('(prefers-reduced-motion: reduce)');
     this.visibilityChange=()=>{if(document.hidden){this.spriteScheduler?.cancel();if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;}else this.draw();};
     document.addEventListener('visibilitychange',this.visibilityChange);
-    this.motion.addEventListener('change',()=>this.draw());
+    this.motion.addEventListener('change',()=>{
+      if(this.motion.matches)this.spriteScheduler?.cancel();
+      if(this.spriteReduced!==(this.motion.matches||this.reducedEffects))this.draw();
+    });
     this.zoom = 1; this.x = 0; this.y = 0; this.selected = '5,6'; this.armyId = null; this.pointers = new Map(); this.drag = null; this.moved = false; this.frame = null;
     this.resize();
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas);

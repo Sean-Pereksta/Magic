@@ -122,6 +122,23 @@ export class Shore {
   }
   water(c,zoom){
     if(!this.sea)return;
+    // Sprites can redraw several times a second. Reuse the water while
+    // geography, view, and loaded textures stay the same.
+    const {width,height}=c.canvas,matrix=c.getTransform();
+    const key=[width,height,matrix.a,matrix.d,matrix.e,matrix.f,!!this.image,!!this.paints].join('/');
+    if(width*height>6000000){this.paintWater(c,zoom);return;}
+    const buffer=this.buffer??=document.createElement('canvas');
+    if(this.cachedSea!==this.sea||key!==this.waterKey){
+      if(buffer.width!==width||buffer.height!==height){buffer.width=width;buffer.height=height;}
+      const layer=buffer.getContext('2d');
+      layer.resetTransform();layer.clearRect(0,0,width,height);
+      layer.setTransform(matrix);
+      this.paintWater(layer,zoom);
+      this.cachedSea=this.sea;this.waterKey=key;
+    }
+    c.save();c.resetTransform();c.drawImage(buffer,0,0);c.restore();
+  }
+  paintWater(c,zoom){
     if(this.image&&!this.pattern){
       this.pattern=c.createPattern(seamlessTile(this.image),'repeat');
       this.pattern.setTransform(new DOMMatrix().scale(.205,.162));
