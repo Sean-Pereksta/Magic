@@ -3,7 +3,7 @@
 const $ = (selector) => document.querySelector(selector);
 const host = window.hub;
 const sections = {Library:'library','Live Lobbies':'lobbies','Server Manager':'server',Rankings:'rankings',Downloads:'downloads',Settings:'settings'};
-const spotlights = ["apestogetherstrong","monkeytrails","crowncouncil","cat"];
+const spotlights = ["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"];
 const highlights = spotlights;
 let hideInvitation = false;
 try { hideInvitation = window.localStorage.getItem('hub.invite.dismissed') === '1'; } catch {}
@@ -204,7 +204,7 @@ function continueRow() {
 function filteredGames() {
   const index = (g) => {
     const featureIndex = spotlights.indexOf(g.id);
-    return featureIndex >= 0 ? featureIndex : g.featured || ['flagship','showcase'].includes(g.tier) ? 4 : 5;
+    return featureIndex >= 0 ? featureIndex : g.featured || ['flagship','showcase'].includes(g.tier) ? spotlights.length : spotlights.length + 1;
   };
   return games().filter(game => {
     const valid = filter === 'All games' || (filter === 'Installed' && installed(game.id)) || (filter === 'Offline Ready' && supported(game)) || (filter === 'Multiplayer' && multiplayer(game)) || (filter === 'Favorites' && favorite(game.id));

@@ -23,7 +23,7 @@ async function catalog() {
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
   const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
-  const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',warofthegoldhouses:'war-of-the-gold-houses',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
     operationwhiskerfall: {route:'crossing.html'},
     stonefall: {multiplayerRoute:'?online=1'},
@@ -150,10 +150,11 @@ test('retired games stay out of the web, desktop, art and pack registries', asyn
   const art = JSON.parse(read('lobby/assets/game-artwork.json')).games;
   const packs = JSON.parse(read('desktop-hub/content/pack-index.json'));
   const picks = config.flagships.map(p=>p.key);
-  for (const key of ['estate','stockkings','dutchblitz','microwars2','swarm','trials','rogueduel','warspan','forgeroyale']) {
+  assert.deepEqual(picks,["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
+  for (const key of ['estate','stockkings','dutchblitz','microwars2','swarm','trials','rogueduel','warspan','forgeroyale',...["village","rock","microwars","catmobile","castledefense","zombiezone","microwars4","trumprev","stoneyrelic","knightwarfare","starcraft2","border","thegame","warofthegoldhouses","onehitknight"]]) {
     assert.ok(!games.some(g=>g.key===key) && !desktop.some(g=>g.id===key) && !art[key] && !packs[key],key);
   }
-  for (const key of ['crownlands','gridbound','crowncouncil','border','microwars','microwars4']) {
+  for (const key of ['crownlands','gridbound','crowncouncil','quipclash','roguecards','balatle','balatlesolo']) {
     assert.ok(games.some(g=>g.key===key) && desktop.some(g=>g.id===key),key);
   }
   assert.equal(games.find(g=>g.key==='crowncouncil').route,'/game/crowncouncil.html');

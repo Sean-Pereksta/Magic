@@ -41,7 +41,7 @@
         "multi"
       ],
       "originalImagePath": "/graphics/titlegraphics/iron_thrones.png",
-      "tier": "showcase",
+      "tier": "flagship",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/graphics/titlegraphics/iron_thrones.png",
       "tile": "game-tiles/ironthrone.webp",
@@ -180,24 +180,6 @@
       "hero": "game-tiles/crownlands.webp",
       "ready": true
     },
-    "rock": {
-      "key": "rock",
-      "title": "Rock Paper Scissors MMO (Incomplete)",
-      "desc": "Fast persistent RPS multiplayer.",
-      "route": "/game/rock.html",
-      "category": "Party",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-8af14531-0143-4e03-9167-5767179e7eaf.png",
-      "tile": "game-tiles/rock.webp",
-      "thumb": "game-thumbnails/rock.webp",
-      "hero": "game-tiles/rock.webp",
-      "ready": true
-    },
     "splinters": {
       "key": "splinters",
       "title": "Splinters",
@@ -232,24 +214,6 @@
       "tile": "game-tiles/spelltower.webp",
       "thumb": "game-thumbnails/spelltower.webp",
       "hero": "game-tiles/spelltower.webp",
-      "ready": true
-    },
-    "zombiezone": {
-      "key": "zombiezone",
-      "title": "Zombie Zone (Incomplete)",
-      "desc": "Survive the horde with up to four players.",
-      "route": "/game/zombiezone.html",
-      "category": "Survival",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-c1d592b6-caad-452f-9978-ee92de5c83c6.png",
-      "tile": "game-tiles/zombiezone.webp",
-      "thumb": "game-thumbnails/zombiezone.webp",
-      "hero": "game-tiles/zombiezone.webp",
       "ready": true
     },
     "biblegame": {
@@ -320,30 +284,12 @@
         "multi"
       ],
       "originalImagePath": "/lobby/assets/faction-forge-lobby.webp",
-      "tier": "flagship",
+      "tier": "showcase",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/lobby/assets/faction-forge-lobby.webp",
       "tile": "game-tiles/crowncouncil.webp",
       "thumb": "game-thumbnails/crowncouncil.webp",
       "hero": "game-tiles/crowncouncil.webp",
-      "ready": true
-    },
-    "thegame": {
-      "key": "thegame",
-      "title": "The Game  (Incomplete)",
-      "desc": "A five-player card challenge.",
-      "route": "/game/thegame.html",
-      "category": "Cards",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-61f919e5-8b6a-498b-871e-e492b520ce2f.png",
-      "tile": "game-tiles/thegame.webp",
-      "thumb": "game-thumbnails/thegame.webp",
-      "hero": "game-tiles/thegame.webp",
       "ready": true
     },
     "matchwars": {
@@ -364,24 +310,6 @@
       "hero": "game-tiles/matchwars.webp",
       "ready": true
     },
-    "catmobile": {
-      "key": "catmobile",
-      "title": "Cat vs Mouse Mobile (Incomplete)",
-      "desc": "Mobile-friendly eight-player chase.",
-      "route": "/game/catmousemobile.html",
-      "category": "Party",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-878ee618-1ca2-4b61-a796-6fee44ae0820.png",
-      "tile": "game-tiles/catmobile.webp",
-      "thumb": "game-thumbnails/catmobile.webp",
-      "hero": "game-tiles/catmobile.webp",
-      "ready": true
-    },
     "flag": {
       "key": "flag",
       "title": "Flag Capture: Riftbound",
@@ -398,60 +326,6 @@
       "tile": "game-tiles/flag-riftbound-v2.webp",
       "thumb": "game-thumbnails/flag-riftbound-v2.webp",
       "hero": "game-heroes/flag-riftbound-v2.webp",
-      "ready": true
-    },
-    "microwars": {
-      "key": "microwars",
-      "title": "Micro Wars (Incomplete)",
-      "desc": "Small units clash in a tactical battlefield.",
-      "route": "/game/microwars.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-f9ea164b-df54-4192-86ee-6ec8f612f0c0.png",
-      "tile": "game-tiles/microwars.webp",
-      "thumb": "game-thumbnails/microwars.webp",
-      "hero": "game-tiles/microwars.webp",
-      "ready": true
-    },
-    "microwars4": {
-      "key": "microwars4",
-      "title": "Micro Wars Nexus",
-      "desc": "A legacy Micro Wars battlefield.",
-      "route": "/game/microwaves4.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-296be4c3-f92b-4d26-9c30-eaecd68bad1d.png",
-      "tile": "game-tiles/microwars4.webp",
-      "thumb": "game-thumbnails/microwars4.webp",
-      "hero": "game-tiles/microwars4.webp",
-      "ready": true
-    },
-    "border": {
-      "key": "border",
-      "title": "Border Trials",
-      "desc": "Hold the border and survive.",
-      "route": "/game/border.html",
-      "category": "Survival",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-bca9fce9-055b-4774-b7c3-704c6d337af9.png",
-      "tile": "game-tiles/border.webp",
-      "thumb": "game-thumbnails/border.webp",
-      "hero": "game-tiles/border.webp",
       "ready": true
     },
     "gateguard": {
@@ -642,24 +516,6 @@
       "hero": "game-tiles/pdfreader.webp",
       "ready": true
     },
-    "village": {
-      "key": "village",
-      "title": "Village",
-      "desc": "Build and manage your village.",
-      "route": "/game/villagelobby.html",
-      "category": "Builder",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-309923aa-a799-4680-8c91-b29120a18902.png",
-      "tile": "game-tiles/village.webp",
-      "thumb": "game-thumbnails/village.webp",
-      "hero": "game-tiles/village.webp",
-      "ready": true
-    },
     "jesusjumper": {
       "key": "jesusjumper",
       "title": "Jesus Run",
@@ -676,42 +532,6 @@
       "tile": "game-tiles/jesusjumper.webp",
       "thumb": "game-thumbnails/jesusjumper.webp",
       "hero": "game-tiles/jesusjumper.webp",
-      "ready": true
-    },
-    "castledefense": {
-      "key": "castledefense",
-      "title": "Castle Defense (Incomplete)",
-      "desc": "Defend a castle with up to four players.",
-      "route": "/game/castlepanic.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-9bbe9d7b-935b-4e8f-a7de-5ac62e569e0a.png",
-      "tile": "game-tiles/castledefense.webp",
-      "thumb": "game-thumbnails/castledefense.webp",
-      "hero": "game-tiles/castledefense.webp",
-      "ready": true
-    },
-    "trumprev": {
-      "key": "trumprev",
-      "title": "Base Defense: Revenge (Incomplete)",
-      "desc": "Four-player base defense.",
-      "route": "/game/donrevenge.html",
-      "category": "Strategy",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "experimental",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-6a8eac01-2013-4466-a357-f67379a4ecfe.png",
-      "tile": "game-tiles/trumprev.webp",
-      "thumb": "game-thumbnails/trumprev.webp",
-      "hero": "game-tiles/trumprev.webp",
       "ready": true
     },
     "balatle": {
@@ -876,60 +696,6 @@
       "hero": "game-tiles/hearthmouse.webp",
       "ready": true
     },
-    "stoneyrelic": {
-      "key": "stoneyrelic",
-      "title": "Stoney's Relic",
-      "desc": "A two-to-eight-player relic adventure with a Dungeon Master.",
-      "route": "/game/stoney.html",
-      "category": "RPG",
-      "modes": [
-        "multi"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-92bb8a41-179d-4642-ab9e-474c8c942864.png",
-      "tile": "game-tiles/stoneyrelic.webp",
-      "thumb": "game-thumbnails/stoneyrelic.webp",
-      "hero": "game-tiles/stoneyrelic.webp",
-      "ready": true
-    },
-    "starcraft2": {
-      "key": "starcraft2",
-      "title": "HTML Craft",
-      "desc": "Command units in a browser RTS survival challenge.",
-      "route": "/game/starcraft2.html",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "in-production",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-8a376b4d-fa03-4ce0-bf5d-f83235ac92ed.png",
-      "tile": "game-tiles/starcraft2.webp",
-      "thumb": "game-thumbnails/starcraft2.webp",
-      "hero": "game-tiles/starcraft2.webp",
-      "ready": true
-    },
-    "knightwarfare": {
-      "key": "knightwarfare",
-      "title": "World Quest",
-      "desc": "Explore countries, flags, regions, seas, GDP, and population in five global challenges.",
-      "route": "/game/Knight.html",
-      "category": "Party",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "built-out",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-1100389c-b43a-4bfb-b175-e9577015ef4e.png",
-      "tile": "game-tiles/knightwarfare.webp",
-      "thumb": "game-thumbnails/knightwarfare.webp",
-      "hero": "game-tiles/knightwarfare.webp",
-      "ready": true
-    },
     "goofywizard": {
       "key": "goofywizard",
       "title": "Goofy Wizard",
@@ -1000,24 +766,6 @@
       "tile": "game-tiles/forgeflight.webp",
       "thumb": "game-thumbnails/forgeflight.webp",
       "hero": "game-tiles/forgeflight.webp",
-      "ready": true
-    },
-    "onehitknight": {
-      "key": "onehitknight",
-      "title": "One Hit Knight",
-      "desc": "Dash, slash, and survive a one-hit challenge.",
-      "route": "/game/onehitknight.html",
-      "category": "Action",
-      "modes": [
-        "single"
-      ],
-      "originalImagePath": null,
-      "tier": "built-out",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "exec-8d6237ac-a206-41ad-bfde-12642b3d10b3.png",
-      "tile": "game-tiles/onehitknight.webp",
-      "thumb": "game-thumbnails/onehitknight.webp",
-      "hero": "game-tiles/onehitknight.webp",
       "ready": true
     },
     "deepsea": {
@@ -1215,7 +963,7 @@
         "single"
       ],
       "originalImagePath": "/game/monkey-trails/tile.svg",
-      "tier": "flagship",
+      "tier": "showcase",
       "provenance": "reused-existing-artwork",
       "sourceArtwork": "/game/monkey-trails/tile.svg",
       "tile": "game-tiles/monkeytrails.webp",
@@ -1255,7 +1003,7 @@
       ],
       "featured": false,
       "originalImagePath": "/lobby/assets/game-tiles/bannerlands-v2.webp",
-      "tier": "playable",
+      "tier": "flagship",
       "provenance": "original-built-in-imagegen",
       "sourceArtwork": "Original key art created with built-in image generation",
       "tile": "game-tiles/bannerlands-v2.webp",
@@ -1327,7 +1075,7 @@
       ],
       "featured": false,
       "originalImagePath": "/lobby/assets/game-tiles/pirates-v2.webp",
-      "tier": "playable",
+      "tier": "flagship",
       "provenance": "original-built-in-imagegen",
       "sourceArtwork": "Original key art created with built-in image generation",
       "tile": "game-tiles/pirates-v2.webp",
@@ -1469,29 +1217,6 @@
       "thumb": "game-thumbnails/critter-atlas-v2.webp",
       "hero": "game-heroes/critter-atlas-v2.webp"
     },
-    "warofthegoldhouses": {
-      "key": "warofthegoldhouses",
-      "title": "Red Rising: War of the Gold Houses",
-      "emoji": "⚔️",
-      "imagePath": "/lobby/assets/game-tiles/war-of-the-gold-houses-v2.webp",
-      "desc": "Lead a Gold House across four worlds. Command squads in live retro battles, march between territories, and send fleets into orbit while other fronts keep fighting.",
-      "route": "https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/",
-      "category": "Strategy",
-      "modes": [
-        "single"
-      ],
-      "featured": false,
-      "originalImagePath": "/lobby/assets/game-tiles/war-of-the-gold-houses-v2.webp",
-      "tier": "playable",
-      "provenance": "original-built-in-imagegen",
-      "sourceArtwork": "Original Red Rising: War of the Gold Houses campaign key art.",
-      "ready": true,
-      "heroProvenance": "original-built-in-imagegen",
-      "promptFile": "truth-game-art-prompts.json",
-      "tile": "game-tiles/war-of-the-gold-houses-v2.webp",
-      "thumb": "game-thumbnails/war-of-the-gold-houses-v2.webp",
-      "hero": "game-heroes/war-of-the-gold-houses-v2.webp"
-    },
     "triplefrontier": {
       "key": "triplefrontier",
       "title": "Triple Frontier",
@@ -1569,7 +1294,7 @@
         "Touch and keyboard"
       ],
       "featured": false,
-      "tier": "library",
+      "tier": "flagship",
       "provenance": "original-game-screenshot",
       "sourceArtwork": "Stonefall • in-engine Sunspire Citadel fighter portrait",
       "ready": true,
@@ -1711,18 +1436,6 @@
       "bytes": 8104,
       "sha256": "112922a2eff9a760097f44f6203007def5995fff55d81d65e98f25dcf6e52c14"
     },
-    "game-tiles/rock.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 45974,
-      "sha256": "7c86c91975b7265407a790caa802f30590e309d2c3b87511ebddfb18a36bd471"
-    },
-    "game-thumbnails/rock.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8050,
-      "sha256": "35f10a6d5b77e0a7f9969440c0fb57c6cbca2544ee36ba0839276da64086081e"
-    },
     "game-tiles/splinters.webp": {
       "width": 640,
       "height": 360,
@@ -1746,18 +1459,6 @@
       "height": 135,
       "bytes": 8010,
       "sha256": "b740ce36e5e6136bd3e5df890b0105e862b7ee3c4de5280e0d5f43d90bf88ebd"
-    },
-    "game-tiles/zombiezone.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 32812,
-      "sha256": "2ae2fc2af97d0d967402d34d2fef8e6ffd8535b07facf8c8201e04d712649b43"
-    },
-    "game-thumbnails/zombiezone.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 4742,
-      "sha256": "18ef72041ccd30315b4a0bae86c785ea9821507877ed9d08b112b52cf7518b53"
     },
     "game-tiles/biblegame.webp": {
       "width": 640,
@@ -1807,18 +1508,6 @@
       "bytes": 10188,
       "sha256": "5e8888eaa1af0f979e352063cb22c2f0368e2281c064d006ebb74c6809089a51"
     },
-    "game-tiles/thegame.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 31846,
-      "sha256": "55da4a9bbc6535ab58f855bd15f8e8127a10a1989740ea41eb6f6045096b581b"
-    },
-    "game-thumbnails/thegame.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 5964,
-      "sha256": "23c69e4b46d3432de9dafaea714b8489e1483ff9a7fef2f2c4d668e468ccd712"
-    },
     "game-tiles/matchwars.webp": {
       "width": 640,
       "height": 360,
@@ -1831,18 +1520,6 @@
       "bytes": 9854,
       "sha256": "63bae7bb1a6d4fb61dfd6e374c094e9706505f266ee42af1faf872f5f9636172"
     },
-    "game-tiles/catmobile.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 30254,
-      "sha256": "54d441f83c892bfb088a0159219d78845b134901365e5cfc26a033164fdefad0"
-    },
-    "game-thumbnails/catmobile.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 6602,
-      "sha256": "4cf1a85a078134d0a02098c213b95643ab5f13713eae3ce0bd6198852c877f3b"
-    },
     "game-tiles/flag.webp": {
       "width": 640,
       "height": 360,
@@ -1854,42 +1531,6 @@
       "height": 135,
       "bytes": 7518,
       "sha256": "7dd83611c4414a1e29673edae99548257cc33f96c9cd1d4a2c368a2e01a21ba0"
-    },
-    "game-tiles/microwars.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 47638,
-      "sha256": "a92ada45aef18a2eea48a149ce3b96e7b97ae8a9a4680517c830a81fd4f9183e"
-    },
-    "game-thumbnails/microwars.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8440,
-      "sha256": "e0a451d225a63803c899ad03294d6d46ebe720687470d52c7f066df985072501"
-    },
-    "game-tiles/microwars4.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 45390,
-      "sha256": "fc1b4067823b9201f4cdbdd68ce57fe865223ba3f89f5620f6aed19ff515ae3a"
-    },
-    "game-thumbnails/microwars4.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 7352,
-      "sha256": "1bdaadaf30af2bad590ed2804dc20868b1a8367f81ce8b3612889b8730fcec56"
-    },
-    "game-tiles/border.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 44918,
-      "sha256": "82acd169f18d359db4207f5745f01b32539158ad35b506b829a901faaf21093c"
-    },
-    "game-thumbnails/border.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 6544,
-      "sha256": "ab642957d4be4673a0b8f3c66cf8afb2550ae2852c6a41752b3b85d77fcd8d16"
     },
     "game-tiles/gateguard.webp": {
       "width": 640,
@@ -1987,18 +1628,6 @@
       "bytes": 6302,
       "sha256": "5907152c5ad904073d94c837a4f83e296e7965249f6528187892887deb1f6cf1"
     },
-    "game-tiles/village.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 76226,
-      "sha256": "b4fedd1e05b8141b9c01ab44fbbb01cec4d56c00e60b58ff22a64af73312ef7c"
-    },
-    "game-thumbnails/village.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 11390,
-      "sha256": "26b909b18f6090086fc3a1a3dab54169e6907103264765d42ce5947edabba9fe"
-    },
     "game-tiles/jesusjumper.webp": {
       "width": 640,
       "height": 360,
@@ -2010,30 +1639,6 @@
       "height": 135,
       "bytes": 7756,
       "sha256": "ba5711c5effd540e1134e0743a06ee09853c6d29a5929572d12863a960286eab"
-    },
-    "game-tiles/castledefense.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 65764,
-      "sha256": "9e63091bf0a8c58ab4752846c0c8b1b286a8332a68768a3f87a47f7903a1d2a8"
-    },
-    "game-thumbnails/castledefense.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 10368,
-      "sha256": "a9de5e41422d43d65ef57c1d0943ffe9b971cb4e7e7d361d5379a75bfd3dea32"
-    },
-    "game-tiles/trumprev.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 48072,
-      "sha256": "dbeb88343eca537bf3f7aa41e11743120b36077602786ca320e3225f21176c0a"
-    },
-    "game-thumbnails/trumprev.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8050,
-      "sha256": "4bdafa1cc2ca4a4f762eea027cb13194aadaf4ec4043be0b94e68d1973565652"
     },
     "game-tiles/balatle.webp": {
       "width": 640,
@@ -2143,42 +1748,6 @@
       "bytes": 5734,
       "sha256": "724ebb7c3e2320bbccb2c28d4537489df07703e8b4774b307f3ebfdf59cfad8c"
     },
-    "game-tiles/stoneyrelic.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 48730,
-      "sha256": "da4aadaef81a857baa16d554292bf8c152611ad343d4741841874d886699786f"
-    },
-    "game-thumbnails/stoneyrelic.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 7212,
-      "sha256": "915f941bc37144ea0c847c299d6c582bbcb5da81e1515d05d74bc72d7e6a31f5"
-    },
-    "game-tiles/starcraft2.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 57302,
-      "sha256": "775d23c647a2f3298eba62ffb669afd729478e1cb83b17c5d7e546da31b2e986"
-    },
-    "game-thumbnails/starcraft2.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8246,
-      "sha256": "47a0d16c17277307b3ba8234f9a0272051545b5d2703b7ea7ac638af4db147ef"
-    },
-    "game-tiles/knightwarfare.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 54096,
-      "sha256": "f89281197107c03f0c622bde3ff35ec2b8c31d2eb55ac94c5ac91973ac47ad1f"
-    },
-    "game-thumbnails/knightwarfare.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 8596,
-      "sha256": "5efdf13cec56d7ce07cffd4cc91327695189221f12e6d6f9643eb4616b70abb1"
-    },
     "game-tiles/goofywizard.webp": {
       "width": 640,
       "height": 360,
@@ -2226,18 +1795,6 @@
       "height": 135,
       "bytes": 7418,
       "sha256": "96c835d44120244d4e071dc4ed38b065b004fc100ae60586e1504061f29c8ad1"
-    },
-    "game-tiles/onehitknight.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 50080,
-      "sha256": "6695e90a5029878b5ed7085e5cf01daf61823ec298c480ec77ceb617353220a4"
-    },
-    "game-thumbnails/onehitknight.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 7986,
-      "sha256": "8e81607b066943f02ee5316587a89465b360247fe62f2558da3280295621618c"
     },
     "game-tiles/deepsea.webp": {
       "width": 640,
@@ -2551,24 +2108,6 @@
       "height": 720,
       "bytes": 312198,
       "sha256": "652006c6e9b54983b8ff6f3bb517bd027f65208614da5ed53cf8a062aaf42353"
-    },
-    "game-tiles/war-of-the-gold-houses-v2.webp": {
-      "width": 640,
-      "height": 360,
-      "bytes": 40124,
-      "sha256": "0775dd95dbb3038c7086437cf8d89390367a21fe813563b3608fd87ac4102a72"
-    },
-    "game-thumbnails/war-of-the-gold-houses-v2.webp": {
-      "width": 240,
-      "height": 135,
-      "bytes": 6962,
-      "sha256": "ff4f674418fe671fac5532a1ffe928a589c824b9f8821c5d6dacbdafc83baa43"
-    },
-    "game-heroes/war-of-the-gold-houses-v2.webp": {
-      "width": 1280,
-      "height": 720,
-      "bytes": 134432,
-      "sha256": "e1017025cef5b72dba9fb0ac24a66d8e85382ba5f5135d0886333b772bda2875"
     },
     "game-tiles/mobamania-v2.webp": {
       "width": 640,

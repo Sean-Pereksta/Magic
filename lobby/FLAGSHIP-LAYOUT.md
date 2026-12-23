@@ -11,7 +11,7 @@ changed.
 - Discover is the default for a new visitor or an invalid saved tab. Valid
   `gh.lastTab` values still restore Library, Multiplayer, Profile or Discover.
   Invitation links select Multiplayer and retain their existing confirmation.
-- Four stationary flagship cards show Apes Together Strong, Monkey Trails, Faction Forge and Cat & Mouse. Apes has the large lead panel. All artwork comes from the registry;
+- Six flagship cards show Cat & Mouse, Iron Thrones, Bannerlands, Pirates, Apes Together Strong and Stonefall. Cat & Mouse leads. All artwork comes from the registry;
   failed artwork retains the native fallback. No game bundles are prefetched.
 - Buttons reuse `GameHubLibrary.createGameCard` through the original `gameCard`
   bridge. The original account gates, route variants and launch reasons remain.

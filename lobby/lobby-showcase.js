@@ -7,14 +7,17 @@
     artworkOverrides: Object.freeze({}),
     // Optional pick fields: badges:["New chapter"], categoryLabel:"Campaign".
     flagships: Object.freeze([
-      {key:'apestogetherstrong', label:'Lead the uprising', pitch:'Rescue your tribe. Build your kingdom. Become a legend.', color:'#91e5b4'},
-      {key:'monkeytrails', label:'Find your wild companions', pitch:'Collect 60 animated monkeys and lead a trio into tactical battles.', color:'#ffd786'},
-      {key:'crowncouncil', label:'Draft your army', pitch:'Build a collection, fight through the campaign or challenge a rival.', color:'#efbf79'},
-      {key:'cat', label:'The chase starts here', pitch:'Gather your friends. Build your defenses. Outsmart the cat.', color:'#ff9dbd'}
+      {key:'cat', label:'The chase starts here', pitch:'Gather cheese, build defenses and outsmart the cat.', color:'#ff9dbd'},
+      {key:'ironthrone', label:'Claim the throne', pitch:'Negotiate with rival houses and lead your armies across the realm.', color:'#c0b4ff'},
+      {key:'bannerlands', label:'Raise your banner', pitch:'Build a capital and lead your companies into a siege.', color:'#ffd786'},
+      {key:'pirates', label:'Command the seas', pitch:'Trade between islands, fire a broadside and board rival ships.', color:'#64d8f3'},
+      {key:'apestogetherstrong', label:'Lead the uprising', pitch:'Rescue your tribe and lead a siege on the city walls.', color:'#91e5b4'},
+      {key:'stonefall', label:'Enter the arena', pitch:'Choose your armor and weapons, fight rivals or hold off the undead.', color:'#f0b981'}
     ]),
     premium: Object.freeze([
       {key:'turncraft', label:'Three factions. One shattered front.', color:'#6ee7ff'},
-      {key:'ironthrone', label:'Forge alliances and claim the throne', color:'#c0b4ff'},
+      {key:'crowncouncil', label:'Draft your army', color:'#efbf79'},
+      {key:'monkeytrails', label:'Find your wild companions', color:'#ffd786'},
       {key:'neonbreach', label:'Break into the arena', color:'#fb82dc'},
       {key:'arcanewilds', label:'Find your magic', color:'#b7a0ff'},
       {key:'chrisrunner', label:'One more run', color:'#ffbb78'},
@@ -39,8 +42,6 @@
       {key:'basketball2', label:'Your journey to the court', color:'#efb285'},
       {key:'jesusjumper', label:'Run the journey', color:'#e7cf9e'},
       {key:'gateguard', label:'Five defenders. One last stand.', color:'#a7c2dc'},
-      {key:'knightwarfare', label:'Take on the world', color:'#99d5c6'},
-      {key:'onehitknight', label:'Make every move count', color:'#c2bcf2'}
     ]),
     // Keep these games' existing placement independent of their display names.
     experimental: Object.freeze(['flag','balatle']),

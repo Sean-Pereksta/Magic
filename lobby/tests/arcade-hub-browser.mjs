@@ -101,7 +101,7 @@ async function open({width=1440,user='',saved='discover',recent=[],favorites=[],
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/lobby/lobby.html'+query);
   if(missingFirebase)await page.locator('#live-lobbies').waitFor();
-  else await page.locator('#cnmFlagshipGrid .game-card').nth(3).waitFor({state:'attached'});
+  else await page.locator('#cnmFlagshipGrid .game-card').nth(5).waitFor({state:'attached'});
   if(!missingFirebase&&!failedArcadeUpgrade)await page.locator('.nx-hero').waitFor({state:'attached',timeout:5000});
   if(user)await page.waitForFunction(()=>document.getElementById('accountButtonText').textContent==='Tester');
   return page;
@@ -240,7 +240,6 @@ try{
   const crossingUrl='https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html';
   const bannerlandsUrl='https://sean-pereksta.github.io/Truth/games/bannerlands/';
   const rallyUrl='https://sean-pereksta.github.io/Truth/games/acorn-rally/';
-  const goldHousesUrl='https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/';
   const atlasUrl='https://sean-pereksta.github.io/Truth/games/critter-atlas/';
   for(const [width,mode,genre,title,key,cover,button,target] of [
     [360,'single','Strategy','Bannerlands · The War of Crowns','bannerlands','bannerlands-v2.webp','Play in Browser',bannerlandsUrl],
@@ -251,7 +250,6 @@ try{
     [1440,'single','Adventure','Operation Whiskerfall · The Last Train Home','operationwhiskerfall','operation-whiskerfall-v3.webp','Play Solo / Local Co-op',crossingUrl],
     [360,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
     [1440,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
-    [1440,'single','Strategy','Red Rising: War of the Gold Houses','warofthegoldhouses','war-of-the-gold-houses-v2.webp','Play',goldHousesUrl]
   ]){
     page=await open({width,saved:'singleplayer'});
     await page.locator('#gameMode').selectOption(mode);
@@ -356,12 +354,12 @@ try{
   const realm=new URL(page.url());check('online world action keeps the persistent realm identity',realm.searchParams.get('realm')==='public-gridbound-realm'&&realm.searchParams.get('username')==='Tester');await page.context().close();
 
   page=await open();
-  const guestAction=page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]');
+  const guestAction=page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]');
   const waitForGuestFocus=async()=>{
     // Closing visibility and restoring focus are separate MutationObserver work.
     // Wait for the user-visible focus state, retaining a strict opener assertion.
     try{
-      await page.waitForFunction(()=>document.activeElement===document.querySelector('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]'),{},{timeout:3000});
+      await page.waitForFunction(()=>document.activeElement===document.querySelector('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]'),{},{timeout:3000});
     }catch(error){
       const focus=await guestAction.evaluate(node=>({opener:{connected:node.isConnected,disabled:node.disabled,visible:!!node.getClientRects().length},active:{tag:document.activeElement?.tagName,id:document.activeElement?.id,action:document.activeElement?.getAttribute('data-game-action'),game:document.activeElement?.closest('[data-game-key]')?.getAttribute('data-game-key')},modalHidden:document.getElementById('modalLayer').hidden}));
       throw new Error('Dialog closed without restoring its original action: '+JSON.stringify(focus),{cause:error});
@@ -396,8 +394,8 @@ try{
   await page.locator('[data-multi-target="onlineWorldSection"]').focus();await page.keyboard.press('Tab');
   check('lobby search remains reachable through normal keyboard navigation',await page.locator('#lobbySearch').evaluate(node=>node===document.activeElement));
   await nav(page,'mygames');check('first-visit personal empty states have next actions',await page.locator('#cnmMyRecentGrid button,#cnmMyRecentGrid a').count()>0&&await page.locator('#cnmMyFavoritesGrid button,#cnmMyFavoritesGrid a').count()>0);
-  await nav(page,'discover');await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="single"]').click();await page.waitForURL('**/game/crowncouncil.html?mode=solo');
-  check('solo action retains exact Faction Forge URL');await page.context().close();
+  await nav(page,'discover');await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="single"]').click();await page.waitForURL('**/game/iron-throne/index.html');
+  check('solo action retains exact Iron Thrones URL');await page.context().close();
 
   page=await open({user:'Tester',query:'?lobby=friend-room'});await page.locator('#linkLobbyModal:not([hidden])').waitFor();
   check('invite link previews without joining',await page.evaluate(()=>!__fixture.data['lobbies/friend-room'].players.includes('Tester')));

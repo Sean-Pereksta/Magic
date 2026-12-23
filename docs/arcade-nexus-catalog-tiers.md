@@ -1,6 +1,10 @@
 # Arcade Nexus flagship selection
 
-## December 23, 2026
+## December 23, 2026 — published selection
+
+The owner selected Cat & Mouse, Iron Thrones, Bannerlands, Pirates, Apes Together Strong and Stonefall in that order. This selection supersedes the preliminary scores below. Monkey Trails and Faction Forge remain in Premium. The separate multiplayer shelf focuses on online play.
+
+## Earlier editorial review
 
 The four Discover slots go to games scoring at least 90 in this editorial review of Magic games. Ratings reflect source and asset evidence. Reliability has a provisional three points for each contender pending live testing. Editing frequency alone earns no points for art or gameplay. The lobby's historical status labels have no weight.
 

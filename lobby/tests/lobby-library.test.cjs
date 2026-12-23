@@ -22,7 +22,7 @@ for (const key of ['receiverwindowqb', 'arcanewilds', 'apestogetherstrong']) {
     assert.deepEqual(library.getActions(byKey[key]), [{ type: 'single', label: 'Play' }]);
   });
 }
-for (const key of ['cat', 'chesswarlord', 'stoneyrelic']) {
+for (const key of ['cat', 'chesswarlord']) {
   test(`${key}: hosted multiplayer offers only Create Lobby`, () => {
     assert.deepEqual(library.getActions(byKey[key]), [{ type: 'lobby', label: 'Create Lobby' }]);
   });

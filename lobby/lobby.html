@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Cat’N Mice · Arcade Nexus</title>
-  <script src="./lobby-showcase.js?v=8-curation"></script>
+  <script src="./lobby-showcase.js?v=9-six"></script>
   <script src="./lobby-library.js?v=15"></script>
-  <script src="./lobby-flagships.js?v=4"></script>
-  <script src="./lobby-arcade.js?v=3"></script>
+  <script src="./lobby-flagships.js?v=5"></script>
+  <script src="./lobby-arcade.js?v=4"></script>
 </head>
 <body>
   <script>
@@ -34,7 +34,6 @@
           {"key":"triplefrontier","title":"Triple Frontier","emoji":"🃏","imagePath":"/lobby/assets/game-tiles/triple-frontier.webp","desc":"Command three painted fronts in Jay Johnson’s tactical card game. Play solo, duel online, or race a rival to five battle wins in Campaign, drafting a new card between battles.","route":"/lobby/triple-frontier.html","singleRoute":"/lobby/triple-frontier.html?solo=1","multiplayerRoute":"/lobby/triple-frontier.html?online=1","category":"Strategy","modes":["single","multi"],"launchMode":"matchmaking","guestMultiplayer":true,"singleLabel":"Solo Campaign","joinLabel":"Ranked Multiplayer","maxPlayers":2,"badges":["Jay Johnson","1–2 players"],"featured":false},
           {key:"cinderrelay",title:"Cinder Relay",emoji:"☄️",imagePath:"/lobby/assets/game-tiles/cinder-relay.webp",desc:"Bring your saved hero into endless labyrinths, solo or in same-screen co-op. Collect 43 guns, print turrets with Fabricators, and string electric fences across chokepoints.",route:"https://sean-pereksta.github.io/Truth/games/cinder-relay/",category:"Arcade",modes:["single"],singleLabel:"Play Solo / Local Co-op",featured:false},
           {key:"orbitbloom",title:"Orbit Bloom",emoji:"🌻",imagePath:"/lobby/assets/game-tiles/orbit-bloom.png",desc:"Raise glowing celestial flowers in ten pixel-art greenhouses. Juggle pot changes, ingredients and thermal booths solo or in a four-player shift.",route:"https://sean-pereksta.github.io/Truth/games/orbit-bloom/",category:"Arcade",modes:["single","multi"],maxPlayers:4,liveLobbyGame:"orbitbloom",liveJoinLabel:"Live Join",localEditionRoute:"/hub/download.html",localEditionLabel:"Windows Game Hub",badges:["1–4 gardeners","Touch and keyboard"],featured:false},
-          {key:"warofthegoldhouses",title:"Red Rising: War of the Gold Houses",emoji:"⚔️",imagePath:"/lobby/assets/game-tiles/war-of-the-gold-houses-v2.webp",desc:"Lead a Gold House across all eight planets and three moons. Command squads in live battles, build around each world's economy, and earn larger rewards by controlling the Core or Outer Rim.",route:"https://sean-pereksta.github.io/Truth/games/war-of-the-gold-houses/",category:"Strategy",modes:["single"],featured:false},
           {key:"critteratlas",title:"Critter Atlas",emoji:"🧭",imagePath:"/lobby/assets/game-tiles/critter-atlas-v2.webp",desc:"Explore eight regions with your Critters. Flank wild tribes in turn-based grid battles, capture weakened rivals, and evolve your party.",route:"https://sean-pereksta.github.io/Truth/games/critter-atlas/",category:"Adventure",modes:["single"],featured:false},
           {key:"lastsignal",title:"Last Signal",emoji:"🏹",imagePath:"/lobby/assets/game-tiles/lastsignal.jpg",desc:"Survive a first-person wilderness arena. Hunt, craft and build against 23 bots, or join a player-hosted match on desktop or mobile.",route:"https://sean-pereksta.github.io/Truth/games/last-signal/",singleRoute:"https://sean-pereksta.github.io/Truth/games/last-signal/#play",multiplayerRoute:"https://sean-pereksta.github.io/Truth/games/last-signal/#lobbies",localEditionRoute:"/hub/download.html",category:"Survival",modes:["single","multi"],launchMode:"matchmaking",guestMultiplayer:true,singleLabel:"Play in Browser",joinLabel:"Browse Lobbies",onlineStatus:"Player-hosted arenas",badges:["Up to 8 players"],featured:false},
           {key:"acornrally",title:"Acorn Rally",emoji:"🏁",imagePath:"/lobby/assets/game-tiles/acorn-rally-v2.webp",desc:"Race eight woodland drivers across forest, canyon, and coastal courses. Drift through time trials, share a split screen, or join friends in a private room.",route:"https://sean-pereksta.github.io/Truth/games/acorn-rally/",multiplayerRoute:"https://sean-pereksta.github.io/Truth/games/acorn-rally/?room=join",localEditionRoute:"https://sean-pereksta.github.io/Truth/games/acorn-rally/?download=pc",localEditionLabel:"PC Host Download",category:"Racing",modes:["single","multi"],launchMode:"matchmaking",guestMultiplayer:true,singleLabel:"Play in Browser",joinLabel:"Multiplayer",onlineStatus:"Online and local racing",badges:["Up to 8 racers","Windows host"],featured:false},
@@ -46,12 +45,12 @@
           {key:"operationwhiskerfall",title:"Operation Whiskerfall · The Last Train Home",emoji:"🐈",imagePath:"/lobby/assets/game-tiles/operation-whiskerfall-v3.webp",desc:"Follow the golden paws with Nyx and Pearl. Free nine regions and bring the family home.",route:"https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html",category:"Adventure",modes:["single"],singleLabel:"Play Solo / Local Co-op",featured:false}
         ];
         // Register Truth-hosted games before the shared library builds its tiles.
+        const featuredGameKeys=new Set(globalThis.GameHubShowcase?.flagships.map(p=>p.key) ?? ["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
         for(const game of [...truthGames].reverse()){
           if(html.includes(gamesMarker)&&!html.includes(`key:"${game.key}"`)&&!html.includes(`"key":"${game.key}"`)){
-            html=html.replace(gamesMarker,`${gamesMarker}\n      ${JSON.stringify(game)},`);
+            html=html.replace(gamesMarker,`${gamesMarker}\n      ${JSON.stringify({...game,featured:featuredGameKeys.has(game.key)})},`);
           }
         }
-        const featuredGameKeys=new Set(globalThis.GameHubShowcase?.flagships.map(p=>p.key) ?? ["apestogetherstrong","monkeytrails","crowncouncil","cat"]);
         const circuitboundEntry='{key:"circuitbound",title:"Circuitbound",emoji:"⚙️⚡",desc:"Build programmable machines from conductive blocks, signals, motors, gears, pistons, conveyors, winches, and linked structures.",route:"/game/circuitbound.html",category:"Builder",modes:["single"],featured:false},';
         const mtgEntry='{key:"mtgcatalog",title:"MTG Catalog & Deck Builder",emoji:"🃏💰",desc:"Browse Magic: The Gathering cards and current prices, build decks, estimate total value, and analyze lands and mana curve.",route:"/game/MTG_Catalog_Deck_Builder.html",category:"Apps",modes:["single"],featured:false},';
         const fantasyEntry='{key:"fantasyfootball",title:"Fantasy Football Command Center",emoji:"🏈📊",desc:"Build and track your fantasy football draft with live player status, rankings, roster construction, stacks, comparisons, and draft intelligence.",route:"/game/Fantasy_Draft_Command_Center.html",category:"Apps",modes:["single"],featured:false},';

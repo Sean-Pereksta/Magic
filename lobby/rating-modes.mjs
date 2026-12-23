@@ -2,7 +2,7 @@
 // without accidentally enabling client-hosted scoring for a server ladder.
 export const hostedLimits = Object.freeze({
   quipclash:12, ironthrone:6, crowncouncil:2, grass:20, warrealms:4, mountain:4,
-  biblegame:20, catmobile:8,
+  biblegame:20,
   balatle:8, turncraft:2, chesswarlord:8
 });
 export const codeLimits = Object.freeze({

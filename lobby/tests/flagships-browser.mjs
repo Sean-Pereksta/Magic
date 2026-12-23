@@ -81,13 +81,13 @@ async function open({width=1280,user='',brokenArt=false,turncraftCover=false,red
   const page=await context.newPage();
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/lobby/lobby.html');
-  await page.locator('#cnmFlagshipGrid .cnm-pick').nth(3).waitFor();
+  await page.locator('#cnmFlagshipGrid .cnm-pick').nth(5).waitFor();
   await page.waitForFunction(()=>document.querySelector('#view-discover').classList.contains('active'));
   return {context,page,errors,coverRequests:()=>turncraftCoverRequests};
 }
 try {
   const {context,page,errors}=await open();
-  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),['apestogetherstrong','monkeytrails','crowncouncil','cat']);
+  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
   assert.equal(await page.locator('#modalLayer').isVisible(),false);
   const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
   assert.equal(await cat.locator('[data-game-action="single"]').count(),1);
@@ -95,12 +95,12 @@ try {
   assert.equal(await cat.locator('[data-live-game="catandmouse"]').getAttribute('href'),'#live-lobbies');
   assert.equal(await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="lobby"]').count(),0);
   assert.equal(await page.locator('#cnmFlagshipGrid .download-game-btn').count(),1);
-  await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
   assert.equal(await page.locator('#accountGateModal').isVisible(),true);
   await page.locator('#gateNotNow').click();
-  await page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] .cnm-find-lobby').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .cnm-find-lobby').click();
   assert.equal(await page.locator('#view-multiplayer').evaluate(node=>node.classList.contains('active')),true);
-  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'crowncouncil');
+  assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'ironthrone');
   assert.equal(new URL(page.url()).pathname,'/lobby/lobby.html');
   await page.locator('.main-nav [data-view="singleplayer"]').click();
   const fullCount=await page.locator('#singleGameGrid .game-card').count();
@@ -127,7 +127,7 @@ try {
   await page.locator('#cnmSearchForm [type="submit"]').click();
   assert.equal(await page.locator('#gameSearch').inputValue(),'War Realms');
   assert.equal(await page.locator('#view-singleplayer').evaluate(node=>node.classList.contains('active')),true);
-  assert.deepEqual(errors,[]);results.push('Desktop: four flagships, preserved catalog, search, guest gate, correct lobby filtering, no auto-join');
+  assert.deepEqual(errors,[]);results.push('Desktop: six flagships, preserved catalog, search, guest gate, correct lobby filtering, no auto-join');
   await context.close();
 
   const member=await open({user:'LayoutTester'});
@@ -142,7 +142,7 @@ try {
   assert.equal(await member.page.locator('#favoritesStrip [data-game-key="turncraft"]').evaluate(node=>node.classList.contains('tc-tile')),true);
   assert.equal(member.coverRequests(),1,'favorite rerenders must not retry a missing cover');
   await member.page.locator('.main-nav [data-view="discover"]').click();
-  await member.page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="lobby"]').click();
+  await member.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
   await member.page.locator('#newLobbyGame').selectOption('cat');
   await member.page.locator('#newLobbyName').fill('Layout check');
   await member.page.locator('#createLobbySubmit').click();
@@ -161,9 +161,9 @@ try {
   await member.context.close();
 
   const solo=await open();
-  await solo.page.locator('#cnmFlagshipGrid [data-game-key="crowncouncil"] [data-game-action="single"]').click();
-  await solo.page.waitForURL('**/game/crowncouncil.html?mode=solo');
-  assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves Faction Forge single-player route');
+  await solo.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="single"]').click();
+  await solo.page.waitForURL('**/game/iron-throne/index.html');
+  assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves Iron Thrones single-player route');
   await solo.context.close();
 
   // Verify real catalog actions while keeping both Truth destinations offline.
@@ -220,7 +220,7 @@ try {
     if(width<761){assert.deepEqual(await mobile.page.locator('.mobile-nav [data-view]').evaluateAll(nodes=>nodes.map(n=>n.dataset.view)),['discover','singleplayer','livelobbies','multiplayer','mygames','profile']);await mobile.page.locator('.mobile-nav [data-view="singleplayer"]').click();}
     else await mobile.page.locator('.main-nav [data-view="singleplayer"]').click();
     assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    assert.equal(await mobile.page.locator('#cnmLibraryGrid .cnm-pick').count(),4);
+    assert.equal(await mobile.page.locator('#cnmLibraryGrid .cnm-pick').count(),6);
     const tcGeometry=await mobile.page.locator('#singleGameGrid [data-game-key="turncraft"]').evaluate(card=>({
       width:card.clientWidth,scroll:card.scrollWidth,
       targets:[...card.querySelectorAll('button')].map(button=>({width:button.getBoundingClientRect().width,height:button.getBoundingClientRect().height})),
