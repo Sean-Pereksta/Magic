@@ -7,7 +7,7 @@ export const hostedLimits = Object.freeze({
 });
 export const codeLimits = Object.freeze({
   historyrush:4, mobamania:6, cardrealmsmulti:2, stonefall:8, triplefrontier:2,
-  lastsignal:8, acornrally:8, rock:2
+  lastsignal:8, acornrally:8
 });
 export function ratingMode(key) {
   if(['trashtactics','cat','bannerlands'].includes(key))return 'official';
