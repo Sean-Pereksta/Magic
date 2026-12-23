@@ -141,7 +141,9 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   dialog.addEventListener('click', event => {
     const target = event.target.closest('button');
     if (!target || target.disabled || forwarding) return;
-    if (actions.includes(target)) {
+    if (proposals.contains(target) && target.hasAttribute('data-reply')) {
+      closeDrawer(false);
+    } else if (actions.includes(target)) {
       openDrawer(target, target.id === 'quick-promises' ? get('council-records')?.querySelector('summary') : get('offer-type'));
     } else if (proposals.contains(target) && (target.dataset.modify !== undefined || target.dataset.counter !== undefined)) {
       openDrawer(target, target);
@@ -339,6 +341,11 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   function decorateProposals() {
     // Do not rebuild cards on unrelated header refreshes (preserve focus).
     const sources = [...proposals.children], trades = sources.map(proposalTrade);
+    if (desk.dataset.view === 'review' && !sources.length) {
+      delete desk.dataset.view;
+      title.textContent = 'The Treaty Desk';
+      desk.scrollTop = 0;
+    }
     const signature = JSON.stringify([sources.map(proposalFingerprint), trades]);
     const sourcesChanged = [...cards.children].some(card => !proposals.contains(card._proposalSource));
     if (signature === proposalHTML && !sourcesChanged) return;

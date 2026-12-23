@@ -654,6 +654,11 @@ $('copy-diagnostics').onclick = async () => {
 function enableMarriageOffer(){
   if(!$('offer-type').querySelector('option[value="MARRIAGE"]')){const option=document.createElement('option');option.value='MARRIAGE';option.textContent='Discussed marriage settlement';$('offer-type').append(option);}
 }
+function privateTerms(intent) {
+  const words=describeIntent(intent);
+  return ['EXCHANGE','RECURRING'].includes(intent.type)
+    ? words.replace('Proposer gives','You give').replace('Proposer receives','You receive') : words;
+}
 function renderProposals() {
   formalUI?.render();
   renderCourtOptions(state,activeRuler,localHouse);
@@ -666,7 +671,7 @@ function renderProposals() {
   $('proposals').innerHTML = proposals.map((i, index) => {
     if(state.cooperation?.formalProposals?.some(p=>p.source==='conversation_inferred'&&p.created===state.turn&&p.requestedHouses.includes(activeRuler)&&p.intent?.type===i.type&&p.intent.targetId===i.targetId))return '';
     const v = disclosedDeal(state,activeRuler,i,localHouse), promise = isPlayerPromise(i);
-    return `<div class="proposal ${v.status}"><h4>${promise ? 'PROPOSED PROMISE' : escape(LABELS[i.type])} · ${v.status.toUpperCase()}</h4><p>${escape(describeIntent(i))}</p>${promise ? `<p><strong>Deadline: Turn ${state.turn + i.duration}</strong></p>` : ''}<p>${escape(v.reason)}</p>${v.status === 'accept' ? `<button data-ratify="${index}" class="${['WAR', 'BETRAY'].includes(i.type) ? 'danger' : 'primary'}">${promise ? 'Give My Word' : ['WAR', 'BETRAY'].includes(i.type) ? 'Declare war with these consequences' : 'Accept & Ratify'}</button>` : v.status === 'counter' ? `<div class="counter-terms"><strong>${escape(kingdom(state, activeRuler).name)} counteroffer</strong><p>${escape(describeIntent(v.counter))}</p><button class="primary" data-ratify-counter="${index}">Accept & Ratify</button><button data-counter="${index}">Review counteroffer</button></div>` : ''}<div class="button-row"><button data-modify="${index}">${promise ? 'Clarify' : 'Modify Offer'}</button><button data-reply="${index}">${promise ? 'I Make No Such Promise' : 'Reply'}</button></div></div>`;
+    return `<div class="proposal ${v.status}"><h4>${promise ? 'PROPOSED PROMISE' : escape(LABELS[i.type])} · ${v.status.toUpperCase()}</h4><p>${escape(privateTerms(i))}</p>${promise ? `<p><strong>Deadline: Turn ${state.turn + i.duration}</strong></p>` : ''}<p>${escape(v.reason)}</p>${v.status === 'accept' ? `<button data-ratify="${index}" class="${['WAR', 'BETRAY'].includes(i.type) ? 'danger' : 'primary'}">${promise ? 'Give My Word' : ['WAR', 'BETRAY'].includes(i.type) ? 'Declare war with these consequences' : 'Accept & Ratify'}</button>` : v.status === 'counter' ? `<div class="counter-terms"><strong>${escape(kingdom(state, activeRuler).name)} counteroffer</strong><p>${escape(privateTerms(v.counter))}</p><button class="primary" data-ratify-counter="${index}">Accept & Ratify</button><button data-counter="${index}">Review counteroffer</button></div>` : ''}<div class="button-row"><button data-modify="${index}">${promise ? 'Clarify' : 'Modify Offer'}</button><button data-reply="${index}">${promise ? 'I Make No Such Promise' : 'Reply'}</button></div></div>`;
   }).join('');
 }
 function storeOffers() { state.diplomacy.offers ||= {}; state.diplomacy.offers[activeRuler] = proposals.slice(0, 4); }
@@ -677,7 +682,7 @@ function loadOffer(i) {
   $('give-resource').value = i.giveResource; $('give-amount').value = i.giveAmount;
   $('receive-resource').value = i.receiveResource; $('receive-amount').value = i.receiveAmount;
   if(['EXCHANGE','RECURRING'].includes(i.type))tradeRows.load(i);
-  $('trade-kind').value=i.tradeKind||'immediate';
+  $('trade-kind').value=i.tradeKind||(i.type==='RECURRING'?'recurring':'immediate');
   if(i.type==='MARRIAGE')for(const key of MARRIAGE_FIELDS){const el=$(`marriage-${key}`);if(el.type==='checkbox')el.checked=i[key];else el.value=i[key];}
   $('duration').value = i.duration; $('offer-target').value = i.targetId;
   if (i.conditionHouseId) $('condition-target').value = i.conditionHouseId;
