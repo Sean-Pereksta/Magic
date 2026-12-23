@@ -6,6 +6,7 @@ import { drawCrossings } from './crossings.mjs';
 import { planting, paintTree, outcrop } from './woodland.mjs';
 import { strategicMarkers } from './strategic-locations.mjs';
 import { premiumMapMarkers } from './ambition-ui.mjs';
+import { leadUnit, drawMiniature, markerWidth, drawPlaque } from './miniatures.mjs';
 import { drawOrderIndicators, drawLandOrders } from './map-orders.mjs';
 import { drawFleets } from './naval-art.mjs';
 import { capitalSeparation, foundedCapitals } from './founding.mjs';
@@ -38,7 +39,7 @@ export class WorldMap {
     this.selectionOnly=selectionOnly; this.onStrategicMarker=onStrategicMarker; this.hovered=null;
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.getState = getState; this.onSelect = onSelect;
     this.shore=new Shore(()=>this.draw()); this.atlas = new Atlas(()=>this.draw());this.layer='terrain';this.art = new MapArt(); this.assets=new AssetCache(()=>this.draw()); this.effects = new BattleEffects(); this.reducedEffects = false; this.motion = matchMedia('(prefers-reduced-motion: reduce)');
-    this.visibilityChange=()=>{if(document.hidden){this.spriteScheduler?.cancel();if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;}else this.draw();};
+    this.visibilityChange=()=>{if(document.hidden){this.shore?.motion?.stop();this.spriteScheduler?.cancel();if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;}else this.draw();};
     document.addEventListener('visibilitychange',this.visibilityChange);
     this.motion.addEventListener('change',()=>{
       if(this.motion.matches)this.spriteScheduler?.cancel();
@@ -79,7 +80,7 @@ export class WorldMap {
         if(badge?.strategic && this.onStrategicMarker)this.onStrategicMarker(badge.strategic);
         else if (this.getState().tiles[id]) this.onSelect(id);
       }
-      if (!this.pointers.size) this.drag = null;
+      if (!this.pointers.size){this.drag=null;if(this.moved)this.draw();}
       else { const p = [...this.pointers.values()][0]; this.drag = { ...p, startX: p.x, startY: p.y }; this.moved = true; }
     };
     canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release); canvas.addEventListener('lostpointercapture', release);
@@ -166,13 +167,34 @@ export class WorldMap {
   structureArt(c,url,x,y,w,h,color) {
     return this.assets.drawOutlined(c,url,x,y,w,h,color,this.zoom,this.dpr);
   }
-  constructionArt(c,progress,color) {
+  constructionArt(c,progress,color,size=27,motion) {
     const stage=Math.max(1,Math.min(3,Math.floor(progress*3)+1));
-    if(this.spriteArt(c,SPRITE_ANIMATIONS.construction[stage],{action:'build',start:0},-26,-35,52,52,color))return;
-    if(this.structureArt(c,ART.construction[Math.max(0,Math.min(2,Math.floor(progress*3)))],-26,-35,52,52,color))return;
+    if(this.atlas?.shipyard){
+      this.atlas.works(c,stage-1,size,size*.19);
+      if(!this.spriteReduced&&this.zoom>1){
+        const dust=(ctx,now)=>{
+          ctx.scale(size,size);
+          for(let i=0;i<4;i++){
+            const age=(now/1520+i*.17)%1;
+            ctx.globalAlpha=.72*Math.sin(age*Math.PI);
+            ctx.fillStyle=i%2?'#ffe9ad':'#ddbc86';ctx.beginPath();
+            ctx.arc(.17+i*.033+age*.04,-.11-stage*.045-age*.21,.013+age*.021,0,Math.PI*2);ctx.fill();
+          }
+        };
+        if(motion)motion.addParticles(c,dust);
+        else{
+          this.spriteScheduler.use(SPRITE_ANIMATIONS.construction[stage],'build',this.spriteNow);
+          c.save();dust(c,this.spriteNow);c.restore();
+        }
+      }
+      return;
+    }
+    if(this.spriteArt(c,SPRITE_ANIMATIONS.construction[stage],{action:'build',start:0},-size/2,-size*.69,size,size,color))return;
+    if(this.structureArt(c,ART.construction[Math.max(0,Math.min(2,Math.floor(progress*3)))],-size/2,-size*.69,size,size,color))return;
     // Scaffolding is only a fallback when neither PNG nor bundled SVG is ready.
+    c.save();c.scale(size/48,size/48);
     for(const x of [-13,13]){c.beginPath();c.moveTo(x,-13);c.lineTo(x,8);c.stroke();}
-    c.beginPath();c.moveTo(-13,-12);c.lineTo(13,-12);c.lineTo(-13,7);c.lineTo(13,7);c.stroke();
+    c.beginPath();c.moveTo(-13,-12);c.lineTo(13,-12);c.lineTo(-13,7);c.lineTo(13,7);c.stroke();c.restore();
   }
   spriteArt(c,spec,animation,x,y,w,h,color=null) {
     const elapsed=(this.spriteNow||0)-animation.start;
@@ -181,7 +203,7 @@ export class WorldMap {
     return true;
   }
   armyArt(c,units,x,y,color,sigil,phase=0,group=[]) {
-    const dominant=Object.keys(units).filter(u=>units[u]>0).sort((a,b)=>(units[b]*(UNITS[b].family==='siege'?8:1))-(units[a]*(UNITS[a].family==='siege'?8:1)))[0];
+    const dominant=leadUnit(units);
     const animation=this.spritePlayback?.resolve('army',group,this.spriteNow,dominant)||{action:'idle',start:0};
     if(this.spriteArt(c,SPRITE_ANIMATIONS.troops[dominant],animation,x-22,y-36,44,44,color))return;
     if(this.atlas?.army(c,UNITS[dominant]?.family,x,y,color,sigil))return;
@@ -211,11 +233,12 @@ export class WorldMap {
     const foundingCapitals=s.phase==='founding'?foundedCapitals(s):[];
     // Separate ground and object passes keep roads, borders and taller sprites coherent.
     for(const t of visible){const p=hexPixel(t),g=geography.get(t.id);this.groundArt(c,{...t,terrain:g.ground},p.x,p.y,g.coastMask);}
+    this.atlas?.sandMargins?.(c,visible,geography,hexPixel,this.zoom);
     if(this.zoom>.65)for(const t of visible){
       const p=hexPixel(t);this.hex(p.x,p.y);
       c.strokeStyle=t.terrain==='water'?'#f7f4c922':'#fff7cb94';c.lineWidth=.48;c.stroke();
     }
-    this.shore?.prepare(visible,geography,hexPixel);
+    this.shore?.prepare(visible,geography,hexPixel,s.tiles);
     this.shore?.margin(c,this.zoom);
     const placements=new Map();
     for(const t of visible){
@@ -272,16 +295,16 @@ export class WorldMap {
     }
     for(const t of visible){
       const p=hexPixel(t),g=geography.get(t.id);
-      this.geographyArt.draw(c,this.shore&&g.coastMask?{...g,coastMask:0}:g,p.x,p.y);
+      this.geographyArt.draw(c,this.shore&&g.coastMask?{...g,coastMask:0,mouthMask:0}:g,p.x,p.y);
     }
     // All ground surfaces must be finished before anything rises above them.
+    const waterMotion=this.shore?.beginMotion?.(c,this.zoom,
+      !reduced&&!document.hidden&&!this.selectionOnly&&!this.pointers?.size);
     const network=roadNetwork(s.tiles,visible,approach);
     drawRoads(c,network.roads,this.zoom);
     drawCrossings(c,s.tiles,geography,visible,hexPixel,network.roads,this.zoom);
     const project=ids=>routePoints(ids,s.tiles,network,approach);
-    const orders=drawLandOrders(c,s,project);
-    const preview=this.previewPath?.length?project(this.previewPath):null;
-    if(preview)this.atlas?.route(c,s.tiles,this.previewPath,hexPixel,preview);
+    // Defer instructions until buildings are drawn. The physical roads stay on the ground.
     // Interleave upright sprites by their contact with the ground. A tree
     // behind a quarry cannot cover it, but a nearer crown can hide its base.
     const objects=[];
@@ -319,15 +342,22 @@ export class WorldMap {
         c.fillStyle='#e7d9a5';c.strokeStyle='#243a3a';c.lineWidth=2;c.font='10px Georgia';c.textAlign='center';const label={iron:'⚒',stone:'◆',food:'ˇˇˇ'}[t.resource]||'';c.strokeText(label,p.x,p.y+17);c.fillText(label,p.x,p.y+17);
       }
       if(t.project && spriteVisible(t)){
-        c.save();c.translate(p.x,p.y);c.strokeStyle='#ebca84';c.lineWidth=1;c.setLineDash([3,3]);this.hex(0,0,21);c.stroke();c.setLineDash([]);
-        const progress=1-t.project.remaining/t.project.total;
-        if(constructionStage(t.project))this.constructionArt(c,progress,colors[t.owner]);
-        c.fillStyle='#152d32';c.fillRect(-15,19,30,4);c.fillStyle='#f2cd7e';c.fillRect(-15,19,30*Math.max(.08,progress),4);c.restore();
+        const site=placements.get(t.id),mask=geography.get(t.id).coastMask;
+        const offset=mask?inland(mask,7):{x:0,y:0};
+        const adjacent=DIRECTIONS.some(([q,r])=>s.tiles[tileId(t.q+q,t.r+r)]?.building==='city');
+        const patch=t.building?14:mask?20:adjacent?23:t.project.type==='town'?32:27;
+        const progress=1-t.project.remaining/Math.max(1,t.project.total);
+        c.save();c.translate(site?.x??p.x+offset.x,site?.y??p.y+offset.y);c.scale(1,1/this.pitch);
+        if(t.building)c.translate(t.building==='city'?-(site?.size||this.citySize)*.29:-8,4);
+        if(constructionStage(t.project))this.constructionArt(c,progress,colors[t.owner],patch,waterMotion);
+        const width=Math.max(12,patch*.73),y=patch*.24;
+        c.fillStyle='#132d31';c.beginPath();c.roundRect(-width/2-1,y,width+2,3.6,1.5);c.fill();
+        c.fillStyle='#f4ca71';c.fillRect(-width/2,y+.82,width*Math.max(.06,progress),1.9);c.restore();
       }
       const queue=shipbuilding.get(t.id),stage=constructionStage(queue);
       if(!t.project && stage && spriteVisible(t) && buildingLevel(t,'shipyard'))this.spriteArt(c,SPRITE_ANIMATIONS.construction[stage],{action:'build',start:0},p.x+10,p.y-9,22,22,colors[t.owner]);
     }
-    this.shore?.water(c,this.zoom);
+    this.shore?.water(c,this.zoom,waterMotion);
     // The fog is drawn over already-filtered objects. Unknown tiles contain no
     // structures/resources to expose through labels, hit tests or animation.
     for(const t of visible)if(t.fog&&t.fog!=='visible'){
@@ -337,6 +367,8 @@ export class WorldMap {
     for(const report of s.lastSeenArmies||[]){const t=s.tiles[report.tile],p=t&&hexPixel(t);if(!p||!inView(p))continue;
       c.save();c.translate(p.x,p.y+20);c.scale(Math.max(1,.6/this.zoom),Math.max(1,.6/this.zoom));c.globalAlpha=Math.max(.3,.75-(s.turn-report.turn)*.025);c.fillStyle='#a3b2bd';c.font='10px system-ui';c.textAlign='center';c.fillText(`⚑ Last seen T${report.turn}`,0,0);c.restore();
     }
+    // Show orders over buildings, but never bury a nameplate, unit or arrival badge.
+    const orders=drawLandOrders(c,s,project,this,hexPixel);
     this.hits=[];
     for(const envoy of (s.ambassadors||[]).filter(a=>a.status!=='dead')) {
       const tile=s.tiles[envoy.tile],p=tile&&hexPixel(tile);if(!p||!inView(p))continue;
@@ -346,6 +378,7 @@ export class WorldMap {
       this.hits.push({tile:envoy.tile,left:p.x-34,right:p.x-12,top:p.y-12,bottom:p.y+17});
     }
     this.effects.drawWorld(c,s,hexPixel,inView,now,reduced,this.zoom);
+    const occupied=new Set(s.armies.map(a=>a.tile));
     for(const t of visible.filter(t=>['city','town'].includes(t.building))){
       if(this.zoom<.65&&!t.capital)continue;const p=placements.get(t.id)||hexPixel(t),label=(t.name||'Town')+(s.controllers&&isHumanHouse(s,t.owner)?' · HUMAN':'');
       if(t.building==='city'&&!t.knownCapital&&this.atlas?.atlas&&this.zoom>=1.1){
@@ -356,7 +389,10 @@ export class WorldMap {
         if(!this.selectionOnly&&!this.aiming)this.hits.push({tile:t.id,left:p.x-w*scale,right:p.x+w*scale,top:y-8*scale/this.pitch,bottom:y+8*scale/this.pitch});
         continue;
       }
-      const labelY=p.y-(t.building==='city'?35:25);
+      // Move a town's ribbon to the foot of the settlement if the rank
+      // immediately behind it has a standard or a plinth in the way.
+      const crowded=t.building==='town'&&(occupied.has(tileId(t.q,t.r-1))||occupied.has(tileId(t.q+1,t.r-1)));
+      const labelY=p.y+(crowded?19:t.building==='city'?-35:-25);
       c.save();c.translate(p.x,labelY);const scale=Math.max(.78,.94/this.zoom);c.scale(scale,scale);
       c.font=t.capital?'bold 10px Georgia':'9px Georgia';c.textAlign='center';const w=c.measureText(label).width;
       if(!this.selectionOnly&&!this.aiming)this.hits.push({tile:t.id,left:p.x-(w/2+7)*scale,right:p.x+(w/2+7)*scale,top:labelY-10*scale,bottom:labelY+6*scale});
@@ -376,7 +412,9 @@ export class WorldMap {
     }
     const grouped=new Map(),offsets=new Map(),troopBadges=[];
     for(const army of s.armies){const key=`${army.tile}:${army.owner}`;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(army);}
-    for(const group of grouped.values()){
+    const stackDepth=new Map();
+    for(const [army] of grouped.values())stackDepth.set(army.tile,(stackDepth.get(army.tile)||0)+1);
+    for(const group of [...grouped.values()].sort(([a],[b])=>s.tiles[a.tile]?.r-s.tiles[b.tile]?.r)){
       const army=group[0],tile=s.tiles[army.tile];if(!spriteVisible(tile))continue;const p=hexPixel(tile);if(!inView(p))continue;
       const row=offsets.get(army.tile)||0;offsets.set(army.tile,row+1);
       const selected=group.some(a=>a.id===this.armyId),total=group.reduce((n,a)=>n+sizeOf(a),0),color=colors[army.owner];
@@ -391,6 +429,32 @@ export class WorldMap {
       const badgeScale=Math.max(.49,.72/this.zoom), badgeY=p.y+(garrison?23:coastal?5:15)/this.pitch+row*23;
       const hit={tile:army.tile,left:p.x-19*badgeScale,right:p.x+19*badgeScale,top:badgeY-8*badgeScale/this.pitch,bottom:badgeY+12*badgeScale/this.pitch};
       const units=Object.fromEntries(Object.keys(UNITS).map(u=>[u,group.reduce((n,a)=>n+(a.units[u]||0),0)]));
+      if(!garrison&&this.atlas?.miniatures){
+        const house=s.kingdoms.find(h=>h.id===army.owner)||{color};
+        const leader=leadUnit(units),animation=this.spritePlayback.resolve('army',group,now,leader);
+        const elapsed=now-animation.start,depth=stackDepth.get(army.tile);
+        const size=(coastal?32:36)/(depth===1?1:1.45);
+        const x=p.x+(row-(depth-1)/2)*Math.min(21,40/depth);
+        const base=p.y+((coastal?10:15)+row*3)/this.pitch;
+        const plateY=base-size*.123/this.pitch;
+        const scale=Math.max(size,Math.min(66,41/this.zoom))/100;
+        const half=Math.max(size*.39,scale*markerWidth(total)/2);
+        let wave=0;
+        // A flourish on a new order should not keep rebuilding the whole
+        // world throughout a multi-turn march.
+        if(!reduced&&animation.action!=='idle'&&elapsed<1250&&this.zoom>.85){
+          this.spriteScheduler.use(SPRITE_ANIMATIONS.troops[leader],animation.action,elapsed);
+          wave=Math.sin(elapsed*.01)*(1-elapsed/1250)*(animation.action==='attack' ? .063 : .036);
+        }
+        c.save();c.translate(x,base);c.scale(size/100,size/100/this.pitch);
+        const dye=drawMiniature(c,this.atlas.miniatures,leader,house,selected,wave);c.restore();
+        troopBadges.push(()=>{
+          this.hits.push({tile:army.tile,left:x-half,right:x+half,top:base-size*.69/this.pitch,bottom:plateY+15*scale/this.pitch});
+          c.save();c.translate(x,plateY);c.scale(scale,scale/this.pitch);
+          drawPlaque(c,dye,total,selected);c.restore();
+        });
+        continue;
+      }
       if(!garrison){
         c.save();
         if(this.shore?.sea&&tile.terrain!=='water')c.clip(this.shore.land,'evenodd');
@@ -419,7 +483,6 @@ export class WorldMap {
     }
     if(s.fleets?.length||s.lastSeenFleets?.length)drawFleets(this,c,s,hexPixel,inView,colors);
     drawOrderIndicators(this,c,s,hexPixel,inView,orders);
-    if(preview)this.atlas?.route(c,s.tiles,this.previewPath,hexPixel,preview,true);
     // Troop counts are the final world overlay, above selections and area names.
     for(const drawBadge of troopBadges)drawBadge();
     c.setTransform(this.dpr,0,0,this.dpr,0,0);
@@ -427,6 +490,7 @@ export class WorldMap {
     // Restrained cartographic compass, entirely non-interactive.
     if(this.width>500&&this.height>240){const x=this.width-42,y=this.height-68;c.strokeStyle='#dcc89590';c.lineWidth=1;c.beginPath();c.arc(x,y,18,0,Math.PI*2);c.stroke();c.fillStyle='#e6d6a6';c.beginPath();c.moveTo(x,y-16);c.lineTo(x-5,y+7);c.lineTo(x,y+3);c.lineTo(x+5,y+7);c.closePath();c.fill();c.font='10px Georgia';c.textAlign='center';c.fillText('N',x,y-24);}
     this.effects.drawResults(c,s,this.width,this.height,now);
+    waterMotion?.finish();
     if(!document.hidden&&((!reduced&&now<this.pulseUntil)||this.effects.animating(now,reduced)))this.draw();
     this.spriteScheduler.defer(this.assets.spriteRetryAt-Date.now());this.spriteScheduler.end();
     // A single expiry timer clears a result without running idle animation.

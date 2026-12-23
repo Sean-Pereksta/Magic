@@ -1,4 +1,7 @@
 import { HEX_PATH, shoreGeometry } from './geography-art.mjs';
+import { WaterMotion } from './water-motion.mjs';
+import { riverCurrents } from './currents.mjs';
+import { paintEstuary } from './estuary.mjs';
 import { maskEdges } from './geography.mjs';
 
 const paths=new Map();
@@ -60,10 +63,12 @@ export class Shore {
     image.onload=()=>{this.image=image;update();};
     image.src=new URL('./ocean.webp',import.meta.url).href;
   }
-  prepare(visible,geography,pixel){
+  prepare(visible,geography,pixel,tiles){
     if(this.geography===geography&&this.tiles?.length===visible.length&&visible.every((t,i)=>t===this.tiles[i]))return;
     this.tiles=visible;this.geography=geography;
-    const sea=new Path2D(),surf=new Path2D(),sand=new Path2D(),rock=new Path2D();
+    this.runs=tiles?riverCurrents(tiles,geography,visible,pixel):[];
+    this.mouths=this.runs.filter(run=>run.mouth);
+    const sea=new Path2D(),surf=new Path2D(),turf=new Path2D(),sand=new Path2D(),rock=new Path2D();
 
     let wet=false;
     for(const t of visible){
@@ -75,10 +80,11 @@ export class Shore {
       const paths=coastPaths(g.coastMask);
       sea.addPath(paths.water,matrix);
       surf.addPath(paths.shore,matrix);
+      if(g.ground!=='desert')turf.addPath(paths.shore,matrix);
       const cliff=['hills','mountain'].includes(g.ground);
       (cliff?rock:sand).addPath(paths.shore,matrix);
     }
-    this.sea=wet?sea:null;this.surf=surf;this.sand=sand;this.rock=rock;
+    this.sea=wet?sea:null;this.surf=surf;this.turf=turf;this.sand=sand;this.rock=rock;
     this.land=new Path2D(sea);
     this.land.rect(-1000,-1000,20000,20000);
   }
@@ -134,28 +140,37 @@ export class Shore {
     if(!this.sea)return;
     this.materials(c);
     const [sand,rock,,grass]=this.paints||['#edcf94','#968466',null,'#b5ac70'];
-    c.save();c.lineCap='round';c.lineJoin='round';
+    c.save();c.lineCap='round';c.lineJoin='round';c.setLineDash([]);
     // The stroke is in board coordinates, so neighbouring tiles share the
     // same grains, stones and grass even on long coastlines and inlets.
-    const band=(path,texture,width,alpha)=>{
-      c.globalAlpha=alpha;stroke(c,path,texture,width);
+    // Feather the round ends as well as the inland edge of each material.
+    // Every pass uses one path so neighbouring caps of the same material
+    // share coverage instead of leaving dark spots where the hexes meet.
+    const detail=zoom>2?12:zoom>.6?8:4;
+    const feather=(path,texture,width,weight,steps=detail)=>{
+      c.strokeStyle=texture;
+      for(let i=0;i<steps;i++){
+        const t=i/steps;
+        c.globalAlpha=Math.min(.85,weight/steps*Math.min(1,.09+2.4*t));
+        c.lineWidth=width*(1-t);
+        c.stroke(path);
+      }
     };
-    if(zoom>.6){
-      band(this.surf,grass,33,.22);
-      band(this.surf,grass,28,.46);
-      band(this.surf,grass,23,.6);
-      band(this.sand,sand,22,.32);
-      band(this.sand,sand,19,.5);
-      band(this.rock,rock,28,.35);
-      band(this.rock,rock,24,.65);
-    }
-    band(this.sand,sand,16,.96);
-    band(this.rock,rock,19,.98);
-    band(this.sand,'#8c612b',4,.22);
-    band(this.rock,'#2b2117',3,.26);
+    if(zoom>.6)feather(this.turf,grass,35,2.8,detail*.75);
+    feather(this.sand,sand,25,5.5);
+    feather(this.rock,rock,30,6.4);
+    c.globalAlpha=.18;
+    stroke(c,this.surf,'#583916',3);
     c.restore();
   }
-  water(c,zoom){
+  beginMotion(c,zoom,enabled){
+    this.motion?.stop();
+    if(!enabled||zoom<.65||!c.canvas.isConnected||c.canvas.width*c.canvas.height>6000000)return;
+    if(!this.runs?.length&&!(this.sea&&this.image))return;
+    this.motion??=new WaterMotion();
+    return this.motion.begin(c,this,zoom);
+  }
+  water(c,zoom,animation){
     if(!this.sea)return;
     // Sprites can redraw several times a second. Reuse the water while
     // geography, view, and loaded textures stay the same.
@@ -171,11 +186,19 @@ export class Shore {
       this.paintWater(layer,zoom);
       this.cachedSea=this.sea;this.waterKey=key;
     }
-    c.save();c.resetTransform();c.drawImage(buffer,0,0);c.restore();
+    c.save();c.resetTransform();
+    if(animation){
+      // Punch the exact same coast out of the foreground so vegetation
+      // cannot sit on the waves and the viewport never needs a pixel read.
+      animation.ground.drawImage(buffer,0,0);
+      c.globalCompositeOperation='destination-out';
+    }
+    c.drawImage(buffer,0,0);c.restore();
   }
   paintWater(c,zoom){
     if(this.image&&!this.pattern){
-      this.pattern=c.createPattern(seamlessTile(this.image),'repeat');
+      this.surface=seamlessTile(this.image);
+      this.pattern=c.createPattern(this.surface,'repeat');
       this.pattern.setTransform(new DOMMatrix().scale(.205,.162));
     }
     c.save();c.clip(this.sea,'evenodd');
@@ -201,5 +224,6 @@ export class Shore {
       stroke(c,this.surf,foam,4,[4,1.5,1.5,3,7,1]);
     }
     c.restore();
+    for(const run of this.mouths||[])paintEstuary(c,run);
   }
 }

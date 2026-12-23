@@ -90,7 +90,8 @@ test('orders stay visible without selection, distinguish loading and unloading, 
   const s=world(),a=s.armies[0],f=fleet(s);orderEmbark(s,'ashen',a.id,f.id);orderFleet(s,'ashen',f.id,'0,15');
   const view=knowledgeView(s,'ashen'),orders=mapOrders(view);assert.ok(orders.some(o=>o.kind==='sail'&&o.turns===1));assert.ok(orders.some(o=>o.kind==='load'));
   const calls=[],c=new Proxy({},{get:(o,k)=>k==='measureText'?()=>({width:80}):k==='fillText'?(text)=>calls.push(text):()=>{}});
-  drawOrderIndicators({zoom:1,selected:'17,4'},c,view,t=>({x:t.q*40,y:t.r*40}),()=>true);assert.deepEqual(calls,[],'Map routes must not draw text banners');
+  drawOrderIndicators({zoom:1,selected:'17,4'},c,view,t=>({x:t.q*40,y:t.r*40}),()=>true);assert.ok(calls.length>0,'visible routes show the remaining time without selection');
+  assert.ok(calls.every(text=>/^(This turn|[0-9]+ turns?)$/.test(text)),'routes show compact timing, never full order banners');
   assert.equal(mapOrders(knowledgeView(s,'wintermere')).length,0);
   resolveEmbarkOrders(s,'ashen');orderFleet(s,'ashen',f.id,'1,6','unload');assert.ok(mapOrders(knowledgeView(s,'ashen')).some(o=>o.kind==='unload'&&o.turns===0));
   const t=world();t.armies[0].path=['1,7'];t.armies[0].target='1,7';t.armies[0].order='attack';assert.ok(mapOrders(t).some(o=>o.kind==='attack'&&o.turns===0));

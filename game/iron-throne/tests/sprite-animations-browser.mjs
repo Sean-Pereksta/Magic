@@ -14,7 +14,7 @@ const server=http.createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
     if(pathname==='/sprite-test'){res.setHeader('Content-Type','text/html');res.end('<canvas id="map" style="width:640px;height:480px"></canvas>');return;}
     const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root))throw Error('outside root');
-    res.setHeader('Content-Type',({'.mjs':'text/javascript','.svg':'image/svg+xml','.json':'application/json'})[path.extname(file)]||'text/plain');res.end(await readFile(file));
+    res.setHeader('Content-Type',({'.mjs':'text/javascript','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp'})[path.extname(file)]||'text/plain');res.end(await readFile(file));
   }catch{res.writeHead(404);res.end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -81,6 +81,8 @@ try {
   }
   for(const available of [false,true]) {
     const page=await browser.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));
+    // These checks target the animated PNG fallback, including a missing art server.
+    await page.route('**/{miniatures,shipyard}.webp',route=>route.abort());
     await page.route('https://pub-*.r2.dev/**',route=>{
       const pathname=new URL(route.request().url()).pathname.slice(1);requests.push(pathname);
       const body=available&&SPRITE_PATHS.includes(pathname)?production?.get(pathname)||Buffer.from(images[pathname.split('/')[1]],'base64'):null;
@@ -169,6 +171,38 @@ try {
       });
       assert.ok(result.outlinePixels<=16*1024*1024);console.log(`500-army grouped-render sample: ${result.average.toFixed(2)}ms/frame, ${result.outlinePixels} cached outline pixels`);
     }
+    // Switch the same map back to the local art, with no dependency on R2.
+    await page.unroute('**/{miniatures,shipyard}.webp');
+    const actual=await page.evaluate(async()=>{
+      for(const key of ['miniatures','shipyard']){
+        const pic=new Image();pic.src='/game/iron-throne/'+key+'.webp';
+        await pic.decode();map.atlas[key]=pic;
+      }
+      state.armies=[{id:'m',owner:'ashen',tile:'1,2',units:{knight:17},order:'hold',path:[]}];
+      state.tiles['1,1'].project={type:'farm',remaining:1,total:3};
+      // Count the local cell blit directly. The board can also contain
+      // cross-origin textures, so reading the whole canvas is not portable.
+      let stamps=0;
+      const draw=map.ctx.drawImage.bind(map.ctx);
+      map.ctx.drawImage=(source,...args)=>{
+        if(source instanceof HTMLCanvasElement&&source.width===map.atlas.miniatures.width/3&&args[0]===-50)stamps++;
+        return draw(source,...args);
+      };
+      map.setZoom(2);draws=[];map.render();
+      const hit=map.hits.find(h=>h.tile==='1,2');
+      const visible=stamps;stamps=0;
+      state.tiles['1,2'].fog='explored';map.render();
+      const hidden=map.hits.some(h=>h.tile==='1,2');
+      const changed=visible===1&&stamps===0;
+      state.tiles['1,1'].project=null;map.render();
+      return {hit,changed,hidden,sprites:draws.length,ticking:!!map.shore.motion?.timer};
+    });
+    assert.ok(actual.hit&&actual.changed&&!actual.hidden&&actual.ticking,JSON.stringify(actual));
+    assert.equal(actual.sprites,0,'local miniatures, building and ship sheets take priority');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>map.spriteReduced&&!map.shore.motion?.timer&&!map.shore.motion?.frame);
+    assert.deepEqual(errors,[]);
+    console.log('PASS local art, fog hit targets, water motion and reduced motion');
     await page.close();
   }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

@@ -74,15 +74,17 @@ function crossing(road,i,river,line,junctions) {
     if (Math.abs(vx*line.dy-vy*line.dx)<.28*line.length*Math.hypot(vx,vy)) return null;
   }
   const side=p=>((p.x-hit.x)*line.dy-(p.y-hit.y)*line.dx)/line.length;
-  // On a curved approach one bank can be farther away than the other.
-  function footing(index,step) {
-    for (let d=1.4+3.9/Math.max(.55,sine);d<=10.5;d+=1.2) {
-      const p=bank(road,index,step,hit,d,junctions,dx/len,dy/len);
-      if (!p || Math.abs(side(p))>=3.4) return p;
-    }
-    return null;
+  // Reach dry ground beyond the 9-unit channel and its sandy shoulders.
+  // An oblique road needs a longer span. At a short dead end allow a
+  // shorter landing only if it still clears both banks.
+  let back,front;
+  const target=Math.min(10.5,8.8/Math.sqrt(sine));
+  for (const d of [target,11,8.25,7.5]) {
+    const before=bank(road,i,-1,hit,d,junctions,dx/len,dy/len);
+    const after=bank(road,i+1,1,hit,d,junctions,dx/len,dy/len);
+    if (!before||!after||Math.min(Math.abs(side(before)),Math.abs(side(after)))<(d===11?5.35:6.15)) continue;
+    back=before;front=after;break;
   }
-  const back=footing(i,-1), front=footing(i+1,1);
   if (!back || !front) return null;
   if (side(front)*side(back)>=0) return null; // touches the river, turns back
   // At a fork reject a span with either abutment in another channel.
@@ -90,7 +92,7 @@ function crossing(road,i,river,line,junctions) {
     for (const l of river.lines) {
       const x=p.x-river.x-l.x, y=p.y-river.y-l.y;
       const f=Math.min(1,Math.max(0,(x*l.dx+y*l.dy)/(l.length*l.length)));
-      if ((x-l.dx*f)**2+(y-l.dy*f)**2<2.7**2) return null;
+      if ((x-l.dx*f)**2+(y-l.dy*f)**2<5.1**2) return null;
     }
   }
   const x=(front.x+back.x)/2, y=(front.y+back.y)/2;
@@ -99,73 +101,126 @@ function crossing(road,i,river,line,junctions) {
     stone:Math.min(road.level,front.level,back.level)>1, sine};
 }
 
-// A shallow arch and vertical uprights project toward the top of the board
-// regardless of road bearing. Rails, plank joints and coping use world units.
+// Model the deck, near face and underside in road-local coordinates.
+// Project height toward screen-up even when a slanted road rotates the span.
 function paint(c,span,zoom) {
   const {x,y,stone,length}=span;
   let angle=span.angle;
-  if (Math.cos(angle)<0) angle+=Math.PI;
-  const sx=Math.sin(angle), sy=Math.cos(angle), half=length/2;
-  const width=stone?2.55:2.18, rise=stone?1.25:.68;
-  const pt=(u,v,h=0)=>{
-    const lift=rise*(1-u*u)+h;
-    return [u*half-lift*sx,v-lift*sy];
-  };
-  function path(vertices,color,weight=0) {
-    c.beginPath(); c.moveTo(...vertices[0]);
-    for (let i=1;i<vertices.length;i++) c.lineTo(...vertices[i]);
-    if (weight) { c.lineWidth=weight; c.strokeStyle=color; c.stroke(); }
-    else { c.closePath(); c.fillStyle=color; c.fill(); }
+  if(Math.cos(angle)<0)angle+=Math.PI;
+  const sx=Math.sin(angle),sy=Math.cos(angle),half=length/2;
+  const width=stone?3.65:3.35,rise=stone?4.7:1.65;
+  const edge=stone?'#594638':'#4c2d1a';
+  const project=(u,v,h)=>[u*half-h*sx,v-h*sy];
+  const deck=(u,v,h=0)=>project(u,v,rise*(1-u*u)+h);
+  const line=(v,h=0)=>Array.from({length:17},(_,i)=>deck(i/8-1,v,h));
+  function path(vertices,color,weight=0){
+    c.beginPath();c.moveTo(...vertices[0]);
+    for(let i=1;i<vertices.length;i++)c.lineTo(...vertices[i]);
+    if(weight){c.lineWidth=weight;c.strokeStyle=color;c.stroke();}
+    else{c.closePath();c.fillStyle=color;c.fill();}
   }
-  function strip(a,b,v,w,shade) {
-    path([pt(a,v),pt(b,v),pt(b,w),pt(a,w)],shade);
+  c.save();c.translate(x,y);c.rotate(angle);
+  c.lineCap='round';c.lineJoin='round';
+  // A translucent shadow lets the current show through the whole opening.
+  path([project(-1,-width,0),project(1,-width,0),project(1,width,-1.7),project(-1,width,-1.7)],'#1125285a');
+  if(zoom<.85){
+    path(line(0),edge,2*width);
+    path(line(0),stone?'#e0cfaf':'#c1864f',2*width-1.5);
+    c.restore();return;
   }
-  const curve=(v,h)=>[-1,-.5,0,.5,1].map(u=>pt(u,v,h));
-  c.save(); c.translate(x,y); c.rotate(angle);
-  c.lineCap='round'; c.lineJoin='round';
-  path(curve(0,-1.4),'#17251d55',2*width+.6);
-  path(curve(0,-.64),'#312917b0',2*width);
-  if (zoom<.8) {
-    path(curve(0,0),stone?'#b5a58c':'#a96e3d',2*width);
-    path(curve(0,0),stone?'#f4e5c9':'#efc885',2*width-1.6);
-    c.restore(); return;
+  // Taper the landings to meet the narrower cart track at each end.
+  for(const end of [-1,1]){
+    const w=stone?2.1:1.52;
+    path([project(end,-width,0),project(end*1.22,-w,0),project(end*1.22,w,0),project(end,width,0)],stone?'#c3ac86':'#bd8957');
   }
-  const edge=stone?'#584e42':'#542f19';
-  // Shade the pier faces and the lip of the arch below the front rail.
-  for (const side of [-1,1]) {
-    const u=side*.66;
-    path([pt(side,width),pt(u,width),pt(u,width,-1.75),pt(side,width,-.95)],edge);
-    path([pt(side,width,-.12),pt(u,width,-.12),pt(u,width,-1.3),pt(side,width,-.78)],
-      stone?'#978974':'#976037');
+  // The upstream parapet is behind the carriageway.
+  function railing(v){
+    const high=stone?1.31:1.6;
+    if(stone){
+      path([...line(v,-.2),...line(v,high).reverse()],'#a08769');
+      path(line(v,.1),edge,.32);
+      for(let n=1;n<12;n++){
+        const u=n/6-1;
+        path([deck(u,v),deck(u,v,high)],'#69553e',.145);
+      }
+    }else{
+      for(let n=-4;n<=4;n++){
+        const u=n*.24;
+        path([deck(u,v,-.4),deck(u,v,high+.45)],edge,.61);
+        path([deck(u,v,-.1),deck(u,v,high+.4)],'#e4a664',.22);
+      }
+      path(line(v,.58),'#82532c',.25);
+    }
+    path(line(v,high),edge,stone?1.1:.67);
+    path(line(v,high+.12),stone?'#fff0c9':'#f4c281',stone?.65:.32);
+    for(const u of [-.96,.96]){
+      const cap=stone?1.12:.75;
+      path([deck(u,v,-.26),deck(u,v,high+.64)],edge,cap+.3);
+      path([deck(u,v),deck(u,v,high+.64)],stone?'#c4ac8b':'#a56d3b',cap);
+      const [a,b]=deck(u,v,high+.65);
+      c.fillStyle=stone?'#fff4d5':'#ffe1a7';c.fillRect(a-cap*.58,b-cap*.43,cap*1.16,cap*.86);
+    }
   }
-  path(curve(width,-.4),edge,.9);
-  const count=Math.round(length/(stone?1.85:1.1));
-  const shades=stone?['#cabea6','#e2d4b8','#d2c4a9']:['#d7a164','#c48b50','#e6b676'];
-  strip(-1,1,-width,width,edge);
-  for (let i=0;i<count;i++) {
+  railing(-width);
+  path([...line(-width),...line(width).reverse()],edge);
+  const count=stone?12:18;
+  const shades=stone?['#dabf98','#d8c6a7','#e8d4af','#cfb999']:['#dc9f5e','#c0874a','#ddae71','#bb793d'];
+  for(let i=0;i<count;i++){
     const a=2*i/count-1,b=2*(i+1)/count-1;
-    strip(a,b,-width,width,shades[i%3]);
-    path([pt(a,-width),pt(a,width)],stone?'#756853':'#663e24',.16);
-    path([pt(a+.027,-width+.4),pt(a+.027,width-.4)],'#fff2c2',.11);
-    if (stone) path([pt(a,.1),pt(b,.1)],'#93846c',.13);
-    else if (i%2) path([pt((a+b)/2,-1.35),pt((a+b)/2,.65)],'#985724',.09);
-  }
-  for (const side of [-1,1]) {
-    const v=side*width, height=stone?.64:.82;
-    path(curve(v,0),edge,stone?1.16:.68);
-    path(curve(v,height),edge,stone?.96:.58);
-    path(curve(v,height+.1),stone?'#eadebf':'#f1c27e',stone?.68:.28);
-    if (stone) for (let i=1;i<count;i++) {
-      const u=i*2/count-1;
-      path([pt(u,v-.32,height),pt(u,v+.32,height)],'#867660',.16);
-    }
-    for (const u of [-.96,0,.96]) {
-      path([pt(u,v,-.25),pt(u,v,1.2)],edge,stone?1.12:.81);
-      const [a,b]=pt(u,v,1.21), cap=stone?.84:.63;
-      c.fillStyle=stone?'#f1e7ca':'#ffd799';
-      c.fillRect(a-cap/2,b-cap/2,cap,cap);
+    path([deck(a,-width),deck(b,-width),deck(b,width),deck(a,width)],shades[i%4]);
+    path([deck(a,-width),deck(a,width)],stone?'#8a704f':'#56351c',stone?.13:.2);
+    path([deck(a+.018,-width),deck(a+.018,width)],'#fff0ba',.12);
+    if(stone){
+      const v=i%2?-1:1;
+      path([deck(a,v),deck(b,v)],'#a18b6a',.14);
+    }else{
+      const u=(a+b)*.5;
+      path([deck(u,-1.35),deck(u,.28+i%3*.44)],'#794320',.09);
     }
   }
+  path(line(-width+.55),'#633f253f',.9);
+  if(stone){
+    // Cut a genuine opening out of the face. The projected arch stones
+    // radiate from the same spring line, with a larger central keystone.
+    const arch=(a,outer=0,v=width)=>project((.58+.144*outer)*Math.cos(a),v,-1.24+(4.56+outer)*Math.sin(a));
+    const curve=Array.from({length:17},(_,i)=>arch(Math.PI*i/16));
+    // The uninterrupted road bed was painted below us. A recessed band of
+    // shaded water hides its far lip, leaving the foreground flow exposed.
+    path(curve.slice(2,-2),'#135964');
+    path(curve.slice(4,-4),'#103b44');
+    path([project(-.21,width,.68),project(-.11,width,.76),project(.02,width,.7)],'#49969a',.15);
+    path([...line(width),project(1,width,-1),...curve,project(-1,width,-1)],'#a68e70');
+    path(curve,'#443729',.7);
+    for(const side of [-1,1]){
+      for(let i=0;i<3;i++){
+        const a=side*(.67+.11*i),b=side*(.78+.11*i);
+        path([deck(a,width),deck(b,width),project(b,width,-1),project(a,width,-1)],
+          ['#b29a7c','#d7be98','#baa586'][i]);
+        path([deck(a,width),project(a,width,-1)],'#675341',.15);
+      }
+      for(let i=0;i<3;i++)path([project(.7*side,width,-.7+i),project((.99-.09*i)*side,width,-.7+i)],'#78624b',.16);
+      path([project(.59*side,width,-1.2),project(.96*side,width,-1.2)],'#443c30',.54);
+      path([project(.57*side,width,-1.55),project(.85*side,width,-1.55)],'#c7e2c7',.19);
+    }
+    for(let i=0;i<13;i++){
+      const a=i*Math.PI/13,b=(i+1)*Math.PI/13,k=i===6?1.25:1;
+      const stoneFace=[arch(a),arch(a,k),arch(b,k),arch(b)];
+      path(stoneFace,i===6?'#fff0c8':['#ddcca9','#f5e7cb','#d8bc93'][i%3]);
+      path([arch(a),arch(a,k),arch(b,k)],'#74593f',.15);
+    }
+  }else{
+    // Exposed braces, caps and footings. Keep all opaque timber off the
+    // centre of the water below the raised deck.
+    for(const side of [-1,1]){
+      const foot=project(.67*side,width,-1.1);
+      path([deck(.27*side,width,-.25),foot,deck(.91*side,width,-.25)],edge,.63);
+      path([foot,deck(.67*side,width)],'#50311b',.94);
+      path([foot,deck(.67*side,width)],'#a26737',.5);
+    }
+    path(line(width,-.4),edge,1.14);
+    path(line(width,-.23),'#ae7543',.47);
+  }
+  railing(width);
   c.restore();
 }
 

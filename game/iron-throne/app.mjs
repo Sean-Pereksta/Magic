@@ -16,12 +16,13 @@ import { installStrategicMapPicker } from './strategic-map-picker.mjs';
 import { mountTradeItems } from './trade-package-ui.mjs';
 import { nextCouncilDispatch, councilDispatchKey, councilDispatchCurrent, applyCouncilDispatch } from './council-dispatch.mjs';
 import { installArmySortUI } from './army-sort-ui.mjs';
+import { armyCards } from './army-card.mjs';
 import { armyName } from './army-organization.mjs';
 import { armyShipClick } from './ship-click.mjs';
-import { boardingSummary, fleetPanel, shipyardPanel, navalOverview } from './naval-ui.mjs';
+import { fleetPanel, shipyardPanel, navalOverview } from './naval-ui.mjs';
 import { boardingPlan, queueShip, cancelShip, orderEmbark, orderFleet, mergeFleets } from './naval.mjs';
 import { difficultyOptions } from './difficulty.mjs';
-import { generalArmyControls, generalRoster, vassalPanel, installCommandUI } from './command-ui.mjs';
+import { generalRoster, vassalPanel, installCommandUI } from './command-ui.mjs';
 import { renderCourtOptions } from './court-options-ui.mjs';
 import { prepareCourtInquiry } from './court-intelligence.mjs';
 import { dispatchTitle } from './conversation-context.mjs';
@@ -47,9 +48,9 @@ import { ART, preloadAllArt, installArtFallbacks } from './asset-manifest.mjs';
 import { buildingLevel } from './economy.mjs';
 import { setFormation } from './warfare.mjs';
 import { battlePreview } from './battle-preview.mjs';
-import { art, battleReports, buildingInspection, commercialConnections, constructionBrowser, economySummary, foreignEconomy, formationControl, musterBrowser, rivalTurnReports, systemTitle, tradePanel } from './expansion-ui.mjs';
-import { BUILDINGS, RESOURCE_ICONS, RESOURCES, TERRAINS, UNITS } from './data.mjs';
-import { populationProjection, alive, armiesOf, atWar, build, buildHighway, buildCheck, commandLimit, createGame, economyProjection, kingdom, mergeArmies, orderArmy, orderStructureAttack, parseSave, recruit, settlements, sizeOf, splitArmy, strength, treaty } from './core.mjs';
+import { art, battleReports, buildingInspection, commercialConnections, constructionBrowser, economySummary, foreignEconomy, musterBrowser, rivalTurnReports, systemTitle, tradePanel } from './expansion-ui.mjs';
+import { BUILDINGS, RESOURCE_ICONS, RESOURCES, TERRAINS } from './data.mjs';
+import { populationProjection, alive, armiesOf, atWar, build, buildHighway, buildCheck, commandLimit, createGame, economyProjection, kingdom, mergeArmies, orderArmy, orderStructureAttack, parseSave, recruit, settlements, sizeOf, splitArmy, treaty } from './core.mjs';
 import { appendConversation, applySpeech, ambassadorCapacity, ambassadorIncident, assignAmbassador, diplomaticCapacity, economicRelationship, markRead, messageAllowance, recruitAmbassador, relationDescriptions } from './living.mjs';
 import { isPlayerPromise } from './promises.mjs';
 import { acceptRulerMemories, LABELS, incomingTrade, ratifyDeal, declineTrade, deliverPledge, describeIntent, disclosedDeal, validateIntent } from './diplomacy.mjs';
@@ -209,7 +210,7 @@ function requestBoarding(armyId,fleetId) {
   if(!plan.ok){toast(plan.error);return false;}
   const args={army:armyId,fleet:fleetId,count:plan.count};
   if(plan.remaining){
-    pendingBoarding=args;
+    pendingBoarding=args;map.previewBoarding=args;map.draw();
     $('boarding-preview-counts').textContent=`${plan.count+plan.remaining} troops selected · ${plan.count} will board · ${plan.remaining} will remain ashore.`;
     $('boarding-preview').showModal();return false;
   }
@@ -223,7 +224,7 @@ function submitBoarding(args) {
 $('boarding-preview-confirm').addEventListener('click',()=>{
   const args=pendingBoarding;pendingBoarding=null;$('boarding-preview').close();if(args)submitBoarding(args);render();
 });
-$('boarding-preview').addEventListener('close',()=>{pendingBoarding=null;});
+$('boarding-preview').addEventListener('close',()=>{pendingBoarding=null;map.previewBoarding=null;map.draw();});
 function selectTile(id) {
   table.open();
   if(navalOrder){const {fleet,order}=navalOrder;const ok=perform('fleetOrder',{fleet,tile:id,order},()=>orderFleet(state,localHouse,fleet,id,order));if(ok){navalOrder=null;toast('Fleet orders issued. They resolve when you end your turn.');}selected=id;map.selected=id;tab='land';render();return;}
@@ -245,7 +246,15 @@ function selectTile(id) {
   if (!orderMode && army) selectedArmy = army.id;
   tab = 'land'; $('panel').scrollTop = 0; render();
 }
-function goTo(id, armyId) { table.open();selected = id; selectedArmy = armyId || state.armies.find(a => a.tile === id && a.owner === localHouse)?.id || null; tab = 'land'; map.selected = id; map.center(id); $('panel').scrollTop = 0; render(); }
+function goTo(id, armyId) { table.open();selected = id; selectedArmy = armyId || state.armies.find(a => a.tile === id && a.owner === localHouse)?.id || null; tab = 'land'; map.selected = id; map.center(id); $('panel').scrollTop = 0; render();
+  if(armyId){
+    // An explicit army selection should open on its orders, including in the phone sheet.
+    const panel=$('panel'),card=panel.querySelector('.field-army.selected');
+    if(card&&card.getBoundingClientRect().bottom>panel.getBoundingClientRect().bottom){
+      panel.scrollTop+=card.getBoundingClientRect().top-panel.getBoundingClientRect().top-5;
+    }
+  }
+}
 function render() {
   if(!onlineOptions)configureOfflineBattles(state,{enabled:true,preference:'auto'});
   refreshKnowledge(state);displayedState=knowledgeView(state,localHouse);
@@ -303,7 +312,7 @@ function landPanel() {
   const observations=(state.lastSeenArmies||[]).filter(a=>a.tile===selected).map(a=>`<article class="realm-card last-seen"><strong>${escape(kingdom(state,a.owner).name)} army · Last seen T${a.turn}</strong><p>${state.turn-a.turn} turns ago · Estimated strength when observed: ${a.minimum}–${a.maximum}${a.intelligenceFresh?' · Recent spy report':''}</p>${a.objective?`<p>Reported objective: ${escape(a.objective)} (T${a.turn})</p>`:''}<p class="fine">The army may have moved or changed strength.</p></article>`).join('');
   if(t.fog!=='visible')return html+`<p class="fog-notice">${t.fog==='unknown'?'UNEXPLORED · Scout this region to discover resources and settlements.':`LAST OBSERVED TURN ${t.observedTurn} · Geography and structures are remembered. Ownership and defenses may have changed.${t.intelligenceFresh?' Recent spy access.':''}`}</p>${t.knownCapital?`<p>Known starting capital of ${escape(kingdom(state,t.knownCapital).name)}. Current ownership, buildings and garrison are unknown.</p>`:t.building?`<p>Last known structure: ${escape(BUILDINGS[t.building].name)}</p>`:''}${observations}${fleetPanel(state,selected,localHouse)}<p class="fine">Send a force here to scout. Current battle losses and structure targets require observation.</p>`;
   html += observations + fleetPanel(state,selected,localHouse) + shipyardPanel(state,selected,localHouse);
-  html += armies.map(a => `<div class="army-card ${a.id === selectedArmy ? 'selected' : ''}"><div class="army-name"><strong>${escape(a.owner===localHouse?armyName(a):a.name||kingdom(state, a.owner).name)}${treaty(state,localHouse,a.owner,'vassalage')?'<span class="vassal-marker"> ♛↔♛ Vassal</span>':''}</strong><span class="badge">${sizeOf(a)} troops</span></div><div class="army-stats">${Object.entries(a.units).filter(([, n]) => n > 0).map(([u, n]) => `<span>${UNITS[u].icon} ${n} ${UNITS[u].name}</span>`).join('')}</div><p class="fine">Strength ${Math.round(strength(a))} · ${a.embarkOrder?escape(boardingSummary(displayedState,a)):a.order==='ranged'?`Firing on ships at ${escape(a.target)} at end of turn`:a.structureTarget ? `${a.order==='bombard'?'Bombarding':'Attacking'} ${escape(BUILDINGS[a.structureTarget].name)} at ${escape(a.target)}` : a.path.length ? `Marching toward ${escape(a.target)} (${a.path.length} hexes)` : a.owner===localHouse?'Holding position':'Observed here · orders unknown'}</p>${a.boardingNotice?`<p class="fine negative">${escape(a.boardingNotice)}</p>`:''}${a.owner === localHouse ? `${generalArmyControls(state,a)}${formationControl(a)}<div class="button-row"><button data-order="${a.id}">March</button><button data-attack-order="${a.id}">Attack tile</button><button data-hold="${a.id}">${a.embarkOrder?'Cancel boarding':'Hold'}</button><button data-sort-army="${a.id}">Sort Army</button><button data-quick-split="${a.id}">Quick Split</button></div>${armies.filter(x => x.owner === localHouse).length > 1 ? '<button class="full" data-merge="true">Combine armies here</button>' : ''}` : `<button class="full" data-talk="${a.owner}">Speak to ruler</button>`}</div>`).join('');
+  html += armyCards(state,armies,localHouse,selectedArmy);
   html += buildingInspection(state,t);
   html += battlePreview(state,selectedArmy,selected);
   html += structureActions(state,t,selectedArmy);

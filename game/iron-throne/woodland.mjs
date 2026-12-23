@@ -38,7 +38,7 @@ export function planting(t,p,g,roads,pitch){
     if(Math.abs(x)*.577+Math.abs(y)>22||Math.abs(x)>19)continue;
     const index=Math.floor(4*random()),style=random(),height=random(),chance=random();
     const d=clearance(x,y,lanes,river);
-    if(d<(river?6.8:3.7)||!forest&&(d>10||chance>.41))continue;
+    if(d<(river?8.1:3.7)||!forest&&(d>10||chance>.41))continue;
     if(g.coastMask){
       let wet=false;
       for(let i=0;i<6;i++)if(g.coastMask&(1<<i)){
@@ -56,7 +56,7 @@ export function planting(t,p,g,roads,pitch){
     if(!bush&&(lanes.length||river)){
       const spread=(id===2 ? .13 : id===0||id===3 ? .26 : .38)*size;
       const atCrown=clearance(x,y-size*.58/pitch,lanes,river);
-      if(atCrown<spread+1.4){
+      if(atCrown<spread+(river?4.9:1.4)){
         size=Math.min(size,Math.max(6,d*pitch*(chance>.76?1.27:.92)));
       }
     }

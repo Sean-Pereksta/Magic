@@ -75,9 +75,9 @@ export function riverPaths(mask) {
 // Paint a little relief into the channel. The same Bezier as riverPaths
 // determines the centerline and the bridge anchors. Narrowing the displacement
 // to zero near ports keeps both banks aligned on every adjoining tile.
-function streamBed(mask,variant) {
+export function streamBed(mask,variant,lines) {
   const edges=maskEdges(mask), bend=edges.length===2;
-  const paths=[],stones=[],tops=[],moss=[],riffles=[],eddies=[];
+  const paths=[],stones=[],tops=[],moss=[],riffles=[],eddies=[],banks=[],sand=[];
   let seed=1+mask*13+variant*317;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
   for(const edge of bend?edges.slice(0,1):edges){
@@ -97,18 +97,20 @@ function streamBed(mask,variant) {
       // Stop the details short of joins, in particular inside a river fork.
       if(i<3||i>steps-3||!bend&&Math.hypot(...point)<7)continue;
       for(const side of [-1,1]){
-        const [x,y]=across(drift+side*(2.6+rand()*.98));
-        const r=.18+rand()*.52;
-        if(rand()>.48){
-          stones.push(circle(x,y,r));
-          tops.push(circle(x-r*.19,y-r*.26,r*.62));
-        }else moss.push(circle(x,y,r*1.4));
+        const [x,y]=across(drift+side*(4.34+rand()*1.22));
+        const r=.21+rand()**2*1.05;
+        if(rand()>.53){
+          banks.push(circle(x+.27,y+.31,r*1.12));stones.push(circle(x,y,r));
+          tops.push(circle(x-r*.19,y-r*.26,r*.69));
+          sand.push(circle(x-r*.32,y-r*.49,r*.31));
+        }else moss.push(circle(x,y,r*.96));
       }
-      const w=drift+(rand()-.5)*3.4;
+      const w=drift+(rand()-.5)*7.4;
       const start=across(w),end=add(across(w+.3*(rand()-.5)),[dx/len,dy/len]);
       const mid=add(mix(start,end,.45),[.12,-.18]);
       (rand()<.32?riffles:eddies).push('M '+xy(start)+' Q '+xy(mid)+' '+xy(end));
     }
+    lines?.push(points);
     paths.push('M '+points.map(xy).join(' L '));
   }
   const layers=[];
@@ -116,23 +118,24 @@ function streamBed(mask,variant) {
   // This keeps the wet edges out of junctions, even for six-way confluences.
   const bed=paths.join(' ');
   if(bed)for(const [color,width] of [
-    ['#33412442',8.4],['#4f522e94',7.5],['#71623d',6.8],['#c4a46c',6.2],
-    ['#e1c995',5.5],['#385c50',5.1],['#8ac5ac',4.7],['#3baba0',4.1],
-    ['#218581',3.6],['#126e75',2.9],['#0b5969',1.9],['#124b5f88',1]
+    ['#38351925',14],['#5c4c2d80',13],['#9f8157',12],['#dfbf89',11.5],
+    ['#f4d7a0',10.6],['#685b41',9.85],['#4aafa3',9.42],['#b7e6cc',9.04],
+    ['#6ed0b9',8.36],['#3cb0ac',7.58],['#279d9f',6.57],['#158e94',5.3],
+    ['#118189',3.9],['#1379849c',2.6],['#10687850',1.4]
   ])layers.push(layer(bed,null,color,width));
-  for(const [parts,color] of [[moss,'#788044ae'],[stones,'#564f3d'],[tops,'#dec99d']])
+  for(const [parts,color] of [[moss,'#8c9249ba'],[banks,'#433522a3'],[stones,'#81785e'],[tops,'#cbb78c'],[sand,'#fbe1ac']])
     if(parts.length)layers.push(layer(parts.join(' '),color,null));
-  if(eddies.length)layers.push(layer(eddies.join(' '),null,'#8cdbce88',.38));
-  if(riffles.length)layers.push(layer(riffles.join(' '),null,'#eaffeaad',.23));
+  if(eddies.length)layers.push(layer(eddies.join(' '),null,'#a2e5d4a4',.35));
+  if(riffles.length)layers.push(layer(riffles.join(' '),null,'#ecffdfb8',.29));
   return layers;
 }
 export function riverDrawing(mask,mouthMask=0,active=true,variant=0) {
   if(!active) return [];
   const layers=streamBed(mask,variant);
   if(maskEdges(mask).length<=1) {
-    layers.push(layer(circle(0,0,3.2),'#428d7a',null));
-    layers.push(layer(circle(0,0,2.8),'#297b77',null));
-    layers.push(layer(circle(0,0,2.25),'#125c68',null));
+    layers.push(layer(circle(0,0,5.14),'#e0c08d',null));
+    layers.push(layer(circle(0,0,4.72),'#62cbb9',null));
+    layers.push(layer(circle(0,0,4.03),'#218f92',null));
     layers.push(layer('M -2 -.3 Q -1 -2.4 1.2 -1.6 M .4 1.3 q .8 0 1.4 -.7',null,'#c8e3d0',.23));
   }
   return layers.concat(mouthDrawing(mouthMask));
