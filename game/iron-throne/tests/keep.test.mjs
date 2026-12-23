@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {BUILDINGS} from '../data.mjs';
-import {keepFrame,completedWards,wardFrame,drawKeep} from '../keep.mjs';
+import {tintCloth} from '../heraldry.mjs';
+import {keepScale,keepFrame,completedWards,wardFrame,drawKeep} from '../keep.mjs';
 import {keepProgression} from '../expansion-ui.mjs';
 import {Shore} from '../shore.mjs';
 
@@ -41,11 +42,11 @@ test('every city improvement has its own place, including saved shipyards and da
 
 test('construction renders only the completed tier and completed buildings',()=>{
   const tile={building:'city',barracks:true,project:{type:'city',level:2},levels:{city:1,barracks:1}};
-  const atlas={emberkeep:{width:450,height:400},citadels:{width:1344,height:1344}};
+  const atlas={frontier:{width:1344,height:896},citadels:{width:1344,height:1344}};
   const calls=[],ctx={drawImage:(...args)=>calls.push(args)};
   const render=()=>drawKeep(ctx,atlas,tile,'lowland',10,70,100);
   render();
-  assert.equal(calls[0][0],atlas.emberkeep);
+  assert.equal(calls[0][0],atlas.frontier);
   tile.levels.city=2;
   tile.project={type:'market',level:1};
   render();
@@ -80,5 +81,38 @@ test('the coast moves the gate inland and reuses the measured footprint',()=>{
   assert.equal(tests,first);
   shore.sea=null;
   assert.equal(shore.cityPlacement(ctx,origin,100,.8),origin);
+});
+test('each tier has a larger footprint and distinct defenses in each landscape',()=>{
+  for(const style of ['lowland','woodland','highland','harbor','sandstone']){
+    const frames=[1,2,3,4].map(level=>keepFrame(style,level));
+    assert.equal(frames[0].sheet,'frontier');
+    assert.equal(frames[1].index%3,0);
+    assert.equal(frames[2].sheet,style==='lowland'?'emberkeep':style==='harbor'?'southern-keeps':'biomes');
+    assert.equal(frames[3].index%3,2);
+    for(let level=1;level<4;level++)assert.ok(keepScale(level)<keepScale(level+1));
+  }
+});
+
+test('owner colors replace every cloth dye, preserving transparency, folds and stonework',()=>{
+  const samples={gold:[235,170,18],blue:[18,47,121],green:[20,117,50],
+    red:[142,35,23],purple:[85,16,84],teal:[31,140,140]};
+  for(const [hue,cloth] of Object.entries(samples)){
+    const fabric=new Uint8ClampedArray([...cloth,183,...cloth.map(v=>v*.85),228,...cloth,0,213,207,199,255]);
+    tintCloth(fabric,hue,'#90bfd7');
+    assert.deepEqual([...fabric.slice(0,4)],[144,191,215,183],hue);
+    assert.ok(fabric[4]<fabric[0]&&fabric[4]>0,hue);
+    assert.deepEqual([...fabric.slice(7)],[228,...cloth,0,213,207,199,255],hue);
+  }
+});
+
+test('the keep comparison includes the current owner in every tier',()=>{
+  const kingdoms=[{id:'ashen',color:'#dfa94f',sigil:'♛'},{id:'wintermere',color:'#90bfd7',sigil:'❄'}];
+  const tile={building:'city',terrain:'forest',q:0,r:0,levels:{city:3},fog:'visible'};
+  for(const owner of kingdoms){
+    tile.owner=owner.id;
+    const html=keepProgression({tiles:{},kingdoms},tile);
+    assert.equal(html.split('data-color="'+owner.color+'"').length-1,4);
+    assert.equal(html.split('data-sigil="'+owner.sigil+'"').length-1,4);
+  }
 });
 

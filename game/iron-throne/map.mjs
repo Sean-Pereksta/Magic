@@ -1,4 +1,5 @@
 import { Shore, inland } from './shore.mjs';
+import { keepScale } from './keep.mjs';
 import { Atlas, cityStyle } from './atlas.mjs';
 import { roadNetwork, routePoints, drawRoads } from './roads.mjs';
 import { drawCrossings } from './crossings.mjs';
@@ -112,7 +113,20 @@ export class WorldMap {
     return Math.min(111,57+Math.max(0,this.zoom-1)*23);
   }
   setZoom(zoom) { this.zoom = Math.min(4.5, Math.max(.08, zoom)); this.draw(); }
-  center(id) { const t = this.getState().tiles[id]; if (!t) return; const p = hexPixel(t); this.x = p.x; this.y = p.y-(t.building==="city"&&!t.knownCapital?(this.citySize*.5-17)/this.pitch:0); this.draw(); }
+  center(id) {
+    const t=this.getState().tiles[id];if(!t)return;
+    const p=hexPixel(t);
+    this.x=p.x;this.y=p.y;
+    if(t.building==='city'&&!t.knownCapital){
+      const level=buildingLevel(t,'city');
+      const height=this.keepWidth(level)*(level===1 ? .43 : .5);
+      this.y-=(height-17)/this.pitch;
+    }
+    this.draw();
+  }
+  keepWidth(level,width=this.citySize){
+    return Math.min(width,Math.max(60,width*keepScale(level)));
+  }
   home() {
     const state=this.getState(), capital=settlements(state,localHouseId(state))[0];
     if(state.phase==='founding'&&!capital){this.fit();return;}
@@ -224,11 +238,11 @@ export class WorldMap {
         }
       }
       const site=t.building==='city'&&this.shore?.sea?this.shore.cityPlacement(c,spot,this.citySize,this.pitch):spot;
-      // The first charter expands the footprint. Later tiers build upward.
-      // Keep full-size markers in tactical views, where the city is already small.
-      if(t.building==='city'&&buildingLevel(t,'city')===1&&this.citySize>60){
-        const width=site.size||this.citySize;
-        placements.set(t.id,{...site,size:Math.min(width,Math.max(60,width*.89))});
+      // Keep tactical markers readable at small scales. At full detail the
+      // silhouette and footprint grow together through all four city tiers.
+      if(t.building==='city'&&this.citySize>60){
+        const size=this.keepWidth(buildingLevel(t,'city'),site.size);
+        placements.set(t.id,{...site,size});
       }else placements.set(t.id,site);
     }
     const approach=tile=>{
@@ -236,10 +250,10 @@ export class WorldMap {
       if(!spot)return hexPixel(tile);
       if(tile.building!=='city')return {x:spot.x,y:spot.y+5/this.pitch};
       const style=cityStyle(s.tiles,tile);
-      const original=buildingLevel(tile,'city')===1,size=spot.size||this.citySize;
+      const terraced=buildingLevel(tile,'city')===3,size=spot.size||this.citySize;
       // The illustrated lowland gate is just east of centre. The other
       // fortresses have a central gate. Match the projected foot of each.
-      return {x:spot.x+(original&&style==='lowland' ? .097*size : 0),
+      return {x:spot.x+(terraced&&style==='lowland' ? .097*size : 0),
         y:spot.y+(17-.068*size)/this.pitch};
     };
     for(const t of visible){
@@ -335,9 +349,10 @@ export class WorldMap {
     for(const t of visible.filter(t=>['city','town'].includes(t.building))){
       if(this.zoom<.65&&!t.capital)continue;const p=placements.get(t.id)||hexPixel(t),label=(t.name||'Town')+(s.controllers&&isHumanHouse(s,t.owner)?' · HUMAN':'');
       if(t.building==='city'&&!t.knownCapital&&this.atlas?.atlas&&this.zoom>=1.1){
-        const size=p.size||this.citySize,y=p.y+(17-size*.44)/this.pitch,scale=size/122;
+        const level=buildingLevel(t,'city'),size=p.size||this.citySize;
+        const y=p.y+(17-size*(level===1 ? .385 : .44))/this.pitch,scale=size/122;
         c.save();c.translate(p.x,y);c.scale(scale,scale/this.pitch);
-        const w=this.atlas.ribbon(c,label,colors[t.owner]);c.restore();
+        const w=this.atlas.ribbon(c,label,colors[t.owner],level);c.restore();
         if(!this.selectionOnly&&!this.aiming)this.hits.push({tile:t.id,left:p.x-w*scale,right:p.x+w*scale,top:y-8*scale/this.pitch,bottom:y+8*scale/this.pitch});
         continue;
       }

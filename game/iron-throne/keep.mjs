@@ -1,14 +1,21 @@
+import { houseCell, drawStandard } from './heraldry.mjs';
 import { buildingLevel } from './economy.mjs';
 
 // Map cells and the construction catalog share the same artwork and orientation.
 const landscapes=['lowland','highland','woodland','harbor','sandstone'];
+// Readable at a distance: timber enclosure, stone ward, terraced city, palace.
+export const keepScale=level=>[0,.68,.80,.91,1][level]||1;
 export function keepFrame(style,level){
   const row=Math.max(0,landscapes.indexOf(style));
-  if(level<=1)return row===0?{sheet:'emberkeep',cols:1,rows:1,index:0}
+  if(level<=1)return {sheet:'frontier',cols:3,rows:2,index:row};
+  // Keep the harbor road dry. Its old terrace has painted water across the gate.
+  if(level===3&&style==='harbor')return {sheet:'southern-keeps',cols:3,rows:2,index:1};
+  if(level===3)return row===0?{sheet:'emberkeep',cols:1,rows:1,index:0}
     :{sheet:'biomes',cols:2,rows:2,index:row-1};
   return {sheet:row<3?'citadels':'southern-keeps',cols:3,rows:row<3?3:2,
-    index:(row%3)*3+Math.min(4,level)-2};
+    index:(row%3)*3+(level===2?0:2)};
 }
+
 
 // Positions are measured from the gate, in fractions of the illustrated width.
 // Leave the central road, the ribbon across the middle and the keep spire clear.
@@ -50,28 +57,34 @@ export function completedWards(tile){
   return result;
 }
 
-export function drawFrame(c,img,{cols,rows,index},x,base,width){
+export function drawFrame(c,img,frame,x,base,width,house){
   if(!img)return false;
+  const {cols,rows,index}=frame;
   const w=img.width/cols,h=img.height/rows,height=width*h/w;
-  c.drawImage(img,index%cols*w+1,Math.floor(index/cols)*h+1,w-2,h-2,x-width/2,base-height,width,height);
+  const cell=houseCell(img,frame,house);
+  c.drawImage(cell||img,cell?1:index%cols*w+1,cell?1:Math.floor(index/cols)*h+1,
+    w-2,h-2,x-width/2,base-height,width,height);
+  drawStandard(c,frame,house,x,base,width);
   return true;
 }
 
-export function drawKeep(c,atlas,tile,style,x,base,size){
-  const frame=keepFrame(style,buildingLevel(tile,'city'));
-  const original=keepFrame(style,1);
-  if(!drawFrame(c,atlas[frame.sheet],frame,x,base,size)&&
-     !drawFrame(c,atlas[original.sheet],original,x,base,size)){
+export function drawKeep(c,atlas,tile,style,x,base,size,house){
+  const level=buildingLevel(tile,'city');
+  const frame=keepFrame(style,level);
+  if(!drawFrame(c,atlas[frame.sheet],frame,x,base,size,house)){
     atlas.stamp(c,0,x,base-size/2,size);
     return;
   }
+
   if(!atlas.wards||size<=55)return;
   c.save();c.globalAlpha*=.92;
   for(const slot of completedWards(tile)){
-    const px=x+size*slot.x,py=base-size*slot.height,w=size*slot.width;
+    // Early wards are lower and set inside the palisade.
+    const early=level===1,px=x+size*slot.x,py=base-size*(early?slot.height*.87:slot.height);
+    const w=size*slot.width*(early ? .88:1);
     // The front row sits behind the sloping rampart. Hide the foundations
     // where they meet the wall and keep the gatehouse completely exposed.
-    const front=slot.height<.37;
+    const front=!early&&slot.height<.37;
     if(front){
       c.save();c.beginPath();c.moveTo(x-size*.5,base-size);
       c.lineTo(x+size*.5,base-size);
@@ -82,7 +95,7 @@ export function drawKeep(c,atlas,tile,style,x,base,size){
     }
     c.fillStyle='rgba(51,32,16,.27)';
     c.beginPath();c.ellipse(px+w*.04,py-w*.065,w*.45,w*.088,0,0,Math.PI*2);c.fill();
-    drawFrame(c,atlas.wards,{cols:5,rows:4,index:slot.index},px,py,w);
+    drawFrame(c,atlas.wards,wardFrame(slot.id),px,py,w,house);
     if(front)c.restore();
   }
   c.restore();

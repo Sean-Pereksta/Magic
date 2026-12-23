@@ -1,5 +1,5 @@
 import { cityStyle } from './atlas.mjs';
-import { keepFrame, wardFrame } from './keep.mjs';
+import { drawFrame, keepFrame, keepScale, wardFrame } from './keep.mjs';
 import { tradeItems, itemText } from './trade-package.mjs';
 import { knowledgeView } from './fog.mjs';
 import { localHouseId } from './house-control.mjs';
@@ -15,27 +15,55 @@ const cost=c=>Object.entries(c).map(([r,n])=>`${art(ART.resources[r],r,'cost-art
 export const art=(url,alt,cls='catalog-art')=>`<img class="${cls}" data-iron-art src="${esc(displayArtURL(url))}" alt="${esc(alt)}" loading="lazy">`;
 export const systemTitle=id=>art(ART.titles[id],id.replaceAll('_',' '),'system-art');
 function cityBenefitText(level){const c=buildingSpec('city',level);return `+${c.growth} growth/turn · ${c.capacity} population capacity · +${c.food} food and +${c.gold} gold/turn before local bonuses · +${c.orders} kingdom build/recruit orders (8 total maximum).`;}
-function landmark(frame,name,cls='catalog-art'){
-  const {sheet,cols,rows,index}=frame;
-  const src=esc(new URL('./'+sheet+'.webp',import.meta.url).href);
-  const left=cols===1?50:index%cols*100/(cols-1),top=rows===1?50:Math.floor(index/cols)*100/(rows-1);
-  const dimensions=cols===1?'contain':cols*100+'% '+rows*100+'%';
-  return `<span class="${cls} landmark-art" role="img" aria-label="${esc(name)}" style="background-image:url(&quot;${src}&quot;);background-size:${dimensions};background-position:${left}% ${top}%"></span>`;
+// Catalog thumbnails and the board use the same owner-specific cloth, even
+// if the panel opens before the board has finished loading its textures.
+const sheets=new Map();
+if(globalThis.customElements&&!customElements.get('realm-landmark')){
+  customElements.define('realm-landmark',class extends HTMLElement{
+    connectedCallback(){
+      const {sheet,color,sigil}=this.dataset;
+      const [cols,rows,index,scale]=this.dataset.frame.split(',').map(Number);
+      if(!sheets.has(sheet)){
+        const image=new Image();
+        image.src=new URL('./'+sheet+'.webp',import.meta.url).href;
+        sheets.set(sheet,image);
+      }
+      const img=sheets.get(sheet);
+      const paint=()=>{
+        if(!this.isConnected||!img.naturalWidth)return;
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=208;
+        const c=canvas.getContext('2d');
+        c.imageSmoothingQuality='high';
+        drawFrame(c,img,{sheet,cols,rows,index},104,206,204*scale,{color,sigil});
+        this.replaceChildren(canvas);
+      };
+      if(img.complete)paint();
+      else img.addEventListener('load',paint,{once:true});
+    }
+  });
 }
+
+function landmark(frame,name,house,cls='catalog-art',scale=1){
+  const {sheet,cols,rows,index}=frame;
+  return `<realm-landmark class="${cls} landmark-art" role="img" aria-label="${esc(name)}" data-sheet="${sheet}" data-frame="${cols},${rows},${index},${scale}" data-color="${esc(house?.color)}" data-sigil="${esc(house?.sigil)}"></realm-landmark>`;
+}
+
 function structurePortrait(s,t,id,level,name){
   const frame=id==='city'?keepFrame(cityStyle(s.tiles,t),level):wardFrame(id);
-  return frame?landmark(frame,name):art(ART.structures[id][level],name);
+  return frame?landmark(frame,name,s.kingdoms?.find(h=>h.id===t.owner)):art(ART.structures[id][level],name);
 }
 export function keepProgression(s,t){
   if(t.building!=='city'||t.knownCapital||t.fog!=='visible')return '';
   const current=buildingLevel(t,'city'),style=cityStyle(s.tiles,t);
+  const house=s.kingdoms?.find(h=>h.id===t.owner);
   const titles=['City','Chartered','Grand','Royal'];
   const cards=BUILDINGS.city.levels.map(spec=>{
     const level=spec.level,active=level===current;
     const status=active?'Current':level<current?'Built':t.project?.type==='city'&&t.project.level===level?'Building':level===current+1?'Next':'Future';
     return `<label class="keep-tier">
       <input type="radio" name="keep-level" value="${level}" ${active?'checked':''} aria-label="${esc(spec.name)}, level ${level}, ${status}">
-      <span class="keep-face">${landmark(keepFrame(style,level),spec.name,'keep-mini')}
+      <span class="keep-face">${landmark(keepFrame(style,level),spec.name,house,'keep-mini',keepScale(level))}
         <b>${titles[level-1]}</b><small>${status}</small></span>
       <span class="keep-effect"><strong>${esc(spec.name)} · Level ${level}</strong> ${cityBenefitText(level)}</span>
     </label>`;
