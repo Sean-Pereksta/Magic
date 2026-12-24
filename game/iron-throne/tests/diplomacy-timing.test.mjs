@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DiplomacyClient } from '../chat.mjs';
-import { callGemini } from '../worker/worker.mjs';
+import { callGemini, sanitizeContext } from '../worker/worker.mjs';
 import { makeCouncilContext } from '../alliance-council.mjs';
 import { ownCouncil } from '../council-state.mjs';
 import { createGame } from './fixtures/legacy-game.mjs';
@@ -29,7 +29,37 @@ test('Worker allows a Council generation beyond the old deadline', async t => {
   finish(); assert.deepEqual(await pending, reply);
 });
 
-for (const [mode, deadline] of [['allianceCouncil', 60000], ['private', 12000]]) {
+test('a private envoy survives both former deadlines without a second generation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0, browserSignal, providerSignal, finish;
+  const client = new DiplomacyClient({ endpoint: 'https://worker.example/diplomacy', fetcher: async (_, init) => {
+    browserSignal = init.signal;
+    const context = sanitizeContext(JSON.parse(init.body));
+    assert.equal(context.rulerId, 'vesper');
+    const result = await callGemini(context, {}, async (_, request) => {
+      calls++;
+      providerSignal = request.signal;
+      await new Promise(resolve => { finish = resolve; });
+      const text = JSON.stringify({ reply: 'We welcome your envoy.', tone: 'warm', intents: [] });
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
+    });
+    return Response.json(result);
+  } });
+  client.session = { token: 'valid', expires: Date.now() + 1800000 };
+  const pending = client.send(createGame(), 'vesper', 'Duchess Nyra, let us form a partnership.', '', true);
+  await flush();
+  t.mock.timers.tick(45000);
+  assert.equal(providerSignal.aborted, false);
+  assert.equal(browserSignal.aborted, false);
+  finish();
+  const result = await pending;
+  assert.equal(result.source, 'gemini');
+  assert.equal(result.reply, 'We welcome your envoy.');
+  assert.equal(calls, 1);
+  assert.equal(client.controllers.size, 0);
+});
+
+for (const [mode, deadline] of [['allianceCouncil', 60000], ['private', 60000]]) {
   test(`Worker still bounds a stalled ${mode} request`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { context } = fixture();
