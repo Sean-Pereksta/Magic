@@ -93,8 +93,8 @@ Local caps cannot turn a paid-tier project into a free-tier project.
 
    Wrangler may require account login. Paste secrets into its interactive prompt,
    never into a source file, URL, commit, browser setting or shell command argument.
-4. The deployment config and Worker fallback both use `gemini-3.5-flash`,
-   the confirmed working model for this installation. Deploy the updated Worker
+4. The deployment config and Worker fallback both use `gemini-3.6-flash`,
+   the direct replacement for the retired 3.5 alias. Deploy the updated Worker
    to replace the old `gemini-2.5-flash-lite` runtime setting. The explicit
    `GEMINI_MODEL` in `worker/wrangler.toml` is the deployment source of truth;
    future model changes should update it and `DEFAULT_GEMINI_MODEL` together.
@@ -315,13 +315,13 @@ A Google 404 on `/diplomacy` means Google could not serve the selected model.
 The game reaching this step already reached the Worker and its budget binding.
 The old Wrangler file explicitly pinned `gemini-2.5-flash-lite`; redeploying that
 file could overwrite a working dashboard model selection. The current config
-and code fallback both use the user-confirmed working `gemini-3.5-flash`.
+and code fallback both use `gemini-3.6-flash`.
 The diagnostics now report the
 normalized model ID and whether it came from the runtime setting or the default.
 The last expansion changed the diplomacy prompt/schema, not the selected model;
 that does not prove which model the live Worker was using during an old failure.
 
-Deploy the updated Worker to apply `GEMINI_MODEL=gemini-3.5-flash`. For an
+Deploy the updated Worker to apply `GEMINI_MODEL=gemini-3.6-flash`. For an
 immediate dashboard correction, set that same value under the Worker's runtime
 Variables and Secrets and choose Deploy. If availability still fails, set
 `GEMINI_API_KEY` in a local environment
@@ -360,12 +360,12 @@ need no additional CORS headers. Small display-sized outline surfaces are cached
 with a 192-entry limit; faction changes invalidate the color variant, and zoom
 and display-density buckets keep the edge readable without rebuilding each frame.
 
-### Gemini 3.5 reply speed and invalid replies
+### Gemini 3.6 reply speed and invalid replies
 
-Gemini 3.5 Flash requests use `thinkingConfig.thinkingLevel = MINIMAL` and a
+Gemini 3.6 Flash requests use `thinkingConfig.thinkingLevel = MINIMAL` and a
 2,048-token output cap (previously 700). Google counts thinking tokens toward
 that cap. The cap is a maximum, not a requested reply length. Sampling overrides
-are omitted as recommended for Gemini 3.5. The 1,600-character visible-reply
+are omitted as recommended for Gemini 3.6. The 1,600-character visible-reply
 limit and strict intent validation remain enforced.
 
 An HTTP 200 from Google followed by `GEMINI_RESPONSE_INVALID` is a reply validation
