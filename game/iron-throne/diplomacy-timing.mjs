@@ -1,7 +1,7 @@
-// Each Council leader gets a full generation window after leaving the queue.
-// The browser also allows time for Worker validation and network transit.
+// Private letters (mode omitted) and Council replies share a generation window.
+// Leave the browser another 15 seconds for Worker validation and transit.
 export function diplomacyTiming(mode) {
-  return mode === 'allianceCouncil'
-    ? { providerMs: 60000, clientMs: 75000 }
-    : { providerMs: 12000, clientMs: 18000 };
+  return mode === 'general'
+    ? { providerMs: 12000, clientMs: 18000 }
+    : { providerMs: 60000, clientMs: 75000 };
 }
