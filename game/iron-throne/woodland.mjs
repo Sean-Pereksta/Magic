@@ -1,3 +1,4 @@
+import { paintFrame } from './painted.mjs';
 import { inland } from './shore.mjs';
 
 // Plant in world coordinates. Lanes are sampled in the same space as the
@@ -103,7 +104,12 @@ function treeSprite(img,id){
   return sheet[id]=tile;
 }
 
-export function paintTree(c,img,{x,y,size,id},pitch){
+export function paintTree(c,img,{x,y,size,id},pitch,art){
+  if(art?.country&&id<12){
+    const frame=id>=4&&id<8?'oak':id===2?'cypress':'pine';
+    paintFrame(c,art,frame,x,y,size*(frame==='cypress'?.5:frame==='oak'?.88:1.01),pitch);
+    return;
+  }
   const unit=size/160;
   c.drawImage(treeSprite(img,id),x-80*unit,y-152*unit/pitch,208*unit,192*unit/pitch);
 }

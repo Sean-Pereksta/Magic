@@ -27,7 +27,7 @@ export function strategicMarkers(view, viewer) {
     if(!ongoingOperation(o)||!(o.owner===viewer||['accepted','invited','counter'].includes(operationMember(o,viewer)?.status)))continue;
     const type=o.objectiveType||'attack';
     markers.push({tileId:o.targetTile,operationId:o.id,type,label:o.name});
-    for(const p of o.participants.filter(p=>p.status==='accepted'))markers.push({tileId:p.rally,operationId:o.id,type:'rally',label:`${o.name} · Rally`});
+    for(const p of o.participants.filter(p=>p.status==='accepted'))markers.push({tileId:p.rally,operationId:o.id,type:'rally',house:p.house,label:`${o.name} · Rally`});
   }
   // Council attachments are proposals, not automatic orders. Their immutable
   // council audience is the only audience for these recent discussion markers.

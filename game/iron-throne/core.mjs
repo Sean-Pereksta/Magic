@@ -14,12 +14,13 @@ import { revalidateBoardingOrder, resolveArmyBoarding, validateNaval, resolveShi
 import { validateSequential } from './sequential.mjs';
 import { validateVassals } from './vassals.mjs';
 import { validateDifficulty } from './difficulty.mjs';
-import { initializeCommanders, validateCommanders, syncCommanders, markPlayerOverride, generalUpkeep } from './command-state.mjs';
+import { initializeCommanders, validateCommanders, syncCommanders, markPlayerOverride, generalUpkeep, generalForArmy, GENERAL_QUALITIES } from './command-state.mjs';
 import { validateCourtIntelligence } from './court-intelligence.mjs';
 import { recordWarBaseline, validateWarBaselines } from './war-desperation.mjs';
 import { emotionalEvent, validateEmotions } from './emotions.mjs';
 import { marriageWar, validateMarriage } from './marriage.mjs';
-import { initializeFog, validateFog, knowledgeView, visionTiles, refreshKnowledge } from './fog.mjs';
+import { SAVE_LIMIT } from './local-save.mjs';
+import { initializeFog, validateFog, knowledgeView, routeView, visionTiles, refreshKnowledge } from './fog.mjs';
 import { initializeCooperation } from './cooperation-state.mjs';
 import { validateCooperation } from './cooperation-validation.mjs';
 import { recordOperationAction } from './operations.mjs';
@@ -42,7 +43,7 @@ import { buildingLevel, buildingSpec, cityOrderBonus, completeConstruction, cons
 import { damageFortifications, familyCount, fortificationDefense, inflict, protection, resolveFieldBattle, siegePower } from './warfare.mjs';
 
 import { initializeStrategy, recordStrategyAction, runStrategyTurn, validateStrategySave } from './strategy.mjs';
-import { interceptOfflineEncounter, pendingEncounter, validateOfflineBattles } from './offline-encounters.mjs';
+import { automaticLossSamples, interceptOfflineEncounter, pendingEncounter, validateOfflineBattles } from './offline-encounters.mjs';
 import { worldTileKeys, worldTiles } from './world-index.mjs';
 
 export const PLAYER = 'ashen';
@@ -273,7 +274,7 @@ export function orderStructureAttack(s, owner, armyId, targetId, type, mode = 'a
   if(!visionTiles(s,owner).has(targetId))return {ok:false,error:'Observe this location before targeting a structure.'};
   const error = structureAttackCheck(s, a, t, type, mode);
   if (error) return {ok:false,error};
-  const path = mode === 'bombard' || a.tile === targetId ? [] : findPath(knowledgeView(s,owner),a.tile,targetId,owner,false,avoid);
+  const path = mode === 'bombard' || a.tile === targetId ? [] : findPath(routeView(s,owner),a.tile,targetId,owner,false,avoid);
   if (mode === 'attack' && a.tile !== targetId && !path.length) return {ok:false,error:'No legal route to this structure.'};
   delete a.embarkOrder;delete a.boardingNotice;
   a.path = path; a.target = targetId; a.order = mode; a.structureTarget = type;
@@ -285,11 +286,11 @@ export function orderArmy(s, owner, armyId, targetId, order = 'move', avoid = nu
   if (s.outcome || !a || !['move', 'attack', 'retreat', 'hold', 'ranged'].includes(order)) return { ok: false, error: 'Select one of your armies.' };
   const t = s.tiles[targetId];
   if(order==='ranged')return orderLandNavalAttack(s,owner,a,targetId);
-  if(order==='attack'&&knowledgeView(s,owner).fleets.some(f=>f.tile===targetId&&atWar(s,owner,f.owner))&&t?.terrain==='water')return orderLandNavalAttack(s,owner,a,targetId);
+  if(order==='attack'&&t?.terrain==='water'&&routeView(s,owner).fleets.some(f=>f.tile===targetId&&atWar(s,owner,f.owner)))return orderLandNavalAttack(s,owner,a,targetId);
   if (order === 'attack' && targetId === a.tile && t?.owner && atWar(s, owner, t.owner) && structuresAt(t).length)
     return orderStructureAttack(s,owner,armyId,targetId,structuresAt(t).find(type => type !== 'road') || 'road','attack',avoid,source);
   if (order === 'hold' || targetId === a.tile) { delete a.embarkOrder;delete a.boardingNotice;a.path = []; a.target = null; a.structureTarget = null; a.order = 'hold'; if(source==='player')markPlayerOverride(s,a); return { ok: true }; }
-  const path = findPath(knowledgeView(s,owner), a.tile, targetId, owner, false, avoid);
+  const path = findPath(routeView(s,owner), a.tile, targetId, owner, false, avoid);
   if (!path.length) return { ok: false, error: 'No legal route. Neutral borders require an alliance or a declaration of war.' };
   delete a.embarkOrder;delete a.boardingNotice;
   a.path = path; a.target = targetId; a.structureTarget = null; a.order = order;
@@ -371,9 +372,9 @@ function battle(s,attacker,defender,t,{amphibious=false}={}) {
 // Read-only estimates use the actual clash + retreat resolver, with isolated
 // armies, event lists and RNG. Nothing is read from or written to campaign RNG.
 export function projectedBattleLosses(s,armyId,targetId) {
-  const attacker=s.armies.find(a=>a.id===armyId&&sizeOf(a)>0),t=s.tiles[targetId];
-  if(!attacker||!t)return null;
-  const enemies=s.armies.filter(a=>a.tile===targetId&&sizeOf(a)>0&&atWar(s,attacker.owner,a.owner));
+  const attacker=s.armies.find(a=>a.id===armyId&&!a.remembered&&sizeOf(a)>0),t=s.tiles[targetId];
+  if(!attacker||!t||t.fog&&t.fog!=='visible'||s.knowledgeView&&s.knowledgeView!==attacker.owner)return null;
+  const enemies=s.armies.filter(a=>!a.remembered&&a.tile===targetId&&sizeOf(a)>0&&atWar(s,attacker.owner,a.owner));
   const defender=enemies[0];
   const fortifications=fortificationDefense(t);
   if(!defender){
@@ -383,22 +384,36 @@ export function projectedBattleLosses(s,armyId,targetId) {
   const path=attacker.tile===targetId?[]:findPath(s,attacker.tile,targetId,attacker.owner);
   if(attacker.tile!==targetId&&!path.length)return null;
   const approach=path.length>1?path.at(-2):attacker.tile;
-  const samples=[[],[]],before=[sizeOf(attacker),sizeOf(defender)];
-  for(let i=0;i<32;i++){
-    const simulation={...s,projectionOnly:true,armies:structuredClone(s.armies),events:[],militaryEvents:[],rng:Math.imul(i+1,0x9e3779b1)>>>0};
-    const a=simulation.armies.find(x=>x.id===armyId),d=simulation.armies.find(x=>x.id===defender.id);
-    a.tile=approach;
-    battle(simulation,a,d,structuredClone(t));
-    [a,d].forEach((x,side)=>samples[side].push(before[side]-sizeOf(x)));
+  const before=[sizeOf(attacker),sizeOf(defender)];
+  const general=attacker.commandId&&generalForArmy(s,attacker);
+  const quality=Number.isInteger(general?.quality)&&GENERAL_QUALITIES[general.quality]?general.quality:-1;
+  // Scouting uncertainty is additional to the variation of the actual clash.
+  // Preserve both tails if the sample includes a rout. Never reveal the RNG.
+  const margin=[.21,.16,.12,.08,.045,.015][quality+1];
+  const command={name:quality<0?null:general.name,grade:GENERAL_QUALITIES[quality]?.name||'No general',quality,margin};
+  const seeds=Array.from({length:32},(_,i)=>Math.imul(i+1,0x9e3779b1)>>>0);
+  let samples=[[],[]],support=0;
+  const observed=s.armies.filter(a=>!a.remembered&&(a.owner===attacker.owner||!s.tiles[a.tile]?.fog||s.tiles[a.tile].fog==='visible'));
+  if(s.offlineBattles?.enabled&&!s.controllers&&!s.sequential&&!s.online&&!s.network){
+    const advancing={...attacker,tile:approach};
+    const view={...s,armies:observed.map(a=>a===attacker?advancing:a)};
+    ({samples,support}=automaticLossSamples(view,advancing,defender,t,seeds));
+  }else{
+    for(const rng of seeds){
+      // The field resolver mutates only the two engaged armies and the site.
+      const a={...attacker,units:{...attacker.units},tile:approach},d={...defender,units:{...defender.units}};
+      const simulation={...s,projectionOnly:true,armies:observed.map(x=>x===attacker?a:x===defender?d:x),events:[],militaryEvents:[],rng};
+      battle(simulation,a,d,structuredClone(t));
+      [a,d].forEach((x,side)=>samples[side].push(before[side]-sizeOf(x)));
+    }
   }
   const ranges=samples.map((values,side)=>{
-    const low=Math.min(...values),high=Math.max(...values);
-    // A small envelope avoids implying sampled extrema are guaranteed bounds.
-    const padding=high>low?Math.max(1,Math.ceil((high-low)*.15)):0;
-    return {low:Math.max(0,low-padding),high:Math.min(before[side],high+padding)};
+    const low=Math.min(...values),high=Math.max(...values),count=before[side];
+    const padding=Math.ceil(margin*count);
+    return {low:Math.max(0,low-padding),high:Math.min(count,high+padding)};
   });
   return {kind:'battle',fortifications,attackerId:armyId,defenderId:defender.id,enemyOwner:defender.owner,
-    yours:ranges[0],theirs:ranges[1],multipleDefenders:enemies.length>1};
+    yours:ranges[0],theirs:ranges[1],command,before,support,multipleDefenders:enemies.length>1};
 }
 export function capture(s, a, t) {
   if (!t.owner || t.owner === a.owner || !atWar(s, a.owner, t.owner)) return true;
@@ -497,17 +512,26 @@ export function resolveMovement(s, owner = null) {
 
 export function economyProjection(s, owner) {
   if(s.knowledgeView===owner&&s.ownAccounting)return structuredClone(s.ownAccounting.economy);
-  const k = kingdom(s, owner), {income,gross,stalls}=productionPlan(s,owner), towns=settlements(s,owner);
-  for(const t of worldTiles(s).filter(t=>t.owner===owner)) if(t.building)income.gold--;
+  // Take one local inventory per forecast. Construction and ownership can
+  // change within a turn, so no tile or balance survives the call.
+  const owned=[],centres=[];
+  for(const id of worldTileKeys(s)){
+    const tile=s.tiles[id];
+    if(tile.owner===owner)owned.push(tile);
+    if(tile.building==='city'||tile.building==='town')centres.push(tile);
+  }
+  const k=kingdom(s,owner),{income,gross,stalls}=productionPlan(s,owner,owned);
+  const towns=centres.filter(t=>t.owner===owner);
+  for(const t of owned)if(t.building)income.gold--;
   income.gold -= spyUpkeep(s, owner) + generalUpkeep(s,owner);
   income.gold += Math.floor(k.population * ({ low: .08, medium: .17, high: .28 }[k.tax]));
-  const food=foodAccounting(s,owner,gross.food);
+  const food=foodAccounting(s,owner,gross.food,owned);
   income.food=food.net;
   for (const a of militaryArmiesOf(s, owner)) { income.gold -= Math.ceil((sizeOf(a)+familyCount(a,'mounted')+familyCount(a,'siege')*2) / 9); }
   const crew=(s.fleets||[]).filter(f=>f.owner===owner).reduce((n,f)=>n+f.ships.reduce((m,v)=>m+v.crew,0),0)+(s.shipQueues||[]).filter(q=>q.owner===owner).reduce((n,q)=>n+SHIPS[q.type].crew,0);
   income.gold-=Math.ceil(crew/9);
   // Each connected pair pays once to each eligible kingdom, never per path tile.
-  const partners = settlements(s).filter(t => t.owner === owner || (treaty(s, owner, t.owner, 'trade') && !tradeBlocked(s, owner, t.owner)));
+  const partners = centres.filter(t => t.owner === owner || (treaty(s, owner, t.owner, 'trade') && !tradeBlocked(s, owner, t.owner)));
   const seen = new Set(); let routes = 0;
   for (const a of towns) for (const b of partners) {
     const key = pair(a.id, b.id);
@@ -523,8 +547,17 @@ export function populationProjection(s, owner) {
   if(s.knowledgeView===owner&&s.ownAccounting?.population)return structuredClone(s.ownAccounting.population);
   let projected=s;
   if(worldTiles(s).some(t=>t.project?.owner===owner&&t.project.remaining===1)){
-    projected=structuredClone(s);
-    for(const t of Object.values(projected.tiles))if(t.project&&t.project.owner===t.owner&&t.project.remaining===1)completeConstruction(t);
+    // Forecasting construction changes ownership on the grid and may
+    // modify levels and damage on completed sites. Keep those changes local
+    // without duplicating every House's correspondence and exploration.
+    projected={...s,tiles:{}};
+    for(const t of worldTiles(s)){
+      if(t.project&&t.project.owner===t.owner&&t.project.remaining===1){
+        const site=structuredClone(t);
+        completeConstruction(site);
+        projected.tiles[t.id]=site;
+      }else projected.tiles[t.id]={...t};
+    }
     rebuildTerritory(projected);
   }
   return {...calculatePopulationChange(projected,owner,economyProjection(projected,owner).income),capacity:populationCapacity(s,owner),nextCapacity:populationCapacity(projected,owner)};
@@ -583,7 +616,7 @@ export function checkVictory(s) {
 }
 
 export function parseSave(raw) {
-  if (typeof raw !== 'string' || raw.length > 12000000) throw new Error('Save is too large or unreadable.');
+  if (typeof raw !== 'string' || raw.length > SAVE_LIMIT) throw new Error('Save is too large or unreadable.');
   const s = JSON.parse(raw);
   delete s.knowledgeView; delete s.projectionOnly; delete s.ownAccounting; delete s.lastSeenArmies; delete s.lastSeenFleets;
   const number = (n, min = 0, max = 100000) => Number.isFinite(n) && n >= min && n <= max;
@@ -608,6 +641,7 @@ export function parseSave(raw) {
   for (const list of ['treaties', 'pledges', 'wars', 'events']) if (!Array.isArray(s[list]) || s[list].length > 1000) throw new Error('Damaged campaign history.');
   for (const t of s.treaties) if (!['alliance', 'peace', 'trade', 'vassalage', 'non-aggression', 'access', 'embargo', 'recurring'].includes(t.type) || t.parties?.length !== 2 || t.parties.some(id => !kingdom(s, id)) || !number(t.expires)) throw new Error('Damaged treaty data.');
   for (const p of s.pledges) if (!kingdom(s, p.debtor) || !kingdom(s, p.creditor) || !p.intent || !INTENT_TYPES.includes(p.intent.type) || !number(p.intent.giveAmount, 0, 1000) || !RESOURCES.includes(p.intent.giveResource) || !number(p.deadline) || !number(p.created) || !number(p.held, 0, 2) || !['pending', 'fulfilled', 'broken', 'released'].includes(p.status)) throw new Error('Damaged pledge data.');
+  for(const p of s.pledges)if(p.resolvedTurn!==undefined&&(!Number.isSafeInteger(p.resolvedTurn)||p.resolvedTurn<p.created||p.resolvedTurn>s.turn||!['fulfilled','broken'].includes(p.status)))throw new Error('Damaged pledge resolution date.');
   for(const p of s.pledges)if(p.pendingWarParties!==undefined&&(!Array.isArray(p.pendingWarParties)||p.pendingWarParties.length>2||new Set(p.pendingWarParties).size!==p.pendingWarParties.length||p.intent.type!=='JOINT_WAR'||!kingdom(s,p.intent.targetId)||p.pendingWarParties.some(id=>![p.debtor,p.creditor].includes(id))))throw new Error('Damaged pending war commitment.');
   if (s.outcome && (typeof s.outcome.won !== 'boolean' || typeof s.outcome.reason !== 'string')) throw new Error('Damaged result.');
   if (!Array.isArray(s.militaryEvents) || s.militaryEvents.length > 100 || s.militaryEvents.some(e => !kingdom(s, e.attacker) || !kingdom(s, e.defender) || !number(e.turn) || !s.tiles[e.tile])) throw new Error('Damaged military history.');
@@ -616,7 +650,7 @@ export function parseSave(raw) {
   if (oldVersion === 1) initializeLiving(s);
   s.version=SAVE_VERSION;
   migrateTradePackages(s);
-  validateNaval(s);validateCommanders(s);
+  validateNaval(s,{loading:true});validateCommanders(s);
   restoreCast(s); validateConvictions(s); validateRepairs(s);
   validateLivingSave(s); validateCouncilSave(s); validateFormalProposals(s);
   validateEmotions(s); validateMarriage(s); validateCourtIntelligence(s);

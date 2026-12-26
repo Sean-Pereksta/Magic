@@ -1,11 +1,13 @@
 /**
- * Private, first-hand diplomatic knowledge. This module deliberately has no
- * imports: it can be used by the controller, save validator and fog projection
- * without adding another core/living/diplomacy import cycle.
+ * Private, first-hand diplomatic knowledge. Only the leaf modules for mail
+ * and recovered excerpts are shared with the controller and fog projection.
  *
  * Model output is never evidence and never authorizes disclosure or payment.
  * An approach is not an accepted operation. Unknown is not a denial.
  */
+import { recoverLetter, snapshotLetter } from './intercepts.mjs';
+import { isDespatch } from './court-post.mjs';
+
 export const INTELLIGENCE_INTENT = 'INTELLIGENCE';
 const LIMIT = Object.freeze({ facts: 384, offers: 96, receipts: 96, inquiries: 144 });
 const house = (s, id) => s.kingdoms.find(h => h.id === id);
@@ -18,7 +20,7 @@ const pact = (s, a, b, type) => (s.treaties || []).some(t => t.type === type && 
 const married = (s, a, b) => (s.royalBonds?.marriages || []).some(m => m.status === 'active' && m.parties.includes(a) && m.parties.includes(b));
 const clone = x => structuredClone(x);
 const escapeRE = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const factsKey = facts => facts.map(f => f.id).sort().join('|');
+const factsKey = facts => [...new Set(facts.map(f => f.source?.id||f.id))].sort().join('|');
 const wrap = (reply, intents = [], tone = 'guarded') => ({ reply, intents, tone, speechAct: intents.length ? 'counteroffer' : 'statement' });
 const isHuman = (s, id) => (s.controllers?.[id]?.kind || (id === 'ashen' ? 'human' : 'ai')) === 'human';
 
@@ -76,6 +78,17 @@ export function initializeCourtIntelligence(s) {
   return d;
 }
 
+// This court can testify only to a proposal it actually received. A pending
+// approach carries no relationship penalty and implies no signed agreement.
+export function witnessApproach(s,m,target){
+  const d=initializeCourtIntelligence(s);
+  if(!d||!m||m.intent!=='offer'||!house(s,target)||isHuman(s,m.from)||isHuman(s,m.to)||
+    new Set([m.from,m.to,target]).size!==3||d.facts.some(f=>f.source?.id===m.id))return;
+  d.facts.push({id:`court-fact-${++d.sequence}`,source:snapshotLetter(m),turn:m.turn,
+    kind:'military-approach',witness:m.to,speaker:m.from,target,text:m.text});
+  trim(d);
+}
+
 export function recordCourtConversation(s, witness, speaker, message, { kind = '' } = {}) {
   const d = initializeCourtIntelligence(s);
   if (!d || !house(s, witness) || !house(s, speaker) || witness === speaker) return;
@@ -127,6 +140,7 @@ function offerIntent(o) {
     receiveResource: 'food', receiveAmount: 0, duration: 2 };
 }
 function addReceipt(s, d, witness, buyer, facts, { offerId = null, paid = 0 } = {}) {
+  for(const f of facts)if(f.source)recoverLetter(s,buyer,witness,f.source);
   const fingerprint = factsKey(facts);
   const old = d.receipts.find(r => r.witness === witness && r.buyer === buyer && r.fingerprint === fingerprint);
   if (old) return old;
@@ -144,11 +158,13 @@ export function prepareCourtInquiry(s, witness, message, buyer) {
     return;
   }
   const d = initializeCourtIntelligence(s);
-  const facts = d.facts.filter(f => f.witness === witness && f.target === buyer && f.speaker !== buyer).slice(-3).reverse();
+  const relevant=d.facts.filter(f=>f.witness===witness&&f.target===buyer&&f.speaker!==buyer);
+  const fresh=relevant.filter(f=>!f.source||!s.intelligence?.letters?.some(l=>l.owner===buyer&&l.id===f.source.id));
+  const facts=(fresh.length?fresh:relevant).slice(-3).reverse();
   let status = decision(s, witness, buyer, facts), offerId = null, receiptId = null;
   const known = facts.length && d.receipts.find(r => r.witness === witness && r.buyer === buyer && r.fingerprint === factsKey(facts));
   if (known) { status = 'disclosed'; receiptId = known.id; }
-  else if (status === 'disclosed') receiptId = addReceipt(s, d, witness, buyer, facts).id;
+  else if (status === 'disclosed'||status==='offered'&&facts.length&&!fresh.length) {status='disclosed';receiptId = addReceipt(s, d, witness, buyer, facts).id;}
   else if (status === 'offered') {
     let offer = d.offers.find(o => o.witness === witness && o.buyer === buyer && o.status === 'open' && o.expires >= s.turn && factsKey(o.facts) === factsKey(facts));
     if (!offer) {
@@ -190,6 +206,8 @@ export function evaluateIntelligenceSale(s, witness, intent, buyer) {
   if (isHuman(s, witness) || s.outcome || war(s, witness, buyer)) return reject('This court cannot complete that purchase now. No gold has changed hands.');
   if (Object.keys(offerIntent(o)).some(k => intent[k] !== offerIntent(o)[k]) || Object.keys(intent).some(k => !Object.hasOwn(offerIntent(o), k)))
     return reject('Only the exact quoted report and payment can be ratified. Ordinary gifts are not information purchases.');
+  if(o.facts.length&&o.facts.every(f=>f.source&&s.intelligence?.letters?.some(l=>l.owner===buyer&&l.id===f.source.id)))
+    return reject('You already have these letters. No payment is needed.');
   if (s.courtIntelligence.receipts.some(r => r.witness === witness && r.buyer === buyer && r.fingerprint === factsKey(o.facts)))
     return reject('This report has already been disclosed to your House. No second payment is needed.');
   if (decision(s, witness, buyer, o.facts) !== 'offered') return reject('The court’s disclosure conditions have changed. Ask again before spending gold.');
@@ -234,7 +252,9 @@ export function validateCourtIntelligence(s) {
   for (const [k, max] of Object.entries(LIMIT)) if (!Array.isArray(d[k]) || d[k].length > max) fail();
   const all = new Set();
   const id = (value, prefix) => { const m = typeof value === 'string' && value.match(new RegExp(`^${prefix}([1-9][0-9]*)$`)); if (!m || Number(m[1]) > d.sequence || all.has(value)) fail(); all.add(value); };
-  const fact = f => object(f) && string(f.id, 60) && ids.has(f.witness) && ids.has(f.speaker) && ids.has(f.target) && new Set([f.witness, f.speaker, f.target]).size === 3 && turn(f.turn) && ['hostility', 'military-approach'].includes(f.kind) && string(f.text, 600);
+  const fact = f => object(f) && string(f.id, 60) && ids.has(f.witness) && ids.has(f.speaker) && ids.has(f.target) && new Set([f.witness, f.speaker, f.target]).size === 3 && turn(f.turn) && ['hostility', 'military-approach'].includes(f.kind) && string(f.text, 600) &&
+    (f.source===undefined||(isDespatch(f.source)&&/^folio-[1-9]\d{0,8}\.(?:[1-9]|10)$/.test(f.source.id)&&
+      f.source.text===f.text&&f.source.turn===f.turn&&f.source.from===f.speaker&&f.source.to===f.witness&&f.source.intent==='offer'));
   for (const f of d.facts) { if (!fact(f)) fail(); id(f.id, 'court-fact-'); }
   for (const o of d.offers) {
     if (!object(o) || !parties(o) || !turn(o.created) || !Number.isInteger(o.expires) || o.expires !== o.created + 2 || !Number.isInteger(o.price) || o.price < 20 || o.price > 90 || !['open', 'sold'].includes(o.status) || !Array.isArray(o.facts) || !o.facts.length || o.facts.length > 3 || o.facts.some(f => !fact(f) || f.witness !== o.witness || f.target !== o.buyer)) fail();

@@ -1,3 +1,4 @@
+import {observeBoard} from './fixtures/board-view.mjs';
 // Functional checks only: no generated previews or screenshots.
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -29,28 +30,30 @@ try{
     await context.addInitScript(s=>{
       if(!localStorage.getItem('catnmice.iron-throne.v1'))localStorage.setItem('catnmice.iron-throne.v1',JSON.stringify(s));
       window.__boardingBadges=[];const fill=CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText=function(text,...args){if(this.strokeStyle==='#8ee8ad'&&/^\d+$/.test(String(text)))window.__boardingBadges.push(String(text));return fill.call(this,text,...args);};
+      CanvasRenderingContext2D.prototype.fillText=function(text,...args){if(this.strokeStyle==='#8ee8ad'&&/^(?:This turn|\d+ turns?)$/.test(String(text)))window.__boardingBadges.push(String(text));return fill.call(this,text,...args);};
     },s);
     await context.route('https://pub-*.r2.dev/**',r=>r.fulfill({status:404,body:''}));
     await context.route('**/game/iron-throne/config.json',r=>r.fulfill({json:{}}));
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/game/iron-throne/index.html`);await page.locator('#resume').click();
+    await page.goto(`http://127.0.0.1:${server.address().port}/game/iron-throne/index.html`);await observeBoard(page);await page.locator('#resume').click();
     await page.locator('[data-tab="realm"]').click();await page.locator(`[data-army="${a.id}"]`).click();
     await page.locator(`[data-order="${a.id}"]`).click();
-    const box=await page.locator('#map').boundingBox(),zoom=viewport.width<600?.85:1.25;
-    await page.mouse.click(box.x+box.width/2-25*Math.sqrt(3)*5*zoom,box.y+box.height/2);
+    await page.evaluate(()=>window.__board.setZoom(Math.min(1.4,(innerWidth/2-40)/220)));
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const point=await page.evaluate(id=>window.__boardPoint(id),f.tile);
+    await page.mouse.click(point.x,point.y);
     const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));
     let next=await saved();assert.equal(next.armies[0].embarkOrder.fleet,f.id);assert.ok(next.armies[0].path.length);assert.equal(next.fleets[0].cargo.length,0);
-    await page.waitForFunction(()=>window.__boardingBadges.includes('1'));
+    await page.waitForFunction(()=>window.__boardingBadges.includes('1 turn'));
     await page.reload();await page.locator('#resume').click();next=await saved();assert.equal(next.armies[0].embarkOrder.fleet,f.id);
     await page.locator('#end-turn').click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).turn===2);
     next=await saved();assert.equal(next.fleets[0].cargo.length,0);assert.equal(next.armies[0].embarkOrder.fleet,f.id);
     await page.locator('[data-tab="realm"]').click();await page.locator(`[data-army="${a.id}"]`).click();
-    await page.waitForFunction(()=>window.__boardingBadges.includes('0'));
+    await page.waitForFunction(()=>window.__boardingBadges.includes('This turn'));
     assert.match(await page.locator('#panel').textContent(),/Boarding 25 troops this turn/);
     await page.locator('#end-turn').click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).turn===3);
     next=await saved();assert.equal(next.armies.some(x=>x.id===a.id),false);assert.equal(next.fleets[0].cargo[0].id,a.id);assert.equal(next.fleets[0].cargo[0].units.levy,25);
-    assert.deepEqual(errors,[]);console.log(`PASS distant March click, numeric 1/0 boarding badges, reload and automatic boarding ${viewport.width}`);
+    assert.deepEqual(errors,[]);console.log(`PASS distant March click, next-turn and this-turn boarding badges, reload and automatic boarding ${viewport.width}`);
     await context.close();
   }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

@@ -8,8 +8,8 @@ export function foodSecurity(stock, net, consumption = 15) {
   if(net>=8&&stock>=consumption*6)return 'Abundant';
   return 'Stable';
 }
-export function foodAccounting(s, owner, production) {
-  const k=s.kingdoms.find(k=>k.id===owner),tiles=Object.values(s.tiles).filter(t=>t.owner===owner);
+export function foodAccounting(s, owner, production, tiles=Object.values(s.tiles).filter(t=>t.owner===owner)) {
+  const k=s.kingdoms.find(k=>k.id===owner);
   const population=Math.ceil(k.population/8);
   const units=[...s.armies,...(s.fleets||[]).filter(f=>f.owner===owner).flatMap(f=>f.cargo||[])].filter(a=>a.owner===owner);
   const armies=Math.ceil(units.reduce((n,a)=>n+Object.entries(a.units).reduce((m,[id,count])=>m+count*(/cavalry|knight|scout/i.test(id)?2:1),0),0)/4);

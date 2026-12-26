@@ -12,12 +12,14 @@ import { difficulty } from './difficulty.mjs';
 import { musterGenerals, refreshGeneralCandidates, prepareGenerals } from './generals.mjs';
 import { updateFealty, updateVassalProgress } from './vassals.mjs';
 import { runStrategyTurn } from './strategy.mjs';
+import { courtBusiness } from './court-business.mjs';
 import { intelligenceReply, evaluateIntelligenceSale, commitIntelligenceSale } from './court-intelligence.mjs';
 import { conversationWindow, dispatchContext } from './conversation-context.mjs';
 import { warDesperation, capitulationCheck, qualitativeWarPosition, warOpening, ensureWarBaselines, desperateDiplomacy } from './war-desperation.mjs';
 import { initiateCouncilDiscussions, allianceRenewalOutreach } from './alliance-council.mjs';
 import { emotionalEvent, personalContext, personalOpening, personalWillingness } from './emotions.mjs';
-import { MARRIAGE_FIELDS, normalizeMarriageTerms, evaluateMarriage, commitMarriage, marriageContext, marriageReply, marriageSupport, resolveMarriages, strainMarriage } from './marriage.mjs';
+import { MARRIAGE_FIELDS } from './marriage-discussion-state.mjs';
+import { normalizeMarriageTerms, evaluateMarriage, commitMarriage, marriageContext, marriageReply, marriageSupport, resolveMarriages, advanceMarriageInvitations, strainMarriage } from './marriage.mjs';
 import { planningView } from './ai-knowledge.mjs';
 import { refreshKnowledge, knowledgeView } from './fog.mjs';
 import { operationPledgeProgress, updateOperations, supplyOperation } from './operations.mjs';
@@ -300,7 +302,7 @@ export function commitDeal(s, rulerId, raw, actorHouseId = PLAYER, options = {})
   }
   recordPoliticalMemory(s, rulerId, actorHouseId, 'agreement', packageTrade(i)?`${LABELS[i.type]} agreed with ${player.name}; ${itemText(tradeItems(i,'give'))} for ${itemText(tradeItems(i,'receive'))}.`:`${LABELS[i.type]} agreed with ${player.name}; ${i.giveAmount} ${i.giveResource}${i.type === 'PROMISE' ? ' promised' : ' paid'}.`, 7, i.type);
   log(s, `${LABELS[i.type]} with ${k.name} ratified.`, 'diplomacy', {audience:[actorHouseId,rulerId]});
-  court(s,actorHouseId).offers[rulerId]=[];
+  if(isHumanHouse(s,actorHouseId))court(s,actorHouseId).offers[rulerId]=[];
   return { ok: true };
 }
 export function activateWarCommitments(s,owner){
@@ -371,23 +373,39 @@ export function deliverPledge(s, id, actorHouseId = PLAYER) {
   recordTrade(s, actorHouseId, p.creditor, p.intent.giveResource, p.intent.giveAmount, 'pledge');
   finishPledge(s, p, true); return { ok: true };
 }
+function swornDuty(s,i){
+  const target=s.kingdoms.find(k=>k.id===i.targetId)?.name||s.tiles[i.targetId]?.name||i.targetId;
+  if(i.type==='PROMISE'&&i.giveAmount)return `the promised delivery of ${i.giveAmount} ${i.giveResource}`;
+  if(i.type==='LOAN')return 'the loan repayment';
+  if(target){
+    if(['DEFEND','PLEDGE_DEFEND'].includes(i.type))return 'the defense of '+target;
+    if(i.type==='PLEDGE_ATTACK')return 'the attack on '+target;
+    if(['PLEDGE_WAR','JOINT_WAR'].includes(i.type))return 'the campaign against '+target;
+    if(i.type==='PLEDGE_PEACE')return 'the peace with '+target;
+    if(i.type==='POSITION')return 'the march to '+target;
+  }
+  return 'our agreement on '+(LABELS[i.type]||'the terms').toLowerCase();
+}
 function finishPledge(s, p, fulfilled) {
   p.status = fulfilled ? 'fulfilled' : 'broken';
+  p.resolvedTurn=s.turn;
   const observer = kingdom(s, p.creditor), debtor = kingdom(s, p.debtor);
+  const duty=swornDuty(s,p.intent),verb=fulfilled?'kept':'broke';
+  const account=`${debtor.name} ${verb} its word on ${duty}.`;
   debtor.reputation[fulfilled ? 'kept' : 'broken']++;
   const militaryPromise=['JOINT_WAR','DEFEND','PLEDGE_WAR','PLEDGE_ATTACK','PLEDGE_DEFEND','GUARANTEE'].includes(p.intent.type);
-  emotionalEvent(s,p.creditor,p.debtor,fulfilled?'promise':militaryPromise?'betrayal':'abandonment',{key:p.id,scale:militaryPromise?1.5:p.intent.type==='PROMISE'?Math.min(1,p.intent.giveAmount/60):.7,text:`${debtor.name} ${p.status} the promise: ${LABELS[p.intent.type]}.`});
+  emotionalEvent(s,p.creditor,p.debtor,fulfilled?'promise':militaryPromise?'betrayal':'abandonment',{key:p.id,scale:militaryPromise?1.5:p.intent.type==='PROMISE'?Math.min(1,p.intent.giveAmount/60):.7,text:account});
   if(!fulfilled)strainMarriage(s,p.creditor,p.debtor,'Failed a sworn obligation to the House joined to our family.',{key:p.id});
   const trust = fulfilled ? Math.round(6 + observer.honor * 6) : -Math.ceil(13 + observer.honor * 12);
-  changeRelation(s, p.creditor, p.debtor, { opinion: fulfilled ? 8 : -18, trust, respect: fulfilled ? 8 : -10, grievance: fulfilled ? -3 : 20, reliability: fulfilled ? 8 : -18 }, `${LABELS[p.intent.type]} promise ${p.status}.`);
+  changeRelation(s, p.creditor, p.debtor, { opinion: fulfilled ? 8 : -18, trust, respect: fulfilled ? 8 : -10, grievance: fulfilled ? -3 : 20, reliability: fulfilled ? 8 : -18 }, account);
   if (!fulfilled && !p.operationId) for (const k of s.kingdoms.filter(k => ![p.creditor, p.debtor].includes(k.id))) changeRelation(s, k.id, p.debtor, { opinion: -5, trust: -7, reliability: -4 }, 'A public oath to another House was broken.');
-  recordPoliticalMemory(s, p.creditor, p.debtor, `promise-${p.status}`, `${debtor.name} ${p.status} a promise: ${LABELS[p.intent.type]}${p.intent.targetId ? ` against/at ${p.intent.targetId}` : ''}.`, 10);
-  if(!p.operationId)recordPoliticalMemory(s,p.debtor,p.creditor,'promise-'+p.status,`Our ${LABELS[p.intent.type]} pledge to ${observer.name} was ${p.status}.`, 8);
+  recordPoliticalMemory(s, p.creditor, p.debtor, `promise-${p.status}`, account, 10);
+  if(!p.operationId)recordPoliticalMemory(s,p.debtor,p.creditor,'promise-'+p.status,`We ${verb} our word to ${observer.name} on ${duty}.`, 8);
   if(p.repairOf) finishRepair(s,p);
   recordPledgeStory(s,p);
-  if (isHumanHouse(s, p.debtor)) contact(s, p.creditor, `oath-${p.id}`, fulfilled ? 'Your word was followed by deeds. We remember who stood by us when it mattered.' : `You gave your word: ${LABELS[p.intent.type]}. The deadline passed without your help. Do not expect another courteous speech to repair this.`, 100000, p.debtor, 'pledge:'+p.id);
+  if (isHumanHouse(s, p.debtor)) contact(s, p.creditor, `oath-${p.id}`, fulfilled ? 'Your word was followed by deeds. We remember who stood by us when it mattered.' : `You gave your word on ${duty}. The deadline passed without your help. Do not expect another courteous speech to repair this.`, 100000, p.debtor, 'pledge:'+p.id);
   else if (isHumanHouse(s, p.creditor)) contact(s, p.debtor, `oath-${p.id}`, fulfilled ? 'Our council has fulfilled the terms we agreed. Let the record show that our word was kept.' : 'We have failed to meet our obligation. I will not pretend otherwise.', 100000, p.creditor, 'pledge:'+p.id);
-  if(!p.operationId)log(s, `${debtor.name}: ${LABELS[p.intent.type]} pledge ${p.status}.`, 'diplomacy', {audience:[p.debtor,p.creditor]});
+  if(!p.operationId)log(s, account, 'diplomacy', {audience:[p.debtor,p.creditor]});
   if(p.operationId&&!fulfilled&&relation(s,p.creditor,p.debtor).trust<0)s.treaties=s.treaties.filter(t=>!(['alliance','access'].includes(t.type)&&t.parties.includes(p.creditor)&&t.parties.includes(p.debtor)));
 }
 export function verifyPledges(s,{operationsOnly=false,skipOperations=false}={}) {
@@ -467,10 +485,8 @@ function aiDiplomacy(s,onlyOwner=null) {
         const recipient=s.kingdoms.find(o=>![enemy.id,k.id].includes(o.id)&&alive(s,o.id)&&atWar(s,o.id,enemy.id)&&!atWar(s,o.id,k.id)&&!tradeBlocked(s,o.id,k.id));
         if(recipient){pay(k,{food:15});pay(recipient,{food:15},1);recordTrade(s,k.id,recipient.id,'food',15,'war-aid');recordPoliticalMemory(s,k.id,enemy.id,'war-aid',`We supplied ${recipient.name} against ${enemy.name}.`,8);}
       }
-      if(k.honor<.4 && k.ambition>.8 && treaty(s,k.id,enemy.id,'alliance')){
-        const ratio=armiesOf(s,k.id).reduce((n,a)=>n+strength(a),0)/Math.max(1,armiesOf(planningView(s,k.id),enemy.id).reduce((n,a)=>n+strength(a),0));
-        if(ratio>2.2 && relation(s,k.id,enemy.id).opinion<25){declareWar(s,k.id,enemy.id);s.pledges.filter(p=>p.debtor===k.id&&p.creditor===enemy.id&&p.status==='pending').forEach(p=>{p.breached=true;});}
-      }
+      // An exposed ally is not a cause for war. Active alliances are
+      // reviewed with the House's own observations in runStrategyTurn.
     }
 
   }
@@ -507,7 +523,7 @@ export function finishRound(s) {
   s.treaties=s.treaties.filter(t=>t.expires>s.turn&&t.parties.every(id=>alive(s,id)));
   updateFealty(s,{allowRebellion:!s.sequential});refreshGeneralCandidates(s);
   checkVictory(s);rebuildTerritory(s);refreshKnowledge(s);recordKingdomDevelopments(s);
-  if(!s.outcome){desperateDiplomacy(s);advanceCourtInitiatives(s,routine);initiateCouncilDiscussions(s);}
+  if(!s.outcome){desperateDiplomacy(s);advanceCourtInitiatives(s,routine);advanceMarriageInvitations(s);initiateCouncilDiscussions(s);}
   return s;
 }
 export function endTurn(s,onProgress=()=>{}) {
@@ -702,6 +718,13 @@ export function makeContext(s, rulerId, message, { proposal = null, event = null
     context.world.formalDecision={house:rulerId,status:row.status,reasonCodes:row.reasonCodes,reason:row.message,targetTile:p.targetTile,intent:p.intent,alternativeIntents:row.alternativeIntents||[],counterIntent:row.counterIntent||null};
   }
   if (dispatch) context.world.dispatch = dispatch;
+  const business=courtBusiness(s,actorHouseId,rulerId,dispatch?'':context.message);
+  if(business){
+    context.world.courtBusiness=business;
+    // Never displace a required dispatch, verdict or recent message.
+    if(JSON.stringify(context.world).length>13000||new TextEncoder().encode(JSON.stringify(context)).length>22000)
+      delete context.world.courtBusiness;
+  }
   // Fixed collections plus a final whole-payload bound prevent save growth from
   // ever expanding model prompts. Drop old context first, never the current terms.
   while (JSON.stringify(context.world).length > 13000 && context.world.recentMilitaryEvents.length) context.world.recentMilitaryEvents.shift();

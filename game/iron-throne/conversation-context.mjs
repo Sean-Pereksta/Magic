@@ -1,5 +1,7 @@
 export const ACTIVE_CONVERSATION_TURNS=2;
 export function dispatchTitle(kind='') {
+  if(kind==='pact-appeal')return 'An appeal for grain';
+  if(kind==='pact-warning')return 'Alliance at risk';
   if(kind.startsWith('march-warning-'))return 'Marching deadline';
   if(kind.startsWith('return-favor-'))return 'An offer of support';
   if(kind.startsWith('reconsider-'))return 'Reconsidered terms';

@@ -4,7 +4,7 @@ import { createGame, parseSave, declareWar, orderArmy, orderStructureAttack, res
 import { createGame as legacyGame } from './fixtures/legacy-game.mjs';
 import { foundCity, foundAIKingdoms, planFoundings, capitalSeparation } from '../founding.mjs';
 import { distance } from '../world-hex.mjs';
-import { armyVision, structureVision, knowledgeView, refreshKnowledge, visionTiles } from '../fog.mjs';
+import { armyVision, structureVision, knowledgeView, routeView, refreshKnowledge, visionTiles } from '../fog.mjs';
 import { emptyUnits } from '../economy.mjs';
 import { battlePreview } from '../battle-preview.mjs';
 import { buildingInspection, foreignEconomy, rivalTurnReports, battleReports } from '../expansion-ui.mjs';
@@ -14,6 +14,19 @@ import { makeContext, scriptedReply, endTurn, disclosedDeal, validateIntent } fr
 import { recruitSpy, assignSpy, gatherIntelligence } from '../espionage.mjs';
 import { splitCampaign, playerView, joinCampaign, packCampaign, decodePayload } from '../multiplayer-state.mjs';
 import { HOUSES, WORLD_SIZES } from '../data.mjs';
+
+test('route planning sees the same roads, borders and forces as the map, without the population forecast',()=>{
+  const s=legacyGame(513);
+  refreshKnowledge(s);
+  const viewer='ashen',before=JSON.stringify(s);
+  const full=knowledgeView(s,viewer),route=routeView(s,viewer);
+  assert.ok(full.ownAccounting.population);
+  assert.equal(route.ownAccounting.population,undefined);
+  for(const field of ['tiles','armies','fleets','treaties','wars'])assert.deepEqual(route[field],full[field]);
+  assert.ok(Object.values(route.tiles).some(t=>t.fog==='unknown'));
+  Object.values(route.tiles).find(t=>t.fog==='visible').levels.road=3;
+  assert.equal(JSON.stringify(s),before);
+});
 
 function emptyField() {
   const s=legacyGame(513);

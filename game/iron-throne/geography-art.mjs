@@ -16,7 +16,8 @@ const circle=(x,y,r)=>`M ${x-r} ${y} a ${r} ${r} 0 1 0 ${r*2} 0 a ${r} ${r} 0 1 
 // the adjoining dry edge. Both land tiles compute the same world point.
 export function shoreGeometry(mask) {
   if (!mask) return [];
-  if (mask===63) return [{shore:circle(0,0,13.5),water:HEX_PATH+' '+circle(0,0,13.5),closed:true}];
+  if (mask===63) return [{shore:circle(0,0,13.5),water:HEX_PATH+' '+circle(0,0,13.5),closed:true,
+    samples:Array.from({length:37},(_,i)=>polar(13.5,i*10))}];
   return shorelineRuns(mask).map(run=>{
     const first=run[0],last=run.at(-1),a=hexVertex(first),b=hexVertex(last+1);
     const start=mix(a,hexVertex(first-1),.22),end=mix(b,hexVertex(last+2),.22);
@@ -27,13 +28,25 @@ export function shoreGeometry(mask) {
       points.push(polar(APOTHEM-(run.length===1?6.7:6),edge*60));
       if (edge!==last) points.push(mul(hexVertex(edge+1),.66));
     }
-    let shore=`M ${xy(start)} Q ${xy(firstControl)} ${xy(mix(firstControl,points[0],.5))}`;
-    for(let i=0;i<points.length;i++) shore+=` Q ${xy(points[i])} ${xy(mix(points[i],points[i+1]||lastControl,.5))}`;
-    shore+=` Q ${xy(lastControl)} ${xy(end)}`;
+    // Measure the same quadratics used for drawing the coast.
+    const samples=[start];
+    let shore='M '+xy(start);
+    function curve(control,to){
+      shore+=' Q '+xy(control)+' '+xy(to);
+      const from=samples.at(-1);
+      const n=Math.max(2,Math.ceil(Math.hypot(to[0]-from[0],to[1]-from[1])/2.4));
+      for(let i=1;i<=n;i++){
+        const t=i/n;
+        samples.push(mix(mix(from,control,t),mix(control,to,t),t));
+      }
+    }
+    curve(firstControl,mix(firstControl,points[0],.5));
+    for(let i=0;i<points.length;i++)curve(points[i],mix(points[i],points[i+1]||lastControl,.5));
+    curve(lastControl,end);
     let water=shore+` L ${xy(b)}`;
     for(let i=run.length-1;i>=0;i--) water+=` L ${xy(hexVertex(run[i]))}`;
     water+=' Z';
-    return {shore,water,start,end};
+    return {shore,water,start,end,samples};
   });
 }
 

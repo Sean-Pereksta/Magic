@@ -119,12 +119,7 @@
 #court-shelf .stance-card small,#court-record :is(.stance-card,.oath-row) small {color:#695326}
 #diplomacy textarea#chat-message {line-height:1.25;overflow-y:auto}
 #diplomacy #chat-form:not(.composer-expanded) #chat-message {overflow-y:hidden}
-.launch-content:has(#new-game-form:not([hidden])) {padding-top:0;justify-content:safe center}
-@media(max-height:800px) {
-  .launch-content:has(#new-game-form:not([hidden])) .launch-crest {display:none}
-}
 @media(max-width:600px) {
-  #welcome.launch-screen:has(#new-game-form:not([hidden])) {padding:14px}
   #new-game-form .button-row button {font-size:14px;min-height:42px;padding:6px 9px}
   #new-game-form #new-cast-seed {font-size:14px}
   #new-game-form .form-row {grid-template-columns:repeat(2,minmax(0,1fr))}

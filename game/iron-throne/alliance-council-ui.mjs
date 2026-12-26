@@ -26,9 +26,9 @@ export function installAllianceCouncil(doc, options) {
     <div class="alliance-history" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0"><div class="alliance-message-list"></div><div class="alliance-formal-proposals"></div><div class="alliance-pending-offers" aria-label="Unanswered offers"></div><div class="alliance-failed-replies" role="status"></div></div>
     <button class="alliance-latest" hidden>Latest council messages ↓</button>
     <form class="alliance-compose"><label class="eyebrow" for="alliance-message">ADDRESS THE COUNCIL</label><textarea id="alliance-message" maxlength="600" rows="1" required placeholder="Write to the council…"></textarea>
-    <div class="chat-toolbar"><button type="button" class="alliance-offer-request chat-propose" aria-haspopup="dialog">Offer / Request</button><details class="chat-options alliance-chat-options"><summary class="alliance-options-toggle" role="button" aria-controls="alliance-options-panel">More <span aria-hidden="true"></span></summary><div class="chat-options-panel" id="alliance-options-panel"><strong>Diplomatic actions</strong><div class="alliance-member-actions" aria-label="Individual ruler terms"></div>
+    <div class="chat-toolbar"><button type="button" class="alliance-offer-request chat-propose" aria-haspopup="dialog">Offer / Request</button><details class="chat-options alliance-chat-options"><summary class="alliance-options-toggle" role="button" aria-controls="alliance-options-panel">More <span aria-hidden="true"></span></summary><div class="chat-options-panel" id="alliance-options-panel"><h3 class="letterhead"><i class="court-icon seal" aria-hidden="true"></i>Council actions</h3><div class="alliance-member-actions" aria-label="Individual ruler terms"></div>
     <div class="alliance-location"><label>Attach a map action<select class="alliance-action">${Object.entries(OBJECTIVE_TYPES).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><button type="button" class="alliance-map">Choose Location on Map</button><span class="alliance-location-label"></span><button type="button" class="alliance-location-clear" hidden>Remove location</button></div>
-    <strong>Gemini connection</strong><label class="toggle"><input class="alliance-gemini" type="checkbox">Gemini conversation</label><button type="button" class="alliance-retry-gemini" hidden>Retry undelivered Gemini replies</button><button type="button" class="alliance-diagnostics" hidden>Diagnostics</button><p class="fine alliance-ai-status" role="status"></p><p class="fine alliance-notice" role="status"></p><p class="fine alliance-privacy" hidden>Gemini receives the council conversation and shared fictional game context. Keep personal information out of messages.</p></div></details><small class="alliance-allowance"></small><button type="submit" class="primary">Send envoy →</button></div>
+    <details class="private-connection-options"><summary>Settings &amp; connection</summary><label class="toggle"><input class="alliance-gemini" type="checkbox">Gemini conversation</label><button type="button" class="alliance-retry-gemini" hidden>Retry undelivered Gemini replies</button><button type="button" class="alliance-diagnostics" hidden>Diagnostics</button><p class="fine alliance-ai-status" role="status"></p><p class="fine alliance-notice" role="status"></p><p class="fine alliance-privacy" hidden>Gemini receives the council conversation and shared fictional game context. Keep personal information out of messages.</p></details></div></details><small class="alliance-allowance"></small><button type="submit" class="primary">Send envoy →</button></div>
     <div class="chat-connection-row"><span class="alliance-connection-status chat-connection-status" role="status"></span><span class="alliance-attachment-summary" hidden></span></div><div class="alliance-verification chat-verification"></div></form>`;
   doc.body.append(dialog);
   const el=selector=>dialog.querySelector(selector), history=el('.alliance-history'),messageList=el('.alliance-message-list');
@@ -60,6 +60,12 @@ export function installAllianceCouncil(doc, options) {
   el('.alliance-latest').onclick=()=>{pinned=true;history.scrollTop=history.scrollHeight;el('.alliance-latest').hidden=true;};
   el('.alliance-gemini').onchange=e=>options.setGemini(e.target.checked);
   dialog.addEventListener('click',e=>{
+    const suggestion=e.target.closest('[data-coalition-question]');
+    if(suggestion){
+      const text=el('textarea');
+      if(!text.value.trim()){text.value=suggestion.dataset.coalitionQuestion;text.dispatchEvent(new Event('input',{bubbles:true}));}
+      text.focus();return;
+    }
     const plan=e.target.closest('[data-council-location]');if(plan){const c=options.getState().allianceCouncils?.find(c=>c.id===currentId),m=c?.messages.find(m=>m.id===Number(plan.dataset.councilLocation));if(m?.location)options.planLocation(m.location);return;}
     const b=e.target.closest('[data-alliance-terms]');if(!b||b.disabled)return;
     const s=options.getState(),c=s.allianceCouncils?.find(c=>c.id===currentId),m=c?.messages.find(m=>m.id===Number(b.dataset.message));
@@ -87,7 +93,10 @@ export function installAllianceCouncil(doc, options) {
     dialog.dataset.councilId=currentId;
     const active=councilActive(s,c),facts=councilFacts(s,c);
     el('.alliance-members').innerHTML=c.participants.map(id=>{const h=s.kingdoms.find(h=>h.id===id);return `<span style="--speaker-color:${esc(h.color)}" title="${esc(h.ruler)}">${portrait(s,h)}<small>${esc(h.name.replace('House ',''))}</small></span>`;}).join('');
-    el('.alliance-member-actions').innerHTML=c.participants.filter(id=>id!==actor).map(id=>`<button type="button" data-alliance-terms="${id}" ${!active?'disabled':''}>${esc(s.kingdoms.find(k=>k.id===id).name)} · Terms</button>`).join('');
+    el('.alliance-member-actions').innerHTML=c.participants.filter(id=>id!==actor).map(id=>{
+      const h=s.kingdoms.find(k=>k.id===id);
+      return `<button type="button" style="--speaker-color:${esc(h.color)}" data-alliance-terms="${id}" ${!active?'disabled':''}>${portrait(s,h)}<span>${esc(h.name.replace('House ',''))} · Terms</span></button>`;
+    }).join('');
     el('.alliance-mood').textContent=active?`Council mood: ${facts?.mood||'Cordial'}`:'This coalition has changed. Open the current council to continue.';
     const next=JSON.stringify([c.messages,s.proposalFollowups,c.messages.map(m=>!!options.queued?.(c.id,m.id))]);
     if(next!==signature){
@@ -96,7 +105,11 @@ export function installAllianceCouncil(doc, options) {
         const h=s.kingdoms.find(k=>k.id===m.speakerHouseId),credit=followupCredit(s,actor,h.id,c.id);
         if(isAiHouse(s,h.id)&&m.source!=='gemini')return options.queued?.(c.id,m.id)?`<p class="fine alliance-delivery-status" role="status">Waiting for ${esc(h.name)}’s Gemini reply…</p>`:'';
         return `${m.initiated?`<div class="dispatch-divider" role="separator"><b>NEW DISPATCH · TURN ${m.turn}</b><span>Alliance Council · ${esc(m.reason||"Council Concern")}</span></div>`:''}<article class="alliance-message ${h.id===actor?'from-player':''}" style="--speaker-color:${esc(h.color)}">${portrait(s,h)}<div><small><b>${esc(h.id===actor?'You':h.ruler)}</b> <span>${esc(h.name)}</span> <span>Turn ${m.turn}${options.queued?.(c.id,m.id)?' · Queued for Gemini':m.source==='gemini'?' · Gemini':m.source==='scripted'||m.initiated?' · Local dialogue':''}</span></small><p>${esc(m.message)}</p>${m.location?`<p>${esc(OBJECTIVE_TYPES[m.location.objectiveType])} · Hex ${esc(m.location.targetTile)} <button type="button" data-council-location="${m.id}">Plan operation here</button></p>`:''}${m.requestedIntent&&h.id!==actor&&active?`<button type="button" data-alliance-terms="${h.id}" data-message="${m.id}">${credit?'Requested terms · no extra envoy':'Review terms'}</button>`:''}</div></article>`;
-      }).join('')||'<p class="fine alliance-empty">The allied rulers await your first proposal. Each House speaks for its own interests.</p>';
+      }).join('')||`<div class="alliance-empty"><i aria-hidden="true" class="court-etching"></i>
+        <h3>Before the council</h3><p>Every allied ruler here can read your letter.</p>
+        ${active?`<button type="button" data-coalition-question="Which border is most at risk, and what aid can we send?">Discuss the frontier</button>
+        <button type="button" data-coalition-question="Which of our Houses can spare grain for the next campaign?">Ask about supplies</button>
+        <button type="button" data-coalition-question="Where should we gather our forces for a joint operation?">Plan a joint march</button>`:''}</div>`;
       history.scrollTop=pinned?history.scrollHeight:top;el('.alliance-latest').hidden=pinned;
     }
     const used=court(s,actor).messages,remaining=Math.max(0,diplomaticCapacity(s,actor)-(used.turn===s.turn?used.regular:0));

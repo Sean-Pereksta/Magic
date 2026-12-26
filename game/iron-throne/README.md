@@ -1,5 +1,5 @@
 > The economy and warfare expansion is documented in [EXPANSION.md](./EXPANSION.md), including regional production, construction tiers, contracts, recruitment and battle reports.
-> [LEAD_THE_BATTLE.md](./LEAD_THE_BATTLE.md) covers optional offline 3D combat, nearby reinforcements, siege warfare, controls, checkpoints, and battle assets.
+> [LEAD_THE_BATTLE.md](./LEAD_THE_BATTLE.md) documents the separate 3D battle prototype. This campaign uses automatic combat.
 > [STRATEGY.md](./STRATEGY.md) explains player orders, autonomous rival turns, economic planning, campaigns and the Rival Turns reports.
 > [MULTIPLAYER.md](./MULTIPLAYER.md) covers online campaigns, deployment, synchronization, population growth and emulator tests.
 
@@ -13,6 +13,32 @@ and synchronized rounds; unclaimed Houses use the same existing AI engine.
 
 ## Play now
 
+Choose **Play East Bridge** to take command of House Ashen on a prepared coast.
+East Bridge has a separate local save. You can return to the campaign menu and
+continue your regular kingdom without replacing it. Large campaigns compress
+on this device to leave room for both saves. **Export save** gives you portable
+JSON. The game still reads earlier local and exported campaigns. If an older
+save sent a ship through an impossible river mouth, the ship and cargo stay
+in place and you can give them a fresh route.
+
+1. Select the Ashen Guard and hover over a visible enemy army. On a touchscreen,
+   select the target and review losses before confirming. The two estimates cover
+   one clash. The general assigned to this army determines the width of both
+   ranges. Moving forces and reinforcements can change the result.
+2. Choose a destination on the road or send a fleet from Westmere. Choose
+   **Cancel** or press Escape to leave targeting. Committed orders resolve at
+   turn end. In a shipyard, the queue lists paid costs and turns to launch.
+3. Open **Council** for a private audience. Counteroffers show changed terms and
+   balances before you commit. Intercepted letters are dated reports. Following
+   the courier risks the spy, and confronting a ruler opens a draft for review.
+   Only a sent message can reveal a quote to its recipient.
+4. Open the campaign menu for music and effects volume, mute and track controls.
+   The playlist cycles through `assets/gameplay1.mp3` and `assets/gameplay2.mp3`
+   during play. Selection, march and sailing cues use `assets/sounds/`. Sound
+   preferences belong to this browser and stay out of shared game state.
+
+### Other campaigns
+
 - Single-player campaigns offer 6, 8, 10 or 12 Houses on progressively larger seeded maps. Multiplayer retains its original six Houses and 40 × 30 world. See [world sizes and fog](FOG_OF_WAR.md) and [shared strategic operations](STRATEGIC_OPERATIONS.md).
 - Found your kingdom before Turn 1: choose a natural starting region, keep capitals at least 8 hexes apart, and let AI settle the remaining land. See [FOUNDING.md](FOUNDING.md).
 - Food, wood, stone, iron, gold, population, happiness and three tax policies.
@@ -21,7 +47,7 @@ and synchronized rounds; unclaimed Houses use the same existing AI engine.
 - Levies, archers, cavalry and siege stacks. Recruit, split, combine, march,
   hold/garrison, attack or retreat by ordering a destination. Roads, terrain,
   rivers, border access, enemy zones of control, walls and casualties affect orders.
-- Five deterministic rival rulers build, expand, recruit, defend, wage war and
+- Deterministic rival rulers build, expand, recruit, defend, wage war and
   conduct AI-to-AI diplomacy without making model requests.
 - Alliances, peace, road trade, resource exchange, gifts, joint wars, defense,
   positioning, withdrawals, fort construction, frontier cessions, tribute,
@@ -201,6 +227,24 @@ Official references, checked during implementation:
 - [Durable Objects on the free plan](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
 ## Code and checks
+
+Run the gameplay checks from `game/iron-throne`. The browser checks use a local
+server, Playwright and a Chromium installation. The optional long playtest takes
+the first scenario index, number of scenarios and turn limit. It stops on victory.
+
+```sh
+node --test --test-concurrency=2 tests/*.test.mjs
+node tests/gameplay-audio-browser.mjs
+node tests/naval-browser.mjs
+node tests/court-campaigns.mjs 0 8 100
+```
+
+For a multiplayer release, review and deploy the matching root `firestore.rules`
+before serving the updated client. The command allowlist adds courier pursuit and
+marriage invitation declines. Test the rules and room flow using the demo
+emulators in [MULTIPLAYER.md](./MULTIPLAYER.md). Verify the existing Gemini
+connection, a private reply and an alliance reply on an allowed hosted origin.
+Local provider fixtures exercise response handling without a live API call.
 
 The existing site serves source files directly. Native ES modules and a Canvas 2D
 hex renderer fit that setup without a new Phaser/Vite bundle or external CDN.
@@ -738,9 +782,9 @@ player cannot consent for them.
 
 Gemini voices the recorded outcome through the existing formal-decision context.
 Failure to generate speech produces no scripted/local AI reply. The game-side
-request uses the existing `PEACE` intent and `targetId`; no Worker, provider
-configuration, request schema, or Firestore command changes are needed. Publish
-the static game files; no Worker redeploy is required.
+peace request uses the existing `PEACE` intent and `targetId`. That request
+uses the existing Worker and provider configuration. See [Code and checks](#code-and-checks)
+for the rules update needed by the other court actions.
 
 Validation: `node --test game/iron-throne/tests/faction-peace.test.mjs` covers
 private/council acceptance, refusal by either faction, draft ratification, target

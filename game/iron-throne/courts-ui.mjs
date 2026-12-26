@@ -43,6 +43,13 @@ function dispatchRecord(s,actor,id,m,heard){
   const title=dispatchTitle(m.kind||m.dispatch.reason);
   const detail=linked?.text||m.fact||m.dispatch.text||m.text;
   const info=linked&&m.tile?detail+' · Hex '+m.tile:detail;
+  if(['pact-warning','pact-appeal'].includes(m.kind)){
+    const newest=s.conversations?.[id]?.filter(row=>row.kind?.startsWith('pact-')).at(-1);
+    const folded=newest&&newest.turn>m.turn;
+    return `<details class="pact-dispatch ${m.kind==='pact-warning'?'pact-alarm':''}" ${folded||heard?'':'open'}>
+      <summary><b>${esc(title)}</b><small>Turn ${esc(m.turn)}</small></summary>
+      <div><i aria-hidden="true"></i><p>${esc(info)}</p></div></details>`;
+  }
   // A report remains visible when the service is offline. Never present it
   // as a quotation or append it to the model's delivered dialogue window.
   return `<details class="court-notice" ${heard?'':'open'}><summary><span class="dispatch-divider">NEW DISPATCH · TURN ${esc(m.turn)} · ${esc(title)}</span> <span>${heard?'Why now?':'Court report'}</span></summary>
@@ -65,17 +72,40 @@ function letter(s,actor,k,m) {
   const fact=m.dispatch?dispatchRecord(s,actor,k.id,m,heard):'';
   if(m.role==='ruler'&&!heard)return fact;
   if(m.kind==='relationship')return '<div class="ledger-note relationship-notice">'+esc(m.text)+'</div>';
+  if(m.formalProposalId&&m.role==='player'){
+    const offer=s.cooperation?.formalProposals?.find(p=>p.id===m.formalProposalId&&p.proposer===actor&&p.requestedHouses.includes(k.id));
+    if(offer&&offer.status!=='dismissed')return `<div class="ledger-note sent-terms">${turnOf(m)} · ${offer.intent?.type==='MARRIAGE'?'Marriage settlement':'Terms'} sent to ${esc(k.name)}</div>`;
+  }
   const who=m.role==='player'?'You · '+kingdom(s,actor).name:m.role==='council'?'Council ruling':label(s,k.id);
   const linked=m.storyId&&!m.dispatch&&storyById(s,actor,k.id,m.storyId);
   return fact+`<div class="message ${esc(m.role)} ${m.kind==='relationship'?'relationship-notice':''}"><small>${esc(who.toUpperCase())}</small><span class="message-turn">${turnOf(m)}</span><br>${esc(m.text)}${linked?storyLink(actor,linked):""}</div>`;
+}
+
+function correspondence(s,actor,k,messages){
+  // Collapse consecutive updates only in the view. The underlying log and
+  // intervening player, dispatch and proposal entries keep their original order.
+  const rendered=[];
+  for(let i=0;i<messages.length;){
+    const start=i,m=messages[i++];
+    if(m.kind!=='relationship'){rendered.push(letter(s,actor,k,m));continue;}
+    while(messages[i]?.kind==='relationship')i++;
+    if(i===start+1){rendered.push(letter(s,actor,k,m));continue;}
+    const updates=messages.slice(start,i),last=updates.at(-1);
+    const turns=m.turn===last.turn?turnOf(m):'Turns '+m.turn+'–'+last.turn;
+    rendered.push(`<details class="relationship-digest"><summary>${esc(turns)} · ${updates.length} changes in standing</summary>${updates.map(u=>'<div class="ledger-note relationship-notice">'+turnOf(u)+' · '+esc(u.text)+'</div>').join('')}</details>`);
+  }
+  return rendered.join('');
 }
 
 function opening(s,actor,k,profile){
   const war=atWar(s,actor,k.id);
   const ideas=war?['What would it take to make peace?','How can we end this war?']:
     ['Would you consider an alliance?','What goods does your House need?','What worries you most about our borders?'];
-  return `<div class="audience">${portrait(s,k.id)}<h3>${esc(label(s,k.id))}</h3><p>${esc(profile.principle)}</p>
-    <div class="court-actions">${ideas.map(idea=>`<button type="button" data-court-draft="${esc(idea)}">${esc(idea)}</button>`).join('')}</div></div>`;
+  const icons=war?['clasp','letter']:['clasp','scales','spy'];
+  const agreement=s.treaties.find(t=>t.expires>s.turn&&t.type==='alliance'&&t.parties.includes(actor)&&t.parties.includes(k.id));
+  if(agreement)ideas[0]='How should we defend our alliance?';
+  return `<div class="audience"><p>“${esc(profile.principle)}”</p><h3>${war?'Seek a truce':'Open the conversation'}</h3>
+    <div class="court-actions">${ideas.map((idea,index)=>`<button type="button" data-court-draft="${esc(idea)}"><i aria-hidden="true" class="court-icon ${icons[index]}"></i><span>${esc(idea)}</span><b aria-hidden="true">›</b></button>`).join('')}</div></div>`;
 }
 function positionCard(item) {
   return `<details class="stance-card" data-tone="${item.weight>0?'for':item.weight<0?'against':'unsure'}">
@@ -118,7 +148,7 @@ export function installCourts({getView,getActor,getRuler,openRuler,settle,toast}
     const debt=history.find(e=>e.pledgeId&&repairOptions(s,actor,e.pledgeId).length);
     const linked=pin&&storyById(s,actor,k.id,pin);
     if(!linked)pin=null;
-    const log=messages.map(m=>letter(s,actor,k,m)).join('');
+    const log=correspondence(s,actor,k,messages);
     el('messages').innerHTML=(log||(!human?opening(s,actor,k,profile):''))+
       (debt?`<div class="debt-callout"><span>Unsettled oath · ${turnOf(debt)}</span><button type="button" data-court-history>Review terms</button></div>`:'');
     shelf.innerHTML=`<div class="court-tools">${positions.length?positionCard(positions[0]):''}

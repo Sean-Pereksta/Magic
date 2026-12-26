@@ -1,0 +1,27 @@
+/* Field estimates stay outside map picking and never capture the pointer. */
+#field-inspection{position:absolute;z-index:5;width:min(322px,calc(100% - 16px));pointer-events:none;filter:drop-shadow(0 5px 9px #081d22aa)}
+#field-inspection .field-report,main .side-panel .field-report{
+  color:#251d12;border:1px solid #653f17;border-radius:11px;box-shadow:inset 0 0 0 2px #ffe9ad,inset 0 0 0 3px #aa772e;
+  background:linear-gradient(115deg,#f4dfb7,#fff7df 40%,#f5e4c0);padding:13px 16px 12px;font:15px/1.22 Georgia,serif
+}
+main .side-panel .field-report{margin:10px 0 14px}
+.field-report header{font:bold 21px/1.1 Georgia,serif;text-align:center;padding:1px 0 10px}
+.field-report .loss-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-block:1px solid #b3955b}
+.field-report .loss-side{display:grid;gap:2px;text-align:center;padding:8px 4px;justify-items:center}
+.field-report .loss-side+.loss-side{border-left:1px solid #b3955b}
+.field-report .loss-side b{color:#76430f;font:700 32px/1.05 Georgia,serif;font-variant-numeric:lining-nums tabular-nums}
+.field-report .loss-side+.loss-side b{color:#8a2417}
+.field-report .loss-side span{font-weight:bold;font-size:14px;overflow-wrap:anywhere}
+.field-report .loss-side small,main .side-panel .field-report .loss-side small{font:600 12px/1.2 "Segoe UI",sans-serif;color:#675536}
+.field-report .forecast-lead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;align-items:center;padding:8px 0 3px;font-size:14px}
+.field-report .forecast-lead span{font:600 12px/1.4 "Segoe UI",sans-serif;color:#315337}
+.field-report p,main .side-panel .field-report p{color:#635134;font:italic 13px/1.27 Georgia,serif;margin:0}
+main .side-panel .battle-preview{padding:6px 10px;margin:6px 0;background:#fcf1da;color:#352614}
+main .side-panel .battle-preview .loss-ranges{display:none}
+main .side-panel .battle-preview summary{cursor:pointer;font:700 15px Georgia}
+@media(max-width:760px){
+ main .side-panel .field-report{padding:9px 11px}
+ .field-report header{font-size:17px;padding-bottom:5px}
+ .field-report .loss-side{padding:6px 1px}
+ .field-report .loss-side b{font-size:24px}
+}

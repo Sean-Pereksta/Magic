@@ -73,7 +73,9 @@ test('keep comparison shows current and pending levels without leaking unseen ci
 test('the coast moves the gate inland and reuses the measured footprint',()=>{
   const shore=Object.create(Shore.prototype);
   shore.sea={};let tests=0;
-  const ctx={save(){},restore(){},resetTransform(){},isPointInPath(path,x){tests++;return x<0;}};
+  const ctx={save(){},restore(){},resetTransform(){},isPointInPath(path,x,y,rule){
+    assert.equal(rule,'evenodd');tests++;return x<0;
+  }};
   const origin={x:26,y:10},spot=shore.cityPlacement(ctx,origin,100,.8);
   assert.ok(spot.x-.41*spot.size>=0);
   const first=tests;

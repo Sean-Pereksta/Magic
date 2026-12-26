@@ -8,7 +8,7 @@ import { kingdom, relation, parseSave } from '../core.mjs';
 import { refreshKnowledge, knowledgeView } from '../fog.mjs';
 import { applySpeech, appendConversation } from '../living.mjs';
 import { evaluateDeal, commitDeal, validateIntent, validateResponse, makeContext, scriptedReply, relationshipResponse, geminiRelationshipResponse, describeIntent, deliverPledge } from '../diplomacy.mjs';
-import { tradeBriefing, parseCommercialOffer, validateNegotiation } from '../trade-negotiation.mjs';
+import { tradeBriefing, publishedGoods, parseCommercialOffer, validateNegotiation } from '../trade-negotiation.mjs';
 import { tradeRoute } from '../trade.mjs';
 import { splitCampaign, playerView } from '../multiplayer-state.mjs';
 import { applyCommand } from '../multiplayer-commands.mjs';
@@ -211,8 +211,14 @@ test('multiplayer publishes only dated coarse AI economic briefings in private v
   const {world,privateByHouse}=splitCampaign(s),view=playerView(world,privateByHouse.ashen,'ashen');
   assert.equal(world.tradeBriefings,undefined);assert.equal(view.tradeBriefings.ashen,undefined);
   assert.deepEqual(tradeBriefing(view,'thornwall'),tradeBriefing(s,'thornwall'));
+  const {imports,exports}=tradeBriefing(s,'thornwall');
+  assert.deepEqual(publishedGoods(s,'thornwall','ashen'),{imports,exports});
+  assert.deepEqual(publishedGoods(view,'thornwall','ashen'),{imports,exports});
+  assert.equal(publishedGoods(view,'thornwall','vesper'),null);
+  assert.equal(publishedGoods(view,'ashen','ashen'),null);
   assert.doesNotMatch(JSON.stringify(view.tradeBriefings),/98765|economicPlan|armies|path/);
   view.turn++;assert.equal(tradeBriefing(view,'thornwall'),null);
+  assert.equal(publishedGoods(view,'thornwall','ashen'),null);
   assert.equal(tradeBriefing(knowledgeView(s),'thornwall'),null);
 });
 
@@ -233,6 +239,7 @@ test('human rulers retain their own consent and are not automatically persuaded 
   const {state:s}=onlineGame(2),before=structuredClone(relation(s,'wintermere','ashen'));
   applySpeech(s,'wintermere',opener);
   assert.deepEqual(relation(s,'wintermere','ashen'),before);assert.equal(tradeBriefing(s,'wintermere'),null);
+  assert.equal(publishedGoods(s,'wintermere','ashen'),null);
   assert.equal(commitDeal(s,'wintermere',terms('TRADE')).ok,false);
 });
 

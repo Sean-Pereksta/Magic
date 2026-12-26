@@ -70,7 +70,7 @@ export function mapOrders(s,owner=localHouseId(s),map={}) {
 }
 
 const BLUE='#2189f3',RED='#ed3937',BROWN='#995021';
-const color=o=>o.kind==='attack'?RED:o.kind==='load'?BROWN:BLUE;
+const color=o=>o.kind==='attack'?RED:o.kind==='load'?BROWN:o.kind==='march'&&o.preview?'#ffc733':BLUE;
 const priority=(o,map)=>o.preview?3:o.id===map.armyId?2:o.from===map.selected?1:0;
 
 // Work in screen pixels so foreshortening can't squash the dots or text.
@@ -80,8 +80,23 @@ function overlay(c,map){
   return p=>({x:(p.x-x)*z,y:(p.y-y)*sy});
 }
 
-function trail(c,points,o,zoom,focused){
+function outsideTarget(points,zoom){
+  // End at the near edge of the highlighted space, even when a sampled
+  // road has dozens of short segments inside the destination hex.
+  let trim=21.8*zoom+6;
+  for(let i=points.length-1;i>0;i--){
+    const b=points[i],a=points[i-1],length=Math.hypot(b.x-a.x,b.y-a.y);
+    if(trim<length){
+      const u=trim/length;
+      return [...points.slice(0,i),{x:b.x+(a.x-b.x)*u,y:b.y+(a.y-b.y)*u}];
+    }
+    trim-=length;
+  }
+  return points;
+}
+function trail(c,points,o,zoom,focused,w=Infinity,h=Infinity){
   if(points.length<2)return;
+  if(o.preview&&!o.boarding)points=outsideTarget(points,zoom);
   const size=Math.min(8,4+zoom)+(focused?1:0),step=(size+3)*1.55;
   c.save();c.lineCap='round';c.lineJoin='round';c.beginPath();
   c.moveTo(points[0].x,points[0].y);
@@ -100,8 +115,9 @@ function trail(c,points,o,zoom,focused){
   }else dots(color(o),size);
   c.setLineDash([]);
   const b=points.at(-1),a=points.at(-2);
-  if(a.x!==b.x||a.y!==b.y){
+  if((a.x!==b.x||a.y!==b.y)&&Math.abs(b.x)<w+12&&Math.abs(b.y)<h+12){
     c.translate(b.x,b.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x));
+    if(o.preview)c.scale(1.58,1.58);
     c.beginPath();c.moveTo(5,0);c.lineTo(-7,-6);c.lineTo(-4,0);c.lineTo(-7,6);c.closePath();
     c.lineWidth=3.2;c.strokeStyle='#0a242d';c.stroke();
     c.lineWidth=1.5;c.strokeStyle='#fff2c9';c.stroke();c.fillStyle=color(o);c.fill();
@@ -266,7 +282,7 @@ function markBattles(c,orders,map,screen,pixel,s,occupied){
 
 function badge(c,o,spot,label){
   const {x,y,half}=spot;
-  const accent=o.kind==='attack'?'#ff7870':'#70bcff';
+  const accent=o.kind==='attack'?'#ff7870':o.kind==='load'?'#8ee8ad':'#70bcff';
   c.save();c.translate(Math.round(x),Math.round(y));
   c.beginPath();c.roundRect(-half,-11,2*half,22,11);
   c.fillStyle='#08232af5';c.fill();
@@ -288,6 +304,16 @@ function badge(c,o,spot,label){
     c.beginPath();c.arc(0,0,5.9,0,Math.PI*2);c.moveTo(0,-3.6);c.lineTo(0,0);c.lineTo(2.5,1.6);c.stroke();
   }
   c.restore();
+}
+
+// Very small insets only have room for the focused turn counter.
+function compactBadge(c,order,spot,label){
+  const {x,y,half}=spot;
+  c.save();c.beginPath();c.roundRect(x-half,y-10,2*half,20,7);
+  c.fillStyle='#08232af5';c.fill();
+  c.strokeStyle=order.kind==='attack'?'#ff7870':order.kind==='load'?'#8ee8ad':'#84ddff';
+  c.lineWidth=1.5;c.stroke();c.fillStyle='#fff5d9';c.textAlign='center';
+  c.textBaseline='middle';c.fillText(label,x,y);c.restore();
 }
 
 export function drawOrderIndicators(map,c,s,pixel,inView,orders=mapOrders(s,localHouseId(s),map)) {
@@ -315,10 +341,17 @@ export function drawOrderIndicators(map,c,s,pixel,inView,orders=mapOrders(s,loca
     const focused=priority(o,map)>0;
     if(!o.path.length&&o.from===o.target&&o.kind!=='attack')continue;
     const points=o.points||(o.ground||projected(o,s,null,pixel)).map(screen);
-    if(!o.ground)trail(c,points,o,map.zoom||1,focused);
-    const label=eta(o.turns),half=Math.ceil(c.measureText(label).width/2)+17;
-    const spot=labelSpot(points,w,h,half,occupied,focused,map.zoom||1);
-    if(spot){badge(c,o,spot,label);occupied.push(spot);}
+    if(!o.ground)trail(c,points,o,map.zoom||1,focused,w,h);
+    if(o.preview&&map.previewOrder?.eta)continue;
+    const tiny=w<150&&map.zoom<=1;
+    if(tiny&&!focused)continue;
+    const label=tiny?String(o.turns??'?'):eta(o.turns),half=Math.ceil(c.measureText(label).width/2)+(tiny?8:17);
+    let spot=labelSpot(points,w,h,half,occupied,focused,map.zoom||1);
+    if(!spot&&tiny&&points.length){
+      const end=points.at(-1),k=Math.max(1,Math.abs(end.x)/Math.max(1,w-half-4),Math.abs(end.y)/Math.max(1,h-14));
+      spot={x:end.x/k,y:end.y/k,half,height:10};
+    }
+    if(spot){(tiny?compactBadge:badge)(c,o,spot,label);occupied.push(spot);}
   }
   c.restore();
 }

@@ -68,6 +68,7 @@ try {
     },remote);
     if(remote) assert.equal(result.cacheSize,0,'uploaded PNGs must render without the native fallback');
     assert.deepEqual(result.failures,[]);assert.ok(result.cacheSize<=256);assert.deepEqual(errors,[]);
+    if(await page.locator('#compass').isVisible())await page.locator('#compass').click();
     await page.locator('#home').click();await page.locator('#map').click({position:{x:100,y:100}});
     assert.deepEqual(errors,[]);
     console.log(`PASS ${width}px ${remote?'Cloudflare PNGs':'fallback'}: campaign rendering, reciprocal river pixels, six river mouths, all shoreline masks, bounded cache, map selection`);

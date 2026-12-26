@@ -3,6 +3,7 @@ import { initializeStories, recordSharedDeed, storyById, validateStories } from 
 import { noteArgument } from './convictions.mjs';
 import { vassalBond } from './vassal-role.mjs';
 import { militaryArmiesOf } from './core.mjs';
+import { noteQuote, withoutEvidence } from './intercepts.mjs';
 import { initializeCourtIntelligence, recordCourtConversation } from './court-intelligence.mjs';
 import { dispatchContext } from './conversation-context.mjs';
 import { emotionalEvent, initializeEmotions, personalContext, updateEmotions } from './emotions.mjs';
@@ -39,11 +40,12 @@ export function initializeLiving(s) {
   return s;
 }
 
-export function appendConversation(s, rulerId, role, text, { unread = false, kind = '', proposal = null, actorHouseId = PLAYER, source = null, storyId = null } = {}) {
+export function appendConversation(s, rulerId, role, text, { unread = false, kind = '', proposal = null, actorHouseId = PLAYER, source = null, storyId = null, formalProposalId = null } = {}) {
   if (role === 'player') recordCourtConversation(s, rulerId, actorHouseId, String(text), { kind });
   const history = court(s, actorHouseId).conversations[rulerId] ||= [];
   const entry = { role, text: String(text).slice(0, 1600), turn: s.turn, kind };
   if (source === 'gemini') entry.source = source;
+  if (kind==='formal-proposal'&&/^FORMAL-\d+$/.test(formalProposalId)) entry.formalProposalId=formalProposalId;
   if (proposal) entry.proposal = proposal;
   if(unread&&role==='ruler'&&kind&&!kind.startsWith('human'))entry.dispatch=dispatchContext({text:entry.text,kind},s.turn,rulerId,actorHouseId);
   if(storyId&&storyById(s,actorHouseId,rulerId,storyId)){
@@ -139,6 +141,8 @@ export function speechKind(message) {
   return 'negotiation';
 }
 export function applySpeech(s, rulerId, message, actorHouseId = PLAYER, storyId = null) {
+  noteQuote(s,actorHouseId,rulerId,message);
+  message=withoutEvidence(s,actorHouseId,message);
   discussMarriage(s,rulerId,message,actorHouseId);
   const r = relation(s, rulerId, actorHouseId), kind = speechKind(message);
   applyTradeSpeech(s,rulerId,message,actorHouseId,['insult','threat'].includes(kind));
@@ -189,11 +193,10 @@ export function recordTrade(s, from, to, resource, amount, kind = 'exchange') {
   history.push({ turn: s.turn, from, to, resource, amount, kind });
   s.diplomacy.tradeHistory = history.filter(t => s.turn - t.turn < 12).slice(-120);
 }
-export function economicRelationship(s, observer, subject) {
+export function economicRelationship(s, observer, subject, production=grossProduction(s,observer)) {
   const trades = (s.diplomacy?.tradeHistory || []).filter(t => s.turn - t.turn < 8 && [observer, subject].includes(t.from) && [observer, subject].includes(t.to));
   const imports = Object.fromEntries(RESOURCES.map(r => [r, trades.filter(t => t.to === observer && t.resource === r).reduce((n, t) => n + t.amount, 0)]));
   const exports = Object.fromEntries(RESOURCES.map(r => [r, trades.filter(t => t.from === observer && t.resource === r).reduce((n, t) => n + t.amount, 0)]));
-  const production = grossProduction(s, observer);
   const dependency = Math.round(Math.max(0, ...RESOURCES.map(r => imports[r] / Math.max(1, production[r] * 8 + s.diplomacy.tradeHistory.filter(t=>t.to===observer&&t.resource===r&&s.turn-t.turn<8).reduce((n,t)=>n+t.amount,0)) * 100)));
   return { imports, exports, dependency, majorPartner: dependency >= 20, recent: trades.slice(-8), recurring: s.treaties.filter(t => t.type === 'recurring' && t.expires > s.turn && t.parties.includes(observer) && t.parties.includes(subject)).map(t => ({ intent: t.intent, expires: t.expires })) };
 }
@@ -201,10 +204,10 @@ export function tradeBlocked(s, a, b) {
   return s.treaties.some(t => t.type === 'embargo' && t.expires > s.turn && ((t.parties.includes(a) && t.targetId === b) || (t.parties.includes(b) && t.targetId === a)));
 }
 
-export function borderThreat(s, observer, subject) {
+export function borderThreat(s, observer, subject, survey=null) {
   s=planningView(s,observer);
-  const border = Object.values(s.tiles).filter(t => t.owner === observer);
-  const capital = capitalOf(s, observer), forces = armiesOf(s, subject);
+  const border = survey?.border??Object.values(s.tiles).filter(t => t.owner === observer);
+  const capital = survey?survey.capital:capitalOf(s, observer), forces = armiesOf(s, subject);
   const liege = !!vassalBond(s,subject,observer);
   const permitted = !!(treaty(s, observer, subject, 'alliance') || treaty(s, observer, subject, 'access') || treaty(s, observer, subject, 'vassalage'));
   const shared = s.kingdoms.filter(k => atWar(s, observer, k.id) && atWar(s, subject, k.id)).map(k => k.id);
@@ -268,9 +271,23 @@ export function updatePoliticalState(s, { sendDispatches = true, deferRoutine = 
   }
   updateEmotions(s);
   const views=new Map(s.kingdoms.map(k=>[k.id,planningView(s,k.id)]));
+  // The border, capital and production in a ruler's observation stay the
+  // same throughout this pass. Discard the surveys before resolving orders.
+  const surveys=new Map(),land=new Map();
+  for(const t of Object.values(s.tiles))if(t.owner){
+    if(!land.has(t.owner))land.set(t.owner,[]);
+    land.get(t.owner).push(t);
+  }
+  for(const [id,view] of views)if(alive(s,id))surveys.set(id,{
+    capital:capitalOf(view,id),border:Object.values(view.tiles).filter(t=>t.owner===id),
+    production:grossProduction(view,id)
+  });
   for (const observer of s.kingdoms) for (const subject of s.kingdoms) {
-    if (observer.id === subject.id || !alive(s, observer.id) || !alive(s, subject.id)) continue;
-    const view=views.get(observer.id),r = relation(s, observer.id, subject.id), threat = borderThreat(view, observer.id, subject.id), economic = economicRelationship(view, observer.id, subject.id);
+    const survey=surveys.get(observer.id);
+    if (observer.id === subject.id || !survey || !surveys.has(subject.id)) continue;
+    const view=views.get(observer.id),r=relation(s,observer.id,subject.id);
+    const threat=borderThreat(view,observer.id,subject.id,survey);
+    const economic=economicRelationship(view,observer.id,subject.id,survey.production);
     const wasWary = r.wariness;
     const newShared = threat.sharedEnemies.filter(id => !(r.sharedEnemies || []).includes(id));
     if (newShared.length) changeRelation(s, observer.id, subject.id, { opinion: 2 }, 'A shared enemy creates a limited common interest.');
@@ -298,7 +315,7 @@ export function updatePoliticalState(s, { sendDispatches = true, deferRoutine = 
     }
     r.observedArmyTiles = Object.fromEntries(armiesOf(view, subject.id).slice(0, 80).map(a=>[a.id,a.tile]));
     r.observations = Object.fromEntries(armiesOf(view, subject.id).slice(0, 80).map(a => {
-      const border = Object.values(s.tiles).filter(t => t.owner === observer.id);
+      const border=land.get(observer.id)||[];
       return [a.id, border.length ? Math.min(...border.map(t => distance(t, s.tiles[a.tile]))) : 100];
     }));
   }

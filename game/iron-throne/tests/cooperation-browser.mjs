@@ -57,7 +57,13 @@ try {
     assert.match(await page.locator('#panel').textContent(),/Operation Browser Gate/);
     let save=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));
     const operation=save.cooperation.operations.find(o=>o.name==='Operation Browser Gate');assert.ok(operation);assert.equal(operation.participants[1].status,'invited');
-    await page.locator('#end-turn').click();await page.locator('#end-turn').click();
+    // A click starts the asynchronous turn worker. Wait for the next saved
+    // turn before examining the supply pledge or issuing another command.
+    for(let i=1;i<=2;i++){
+      await page.locator('#end-turn').click();
+      await page.waitForFunction(turn=>!document.getElementById('end-turn').disabled&&
+        JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).turn===turn,save.turn+i);
+    }
     save=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));
     const updated=save.cooperation.operations.find(o=>o.id===operation.id);assert.equal(updated.participants[1].status,'accepted');assert.equal(save.pledges.find(p=>p.operationId===operation.id&&p.operationTask==='supply').status,'fulfilled');
     await page.locator(`[data-operation-leave="${operation.id}"]`).click();

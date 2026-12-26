@@ -1,0 +1,117 @@
+/* Shared paper and type for the ledgers and non-chat responses. */
+#panel:is([data-view=war-room],[data-view=intelligence],[data-view=council],[data-view=ledger],[data-view=realm]) {
+  font:16px/1.35 Georgia,serif;color:#382611;--muted:#65481f;--gold:#7b4812;
+}
+#panel:is([data-view=war-room],[data-view=intelligence],[data-view=council],[data-view=ledger],[data-view=realm])
+  :is(.fine,small:not(:where(.dispatch-house *)),.stat-grid,.house-card p,.realm-card p,summary,label,li){
+  font:15px/1.34 Georgia,serif;color:#513917
+}
+#panel :is(.realm-card,.house-card,.pledge-card,.spy-card,.operation-card,.population-details) strong{font:bold 17px/1.2 Georgia,serif}
+#panel :is(.section-label,summary.section-label){font:bold 13px/1.18 Georgia,serif;letter-spacing:.055em;color:#75450e}
+#panel :is(.realm-card,.operation-card,.pledge-card,.house-card,.political-card,.spy-card,fieldset) {min-width:0;overflow-wrap:anywhere}
+#panel :is(.stat-grid,.stat-grid b){font-variant-numeric:tabular-nums}
+#panel .stat-grid b{font:700 16px/1.2 Georgia;color:#463216;text-align:right}
+#panel .stat-grid b.negative{color:#8e2716}
+#panel .realm-income{align-items:center;padding:10px 14px;gap:2px 12px;background:var(--linen);border:1px solid #c7aa6e;border-radius:8px}
+#panel .realm-income>span{display:flex;align-items:center;gap:10px;text-transform:capitalize}
+#panel .realm-income .trade-resource{width:28px;height:28px}
+#panel [data-goto].full{display:flex;align-items:center;gap:9px;text-align:left;--engraving:30px}
+#panel .court-icon.keep{background:url("./assets/paint/regalia.webp") 66.666% 50%/400% 300% no-repeat}
+#panel :is(label select,input:not([type=checkbox],[type=radio]),textarea){
+  min-width:0;max-width:100%;background:#fffaf0;color:#31210e;border:1px solid #b8914e;border-radius:6px;
+  box-shadow:inset 0 2px 3px #805e2320;font:16px/1.2 Georgia,serif;padding:8px 9px;min-height:40px
+}
+#panel :is(.form-row,label){min-width:0}
+#panel :is([type=checkbox],[type=radio],progress){accent-color:#14554f}
+#panel :is(.full,.button-row button,[data-talk],[data-open-intelligence],[data-select-map],[data-pay-ransom],[data-operation-leave]){
+  font:700 15px/1.18 Georgia,serif;border-radius:6px;min-height:40px;white-space:normal
+}
+#panel :is(.full,.button-row button,[data-open-intelligence],[data-select-map]):not(.primary,.danger,[data-order],[data-attack-order],[data-hold]) {
+  background:var(--raised);border:1px solid #be9655;color:#39270e;box-shadow:inset 0 0 0 2px #fff9,0 1px 2px #6d43151b
+}
+#panel :is(.full,.button-row button,[data-open-intelligence],[data-select-map]):enabled:hover{filter:brightness(1.04);border-color:#734806}
+#panel :is(.house-card [data-talk],.spy-card [data-assign-spy],#operation-form [type=submit]){
+  color:#fff1cf;background:var(--enamel);border-color:#84541a;box-shadow:inset 0 0 0 2px #0f3433,inset 0 0 0 3px #e6ba61
+}
+#panel .house-card .house-sigil{width:65px;height:65px}
+#panel .house-card>h3{font:700 21px/1.1 Georgia;color:#152f2e}
+#panel .house-card .political-card{padding:2px 7px;background:transparent;border:0;border-top:1px solid #ceb483}
+#panel .house-card .political-card>p{margin:6px 0}
+#panel .house-card details,#panel .house-card .political-card details{padding:5px 0;border:0;background:none}
+#panel .house-card summary{color:#173c34;font-weight:bold;cursor:pointer}
+#panel .spy-card .button-row{display:flex;gap:8px}
+#panel .spy-card [data-assign-spy]{flex:1}
+#panel .operation-card .operation-role,#panel .operation-card label{
+  border-top:1px solid #be955c99;padding-top:10px;margin-top:9px;background:none;color:#3e280b
+}
+#panel .operation-card progress{width:100%}
+#panel details:has(>#operation-form){background:none;padding:0;border:none}
+#panel details:has(>#operation-form) summary.section-label{
+  width:100%;font:bold 15px/1.28 Georgia;color:#ffebbb;background:var(--enamel);border-radius:7px;
+  box-shadow:inset 0 0 0 2px #0e3130,inset 0 0 0 3px #e3ba6b;min-height:44px;padding:12px 17px;cursor:pointer
+}
+#operation-form{padding-top:12px}
+#operation-form fieldset{border:1px solid #b39456;background:var(--linen);border-radius:8px;margin:17px 0 4px;padding:10px 11px}
+#operation-form legend,#panel #operation-form legend label{font:700 17px Georgia;color:#503316}
+#operation-form legend label{display:flex;align-items:center;gap:8px}
+#operation-form legend input{accent-color:#0b453e;width:17px;height:17px;flex:none}
+#operation-form .form-row{display:flex;gap:8px}
+#operation-form .form-row>*{flex:1}
+#operation-form .form-row input[type=number]{width:100%}
+#panel #operation-form [data-select-map]{width:100%}
+#panel .royal-dispatch{
+  border-radius:11px;border:1px solid #9b6f31;color:#392913;
+  background:var(--linen);box-shadow:inset 0 0 0 2px #fff8e6,inset 0 0 0 3px #d1ac69,0 3px 6px #64391721;
+  margin:12px 0 18px;padding:10px 14px 14px;font:16px/1.25 Georgia;overflow-wrap:anywhere
+}
+#panel .royal-dispatch:focus-visible{outline:3px solid #507963;outline-offset:1px}
+#panel .royal-dispatch>header{
+  display:flex;align-items:center;gap:10px;padding:7px 10px;background:var(--enamel);border:1px solid #b68342;
+  border-radius:7px;margin:-3px -7px 0;--engraving:34px
+}
+#panel .royal-dispatch>header>div{flex:1;min-width:0}
+#panel .royal-dispatch>header .court-face,#panel .royal-dispatch>header .court-seal{width:48px;height:48px;flex:0 0 48px}
+#panel .royal-dispatch>header h3{color:#fff3dc;font:700 clamp(18px,1.55vw,24px)/1.16 Georgia;margin:2px 0}
+#panel[data-view] .royal-dispatch>header small{color:#ffdb8e;font:15px Georgia}
+#panel .royal-dispatch .dispatch-deadline{font:italic 15px Georgia;color:#7a400f;text-align:right;margin:7px 0}
+#panel .royal-dispatch>h4{font:700 20px/1.1 Georgia;color:#203e34;margin:9px 0 0}
+#panel .royal-dispatch p{margin:6px 0}
+#panel .dispatch-tally{
+  display:flex;align-items:baseline;gap:7px;justify-content:space-between;flex-wrap:wrap;
+  border-top:1px solid #d9ba7a;border-bottom:1px solid #d9ba7a;padding:8px 6px;margin:9px 0;font:16px Georgia;color:#422b0e
+}
+#panel .dispatch-tally.changed{background:#f8dfa4;border-left:3px solid #9a491a}
+#panel .dispatch-tally b{font-size:17px;color:#34220b}
+#panel .dispatch-tally del{font-weight:400;color:#813714}
+#panel .royal-dispatch .dispatch-note{font:italic 15px/1.3 Georgia;color:#6a4517}
+#panel .royal-dispatch details{background:none;padding:5px 0;margin:6px 0 0;border:0}
+#panel .royal-dispatch summary{font:bold 15px/1.2 Georgia;color:#153f39;cursor:pointer}
+#panel .royal-dispatch .dispatch-choices{display:flex;gap:7px;margin-top:11px}
+#panel .dispatch-choices button{
+  flex:auto;min-height:43px;min-width:0;font:bold 15px/1.1 Georgia;border-radius:7px;
+  color:#36210d;border:1px solid #ae884d;box-shadow:inset 0 0 0 2px #fff9,0 2px 1px #6f431b25;
+  padding:7px 5px;background:var(--raised);white-space:normal
+}
+#panel .dispatch-choices button:first-child{
+  color:#2e1e07;border-color:#9b610d;background:linear-gradient(#ffdc69,#f0ad22);
+  box-shadow:inset 0 0 0 2px #fff2b0,0 2px 3px #6c43063c
+}
+#panel .dispatch-choices button:last-child{color:#7d2211;border-color:#c79874}
+#panel .dispatch-choices button:hover{filter:brightness(1.06)}
+#panel .merchant-goods{display:grid;grid-template-columns:1fr 1fr;margin:6px 0 12px}
+#panel .merchant-goods>div{min-width:0}
+#panel .merchant-goods>div+div{border-left:1px solid #ccb17d;padding-left:10px}
+#panel .merchant-goods b{display:block;margin-bottom:3px;color:#1b4035}
+#panel .merchant-goods span{display:flex;align-items:center;font:15px Georgia;gap:4px}
+#panel .merchant-goods .trade-resource{flex:none;height:28px;width:28px}
+@media(max-width:760px) and (orientation:portrait){
+  main.reading-panel .side-panel{height:77%;box-shadow:0 -5px 15px #08212566}
+  main.reading-panel #map-tools{display:none}
+  main.reading-panel .side-panel .tabs button{min-height:35px;font-size:14px}
+  #panel :is(.full,.button-row button,[data-talk],[data-open-intelligence],[data-select-map],[data-pay-ransom]){min-height:44px}
+}
+@media(max-width:380px){
+  #panel .royal-dispatch>header{--engraving:29px}
+  #panel .dispatch-choices button{font-size:14px;padding-inline:4px}
+  #panel .royal-dispatch>header .court-face{width:41px;height:41px;flex-basis:41px}
+}

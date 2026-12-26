@@ -1,1 +1,61 @@
-.naval-panel{border:1px solid var(--fleet-color,#637d89);border-radius:10px;padding:12px;margin:12px 0;background:#102734;overflow-wrap:anywhere}.naval-panel h3,.naval-panel h4{margin:6px 0 10px}.naval-panel p{margin:7px 0}.naval-build-list{display:grid;gap:10px}.naval-build{display:flex;align-items:flex-start;gap:10px;padding:8px;border:1px solid #52646c;border-radius:8px}.naval-build img{width:42px;height:42px;object-fit:contain;image-rendering:pixelated}.naval-build>div{min-width:0;flex:1}.naval-build p{margin:4px 0}.naval-panel button:disabled{opacity:.55}.naval-queue{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.naval-panel select{width:100%;min-width:0}.naval-panel .button-row{flex-wrap:wrap}.naval-panel details{margin:10px 0}.naval-panel small{color:#bcc9cd}@media(max-width:600px){.naval-panel{padding:10px}.naval-build img{width:32px;height:32px}}
+/* Ship manifests and the yard share a parchment sheet and the map's vessels. */
+#panel .naval-panel {
+  container-type:inline-size; min-width:0; margin:12px 0; padding:12px;
+  background:var(--linen); border:1px solid #bb8f45; border-radius:9px;
+  box-shadow:inset 0 0 0 2px #fff9,inset 0 0 0 3px #dda64655;
+  font:16px/1.28 Georgia,serif; color:#36250f;
+}
+#panel .naval-panel :is(h3,h4){margin:5px 0;color:#27200f;font:bold 21px/1.1 Georgia,serif}
+#panel .naval-panel :is(p,.fine,small,label){margin:6px 0;font:15px/1.32 Georgia,serif;color:#4a3315}
+#panel .naval-panel .negative{color:#8b2815}
+#panel .fleet-heading {
+  display:flex;align-items:center;gap:11px;padding:10px;margin:-9px -9px 9px;
+  background:var(--enamel);border-bottom:2px solid #d8a74b;border-radius:7px 7px 0 0;
+}
+#panel .fleet-heading h3{font-size:clamp(19px,6.45cqi,24px);color:#fff9e9;margin:2px 0}
+#panel .naval-panel .fleet-heading small{color:#f6d47f;font:700 12px Georgia,serif;letter-spacing:.05em;text-transform:uppercase}
+#panel .naval-panel .fleet-heading p{margin:3px 0 0;color:#ffedc1}
+#panel .naval-portrait {
+  display:block; width:clamp(58px,25cqi,90px); aspect-ratio:1;flex:none;
+  background:url('./assets/paint/arsenal.webp') 0 0/300% 200% no-repeat;
+  filter:drop-shadow(0 2px 1px #341b1355)
+}
+#panel .naval-portrait.transport{background-position:50% 0}
+#panel .naval-portrait.warship{background-position:100% 0}
+#panel [data-goto] .naval-portrait{width:42px}
+#panel .fleet-figures,.naval-queue{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;font-variant-numeric:tabular-nums}
+#panel .fleet-figures{font-size:15px}
+#panel .naval-panel .fleet-course{font-style:italic;color:#614213;margin:5px 0 10px}
+#panel .naval-panel :is(.fleet-actions,.button-row){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;
+}
+#panel .naval-panel button[data-naval-action]{
+  font:bold 15px/1.16 Georgia,serif; color:#352612; background:var(--raised); padding:7px 5px;
+  min-width:0;max-width:100%;min-height:41px;white-space:normal;overflow-wrap:normal;
+  border:1px solid #b48d49;border-radius:6px;box-shadow:inset 0 0 0 2px #fff9,0 1px 2px #6d43151b;
+}
+#panel .naval-panel button:is([data-naval-action=move],[data-naval-action=build],[data-naval-action=embark]){
+  background:var(--gold-leaf);border-color:#95600d;color:#281706;box-shadow:inset 0 0 0 2px #ffe69b,0 2px 2px #74420842
+}
+#panel .naval-panel button[data-naval-action=attack]{color:#7d2114;border-color:#b4754e}
+#panel .naval-panel button[data-naval-action=build]{margin-top:4px;min-width:90px}
+#panel .naval-panel button[data-naval-action]:enabled:hover{filter:brightness(1.05);border-color:#814a04}
+#panel .naval-panel button[data-naval-action]:disabled{
+  background:#eee3cb;color:#67583c;border-color:#cebc97;box-shadow:none;opacity:1;
+}
+#panel .naval-panel details{margin:10px 0 6px;border:0;border-block:1px solid #c7a96c;border-radius:0;background:none;padding:0}
+#panel .naval-panel details summary{background:none;padding:9px 0;font:bold 16px Georgia,serif;color:#123b35;cursor:pointer}
+#panel .naval-panel select{width:100%;min-width:0}
+.naval-build-list{display:grid;gap:8px}
+#panel .naval-build{display:flex;align-items:center;gap:10px;padding:9px 2px;border-block-start:1px solid #c6a15c}
+#panel .naval-build strong{font-size:19px}
+#panel .naval-build p{margin:3px 0}
+.naval-build>div,.fleet-heading>div,.naval-queue>span{min-width:0;flex:1;overflow-wrap:anywhere}
+.naval-queue{margin-block:9px}
+@container (max-width:270px){
+  #panel .naval-panel button[data-naval-action]{font-size:14px;min-height:44px}
+  #panel .fleet-heading{gap:7px}
+}
+@media(max-width:760px){
+  #panel .naval-panel button[data-naval-action]{min-height:44px}
+}

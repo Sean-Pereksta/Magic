@@ -12,7 +12,7 @@ const require=createRequire(process.env.IRON_FIREBASE_TEST_MODULES?`${process.en
 const playwrightRequire=createRequire(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?`${process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES}/playwright/package.json`:import.meta.url);
 const {chromium}=playwrightRequire('playwright'),{build}=require('esbuild');
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
-const {doc,setDoc,getDoc,updateDoc,Timestamp}=require('firebase/firestore');
+const {doc,setDoc,getDocFromServer,updateDoc,Timestamp}=require('firebase/firestore');
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const env=await initializeTestEnvironment({projectId:'demo-iron-thrones',firestore:{host:'127.0.0.1',port:8089,rules:await readFile(path.join(root,'firestore.rules'),'utf8')}});
 const sdk=await build({stdin:{contents:`
@@ -31,15 +31,19 @@ const server=http.createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
 let browser;const errors=[];
-const admin=fn=>env.withSecurityRulesDisabled(ctx=>fn(ctx.firestore()));
-const read=async p=>{let data;await admin(async db=>{data=(await getDoc(doc(db,p))).data();});return data;};
 async function eventually(check,timeout=30000){const until=Date.now()+timeout;while(Date.now()<until){if(await check())return;await new Promise(r=>setTimeout(r,100));}throw new Error('Condition timed out.');}
 async function selectTile(page,id){
  const from=(await page.locator('#coordinates').textContent()).match(/(\d+),(\d+)$/).slice(1).map(Number),to=id.split(',').map(Number);
  await page.locator('#map').focus();
  for(const [i,plus,minus]of [[0,'ArrowRight','ArrowLeft'],[1,'ArrowDown','ArrowUp']])for(let n=0;n<Math.abs(to[i]-from[i]);n++)await page.keyboard.press(to[i]>from[i]?plus:minus);
 }
-try{
+async function verifySessions(observer){
+ // One emulator observer for setup and assertions. Creating a new SDK client
+ // for every 100 ms poll exhausted the local gRPC channel during six-seat runs.
+ // All player actions still go through independent authenticated browsers.
+ const admin=fn=>fn(observer);
+ const read=async p=>(await getDocFromServer(doc(observer,p))).data();
+ try{
  browser=await chromium.launch({headless:true,executablePath:process.env.IRON_THRONE_CHROMIUM||undefined,args:['--no-sandbox',...(process.env.IRON_THRONE_CHROMIUM?['--no-zygote','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[])]});
  async function ruler(viewport){
   const context=await browser.newContext({viewport,hasTouch:viewport.width<900}),page=await context.newPage();
@@ -178,4 +182,17 @@ try{
  console.log('PASS six independent browsers: six different UID seats, one synchronized round, no human House executes AI strategy');
  for(const r of six)await r.context.close();
  assert.deepEqual(errors,[]);
-}catch(error){console.error(error);console.error('Meta:',await read('lobbies/browser-two/iron_throne/meta'));console.error('Six-player meta:',await read('lobbies/browser-six/iron_throne/meta'));for(const ctx of browser?.contexts()||[])for(const p of ctx.pages())console.error('Page:',await p.evaluate(()=>({toast:document.getElementById('toast')?.textContent,status:document.getElementById('online-lobby-status')?.textContent})));throw error;}finally{await browser?.close();await env.cleanup();server.closeAllConnections();await new Promise(r=>server.close(r));}
+ }catch(error){
+   for(const room of ['browser-two','browser-six']){
+     const meta=await read('lobbies/'+room+'/iron_throne/meta').catch(()=>null);
+     if(meta)console.error(room,meta.turn,meta.phase,meta.activeHouse,meta.activationId,meta.stateVersion);
+   }
+   for(const ctx of browser?.contexts()||[])for(const p of ctx.pages())console.error('Page:',await p.evaluate(()=>({toast:document.getElementById('toast')?.textContent,status:document.getElementById('online-lobby-status')?.textContent})).catch(()=>null));
+   throw error;
+ }
+}
+try{
+ await env.withSecurityRulesDisabled(ctx=>verifySessions(ctx.firestore()));
+}finally{
+ await browser?.close();await env.cleanup();server.closeAllConnections();await new Promise(r=>server.close(r));
+}

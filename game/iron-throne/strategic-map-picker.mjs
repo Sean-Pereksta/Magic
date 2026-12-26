@@ -1,4 +1,4 @@
-import { WorldMap } from './map.mjs';
+import { WorldMap, hexPixel } from './map.mjs';
 import { strategicLocationInfo, strategicPickerView } from './strategic-locations.mjs';
 
 export function installStrategicMapPicker(doc,{getState,getViewer,getCamera=()=>null,onError=()=>{}}) {
@@ -11,7 +11,7 @@ export function installStrategicMapPicker(doc,{getState,getViewer,getCamera=()=>
     chosen=strategicLocationInfo(view,viewer,id);if(!chosen)return;
     map.selected=id;map.draw();confirm.disabled=false;
     const owner=chosen.knownOwner&&view.kingdoms.find(k=>k.id===chosen.knownOwner)?.name;
-    info.textContent=[chosen.displayName,chosen.displayName===`Hex ${chosen.q},${chosen.r}`?'':`Hex ${chosen.q},${chosen.r}`,chosen.terrain,owner,chosen.fogState==='explored'?`Last observed T${chosen.lastObservedTurn}`:chosen.fogState==='visible'?'Currently visible':'Information unknown'].filter(Boolean).join(' · ');
+    info.textContent=[chosen.displayName,chosen.displayName.endsWith(`${chosen.q},${chosen.r}`)?'':`Hex ${chosen.q},${chosen.r}`,chosen.terrain,owner,chosen.fogState==='explored'?`Last observed T${chosen.lastObservedTurn}`:chosen.fogState==='visible'?'Currently visible':'Information unknown'].filter(Boolean).join(' · ');
   }
   function finish(value){const done=resolve;resolve=null;dialog.close();chosen=null;done?.(value);origin?.focus();}
   dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();finish(null);});
@@ -30,8 +30,24 @@ export function installStrategicMapPicker(doc,{getState,getViewer,getCamera=()=>
     dialog.showModal();
     if(!map)map=new WorldMap(canvas,{getState:()=>view,onSelect:select,selectionOnly:true});
     map.pointers.clear();map.drag=null;map.moved=false;map.hovered=null;map.selected=null;map.resize();
-    const camera=getCamera();if(camera){map.x=camera.x;map.y=camera.y;map.zoom=camera.zoom;}else map.fit();
-    if(initialTile&&view.tiles[initialTile]){select(initialTile);map.center(initialTile);}else map.draw();
+    const camera=getCamera();if(camera){map.x=camera.x;map.y=camera.y;map.setZoom(camera.zoom);}else map.fit();
+    if(initialTile&&view.tiles[initialTile]){
+      select(initialTile);
+      // Frame the nearest observed territory with an unscouted objective.
+      // A close-up centered on an unknown hex would only show blank fog.
+      if(view.tiles[initialTile].fog==='unknown'){
+        const target=hexPixel(view.tiles[initialTile]);
+        const owned=Object.values(view.tiles).filter(t=>t.owner===viewer&&t.fog==='visible');
+        const distance=p=>Math.hypot(p.x-target.x,p.y-target.y);
+        const nearest=owned.map(hexPixel).sort((a,b)=>distance(a)-distance(b))[0];
+        if(!nearest)map.fit();
+        else{
+          map.x=(nearest.x+target.x)/2;map.y=(nearest.y+target.y)/2;
+          map.setZoom(Math.min(2.25,map.width/(Math.abs(nearest.x-target.x)+280),map.height/(Math.abs(nearest.y-target.y)+240)));
+        }
+      }
+      else map.center(initialTile);
+    }else map.draw();
     canvas.focus();return new Promise(done=>{resolve=done;});
   }
   // The same control works inside any form or modal, including multi-target

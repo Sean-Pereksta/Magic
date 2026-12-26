@@ -1,3 +1,6 @@
+import { flowFlecks, flowLines } from './current-lights.mjs';
+import { gulls } from './harbor-life.mjs';
+
 // A small periodic light field displaces the *existing* painted wave crests.
 // Its neutral pixels stay transparent, keeping the high-frequency ocean detail
 // and the shallows in the cached base. No pixel reads from the game canvas.
@@ -40,22 +43,6 @@ function waveLight(source){
   };
 }
 
-function streamPath(points,shift){
-  const path=new Path2D();
-  for(let i=0;i<points.length;i++){
-    const here=points[i],before=points[i-1]||here,after=points[i+1]||here;
-    const dx=after.x-before.x,dy=after.y-before.y,n=Math.hypot(dx,dy)||1;
-    path.lineTo(here.x-dy*shift/n,here.y+dx*shift/n);
-  }
-  return path;
-}
-const bands=[
-  [-2.65,[.55,5,1.75,8,1.25,3,1,7],3.1,.27,'#cdfbedad'],
-  [-1,[3,6,1.7,12,1,8],4,.38,'#bbf3f09c'],
-  [.72,[2.4,5,3.3,8,.8,6],4.75,.38,'#73dfd29c'],
-  [2.23,[.65,7,1.4,8,1,5,2.8,7],3.5,.27,'#def9eca8']
-];
-
 function surfaceBuffer(layer,w,h){
   layer??=document.createElement('canvas');
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
@@ -80,14 +67,14 @@ export class WaterMotion{
     this.stop();
     const {width,height}=c.canvas;
     this.matrix=c.getTransform();
-    this.c=c;this.shore=shore;this.zoom=zoom;this.particles=[];
+    this.c=c;this.shore=shore;this.zoom=zoom;this.particles=[];this.wakes=[];
     this.lower=surfaceBuffer(this.lower,width,height);
     this.upper=surfaceBuffer(this.upper,width,height);
     this.ground=snapshot(c.canvas,this.lower);
     c.save();c.resetTransform();c.clearRect(0,0,width,height);c.restore();
     if(this.runs!==shore.runs){
       this.runs=shore.runs;
-      this.streams=this.runs.map(run=>({run,lines:bands.map(([shift])=>streamPath(run.points,shift))}));
+      this.streams=flowLines(this.runs);
     }
     return this;
   }
@@ -107,12 +94,14 @@ export class WaterMotion{
     c.save();c.resetTransform();c.drawImage(this.lower,0,0);c.setTransform(this.matrix);
     c.lineCap='round';c.lineJoin='round';
     if(shore.sea&&shore.surface){
-      this.light??=waveLight(shore.surface);
+      if(this.source!==shore.surface){this.source=shore.surface;this.light=waveLight(shore.surface);}
       c.save();c.clip(shore.sea,'evenodd');
-      c.fillStyle=this.light(c,t);c.fill(shore.sea,'evenodd');
+      c.globalAlpha=shore.waterPaint?.26:1;
+      c.fillStyle=this.light(c,t);c.fill(shore.sea,'evenodd');c.globalAlpha=1;
+      if(shore.waterPaint)shore.shine(c,this.zoom,t);
       // Thin foam advances and recedes just inside the shoals. Leave an
       // opening at every estuary, where the current is moving out to sea.
-      if(this.zoom>1){
+      if(this.zoom>1&&!shore.waterPaint){
         if(this.gaps!==shore.mouths){
           this.gaps=shore.mouths;this.breaks=new Path2D();
           this.breaks.rect(-1000,-1000,20000,20000);
@@ -130,13 +119,9 @@ export class WaterMotion{
       }
       c.restore();
     }
-    for(const {run,lines} of this.streams){
-      for(let i=0;i<bands.length;i++){
-        const [,dash,speed,width,color]=bands[i];
-        c.lineDashOffset=run.offset-t*speed;c.setLineDash(dash);
-        c.strokeStyle=color;c.lineWidth=width;c.stroke(lines[i]);
-      }
-    }
+    for(const wake of this.wakes)wake(c,t);
+    gulls(c,shore,this.zoom,t);
+    flowFlecks(c,this.streams,t,this.zoom);
     c.restore();
     c.save();c.resetTransform();c.drawImage(this.upper,0,0);c.restore();
     for(const {matrix,paint} of this.particles){

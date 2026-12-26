@@ -1,3 +1,4 @@
+import { withoutEvidence } from './intercepts.mjs';
 import { alive, armiesOf, atWar, kingdom, relation, treaty } from './core.mjs';
 import { knowledgeView } from './fog.mjs';
 import { evaluateDeal, commitDeal, validateIntent, describeIntent } from './diplomacy.mjs';
@@ -166,7 +167,9 @@ function commit(s,p,house,intent=p.intent){
     return commitDeal(s,intent.targetId,{type:'PEACE',duration:intent.duration},house,{consentingHuman:true});
   }
   const who=parties({...p,intent},house),before=s.pledges.length;
-  const result=commitDeal(s,who.ruler,intent,who.actor,{consentingHuman:true,formalSupport:true});
+  // A revised settlement still needs the AI court to consent to this exact match.
+  const consentingHuman=intent.type!=='MARRIAGE'||!isAiHouse(s,who.ruler);
+  const result=commitDeal(s,who.ruler,intent,who.actor,{consentingHuman,formalSupport:true});
   if(result.ok)for(const pledge of s.pledges.slice(before))pledge.formalProposalId=p.id;
   return result;
 }
@@ -288,4 +291,4 @@ export function inferFormalProposal(s,actor,message,{councilId=null,ruler=null,l
   const c=councilId&&s.allianceCouncils?.find(c=>c.id===councilId),requestedHouses=c?c.participants.filter(h=>h!==actor):ruler?[ruler]:[];
   const normalized=validateIntent(intent);return normalized&&requestedHouses.length?{intent:normalized,direction,councilId,requestedHouses}:null;
 }
-export function stageConversationProposal(s,actor,message,options){const raw=inferFormalProposal(s,actor,message,options);return raw?submitFormalProposal(s,actor,raw,{inferred:true}):null;}
+export function stageConversationProposal(s,actor,message,options){const raw=inferFormalProposal(s,actor,withoutEvidence(s,actor,message),options);return raw?submitFormalProposal(s,actor,raw,{inferred:true}):null;}

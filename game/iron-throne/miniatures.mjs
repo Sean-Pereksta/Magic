@@ -1,3 +1,5 @@
+import { FRAMES, paintFrame } from './painted.mjs';
+import { battleFlag, charge, dyed, livery } from './armorial.mjs';
 // Each transparent 448px cell includes its cast brass base. Only dyed cloth
 // and enamel use the cobalt key, leaving horse, skin, steel and brass intact.
 const cells={
@@ -12,11 +14,6 @@ export function leadUnit(units){
   }
   return leader;
 }
-const dyes={
-  '#dfa94f':'#df9519','#90bfd7':'#145799','#89b778':'#337241','#dd9571':'#bd5116',
-  '#b29cc9':'#764394','#d67878':'#aa2029','#79b6ae':'#107571','#d1c071':'#a88217',
-  '#a09eb8':'#443c62','#b0bb80':'#64732d','#e6ac9e':'#c35065','#87a6bd':'#2a5376'
-};
 const rgb=color=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
 const shade=(dye,k)=>'rgb('+dye.map(v=>Math.round(v*k)).join(',')+')';
 
@@ -67,8 +64,8 @@ function standard(c,dye,sigil,wave){
 }
 
 // Work in 100-unit upright coordinates regardless of the pitch of the map.
-export function drawMiniature(c,sheet,leader,house,selected,phase=0){
-  const dye=rgb(dyes[house.color]||house.color||'#245994');
+export function drawMiniature(c,sheet,leader,house,selected,phase=0,art){
+  const dye=rgb(livery(house));
   const shadeUnder=c.createRadialGradient(0,0,23,0,0,51);
   shadeUnder.addColorStop(0,'#1d160cf0');shadeUnder.addColorStop(1,'#1d160c00');
   c.save();c.translate(0,-6);c.scale(1,.24);c.fillStyle=shadeUnder;c.fillRect(-52,-52,104,104);
@@ -76,9 +73,28 @@ export function drawMiniature(c,sheet,leader,house,selected,phase=0){
     c.beginPath();c.arc(0,0,47,0,Math.PI*2);c.lineWidth=5;c.strokeStyle='#ffec94';c.stroke();
   }
   c.restore();
-  standard(c,dye,house.sigil,phase);
   c.imageSmoothingQuality='high';
-  c.drawImage(figure(sheet,cells[leader],dye),-50,-97,100,100);
+  const machine=cells[leader]===3;
+  if(!battleFlag(c,art,house,-32,machine?-140:-149,81,-17))standard(c,dye,house.sigil,phase);
+  if(art?.ranks&&art?.arsenal){
+    const name=machine?(leader==='siege'?'catapult':leader):['knights','spears','bows',null,'riders','swords'][cells[leader]];
+    const [type,...bounds]=FRAMES[name];
+    const pic=dyed(art[type],bounds,livery(house),'rank/'+name+(art.charges?'/complete':''),b=>{
+      if(machine&&art.charges){
+        const [x,y]=({ram:[153,39],catapult:[151,54],trebuchet:[138,85]})[name];
+        charge(b,art,house,x,y,22);
+      }
+      if(name==='spears'&&art.charges){
+        for(const [x,y,d] of [[137,217,55],[273,214,72],[392,218,55]])charge(b,art,house,x,y,d);
+      }
+      if(name==='swords'&&art.charges){
+        for(const [x,y,d] of [[114,229,52],[275,221,64],[415,228,51]])charge(b,art,house,x,y,d);
+      }
+    });
+    if(machine)paintFrame(c,art,'base',0,4,99);
+    const w=machine?91:100,h=Math.min(99,w*pic.height/pic.width);
+    c.drawImage(pic,-w/2,(machine?-7:4)-h,w,h);
+  }else c.drawImage(figure(sheet,cells[leader],dye),-50,-97,100,100);
   return dye;
 }
 

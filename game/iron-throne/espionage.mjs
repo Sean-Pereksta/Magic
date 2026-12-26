@@ -1,3 +1,4 @@
+import { clearPursuit, courierExposure, recoverMail, validateIntercepts } from './intercepts.mjs';
 import { planningView } from './ai-knowledge.mjs';
 import { recordSpyMapIntelligence } from './fog.mjs';
 import { isAiHouse, court } from './house-control.mjs';
@@ -22,7 +23,10 @@ const NAMES=['Mara','Oren','Selene','Corvin','Lysa','Torren','Neris','Alden','Ve
 const operational=a=>['Available','Traveling','Embedded','Compromised'].includes(a.status);
 export const officeLevel=(s,owner)=>Math.max(0,...Object.values(s.tiles).filter(t=>t.owner===owner).map(t=>buildingLevel(t,'intelligenceOffice')));
 export const spyCapacity=(s,owner)=>[0,1,3,5][officeLevel(s,owner)];
-export function initializeEspionage(s){s.intelligence??={agents:[],reports:[],incidents:[],lastTurn:0};}
+export function initializeEspionage(s){
+  s.intelligence??={agents:[],reports:[],incidents:[],lastTurn:0};
+  if(typeof s.intelligence==='object'&&s.intelligence.letters===undefined)s.intelligence.letters=[];
+}
 export const spyUpkeep=(s,owner)=>(s.intelligence?.agents||[]).filter(a=>a.owner===owner&&a.status!=='Dead').length*2;
 export function recruitSpy(s,owner=PLAYER) {
   initializeEspionage(s);
@@ -39,13 +43,14 @@ export function recruitSpy(s,owner=PLAYER) {
 export function assignSpy(s,owner,id,host,mission='court') {
   const a=s.intelligence?.agents.find(a=>a.id===id&&a.owner===owner);
   if(s.outcome||!a||!operational(a)||!Object.hasOwn(MISSIONS,mission))return {ok:false,error:'Select an available agent and a valid mission.'};
-  if(!host){Object.assign(a,{assignedHouse:null,network:0,mission:'court',status:'Available',arrivalTurn:null,risk:0});return {ok:true};}
+  if(!host){clearPursuit(a);Object.assign(a,{assignedHouse:null,network:0,mission:'court',status:'Available',arrivalTurn:null,risk:0});return {ok:true};}
   if(!alive(s,host)||host===owner&&mission!=='counter'||host!==owner&&mission==='counter')return {ok:false,error:'Choose a living foreign House, or your own House for counterintelligence.'};
   if(mission==='counter'&&officeLevel(s,owner)<2)return {ok:false,error:'Counterintelligence requires a Level II Intelligence Bureau.'};
   if(!spyCapacity(s,owner))return {ok:false,error:'An active Intelligence Office is required.'};
-  if(a.assignedHouse===host&&a.status==='Embedded'){a.mission=mission;a.risk=detectionRisk(s,a);return {ok:true};}
+  if(a.assignedHouse===host&&a.status==='Embedded'){if(mission!==a.mission)clearPursuit(a);a.mission=mission;a.risk=detectionRisk(s,a);return {ok:true};}
   const view=planningView(s,owner),home=settlements(view,owner)[0],target=settlements(view,host)[0];
   if(!home||!target)return {ok:false,error:'No known destination for this mission.'};
+  clearPursuit(a);
   Object.assign(a,{assignedHouse:host,mission,network:0,status:host===owner?'Embedded':'Traveling',arrivalTurn:host===owner?s.turn:s.turn+Math.max(1,Math.ceil(distance(home,target)/5)),risk:0});
   return {ok:true};
 }
@@ -55,7 +60,7 @@ export function counterStrength(s,owner) {
 }
 export function detectionRisk(s,a) {
   if(a.mission==='counter'||!a.assignedHouse)return 0;
-  return Math.max(.005,Math.min(.55,MISSIONS[a.mission].risk+counterStrength(s,a.assignedHouse)+kingdom(s,a.assignedHouse).paranoia*.015+(atWar(s,a.owner,a.assignedHouse)?.02:0)-a.skill*.0003-a.network*.00015));
+  return Math.max(.005,Math.min(.55,MISSIONS[a.mission].risk+courierExposure(s,a)+counterStrength(s,a.assignedHouse)+kingdom(s,a.assignedHouse).paranoia*.015+(atWar(s,a.owner,a.assignedHouse)?.02:0)-a.skill*.0003-a.network*.00015));
 }
 function incident(s,a,action,actor) {
   const item={turn:s.turn,spyId:a.id,owner:a.owner,actor,action};
@@ -64,7 +69,7 @@ function incident(s,a,action,actor) {
 }
 export function captureSpy(s,a) {
   if(!a||!['Embedded','Traveling','Compromised'].includes(a.status)||a.mission==='counter'||!a.assignedHouse||a.assignedHouse===a.owner)return false;
-  const investigation=MISSIONS[a.mission].name;
+  const investigation=MISSIONS[a.mission].name;clearPursuit(a);
   Object.assign(a,{status:'Captured',captor:a.assignedHouse,capturedTurn:s.turn,network:0,risk:0});
   changeRelation(s,a.captor,a.owner,{trust:-12,grievance:14,wariness:8},'A foreign spy was caught in our court.');
   recordPoliticalMemory(s,a.captor,a.owner,'espionage',`${kingdom(s,a.owner).name}'s agent ${a.name} was captured.`,8);
@@ -94,7 +99,7 @@ export function resolveCaptive(s,captor,id,action) {
   }
   incident(s,a,action,formerCaptor);return {ok:true};
 }
-function release(a){Object.assign(a,{status:'Available',assignedHouse:null,mission:'court',network:0,captor:null,capturedTurn:null,arrivalTurn:null,risk:0});}
+function release(a){clearPursuit(a);Object.assign(a,{status:'Available',assignedHouse:null,mission:'court',network:0,captor:null,capturedTurn:null,arrivalTurn:null,risk:0});}
 export function paySpyRansom(s,owner,id) {
   const a=s.intelligence?.agents.find(a=>a.id===id&&a.owner===owner&&['Captured','Imprisoned'].includes(a.status));
   if(s.outcome||!a||kingdom(s,owner).resources.gold<40)return {ok:false,error:'A captive agent and 40 gold are required.'};
@@ -160,6 +165,7 @@ export function gatherIntelligence(s,a) {
   if(a.status!=='Embedded'||a.mission==='counter'||a.network<MISSIONS[a.mission].network)return null;
   const host=a.assignedHouse;
   recordSpyMapIntelligence(s,a);
+  if(a.mission==='diplomacy'){recoverMail(s,a);clearPursuit(a);}
   if(['plans','diplomacy','military'].includes(a.mission)){
     const operations=(s.cooperation?.operations||[]).filter(o=>operationMember(o,host)?.status==='accepted'&&operationMember(o,a.owner)?.status!=='accepted'&&(ongoingOperation(o)||s.intelligence.reports.some(r=>r.owner===a.owner&&r.operationId===o.id&&r.snapshot.status!==o.status)));
     const last=o=>Math.max(0,...s.intelligence.reports.filter(r=>r.owner===a.owner&&r.operationId===o.id).map(r=>r.turn));
@@ -197,7 +203,7 @@ export function resolveEspionage(s,{roll=()=>random(s)}={}) {
   initializeEspionage(s);if(s.intelligence.lastTurn>=s.turn||s.outcome)return;
   for(const a of s.intelligence.agents) {
     if(a.status==='Dead')continue;
-    if(!alive(s,a.owner)){a.status='Dead';continue;}
+    if(!alive(s,a.owner)){clearPursuit(a);a.status='Dead';continue;}
     if(['Captured','Imprisoned'].includes(a.status)) {
       if(!alive(s,a.captor)){release(a);continue;}
       if(isAiHouse(s,a.captor)&&a.capturedTurn<s.turn&&a.status==='Captured') {
@@ -221,10 +227,13 @@ export function resolveEspionage(s,{roll=()=>random(s)}={}) {
       incident(s,a,`Detected activity; investigating ${MISSIONS[a.mission].name}`,a.assignedHouse);
     }
     if(a.mission!=='counter'&&roll()<a.risk) {
-      if(roll()<.8)captureSpy(s,a);else {a.status='Compromised';incident(s,a,'Compromised; returning home',a.assignedHouse);}
+      if(roll()<.8)captureSpy(s,a);else {clearPursuit(a);a.status='Compromised';incident(s,a,'Compromised; returning home',a.assignedHouse);}
       continue;
     }
-    if(a.mission!=='counter'&&s.turn-a.lastReportTurn>=3&&roll()<.4+a.network/200+a.skill/300)gatherIntelligence(s,a);
+    if(a.mission!=='counter'&&s.turn-a.lastReportTurn>=3){
+      if(roll()<.4+a.network/200+a.skill/300)gatherIntelligence(s,a);
+      else if(courierExposure(s,a))clearPursuit(a);
+    }
   }
   s.intelligence.lastTurn=s.turn;
 }
@@ -259,6 +268,7 @@ export function validateEspionage(s) {
   initializeEspionage(s);const d=s.intelligence,fail=()=>{throw new Error('Damaged intelligence data.');};
   const integer=(n,min=0,max=10000000)=>Number.isInteger(n)&&n>=min&&n<=max;
   if(!Array.isArray(d.agents)||d.agents.length>s.kingdoms.length*15||new Set(d.agents.map(a=>a?.id)).size!==d.agents.length||!Array.isArray(d.reports)||d.reports.length>s.kingdoms.length*24||!Array.isArray(d.incidents)||d.incidents.length>60||!integer(d.lastTurn,0,s.turn))fail();
+  validateIntercepts(s,fail);
   for(const a of d.agents) {
     if(!a||!/^spy-\d+$/.test(a.id)||typeof a.name!=='string'||a.name.length>80||!kingdom(s,a.owner)||a.assignedHouse&&!kingdom(s,a.assignedHouse)||!integer(a.skill,0,100)||!integer(a.network,0,100)||!integer(a.experience)||!Object.hasOwn(MISSIONS,a.mission)||!SPY_STATUSES.includes(a.status)||!Number.isFinite(a.risk)||a.risk<0||a.risk>1||!integer(a.lastReportTurn,0,s.turn)||a.arrivalTurn!==null&&!integer(a.arrivalTurn,1,s.turn+20)||a.captor&&!kingdom(s,a.captor)||a.capturedTurn!==null&&!integer(a.capturedTurn,1,s.turn))fail();
     if(['Captured','Imprisoned'].includes(a.status)&&(!a.captor||a.captor===a.owner)||['Embedded','Traveling','Compromised'].includes(a.status)&&!a.assignedHouse)fail();
