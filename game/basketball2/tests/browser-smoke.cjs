@@ -56,6 +56,8 @@ const root=path.resolve(__dirname,'../../..');
     for(const id of ['primaryQuickPlayBtn','primary1v1Btn','primary2v2Btn','primary3v3Btn','primaryLocalBtn','primaryTournamentBtn']){
       assert.ok(await page.locator('#'+id).isVisible(),id+' main menu entry');
     }
+    assert.equal(await page.locator('#splitLayoutSelect').count(),0,'local games have no viewport layout setting');
+    assert.doesNotMatch(await page.locator('#primaryLocalBtn').innerText(),/split screen/i);
     await page.locator('#primary3v3Btn').click();
     assert.equal(await page.evaluate(()=>teamSize),3);
     const modes=await page.evaluate(async()=>{
@@ -198,12 +200,26 @@ const root=path.resolve(__dirname,'../../..');
     await page.keyboard.up('d');
     assert.equal(input.first,1);assert.equal(input.second,0);assert.ok(input.x>0);
     console.log('PASS: real keyboard isolation');
-    for(const split of ['vertical','horizontal']){
-      await page.setViewportSize({width:1281,height:801});
-      const aspects=await page.evaluate(layout=>{splitLayout=layout;onResize();updateCameras(1);updateHUD();renderScene();return [camP1.aspect,camP2.aspect];},split);
-      assert.ok(aspects.every(Number.isFinite));
+    await page.setViewportSize({width:1281,height:801});
+    const view=await page.evaluate(()=>{
+      onResize();updateCameras(1/60);updateHUD();renderScene();
+      showPlayerShotFeedback(p1.id,'Open');showPlayerShotFeedback(p2.id,'Late');
+      const feedback=[...document.querySelectorAll('.player-shot-feedback')].map(node=>{
+        const rect=node.getBoundingClientRect();
+        return {id:node.id,x:rect.left+rect.width/2,y:rect.top,visible:rect.height>0};
+      });
+      resetPlayerShotFeedback();
+      return {aspect:camMain.aspect,viewport:renderer.getViewport(new THREE.Vector4()).toArray(),
+        scissor:renderer.getScissorTest(),feedback};
+    });
+    assert.equal(view.aspect,1281/801);
+    assert.deepEqual(view.viewport,[0,0,1281,801]);
+    assert.equal(view.scissor,false);
+    for(const [slot,fraction] of [['p1',.25],['p2',.75]]){
+      const hint=view.feedback.find(item=>item.id==='shotFeedback-'+slot);
+      assert.ok(hint?.visible&&Math.abs(hint.x-1281*fraction)<1&&hint.y<120,JSON.stringify(view));
     }
-    await page.evaluate(async()=>{teamSize=3;twoPlayerMode=true;localTeamMode='cooperative';splitLayout='vertical';startGame();await waitForBasketballGraphicsForTest();countdownTimer=0;possessionFrozen=false;for(let i=0;i<50;i++)simulateBasketball(1/60);updateCameras(1);updateHUD();renderScene();});
+    await page.evaluate(async()=>{teamSize=3;twoPlayerMode=true;localTeamMode='cooperative';startGame();await waitForBasketballGraphicsForTest();countdownTimer=0;possessionFrozen=false;for(let i=0;i<50;i++)simulateBasketball(1/60);updateCameras(1);updateHUD();renderScene();});
     if(process.env.BASKETBALL_SCREENSHOTS) await page.screenshot({path:path.join(process.env.BASKETBALL_SCREENSHOTS,'basketball2-desktop.png')});
     await page.setViewportSize({width:844,height:390});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -213,7 +229,7 @@ const root=path.resolve(__dirname,'../../..');
     await page.evaluate(()=>{setPaused(true);document.getElementById('pauseMenuBtn').click();});
     assert.ok(await page.locator('#primaryMenuScreen').isVisible());
     assert.deepEqual(errors,[],'no browser runtime exceptions');
-    console.log('PASS: split resize, landscape touch layout, pause/menu lifecycle; no browser exceptions');
+    console.log('PASS: shared viewport, local feedback, landscape touch layout, pause/menu lifecycle; no browser exceptions');
     const tour=await page.evaluate(async()=>{
       const quick=localStorage.getItem('basketball2MatchV1');
       startNewTournament();startTournamentRound();await waitForBasketballGraphicsForTest();

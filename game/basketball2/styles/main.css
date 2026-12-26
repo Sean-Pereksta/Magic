@@ -960,3 +960,8 @@ body:has(#menu[style*="flex"]){touch-action:pan-y;}
   #menu .quick-pads button{min-height:44px}
   .quick-pads-head>div{justify-content:flex-start}
 }
+
+.court-key{display:flex;align-items:center;gap:14px;flex-wrap:wrap;align-self:end;min-height:44px;color:#c6d7e7;font-size:13px}
+.court-key b{display:flex;gap:6px;align-items:center;color:#00e5ff}
+.court-key b+b{color:#ffcf43}
+.court-key b:before{content:"";width:12px;height:12px;border-radius:50%;border:3px solid currentColor}

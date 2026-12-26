@@ -45,10 +45,6 @@ function buildMenu(){
     refreshMatchSetup();
     saveMatchSetup();
   };
-  document.getElementById("splitLayoutSelect").onchange=event=>{
-    splitLayout=event.target.value;
-    saveMatchSetup();
-  };
   refreshMatchSetup();
 
   const diffBox = document.getElementById("difficultyButtons");
@@ -188,7 +184,6 @@ function loadMatchSetup(){
     teamSize=[1,2,3].includes(saved.teamSize)?saved.teamSize:1;
     twoPlayerMode=!!saved.twoPlayerMode;
     localTeamMode=saved.localTeamMode==="cooperative"&&teamSize>1?"cooperative":"competitive";
-    splitLayout=saved.splitLayout==="horizontal"?"horizontal":"vertical";
     if(difficultySettings[saved.difficulty]) selectedDifficulty=saved.difficulty;
     for(const [key,items] of [["p1Jersey",jerseys],["p2Jersey",jerseys],["p1Sneaker",sneakers],["p2Sneaker",sneakers]]){
       if(!Object.hasOwn(items,saved[key])) continue;
@@ -210,7 +205,7 @@ function loadMatchSetup(){
 
 function saveMatchSetup(){
   try{
-    localStorage.setItem("basketball2MatchV1",JSON.stringify({teamSize,twoPlayerMode,localTeamMode,splitLayout,difficulty:selectedDifficulty,offensiveStyles:[...teamOffensiveStyles],p1Profile:selectedP1,p2Profile:selectedP2,p1Jersey:selectedP1Jersey,p2Jersey:selectedP2Jersey,p1Sneaker:selectedP1Sneaker,p2Sneaker:selectedP2Sneaker,p1Equipment:selectedP1Equipment,p2Equipment:selectedP2Equipment}));
+    localStorage.setItem("basketball2MatchV1",JSON.stringify({teamSize,twoPlayerMode,localTeamMode,difficulty:selectedDifficulty,offensiveStyles:[...teamOffensiveStyles],p1Profile:selectedP1,p2Profile:selectedP2,p1Jersey:selectedP1Jersey,p2Jersey:selectedP2Jersey,p1Sneaker:selectedP1Sneaker,p2Sneaker:selectedP2Sneaker,p1Equipment:selectedP1Equipment,p2Equipment:selectedP2Equipment}));
   }catch(error){ /* Private browsing can disallow persistent settings. */ }
 }
 
@@ -230,14 +225,13 @@ function refreshMatchSetup(){
   const assignment=document.getElementById("localTeamModeSelect");
   assignment.value=localTeamMode;
   assignment.querySelector('[value="cooperative"]').textContent=teamSize===1?"Same team vs. AI · Switch to 2v2":"Same team vs. AI";
-  document.getElementById("splitLayoutSelect").value=splitLayout;
   document.getElementById("p2Title").textContent=twoPlayerMode?(localTeamMode==="cooperative"?"Player 2 · Teammate":"Player 2 · Opponent"):"Opponent Captain";
   const count=teamSize-1;
   const description=twoPlayerMode
     ?(localTeamMode==="cooperative"?`You and Player 2${teamSize===3?" + one AI teammate":""} against ${teamSize} AI opponents.`:`Player 1 versus Player 2${count?`, each with ${count} AI teammate${count>1?"s":""}`:""}.`)
     :`You${count?` + ${count} AI teammate${count>1?"s":""}`:""} against ${teamSize} AI opponent${teamSize>1?"s":""}.`;
   document.getElementById("matchSetupSummary").textContent=description;
-  document.getElementById("quickPlayTitle").textContent=`${teamSize}v${teamSize} · ${twoPlayerMode?"Local Split Screen":"Quick Play"}`;
+  document.getElementById("quickPlayTitle").textContent=`${teamSize}v${teamSize} · ${twoPlayerMode?"Local Two-Player":"Quick Play"}`;
   document.getElementById("modeText").textContent=`${teamSize}v${teamSize}${twoPlayerMode?" · Local":""}`;
   refreshTeamTacticsSelectors();
   refreshCustomRosterSetup();
@@ -297,7 +291,7 @@ function updateSavedMatchSummary(){
     const saved=JSON.parse(localStorage.getItem("basketball2MatchV1")||"null");
     if(saved){size=[1,2,3].includes(saved.teamSize)?saved.teamSize:1;local=!!saved.twoPlayerMode;}
   }catch(error){ /* A missing save uses the current playable matchup. */ }
-  document.getElementById("savedMatchSummary").textContent=`${size}v${size} · ${local?"Local Split Screen":"Solo"} · Your saved matchup`;
+  document.getElementById("savedMatchSummary").textContent=`${size}v${size} · ${local?"Local Two-Player":"Solo"} · Your saved matchup`;
 }
 function showTournamentSetup(message=""){
   showMenuScreen("tournamentSetupScreen");
@@ -979,13 +973,14 @@ function startGame(){
   scene.add(p1.group);
   scene.add(p2.group);
   setupMatchPlayers();
+  cameraState.main.sharedDistance=0;
   ensureDebugDirectionMeshes();
 
   document.getElementById("menu").style.display = "none";
   updateControllerSettingsVisibility();
   document.getElementById("p1Label").style.display = "none";
   document.getElementById("p2Label").style.display = "none";
-  document.getElementById("modeText").textContent = `${teamSize}v${teamSize}${twoPlayerMode?" · Split Screen":" · Solo"}`;
+  document.getElementById("modeText").textContent = `${teamSize}v${teamSize}${twoPlayerMode?" · Local Two-Player":" · Solo"}`;
 
   gameStarted = true;
   gamePaused = false;

@@ -1,4 +1,4 @@
-/* Two identical controllers, independent bindings, both teams and both splits.
+/* Two identical controllers and independent bindings on one shared court.
  * Only the physical Gamepad API is simulated. The court fixture disables RAF. */
 const assert=require('node:assert/strict');
 const onCourt=require('./court-fixture.cjs');
@@ -45,9 +45,9 @@ onCourt(async page=>{
   await page.locator('#controlsBackBtn').click();
   await page.locator('[data-team-size="3"]').click();
 
-  for(const mode of ['cooperative','competitive']) for(const layout of ['vertical','horizontal']){
+  assert.equal(await page.locator('#splitLayoutSelect').isVisible(),false);
+  for(const mode of ['cooperative','competitive']){
     await page.locator('#localTeamModeSelect').selectOption(mode);
-    await page.locator('#splitLayoutSelect').selectOption(layout);
     await page.locator('#startBtn').click();
     await page.waitForFunction(()=>gameStarted&&matchPlayers.length===6);
     assert.deepEqual(await assignments(),[['controller',1,1],['controller',0,0]]);
@@ -70,32 +70,49 @@ onCourt(async page=>{
       const positions=[p1.group.position.toArray(),p2.group.position.toArray()];
       pads.forEach(p=>p.axes.fill(0));press(1,7,false);frame();
 
-      // Observe both actual WebGL draws without replacing the renderer.
+      // Observe the actual full-court WebGL draw without replacing the renderer.
       const views=[],before=scene.onBeforeRender;
       scene.onBeforeRender=function(renderer,scene,camera,...rest){
-        views.push([camera===camP1?'p1':camera===camP2?'p2':'other',...renderer.getScissor(new THREE.Vector4()).toArray()]);
+        views.push([camera===camMain?'main':'other',...renderer.getViewport(new THREE.Vector4()).toArray()]);
         before.call(this,renderer,scene,camera,...rest);
       };
       try{updateCameras(1/60);updateHUD();renderScene();}finally{scene.onBeforeRender=before;}
+      const markers=()=>[p1,p2].map(p=>[p.controllerSlot,p.teamRing.material.color.getHexString(),
+        p.teamRing.visible&&p.teamRing.material.opacity>0,p.controlLabel.visible]);
+      const highlights=[markers()];
       press(1,2);frame();
       const first=shotCharging&&chargingPlayer===p1;
       press(1,2,false);takePossession(p2,{silent:true});frame();
+      highlights.push(markers());
       press(0,3);frame();
       const second=shotCharging&&chargingPlayer===p2;
-      press(0,3,false);
+      press(0,3,false);takePossession(p1,{silent:true});frame();
+
+      // Switch each human once using RB. The old player must lose their
+      // label and ring even when the next switch claims that same teammate.
+      const changed=[];
+      for(const index of [1,0]){
+        const old=index===1?p1:p2,other=index===1?p2:p1;
+        press(index,5);frame();press(index,5,false);frame();
+        changed.push(!old.controllerSlot&&!old.controlLabel.visible&&
+          !['00e5ff','ffcf43'].includes(old.teamRing.material.color.getHexString())&&
+          other===(index===1?p2:p1));
+        highlights.push(markers());
+      }
       return {teams:[p1.teamId,p2.teamId],slots:[p1.controllerSlot,p2.controllerSlot],motion,positions,
-        views,first,second,width:innerWidth,height:innerHeight};
+        views,first,second,highlights,changed,width:innerWidth,height:innerHeight};
     });
     const {width:w,height:h,positions:[one,two]}=result;
-    const details=JSON.stringify({mode,layout,result});
+    const details=JSON.stringify({mode,result});
     assert.deepEqual(result.teams,mode==='cooperative'?[0,0]:[0,1],details);
     assert.deepEqual(result.slots,['p1','p2'],details);
     assert.ok(result.motion&&one[0]>-3.7&&Math.abs(one[2])<.05&&two[2]<-.3&&Math.abs(two[0]-4)<.05,details);
     assert.ok(result.first&&result.second,details);
-    assert.deepEqual(result.views,layout==='vertical'
-      ?[['p1',0,0,w/2,h],['p2',w/2,0,w/2,h]]
-      :[['p1',0,h/2,w,h/2],['p2',0,0,w,h/2]],details);
+    assert.deepEqual(result.views,[['main',0,0,w,h]],details);
+    assert.deepEqual(result.changed,[true,true],details);
+    for(const markers of result.highlights)
+      assert.deepEqual(markers,[['p1','00e5ff',true,true],['p2','ffcf43',true,true]],details);
     await page.evaluate(()=>showQuickPlaySetup());
   }
-  console.log('PASS: two gamepads pair, swap, remap and independently play co-op and versus in both split layouts');
+  console.log('PASS: two gamepads pair, swap, remap and switch with distinct highlights on one court in co-op and versus');
 }).catch(error=>{console.error(error);process.exitCode=1;});

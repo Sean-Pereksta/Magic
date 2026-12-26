@@ -14,8 +14,6 @@ function init(){
   document.body.appendChild(renderer.domElement);
 
   camMain = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, .1, 500);
-  camP1 = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, .1, 500);
-  camP2 = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, .1, 500);
 
   scene.add(new THREE.HemisphereLight(0xffffff,0x162234,1.25));
   arenaMoodLight = new THREE.PointLight(0x65d9ff,0.18,60);
@@ -1509,7 +1507,6 @@ function updateDebugDirections(dt){
 
 
 function getActiveCameraForChar(char){
-  if(twoPlayerMode && gameStarted) return char === p2 ? camP2 : camP1;
   return camMain;
 }
 

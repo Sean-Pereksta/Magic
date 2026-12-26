@@ -12,14 +12,53 @@ function updateCameras(dt){
     return;
   }
 
-  if(twoPlayerMode && gameStarted){
-    updateFollowCamera(camP1,p1,dt,"p1",true);
-    updateFollowCamera(camP2,p2,dt,"p2",true);
-  }else updateFollowCamera(camMain,p1,dt,"main",false);
+  if(twoPlayerMode&&gameStarted) updateSharedCamera(dt);
+  else updateFollowCamera(camMain,p1,dt);
   screenShake = 0;
 }
 
-function updateFollowCamera(cam,char,dt,cameraKey="main",isSplit=false){
+// Fit the full play into one court-relative view. Project the extents onto
+// the camera axes so the near baseline gets more room than the far one.
+// Pull back immediately for a wide pass and ease back in after the catch.
+function updateSharedCamera(dt){
+  const roster=typeof matchPlayers!=="undefined"&&matchPlayers.length?matchPlayers:[p1,p2];
+  const state=cameraState.main;
+  let left=HOOP_POS.x,right=left,near=HOOP_POS.z,far=near;
+  for(const player of roster){
+    if(!player) continue;
+    const p=player.group.position;
+    left=Math.min(left,p.x);right=Math.max(right,p.x);
+    near=Math.max(near,p.z);far=Math.min(far,p.z);
+  }
+  const focus=state.look;
+  courtCameraFocus.set((left+right)*.5,1.65,far+(near-far)*.60);
+  const ease=1-Math.exp(-4.5*Math.min(dt,.1));
+  if(!state.sharedDistance) focus.copy(courtCameraFocus);
+  else focus.lerp(courtCameraFocus,ease);
+  const base=COURT_CAMERA_OFFSET.length(),sin=COURT_CAMERA_OFFSET.y/base,cos=COURT_CAMERA_OFFSET.z/base;
+  const halfHeight=Math.tan((camMain.fov||55)*Math.PI/360),halfWidth=halfHeight*window.innerWidth/Math.max(1,window.innerHeight);
+  let distance=base;
+  function fit(point,height,radius){
+    const y=point.y+height-focus.y,z=point.z-focus.z;
+    const depth=sin*y+cos*z;
+    const vertical=cos*y-sin*z;
+    const horizontal=Math.abs(point.x-focus.x);
+    distance=Math.max(distance,depth+radius+Math.max((horizontal+radius)/(.92*halfWidth),
+      (Math.abs(vertical)+radius)/((vertical>0?.74:.83)*halfHeight)));
+  }
+  for(const player of roster){
+    if(!player)continue;
+    fit(player.group.position,0,.85);
+    fit(player.group.position,2.9*(player.profile?.height||1),.46);
+  }
+  fit(HOOP_POS,.55,1.15);
+  if(ball) fit(ball.position,0,.48);
+  state.sharedDistance=Math.max(distance,THREE.MathUtils.lerp(state.sharedDistance||distance,distance,ease*.56));
+  camMain.position.copy(focus).addScaledVector(COURT_CAMERA_OFFSET,state.sharedDistance/base);
+  camMain.lookAt(focus);
+}
+
+function updateFollowCamera(cam,char,dt,cameraKey="main"){
   if(!char || !cam) return;
   const cState = cameraState[cameraKey] || cameraState.main;
   const playerPos = char.group.position;
@@ -54,21 +93,8 @@ function renderScene(){
 
   renderer.setScissorTest(false);
   renderer.clear();
-  // Both viewports share the same scene; refresh its shadows only on the first render.
   if(renderer.shadowMap?.enabled) renderer.shadowMap.needsUpdate=true;
-
-  if(twoPlayerMode && gameStarted){
-    renderer.setScissorTest(true);
-    const horizontal = typeof splitLayout !== "undefined" && splitLayout === "horizontal";
-    const viewW = horizontal ? w : Math.floor(w/2);
-    const viewH = horizontal ? Math.floor(h/2) : h;
-    // WebGL's origin is bottom-left, so player 1 occupies the upper view.
-    renderCourtViewport(camP1,0,horizontal ? h-viewH : 0,viewW,viewH);
-    renderCourtViewport(camP2,horizontal ? 0 : viewW,0,horizontal ? w : w-viewW,horizontal ? h-viewH : h);
-    renderer.setScissorTest(false);
-  }else{
-    renderCourtViewport(camMain,0,0,w,h);
-  }
+  renderCourtViewport(camMain,0,0,w,h);
 }
 
 function renderCourtViewport(cam,x,y,width,height){
@@ -82,7 +108,7 @@ function renderCourtViewport(cam,x,y,width,height){
 }
 
 let hudScoreP1 = null, hudScoreP2 = null;
-let hudSplitLayout = null;
+let hudLocalVisible = null;
 const playerShotFeedback = {p1:{element:null,timer:null},p2:{element:null,timer:null}};
 
 function resetPlayerShotFeedback(){
@@ -92,7 +118,7 @@ function resetPlayerShotFeedback(){
     if(feedback.element) feedback.element.style.display="none";
   }
   hudScoreP1 = hudScoreP2 = null;
-  hudSplitLayout = null;
+  hudLocalVisible = null;
 }
 
 function showPlayerShotFeedback(shooterId,text,duration=1.5){
@@ -130,11 +156,11 @@ function showPlayerShotFeedback(shooterId,text,duration=1.5){
 }
 
 function positionShotFeedback(slot,element){
-  const split = twoPlayerMode && gameStarted;
-  const horizontal = split && splitLayout==="horizontal";
-  element.style.left = !split || horizontal ? "50%" : slot==="p1" ? "25%" : "75%";
-  element.style.top = horizontal && slot==="p2" ? "calc(50% + 18px)" : "72px";
-  element.style.maxWidth = split&&!horizontal ? "calc(50vw - 24px)" : "calc(100vw - 24px)";
+  const local=twoPlayerMode&&gameStarted;
+  element.style.left = !local ? "50%" : slot==="p1" ? "25%" : "75%";
+  element.style.top = "72px";
+  element.style.maxWidth = local ? "calc(50vw - 24px)" : "calc(100vw - 24px)";
+  if(local) element.style.borderColor=slot==="p1"?"#00e5ff":"#ffcf43";
 }
 
 function updateHUD(){
@@ -147,29 +173,17 @@ function updateHUD(){
   setHudText("p1HudName",teams ? "BLUE TEAM" : p1?.profile.name || "PLAYER 1");
   const opponent = typeof matchPlayers !== "undefined" ? matchPlayers.find(player=>player.teamId===1) : p2;
   setHudText("p2HudName",teams ? "CORAL TEAM" : opponent?.profile.name || p2?.profile.name || "PLAYER 2");
-  const showSplit = twoPlayerMode && gameStarted && !uiHidden;
-  const layout = showSplit ? splitLayout : "none";
-  const firstLabel = document.getElementById("p1Label");
-  const secondLabel = document.getElementById("p2Label");
-  if(layout!==hudSplitLayout){
-    for(const label of [firstLabel,secondLabel]){
+  const showLocal = twoPlayerMode && gameStarted && !uiHidden;
+  if(showLocal!==hudLocalVisible){
+    for(const slot of ["p1","p2"]){
+      const label=document.getElementById(slot+"Label");
       if(!label) continue;
-      label.style.display = showSplit ? "block" : "none";
-      label.style.top = "auto";
-      label.style.right = "auto";
-      label.style.maxWidth = layout==="horizontal" ? "calc(100vw - 32px)" : "calc(50vw - 32px)";
-      label.style.fontSize = "11px";
-      label.style.pointerEvents = "none";
+      Object.assign(label.style,{display:showLocal?"block":"none",top:"auto",bottom:"12px",
+        left:slot==="p1"?"12px":"auto",right:slot==="p2"?"12px":"auto",
+        maxWidth:"calc(50vw - 32px)",fontSize:"11px",pointerEvents:"none",
+        color:slot==="p1"?"#00e5ff":"#ffcf43",background:"#081424ed"});
     }
-    if(firstLabel){
-      firstLabel.style.left = "12px";
-      firstLabel.style.bottom = layout==="horizontal" ? "calc(50% + 12px)" : "12px";
-    }
-    if(secondLabel){
-      secondLabel.style.left = layout==="horizontal" ? "12px" : "calc(50% + 12px)";
-      secondLabel.style.bottom = "12px";
-    }
-    hudSplitLayout = layout;
+    hudLocalVisible=showLocal;
     for(const slot of ["p1","p2"]){
       const feedback=playerShotFeedback[slot];
       if(!feedback.element) continue;
@@ -177,7 +191,7 @@ function updateHUD(){
       feedback.element.style.display=feedback.timer && gameStarted && !uiHidden ? "block" : "none";
     }
   }
-  if(showSplit){
+  if(showLocal){
     if(p1) setHudText("p1Label",`P1 · ${p1.teamId===0?"BLUE":"CORAL"} · ${p1.profile.name}`);
     if(p2) setHudText("p2Label",`P2 · ${p2.teamId===0?"BLUE":"CORAL"} · ${p2.profile.name}`);
   }
