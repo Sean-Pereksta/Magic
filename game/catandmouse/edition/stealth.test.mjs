@@ -94,3 +94,64 @@ test('an ordinary wall at an entrance seals that nest temporarily',()=>{
   advance(321);
   assert.notEqual(current().phase,'blocked');
 });
+
+const summonKit=['wall','turret','generator','rabbit','flea','barracks','shield','barricade'];
+
+test('two mice can recruit independently, but extra nests cannot bypass the shared timer',()=>{
+  const players=['pip','kit'].map(id=>({id,loadout:summonKit}));
+  const sim=createSimulation({matchId:'nests',mapId:'grand-mill',players});
+  for(const p of sim.snapshot().players) {
+    assert.equal(p.troopLimit,5);
+    for(const dy of [-2,2]) {
+      assert.ok(sim.command(p.id,{type:'build',slot:4,x:p.x,y:p.y+dy}).ok);
+    }
+  }
+  for(let i=0;i<16;i++)sim.step();
+  const first=sim.snapshot({filtered:true});
+  assert.deepEqual(first.allies.map(a=>a.ownerId).sort(),['kit','pip']);
+  for(let i=0;i<76;i++)sim.step();
+  assert.equal(sim.snapshot().allies.length,2);
+  for(let i=0;i<28;i++)sim.step();
+  const later=sim.snapshot().allies;
+  for(const p of players) {
+    const pair=later.filter(a=>a.ownerId===p.id);
+    assert.equal(pair.length,2);
+    assert.ok(pair[1].spawnedAt-pair[0].spawnedAt>=4000);
+  }
+});
+
+test('stationary mixed producer spam cannot keep replacing a full army against the Cat',()=>{
+  // This exact Normal opening previously killed the Cat with 112 recruits.
+  const id='solo-mouse';
+  const sim=createSimulation({matchId:'nests',mapId:'grand-mill',players:[{id,loadout:summonKit}]});
+  const {x,y,troopLimit}=sim.snapshot().players[0];
+  assert.equal(troopLimit,6);
+  const spots=[];
+  for(let u=-5;u<=5;u++)for(let v=-5;v<=5;v++){
+    const d=u*u+v*v;
+    if(d && d<36)spots.push({x:x+u,y:y+v,d});
+  }
+  spots.sort((a,b)=>b.d-a.d);
+  const seen=new Map();
+  let built=0,peak=0;
+  for(let tick=0;tick<4400 && sim.status==='active';tick++){
+    if(tick%4===0 && spots.length){
+      const slot=built<24 ? 2 : 3+built%3;
+      const result=sim.command(id,{type:'build',slot,...spots[0]});
+      if(result.ok)built++;
+      if(result.ok || result.code!=='not-enough-cheese')spots.shift();
+    }
+    sim.step();
+    if(tick%5===0){
+      const {allies}=sim.snapshot();
+      peak=Math.max(peak,allies.length);
+      for(const a of allies)seen.set(a.id,a.spawnedAt);
+    }
+  }
+  assert.ok(built>35);
+  assert.equal(peak,troopLimit);
+  assert.ok(seen.size>peak,'fallen troops can still be replaced');
+  const times=[...seen.values()];
+  for(let i=1;i<times.length;i++)assert.ok(times[i]-times[i-1]>=4000);
+  assert.equal(sim.status,'lost');
+});

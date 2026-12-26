@@ -38,6 +38,10 @@ const CAT_TEAM_HP = 110;
 const MAX_PROJECTILES = 150;
 const MAX_ENEMIES = 75;
 const MAX_ALLIES = 36;
+// Great Hunt producers share a budget per mouse, including reinforcements
+// from newly built structures. Classic and ranked keep their original limits.
+const RECRUIT_INTERVAL = 4000;
+const TROOPS_PER_MOUSE = [0, 6, 5, 4, 4];
 const MAX_EVENTS = 128;
 const BUILD_RANGE = 6;
 const NONE = Object.freeze({ ok: true });
@@ -191,7 +195,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       maxHp: 62, hp: 62, cheese: ranked ? rules.rankedOpeningCheese : OPENING_CHEESE,
       loadout: normalizeLoadout(!hunt && Array.isArray(loadout) ? loadout.map(id=>TOWERS[id]?.hunt ? null : id) : loadout),
       ...(hunt && { sneak:false, running:false, noiseUntil:0, detection:'hidden',
-        stamina:100, exhausted:false, sprinting:false, concealed:false, stillSince:0 }),
+        stamina:100, exhausted:false, sprinting:false, concealed:false, stillSince:0,
+        troopLimit:TROOPS_PER_MOUSE[players.length], nextRecruitAt:0 }),
       reviveAt: 0, lastHitAt: -1000000, path: [], destination: null,
     };
     return [id, actor];
@@ -596,6 +601,10 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       field = null;
       event('destroy', target, { entityId: target.id, kind: target.type });
     }
+    if (hunt && allies.has(target.id)) {
+      const owner = team.get(target.ownerId);
+      owner.nextRecruitAt = Math.max(owner.nextRecruitAt, time + 2000);
+    }
     allies.delete(target.id);
     actors.delete(target.id);
   }
@@ -723,6 +732,18 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     if (enemy.type === 'cat') {
       if (hunt) {
         const sweep = moves['tail-sweep'];
+        // The existing warning gives a tightly packed company time to retreat.
+        if (allies.size >= 2 && catSkillUnlocked('tail-sweep')) {
+          let nearby = 0;
+          for (const ally of allies.values()) {
+            if (!ally.hp || ally.order === 'hide' || distanceSquared(enemy,ally) > sweep.range ** 2
+              || !clearTerrain(enemy,ally)) continue;
+            if (++nearby === 2) {
+              if (startSpecial(enemy,'tail-sweep',position(enemy))) return true;
+              break;
+            }
+          }
+        }
         if (visibleMouse) {
           const d = distanceSquared(enemy,visibleMouse);
           if (d <= sweep.range**2 && catSkillUnlocked('tail-sweep')
@@ -1191,7 +1212,14 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   function spawnAlly(structure) {
     const company = structure.type === 'barracks';
     const capacity = company ? (structure.level >= 3 ? 4 : 3) : 1;
-    if (allies.size >= MAX_ALLIES || [...allies.values()].filter(ally => ally.producerId === structure.id).length >= capacity) return false;
+    const owner = team.get(structure.ownerId);
+    if (allies.size >= MAX_ALLIES || (hunt && owner.nextRecruitAt > time)) return false;
+    let companySize = 0, armySize = 0;
+    for (const ally of allies.values()) {
+      if (ally.producerId === structure.id && ++companySize >= capacity) return false;
+      // Troops still in the field after a demolition count until they leave.
+      if (hunt && ally.ownerId === owner.id && ++armySize >= owner.troopLimit) return false;
+    }
     for (const [dx, dy] of DIRECTIONS) {
       const x = structure.x + dx;
       const y = structure.y + dy;
@@ -1208,6 +1236,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       if (hunt) {
         ally.order = 'defend';
         ally.expiresAt = Infinity;
+        owner.nextRecruitAt = time + RECRUIT_INTERVAL;
       }
       allies.set(ally.id, ally);
       actors.set(ally.id, ally);
@@ -1386,7 +1415,10 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       if (ranged && hit) launch(ally, target, { kind, damage: troop.damage });
       else event('attack', ally, { ...attackFields(ally, kind), hit: Boolean(hit), duration: 230 });
       if (!ranged && hit) {
-        if (troop.slow) target.slowUntil = Math.max(target.slowUntil, time + troop.slow);
+        if (troop.slow && (target !== cat || !(target.troopSlowReadyAt > time))) {
+          target.slowUntil = Math.max(target.slowUntil, time + troop.slow);
+          if (target === cat) target.troopSlowReadyAt = time + troop.slow + 2000;
+        }
         damage(target, troop.damage, ally, kind);
       }
       clearAttack(ally);

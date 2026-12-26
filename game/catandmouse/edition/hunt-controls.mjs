@@ -87,7 +87,10 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
       ['Confirm',()=>{if(send({type:'dismantle',...place}))note('Dismantling · stay nearby for 2 seconds');}]
     ],e.clientX,e.clientY)]);
     if(mine().length)items.push(['Post guards',()=>send({type:'order',order:'guard',...place})]);
-    menu(def.name+' · '+Math.ceil(s.hp)+' HP · '+(s.awareness||'hidden'),items,e.clientX,e.clientY);
+    const wait=Math.ceil((player.nextRecruitAt-state.time)/1000);
+    const status=def.role!=='Producer' ? s.awareness||'hidden'
+      : mine().length>=player.troopLimit ? 'Army full' : wait>0 ? 'Recruit delay '+wait+'s' : s.awareness||'hidden';
+    menu(def.name+' · '+Math.ceil(s.hp)+' HP · '+status,items,e.clientX,e.clientY);
   }
   function orders(ids,x,y){
     if(!ids.length){note('Build a Rabbit Den, Flea Nest or Barracks to train troops.');return;}
@@ -243,7 +246,8 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     root.querySelector('.hunt-location b').textContent=(room?.name||'Passage')+'  ·  '+timeLabel(state.time);
     const perch=({up:'Climbing',down:'Dropping',top:'On top'})[player.climbPhase];
     root.querySelector('.hunt-location small').textContent=(perch||SETTLEMENTS[player.settlementLevel]||'Wilds')+' · '+tag+(cat?' · Cat '+(cat.enraged?'enraged':cat.intent||'in view'):nearby?' · Pawsteps':'');
-    act('army').textContent='Troops '+mine().length;
+    act('army').textContent='Troops '+mine().length+'/'+player.troopLimit;
+    act('army').title='Select all troops. Dens, nests and barracks share your limit and recruit at most once every 4 seconds.';
     if(state.catHp){
       const {hp,maxHp}=state.catHp;
       byId('objective').style.setProperty('--remaining',100*hp/maxHp+'%');

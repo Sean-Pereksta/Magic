@@ -16,6 +16,8 @@ Hold Shift to sneak across cracked boards or into a mouse hole in the direction 
 
 A question mark gives you time to break sight. Hit a calling rat with defenses or troops to interrupt its squeak. Nearby listeners check the sound. Scouts, runners and captains must reach a nest to report a specific building. Select a building to see how much the rats know about it. Large industrial districts make more noise.
 
+Rabbit Dens, Flea Nests and Barracks share a single troop limit per mouse. You can have six troops solo, five each with two players and four each with three or four players. Each player can recruit at most one troop every four seconds. A casualty pauses recruitment for at least two seconds. Troops from demolished buildings still count until they leave. The Cat can sweep clustered troops and gets two seconds of resistance after a troop slows it.
+
 Listen for scratching before a wave emerges. Build a wall two to three tiles from an entrance to seal it for 16 seconds. The same nest can be sealed again after 44 seconds.
 
 ### Classic Flour Mill
