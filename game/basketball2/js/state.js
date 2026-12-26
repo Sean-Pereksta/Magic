@@ -1,5 +1,5 @@
 let scene, renderer, clock;
-let camMain, camP1, camP2;
+let camMain;
 let p1, p2, ball, ballShadow, rim, backboard;
 // Human control slots are separate from individual player IDs and team ownership.
 let matchPlayers = [];
@@ -10,7 +10,6 @@ let riseMatch = null;
 let riseTraining = null;
 let teamOffensiveStyles = ["motion","pick_roll"];
 let localTeamMode = "competitive";
-let splitLayout = "vertical";
 const SIMULATION_STEP = 1 / 60;
 let simulationAccumulator = 0;
 let simulationTime = 0;
@@ -153,9 +152,7 @@ let ledBoardTimer = 0;
 let activeSlowMo = {timer:0, scale:1};
 let cameraEffects = {shake:0, zoomPulse:0, shakeVel:0, impulse:0};
 const cameraState = {
-  main:{look:new THREE.Vector3(), zoom:0, lead:new THREE.Vector3(), lastOwner:null},
-  p1:{look:new THREE.Vector3(), zoom:0, lead:new THREE.Vector3(), lastOwner:null},
-  p2:{look:new THREE.Vector3(), zoom:0, lead:new THREE.Vector3(), lastOwner:null}
+  main:{look:new THREE.Vector3(),sharedDistance:0}
 };
 let crowdReactionState = "normal";
 let crowdReactionTimer = 0;

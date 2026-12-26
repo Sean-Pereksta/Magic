@@ -210,6 +210,106 @@ function aiCoordDriveRead(observer,handler,settings){
   return {position,toward,speed,driving:speed>1.25&&velocity.normalize().dot(toward)>.4};
 }
 
+// Use the positions seen before and after a planted pick. The offense cannot
+// inspect the defense's assignment table, coverage call or queued actions.
+function aiReadScreenCoverage(handler,screener,plan,settings){
+  const pick=plan.pick;
+  if(!pick||!screener||pick.actorId!==screener.id||aiIsHuman(screener)||aiCoordIQ(settings)<.55) return null;
+  const pos=handler.group.position,spot=screener.group.position;
+  const step=pos.clone().sub(pick.origin);
+  const away=(step.z*pick.toward.x-step.x*pick.toward.z)*plan.screenSide;
+  if(away>1.4&&step.dot(pick.toward)>.45) return {kind:"reject",route:"pop"};
+
+  const players=getOpponents(handler).map(player=>{
+    const point=aiCoordRead(handler,player,settings,aiCoordLookAhead(settings));
+    return {player,point,gap:flatDistance(point,pos),screenGap:flatDistance(point,spot)};
+  });
+  const guard=players.find(d=>d.player.id===pick.guardId);
+  if(!guard) return null;
+  const others=players.filter(d=>d!==guard).sort((a,b)=>a.gap-b.gap);
+  const next=others[0];
+  if(!next) return null;
+  if(guard.gap<2.25&&next.gap<2.25) return {kind:"double",route:"short_roll"};
+  if(next.gap<2.45&&guard.gap>next.gap+.55&&guard.screenGap<2.25&&guard.screenGap<guard.gap){
+    const sizeEdge=aiPlayerIdentity(screener).screening-aiPlayerIdentity(guard.player).screening;
+    return {kind:"switch",route:sizeEdge>.09?"seal":aiPlanAction(plan)==="pick_pop"?"pop":"roll",
+      slower:aiPlayerIdentity(handler).speed>aiPlayerIdentity(next.player).speed+.08};
+  }
+  const drop=others.some(d=>d.gap>2.6&&flatDistance(d.point,HOOP_POS)<flatDistance(pos,HOOP_POS)-1.6&&
+    aiCoordDistanceToLane(d.point,pos,HOOP_POS)<2.45);
+  if(drop) return {kind:"drop",route:aiPlanAction(plan)==="pick_pop"?"pop":"short_roll"};
+  return null;
+}
+
+// Keep the first counter long enough for teammates on different reaction
+// ticks to agree. Only the third attacker can cut, and only into a free lane.
+function aiSetScreenCounter(handler,plan,read,settings){
+  const side=plan.screenSide;
+  const wing=getTeammates(handler).find(p=>p.id!==plan.actorId&&!aiIsHuman(p));
+  if(wing&&read.route==="pop"&&read.kind!=="reject"&&flatDistance(handler.group.position,HOOP_POS)>5){
+    const pos=wing.group.position;
+    const cut=new THREE.Vector3(pos.x<0?-1.5:1.5,0,HOOP_POS.z+1.85);
+    const denied=getOpponents(handler).some(player=>{
+      const d=aiCoordRead(handler,player,settings);
+      const lane=aiReadSegment(d,handler.group.position,pos);
+      return lane.t>.55&&lane.t<.98&&lane.distance<1.05&&flatDistance(d,pos)<2.4;
+    });
+    if(denied&&aiCoordLaneSpace(handler,pos,cut,settings)>1.1&&
+      !aiCoordDriveRead(handler,handler,settings).driving){
+      read.cut=cut;read.cutterId=wing.id;
+    }
+  }
+  if(read.route==="short_roll"){
+    // Step out of the trap to a visible passing angle near the foul line.
+    // Judge both elbows once to prevent oscillating as the defenders move.
+    const elbows=[side,-side].map(sign=>new THREE.Vector3(sign*2.25,0,HOOP_POS.z+4.1));
+    const score=p=>Math.min(2,aiCoordLaneSpace(handler,handler.group.position,p,settings))+
+      Math.min(2,aiCoordLaneSpace(handler,p,p,settings))*.45-flatDistance(plan.screenTarget,p)*.12;
+    read.elbow=score(elbows[1])>score(elbows[0])?elbows[1]:elbows[0];
+  }
+  plan.pick.counter=read;
+  plan.receivingRead=null;
+  aiAdvancePlay(plan,read.route==="pop"?"pop":"roll");
+}
+
+function aiRunScreenCounter(char,brain,handler,plan,settings){
+  const read=plan.pick?.counter;
+  if(!read||!["roll","pop"].includes(plan.phase)) return false;
+  // During flight the passer is still the plan's handler. Do not send them
+  // to the same outlet as the third attacker while waiting for the catch.
+  if(char===handler){
+    brain.role="space";brain.target.copy(char.group.position);brain.sprint=false;
+    return true;
+  }
+  const side=plan.screenSide;
+  brain.roleUntil=teamAITime+.45;
+  if(char.id===plan.actorId){
+    if(read.route==="short_roll"){
+      brain.role="short_roll";brain.target.copy(read.elbow);
+    }else if(read.route==="pop"){
+      brain.role="pop";brain.target.set(-side*4.7,0,HOOP_POS.z+6.35);
+    }else{
+      brain.role=read.route==="seal"?"post":"roll";
+      brain.protect=brain.role==="post";
+      brain.target.set(side*1.3,0,HOOP_POS.z+1.65);
+      aiAdaptOffBallRoute(char,brain,handler,plan,settings);
+    }
+  }else if(read.cutterId===char.id&&plan.phaseAge<1.15){
+    brain.role="cut";brain.target.copy(read.cut);
+    aiAdaptOffBallRoute(char,brain,handler,plan,settings);
+  }else{
+    // Preserve an open corner. Lift behind the handler if the drive or a
+    // teammate has already occupied that spot.
+    brain.role="outlet";brain.target.set(side*6.25,0,HOOP_POS.z+3.85);
+    if(getTeammates(char).some(p=>flatDistance(p.group.position,brain.target)<2.65))
+      brain.target.z=HOOP_POS.z+7.1;
+  }
+  brain.sprint=flatDistance(char.group.position,brain.target)>2;
+  aiCoordYieldClearDrive(char,brain,handler,settings,brain.target);
+  keepInCourt(brain.target);
+  return true;
+}
+
 function aiCoordinateDefense(char,brain,handler,settings){
   if(typeof aiUseTeamDefense==="function"&&aiUseTeamDefense(settings)) return aiTeamDefense(char,brain,handler,settings);
   const iq=aiCoordIQ(settings,true);

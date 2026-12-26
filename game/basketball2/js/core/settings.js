@@ -38,6 +38,7 @@ class BasketballSettings {
       gameplayPreset: "simulation",
       quality: "auto",
       shotMeter: true,
+      shotTips: true,
       mobileScale: 1,
       mobileOpacity: 0.72,
       mobileLayout: "standard"

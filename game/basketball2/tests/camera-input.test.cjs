@@ -63,12 +63,12 @@ function context(){
     setTimeout:()=>1,clearTimeout(){},
     matchMedia:()=>({matches:true}),
     keys:{},gameStarted:true,gameOver:false,gamePaused:false,
-    twoPlayerMode:false,teamSize:3,localTeamMode:"cooperative",splitLayout:"vertical",
+    twoPlayerMode:false,teamSize:3,localTeamMode:"cooperative",
     shotCharging:false,chargingPlayer:null,shotPower:0,uiHidden:false,
     scoreP1:0,scoreP2:0,messageTimer:0,tutorialMode:false,
     ballOwner:"p1",possession:"p1",screenShake:1,
     cameraEffects:{shake:1,zoomPulse:1,shakeVel:1,impulse:1},
-    cameraState:Object.fromEntries(["main","p1","p2"].map(key=>[key,{look:new Vector3(),lead:new Vector3()}])),
+    cameraState:{main:{look:new Vector3(),lead:new Vector3()}},
     HOOP_POS:new Vector3(0,3.28,-10.8),
     ball:{position:new Vector3(0,1,4)},
     nodes,events,documentEvents
@@ -82,21 +82,22 @@ function context(){
 }
 
 function character(id,x=0,z=0,slot=id){
-  return {id,profile:{name:id},controllerSlot:slot,teamId:slot==="p1"?0:1,group:{position:new Vector3(x,0,z),rotation:{y:0}},angle:0};
+  return {id,profile:{name:id,height:1},controllerSlot:slot,teamId:slot==="p1"?0:1,group:{position:new Vector3(x,0,z),rotation:{y:0}},angle:0};
 }
 
 function loadPresentation(ctx){
   ctx.p1=character("p1",2,4);
   ctx.p2=character("p2",-2,0);
   ctx.matchPlayers=[ctx.p1,ctx.p2];
-  const camera=()=>({position:new Vector3(),aspect:1,lookAt(v){ this.focus=v.clone(); },updateProjectionMatrix(){ this.projections=(this.projections||0)+1; }});
-  ctx.camMain=camera();ctx.camP1=camera();ctx.camP2=camera();
-  ctx.renderer={views:[],setScissorTest(){},clear(){},setViewport(...rect){this.views.push(rect);},setScissor(){},render(){}};
+  ctx.camMain={position:new Vector3(),aspect:1,fov:70,zoom:1,lookAt(v){this.focus=v.clone();},
+    updateProjectionMatrix(){this.projections=(this.projections||0)+1;}};
+  ctx.renderer={views:[],cameras:[],setScissorTest(on){assert.equal(on,false);},clear(){},
+    setViewport(...rect){this.views.push(rect);},setScissor(){},render(scene,cam){this.cameras.push(cam);}};
   ctx.scene={};
   vm.runInContext(fs.readFileSync(path.join(__dirname,"../js/presentation.js"),"utf8"),ctx);
 }
 
-test("court cameras retain one orientation and distance during turns, shots, and possession changes",()=>{
+test("shared camera keeps the court orientation through turns, shots and possession changes",()=>{
   const ctx=context();loadPresentation(ctx);
   ctx.twoPlayerMode=true;
   let offset;
@@ -107,51 +108,92 @@ test("court cameras retain one orientation and distance during turns, shots, and
     ctx.ball.position.set(Math.sin(i*.13)*5,Math.sin(i*.1)*3+4,-i%11);
     ctx.possession=i%2?"p1":"p2";
     vm.runInContext("updateCameras(1/60)",ctx);
-    for(const cam of [ctx.camP1,ctx.camP2]){
-      const delta=cam.position.clone().sub(cam.focus);
-      if(!offset) offset=delta;
-      assert.ok(Math.abs(delta.x-offset.x)<1e-12);
-      assert.ok(Math.abs(delta.y-offset.y)<1e-12);
-      assert.ok(Math.abs(delta.z-offset.z)<1e-12);
-    }
+    const delta=ctx.camMain.position.clone().sub(ctx.camMain.focus).normalize();
+    if(!offset) offset=delta;
+    assert.ok(delta.clone().sub(offset).length()<1e-12);
   }
   assert.equal(ctx.screenShake,0);
 });
 
-test("close fixed camera retains the ball, basket, controlled body, and immediate defender at court extremes",()=>{
-  const ctx=context();loadPresentation(ctx);
-  const project=(point,cam,aspect)=>{
+function assertFramed(cam,points){
+  const offset=cam.position.clone().sub(cam.focus).normalize();
+  const tangent=Math.tan(cam.fov*Math.PI/360)/cam.zoom;
+  for(const point of points){
     const delta=point.clone().sub(cam.position);
-    const offset=cam.position.clone().sub(cam.focus),length=offset.length();
-    const depth=(-delta.y*offset.y-delta.z*offset.z)/length;
-    const vertical=(delta.y*offset.z-delta.z*offset.y)/length;
-    const tangent=Math.tan(70*Math.PI/360);
-    return {x:delta.x/(depth*tangent*aspect),y:vertical/(depth*tangent)};
-  };
-  for(const aspect of [844/390,640/720,1280/360]){
+    const depth=-delta.dot(offset);
+    const x=delta.x/(depth*tangent*cam.aspect);
+    const y=(delta.y*offset.z-delta.z*offset.y)/(depth*tangent);
+    assert.ok(depth>0&&Math.abs(x)<1&&Math.abs(y)<1,
+      JSON.stringify({point,depth,x,y,aspect:cam.aspect,zoom:cam.zoom,fov:cam.fov}));
+  }
+}
+
+test("solo camera retains the ball, basket, controlled body, and immediate defender at court extremes",()=>{
+  const ctx=context();loadPresentation(ctx);
+  for(const [width,height] of [[844,390],[640,720],[1280,360]]){
+    Object.assign(ctx.window,{innerWidth:width,innerHeight:height});
     for(const x of [-7.6,7.6]) for(const z of [-11.2,11.2]) for(const highShot of [false,true]){
       ctx.p1.group.position.set(x,0,z);
       ctx.p2.group.position.set(x-Math.sign(x)*5,0,z-1);
       ctx.ball.position.copy(highShot?ctx.HOOP_POS:ctx.p1.group.position).setY(highShot?8:1.4);
-      for(let frame=0;frame<240;frame++) vm.runInContext('updateFollowCamera(camMain,p1,1/60)',ctx);
+      for(let frame=0;frame<240;frame++) ctx.updateCameras(1/60);
+      ctx.renderScene();
       const points=[ctx.ball.position,ctx.HOOP_POS,ctx.p1.group.position.clone().setY(1),ctx.p2.group.position.clone().setY(1),ctx.camMain.focus];
-      for(const point of points){
-        const screen=project(point,ctx.camMain,aspect);
-        assert.ok(Math.abs(screen.x)<1&&Math.abs(screen.y)<1,JSON.stringify({aspect,x,z,highShot,point,screen}));
-      }
+      assertFramed(ctx.camMain,points);
     }
   }
 });
 
-test("split rendering fills odd-sized windows in both layouts with correct camera aspects",()=>{
+test("local framing fits opposite corners, teammates, a high pass and the hoop on wide and narrow screens",()=>{
   const ctx=context();loadPresentation(ctx);ctx.twoPlayerMode=true;
-  vm.runInContext("renderScene()",ctx);
-  assert.deepEqual(ctx.renderer.views,[[0,0,640,721],[640,0,641,721]]);
-  assert.equal(ctx.camP1.aspect,640/721);
-  ctx.renderer.views=[];ctx.splitLayout="horizontal";
-  vm.runInContext("renderScene()",ctx);
-  assert.deepEqual(ctx.renderer.views,[[0,361,1281,360],[0,0,1281,361]]);
-  assert.equal(ctx.camP2.aspect,1281/361);
+  ctx.matchPlayers.push(character("wing",-8,12,null),character("guard",8,-12,null));
+  for(const [width,height] of [[1281,721],[844,390],[390,844],[768,1024]]){
+    Object.assign(ctx.window,{innerWidth:width,innerHeight:height});
+    for(const fov of [55,70])for(const side of [-1,1])for(const high of [false,true]){
+      ctx.camMain.fov=fov;
+      ctx.p1.group.position.set(side*8,0,12);
+      ctx.p2.group.position.set(-side*8,0,-12);
+      ctx.ball.position.set(-side*7,high?8:1.3,high?-10:11.5);
+      for(let frame=0;frame<120;frame++) ctx.updateCameras(1/60);
+      ctx.renderScene();
+      const bodies=ctx.matchPlayers.flatMap(p=>[p.group.position,p.group.position.clone().setY(2.2)]);
+      assertFramed(ctx.camMain,[...bodies,ctx.ball.position,ctx.HOOP_POS]);
+    }
+  }
+});
+
+test("solo, co-op and versus each render once on camMain across the whole window",()=>{
+  for(const mode of ["solo","cooperative","competitive"]){
+    const ctx=context();loadPresentation(ctx);
+    ctx.twoPlayerMode=mode!=="solo";ctx.localTeamMode=mode;
+    ctx.p2.teamId=mode==="cooperative"?0:1;
+    ctx.updateCameras(1/60);ctx.renderScene();
+    assert.deepEqual(ctx.renderer.views,[[0,0,1281,721]]);
+    assert.equal(ctx.renderer.cameras.length,1);
+    assert.equal(ctx.renderer.cameras[0],ctx.camMain);
+    assert.equal(ctx.camMain.aspect,1281/721);
+  }
+});
+
+test("a sudden wide pass fits immediately, then the shared camera eases back in",()=>{
+  const ctx=context();loadPresentation(ctx);ctx.twoPlayerMode=true;
+  ctx.window.innerWidth=540;ctx.window.innerHeight=810;
+  ctx.p1.group.position.set(-1,0,-6);ctx.p2.group.position.set(1,0,-5);
+  ctx.ball.position.set(0,1,-5);
+  const tick=()=>{
+    ctx.updateCameras(1/60);ctx.renderScene();
+    return ctx.camMain.position.clone().sub(ctx.camMain.focus).length();
+  };
+  const initial=tick();
+  ctx.ball.position.set(8,5,10);
+  const wide=tick();
+  assert.ok(wide>initial);
+  assertFramed(ctx.camMain,[ctx.p1.group.position,ctx.p2.group.position,ctx.ball.position,ctx.HOOP_POS]);
+  ctx.ball.position.set(0,1,-5);
+  const afterCatch=tick();
+  assert.ok(initial<afterCatch&&afterCatch<wide);
+  for(let frame=0;frame<240;frame++)ctx.updateCameras(1/60);
+  assert.ok(Math.abs(tick()-initial)<.01);
 });
 
 test("keyboard and controller pass/switch inputs retain independent local assignments",()=>{
@@ -314,7 +356,7 @@ test("device assignment status names the chosen play mode even without a control
   assert.match(ctx.nodes.deviceAssignmentStatus.textContent,/Player 1: Automatic · Keyboard \/ touch/);
 });
 
-test("cooperative HUD identifies teams, keeps slot labels in their views, and skips unchanged score writes",()=>{
+test("cooperative HUD identifies both human slots at opposite corners and skips unchanged score writes",()=>{
   const ctx=context();loadPresentation(ctx);ctx.twoPlayerMode=true;
   ctx.p2.teamId=0;ctx.matchPlayers.push(character("opponent",0,0,"ai"));
   let scoreWrites=0;
@@ -324,25 +366,38 @@ test("cooperative HUD identifies teams, keeps slot labels in their views, and sk
   assert.equal(ctx.nodes.p1HudName.textContent,"BLUE TEAM");
   assert.equal(ctx.nodes.p2HudName.textContent,"CORAL TEAM");
   assert.match(ctx.nodes.p2Label.textContent,/P2 · BLUE/);
-  assert.equal(ctx.nodes.p2Label.style.left,"calc(50% + 12px)");
-  ctx.splitLayout="horizontal";ctx.scoreP1=2;
+  assert.match(ctx.nodes.p1Label.textContent,/P1 · BLUE/);
+  assert.equal(ctx.nodes.p1Label.style.left,"12px");
+  assert.equal(ctx.nodes.p2Label.style.right,"12px");
+  assert.equal(ctx.nodes.p1Label.style.color,"#00e5ff");
+  assert.equal(ctx.nodes.p2Label.style.color,"#ffcf43");
+  assert.equal(ctx.nodes.p1Label.style.bottom,ctx.nodes.p2Label.style.bottom);
+  ctx.scoreP1=2;ctx.uiHidden=true;
   vm.runInContext("updateHUD()",ctx);
   assert.equal(scoreWrites,2);
-  assert.equal(ctx.nodes.p1Label.style.bottom,"calc(50% + 12px)");
-  assert.equal(ctx.nodes.p2Label.style.left,"12px");
+  for(const label of [ctx.nodes.p1Label,ctx.nodes.p2Label]) assert.equal(label.style.display,"none");
 });
 
 test("shot feedback follows the releasing slot after switching and resets cleanly for rematches",()=>{
   const ctx=context();loadPresentation(ctx);ctx.twoPlayerMode=true;
   const shooter=character("teammate",0,0,null);shooter.teamId=0;shooter.lastShotSlot="p2";
-  ctx.getPlayerById=()=>shooter;
+  ctx.getPlayerById=id=>id==="p1"?ctx.p1:shooter;
+  vm.runInContext('showPlayerShotFeedback("p1","Early · Open · Miss")',ctx);
   vm.runInContext('showPlayerShotFeedback("teammate","Green Release · Open · Made")',ctx);
-  const feedback=ctx.nodes["shotFeedback-p2"];
+  const first=ctx.nodes["shotFeedback-p1"],feedback=ctx.nodes["shotFeedback-p2"];
+  assert.equal(first.style.left,"25%");
   assert.equal(feedback.style.left,"75%");
+  assert.equal(first.style.borderColor,"#00e5ff");
+  assert.equal(feedback.style.borderColor,"#ffcf43");
+  assert.match(first.textContent,/P1 · Early/);
   assert.match(feedback.textContent,/P2 · Green Release/);
-  ctx.splitLayout="horizontal";vm.runInContext("updateHUD()",ctx);
-  assert.equal(feedback.style.top,"calc(50% + 18px)");
+  vm.runInContext("updateHUD()",ctx);
+  assert.equal(first.style.top,feedback.style.top);
+  assert.ok(parseFloat(first.style.top)<100);
+  assert.equal(first.style.display,"block");
+  assert.equal(feedback.style.display,"block");
   vm.runInContext("resetPlayerShotFeedback()",ctx);
+  assert.equal(first.style.display,"none");
   assert.equal(feedback.style.display,"none");
 });
 

@@ -42,6 +42,23 @@ function disposeMatchPlayers(){
   passFlight.active=false;
 }
 
+// Slot colors stay with the controller even when both humans wear blue.
+function refreshPlayerHighlight(player){
+  const slot=player.controllerSlot;
+  const local=twoPlayerMode&&slot;
+  const color=local?(slot==="p1"?0x00e5ff:0xffcf43):(player.teamId===0?0x62d9ff:0xff795c);
+  if(player.teamRing){
+    player.teamRing.material.color.setHex(color);
+    player.teamRing.material.opacity=local?1:slot?.85:.38;
+    player.teamRing.scale.setScalar(local?1.12:1);
+  }
+  if(slot){
+    setSpriteText(player.controlLabel,slot.toUpperCase(),"#"+color.toString(16).padStart(6,"0"),local?80:64);
+    player.controlLabel.scale.set(local?1.35:.6,local?.675:.3,1);
+  }
+  player.controlLabel.visible=!!slot;
+}
+
 function setupMatchPlayers(){
   matchPlayers=[p1,p2];
   p1.teamId=0; p1.controllerSlot="p1";
@@ -69,20 +86,23 @@ function setupMatchPlayers(){
     player.passAnimation=0;
     player.catchAnimation=0;
     player.reachRecovery=0;
-    player.teamRing=new THREE.Mesh(new THREE.RingGeometry(.64,.72,28),new THREE.MeshBasicMaterial({
+    player.teamRing=new THREE.Mesh(new THREE.RingGeometry(twoPlayerMode?.58:.64,.72,40),new THREE.MeshBasicMaterial({
       color:player.teamId===0?0x62d9ff:0xff795c,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false}));
     player.teamRing.rotation.x=-Math.PI/2;
-    player.teamRing.position.y=.026;
+    player.teamRing.position.y=.064;
     player.group.add(player.teamRing);
     player.controlLabel=makeTextSprite(player.controllerSlot?.toUpperCase()||"",player.teamId===0?"#62d9ff":"#ff795c",64);
     player.controlLabel.position.set(0,2.85*player.profile.height,0);
     player.controlLabel.scale.set(.6,.3,1);
-    player.controlLabel.visible=!!player.controllerSlot;
+    player.controlLabel.material.depthTest=false;
+    player.controlLabel.material.depthWrite=false;
+    player.controlLabel.renderOrder=12;
+    refreshPlayerHighlight(player);
     player.group.add(player.controlLabel);
     player.receiverRing=new THREE.Mesh(new THREE.RingGeometry(.81,.88,28),new THREE.MeshBasicMaterial({
       color:0x8effa2,side:THREE.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
     player.receiverRing.rotation.x=-Math.PI/2;
-    player.receiverRing.position.y=.03; player.receiverRing.visible=false;
+    player.receiverRing.position.y=.065; player.receiverRing.visible=false;
     player.group.add(player.receiverRing);
   }
   simulationAccumulator=0; simulationTime=0;
@@ -111,6 +131,7 @@ function basketballComplementaryProfile(team,count,keys=Object.keys(profiles)){
 function takePossession(char,options={}){
   char=getPlayerById(char);
   if(!char) return false;
+  if(hasShotThisPossession&&!lastScored&&typeof finishShotRead==="function") finishShotRead("Missed");
   for(const player of matchPlayers) player.hasBall=player===char;
   char.hasBall=true;
   possession=char.id; ballOwner=char.id; ballState="dribble";
@@ -287,9 +308,8 @@ function switchControlledPlayer(slot){
   const controller=current.controllerSlot;
   current.controllerSlot=null; next.controllerSlot=controller;
   if(controller==="p1") p1=next; else p2=next;
-  current.controlLabel.visible=false;
-  setSpriteText(next.controlLabel,controller.toUpperCase(),next.teamId===0?"#62d9ff":"#ff795c",64);
-  next.controlLabel.visible=true;
+  refreshPlayerHighlight(current);
+  refreshPlayerHighlight(next);
 }
 
 function updateTeamPresentation(dt){
@@ -301,7 +321,8 @@ function updateTeamPresentation(dt){
     player.catchAnimation=Math.max(0,player.catchAnimation-dt);
     player.reachRecovery=Math.max(0,player.reachRecovery-dt);
     player.receiverRing.visible=target===player;
-    player.teamRing.material.opacity=player.controllerSlot?.85:.38;
+    const highlight=typeof readChallenge!=="undefined"&&readChallenge.active&&readChallenge.index<3&&readChallenge.timer<3&&readChallenge.highlight===player;
+    player.teamRing.material.opacity=highlight||twoPlayerMode&&player.controllerSlot?1:player.controllerSlot?.85:.38;
     if(player.passAnimation>0||player.catchAnimation>0){
       const blend=Math.sin(Math.min(1,(player.passAnimation||player.catchAnimation)/.34)*Math.PI);
       player.leftArm.rotation.x=-.9*blend; player.rightArm.rotation.x=-.9*blend;

@@ -469,13 +469,19 @@ function clearShotCreationStates(){
     }
   });
 }
-function triggerAnkleBreaker(defender,attacker){
+function triggerAnkleBreaker(defender,attacker,transfer=null){
   if(!defender || defender.stumbledTimer>0 || flatDistance(defender.group.position,attacker.group.position)>2.2) return;
-  const cut=attacker.moveMeta.sideHopVec || getBodyRightVector(attacker);
+  const cut=transfer || attacker.moveMeta.sideHopVec || getBodyRightVector(attacker);
   const wrongWay=defender.velocity.length()>2 && defender.velocity.clone().normalize().dot(cut)<-.45;
-  const now=performance.now()*.001;
-  if(wrongWay && now-(attacker.lastSeparationTime || -10)>1.7 && attacker.stamina>.3){
-    defender.stumbledTimer=THREE.MathUtils.clamp(.22+(defender.velocity.length()-2)*.035,.22,.4);
+  const now=simulationTime;
+  if(wrongWay && now-(attacker.lastSeparationTime ?? -10)>1.7 && attacker.stamina>.3){
+    if(transfer){
+      // Use the ordinary reversal penalty, never force the defender to fall.
+      if(!defender.onGround||attacker.velocity.dot(cut)<1.4||
+         !isFacingTarget(defender,attacker.group.position,.25)) return;
+      defender.plantTimer=Math.max(defender.plantTimer||0,.18);
+      defender.anim.cutPlant=1;
+    }else defender.stumbledTimer=THREE.MathUtils.clamp(.22+(defender.velocity.length()-2)*.035,.22,.4);
     attacker.lastSeparationTime=now;
     showMoveFeedback("Created space!",.5);
   }
@@ -495,6 +501,14 @@ function detectDriveContact(offense,defense){
   const defenseFace = getPlayerForward(defense).setY(0).normalize();
   const inFront = defenseFace.dot(toOff) > 0.25;
   const shadeWall = defense.defensiveShadeSide ? 0.14 + defense.defensiveContainBonus*0.12 : 0;
+  // Compare hips along the actual drive. A defender sliding behind the hip
+  // can't stop a clear stride with the same bump as a square chest.
+  const stride=offense.velocity.clone().setY(0);
+  if(stride.length()>2.1&&stride.normalize().dot(toOff)>.32&&
+     stride.dot(HOOP_POS.clone().sub(offense.group.position).setY(0).normalize())>.38){
+    const next=offense.group.position.clone().addScaledVector(stride,.8);
+    if(!matchPlayers.some(p=>p!==offense&&p!==defense&&flatDistance(next,p.group.position)<offense.bodyRadius+p.bodyRadius)) return "blow_by";
+  }
   const strengthEdge = defense.movement.contactStrength - offense.movement.contactStrength + shadeWall;
   const blowBy = calculateBlowByChance(offense,defense);
   if(strengthEdge > 0.28 && inFront) return d < .84 ? "stonewall" : "hard_bump";
@@ -502,9 +516,9 @@ function detectDriveContact(offense,defense){
   return d < .88 ? "hard_bump" : "light_bump";
 }
 function applyContactPhysics(offense,defense,contactType){
-  const contactScale = contactType === "stonewall" ? 1.15 : contactType === "hard_bump" ? .9 : contactType === "blow_by" ? .55 : .4;
+  const contactScale = contactType === "stonewall" ? 1.15 : contactType === "hard_bump" ? .9 : contactType === "blow_by" ? .15 : .4;
   offense.stamina = Math.max(0,offense.stamina - (0.03 + contactScale*0.04));
-  offense.velocity.multiplyScalar(contactType === "blow_by" ? 0.9 : (1 - contactScale*0.14));
+  offense.velocity.multiplyScalar(1 - contactScale*0.14);
   offense.anim.contactReact = Math.max(offense.anim.contactReact,0.2 + contactScale*0.5);
   defense.anim.contactReact = Math.max(defense.anim.contactReact,contactType === "blow_by" ? 0.2 : 0.22 + contactScale*0.34);
   offense.contactType = contactType;
@@ -613,7 +627,10 @@ function calculateReleaseGrade(power,idealPower){
   return power < idealPower ? "Early" : "Late";
 }
 function showShotBreakdown(release,shotType,coverage,result,shooterId=lastShotShooter){
-  if(typeof showPlayerShotFeedback==="function") showPlayerShotFeedback(shooterId,`${release} • ${coverage || "Open"} • ${result}`,1.5);
+  const read=typeof getPlayerById==="function"?getPlayerById(shooterId)?.moveMeta?.releaseRead:null;
+  const tip=read?.tip&&result!=="Made"&&result!=="Blocked"&&typeof gameSettings!=="undefined"&&gameSettings.get("shotTips")?read.tip:"";
+  if(typeof showPlayerShotFeedback==="function") showPlayerShotFeedback(shooterId,
+    [release,coverage || "Open",result,tip].filter(Boolean).join(" • "),1.5);
   if(!tutorialMode) return;
   const el = document.getElementById("shotFeedback");
   el.style.display = "block";
@@ -679,6 +696,7 @@ function animateCharacter(char,dt){
 
   resetArmDefaults(char);
   if(char.onGround) char.group.position.y = Math.max(0,char.visualJumpY || 0);
+  updateCourtPose(char,dt);
 
   if(char.shotMotionTime > 0){
     if(char.hasBall && char.shotMotionTime > 0.4 && ballOwner === char.id){
@@ -855,13 +873,13 @@ function updatePlayerLookAndShadow(char,dt){
   const dx = lookTarget.x - char.group.position.x;
   const dz = lookTarget.z - char.group.position.z;
   const lookYaw = Math.atan2(dx,dz) - char.angle;
-  const targetHeadYaw = THREE.MathUtils.clamp(lookYaw,-0.5,0.5);
+  const targetHeadYaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(lookYaw),Math.cos(lookYaw)),-0.5,0.5);
   char.anim.headYaw = smoothAnimValue(char.anim.headYaw || 0,targetHeadYaw,5,dt);
   if(char.head) char.head.rotation.y = char.anim.headYaw;
   if(char.shadow){
-    const airborne = char.group.position.y > 0.2;
-    char.shadow.scale.set(airborne ? 0.9 : 1.15,airborne ? 0.65 : 0.82,airborne ? 0.9 : 1.15);
-    char.shadow.material.opacity = airborne ? 0.18 : 0.34;
+    const height=THREE.MathUtils.clamp(char.group.position.y/1.4,0,1);
+    char.shadow.scale.set(1.06+.22*height,.74+.18*height,1);
+    char.shadow.material.opacity = .46-.31*height;
   }
 }
 function animateHesitationDribble(char,dt){ char.anim.targetLean = Math.sin(char.dribbleBounce)>0 ? -.04 : .18; }
@@ -907,9 +925,102 @@ function animateBobble(char,pct){
   char.leftForearm.rotation.z -= 0.25;
   char.rightForearm.rotation.z += 0.25;
 }
+
+// Both rigs consume the same plant and passing cues. Never change the
+// player's root transform, velocity or action timers to fit the pose.
+function updateCourtPose(char,dt){
+  const anim=char.anim,pose=anim.courtPose ||= {
+    anchor:new THREE.Vector3(),target:new THREE.Vector3(),step:0,signal:0,age:0
+  };
+  const active=char.onGround && char.moveState==="normal" && !(char.passMotionTime>0 ||
+    char.blockTime>0 || (char.handsUpTime>0 && !char.closeoutBrake) || char.swipeTime>0 || char.shotMotionTime>0 ||
+    (shotCharging && chargingPlayer===char) || (dunkActive && dunkOwner===char.id) || (layupActive && layupOwner===char.id));
+  const speed=char.velocity.length(),role=char.controllerSlot ? null : char.aiBrain?.role;
+  const defending=active && (ballState==="dribble" || ballState==="pass") && teamOf(possession)!==char.teamId;
+  const brake=defending ? THREE.MathUtils.clamp((char.closeoutBrake || 0)/.2,0,1) : 0;
+  const cutting=active && char.plantTimer>0;
+  const lateral=char.velocity.x*Math.cos(char.angle)-char.velocity.z*Math.sin(char.angle);
+  if(!pose.step || brake>pose.brake){
+    pose.lead=Math.abs(lateral)>.45 ? Math.sign(lateral) : -(anim.cutDir || 1);
+  }
+  pose.brake=brake;
+  // The second, shorter step takes the remaining load after a sprint.
+  const step=brake ? (brake>.5 ? pose.lead : -pose.lead) : cutting ? pose.lead : 0;
+  if(step!==pose.step){
+    pose.anchored=false;
+    pose.step=step;
+  }
+  pose.shuffle=defending && speed<4.1;
+  pose.screen=active && !char.hasBall && speed<1.5 && (char.aiScreen || char.plantedScreen || role==="screen");
+  // Keep the same arm extended for a cut even after the torso turns to face it.
+  const lastSignal=role===pose.role ? pose.signal : 0;
+  pose.signal=0;
+  pose.age=role===pose.role ? pose.age+dt : 0;
+  pose.role=role;
+  if(active && !defending && !char.hasBall && ballState==="dribble" && role && !pose.screen){
+    if(["cut","backdoor","roll","short_roll"].includes(role) && pose.age<.46){
+      const dest=char.aiBrain.target,p=char.group.position;
+      const direction=(dest.x-p.x)*Math.cos(char.angle)-(dest.z-p.z)*Math.sin(char.angle);
+      pose.signal=lastSignal || (direction<0 ? -1 : 1);
+    }else if(speed<1.5 && ["space","pop","outlet","fill","short_roll","dump_off"].includes(role)){
+      const defender=getNearestOpponent(char);
+      if(defender && flatDistance(defender.group.position,char.group.position)>2.35) pose.signal=2;
+    }
+  }
+  if(!char.playerModel) poseGeneratedPlayer(char,pose);
+}
+
+function courtFootTarget(char,pose,sign){
+  const moving=THREE.MathUtils.clamp(char.velocity.length()/3,0,1);
+  const phase=pose.brake ? (1-pose.brake)*Math.PI*2 : char.anim.shuffleCycle;
+  const lift=pose.screen ? 0 : (pose.brake ? Math.abs(Math.sin(phase)) : Math.max(0,-sign*Math.sin(phase)))*moving;
+  const width=char.profile.width;
+  const x=sign*(pose.screen ? .38 : .32)*width;
+  const z=sign*(.085*(char.anim.cutoffLean || 0)+Math.sin(phase)*.09*moving);
+  const target=pose.target.set(x,0,z);
+  char.group.localToWorld(target);
+  // Never drag a foot through a contact correction or a possession reset.
+  if(pose.step===sign){
+    if(!pose.anchored) { pose.anchor.copy(target);pose.anchored=true; }
+    if(flatDistance(target,pose.anchor)<.28*width) target.copy(pose.anchor);
+    else pose.anchored=false;
+  }
+  target.y=(char.playerModel ? .165*char.profile.height : .09)+(pose.step===sign ? 0 : lift*.085);
+  return target;
+}
+
+function poseGeneratedPlayer(char,pose){
+  const w=char.profile.width,h=char.profile.height;
+  for(const sign of [-1,1]){
+    const side=sign<0 ? "left" : "right";
+    const shoe=char[side+"Shoe"],knee=char[side+"Knee"],calf=char[side+"Calf"];
+    if(pose.step || pose.shuffle || pose.screen){
+      shoe.position.copy(char.group.worldToLocal(courtFootTarget(char,pose,sign)));
+      shoe.position.z+=.13*w;
+      shoe.rotation.set(0,sign*.17,0);
+      knee.position.set(sign*.25*w,.46*h,.13+shoe.position.z*.32);
+      calf.position.lerpVectors(knee.position,shoe.position,.5);
+      calf.position.z-=.07*w;
+      calf.rotation.set((knee.position.z-shoe.position.z+.13*w)*2,0,(shoe.position.x-knee.position.x)*2);
+    }else{
+      knee.position.set(sign*.18*w,.41*h,.02);
+      calf.position.set(sign*.19*w,.29*h,.02);calf.rotation.set(0,0,0);
+    }
+    if(pose.brake || pose.shuffle || pose.signal){
+      const high=pose.brake && sign===pose.lead,show=pose.signal===2 || pose.signal===sign;
+      const upper=char[side+"Arm"],fore=char[side+"Forearm"],hand=char[side+"Hand"];
+      const reach=high ? .41 : show ? .31 : .83;
+      hand.position.set(sign*reach*w,(high ? 2.16 : show ? 1.53 : 1.06)*h,show ? .64 : .27);
+      fore.position.lerpVectors(upper.position,hand.position,.72);
+      upper.position.lerp(hand.position,.24);
+      upper.rotation.set(high ? -2.7 : show ? -1.5 : -.43,0,sign*(show ? .12 : .6));
+      fore.rotation.copy(upper.rotation);
+    }
+  }
+}
+
 function animateDefensiveStance(char,dt){
   const stance = char.anim.defenseStanceBlend || 0;
-  const shuffle = char.anim.shuffleCycle || 0;
   const cutoffLean = char.anim.cutoffLean || 0;
   char.group.position.y = Math.max(0,char.group.position.y - dt*(.18 + stance*.16));
   char.group.scale.y = Math.max(.9,1 - stance*.06);
@@ -918,13 +1029,6 @@ function animateDefensiveStance(char,dt){
   char.leftLeg.rotation.z = -.16 - stance*0.1; char.rightLeg.rotation.z = .16 + stance*0.1;
   char.leftLeg.rotation.x += stance*0.12;
   char.rightLeg.rotation.x += stance*0.12;
-  char.leftShoe.position.x = (char.leftShoe.userData.base?.x || char.leftShoe.position.x) - stance*0.02;
-  char.rightShoe.position.x = (char.rightShoe.userData.base?.x || char.rightShoe.position.x) + stance*0.02;
-  if(stance > .08){
-    const slide = Math.sin(shuffle) * 0.08 * char.profile.width;
-    char.leftShoe.position.z += slide;
-    char.rightShoe.position.z -= slide;
-  }
   if(shadeDir){
     char.leftArm.rotation.z = -0.5 - shadeDir*0.08;
     char.rightArm.rotation.z = 0.5 - shadeDir*0.08;
@@ -945,6 +1049,8 @@ function animateRunCycle(char,dt){
   const legWave = specialActive ? 0 : stepWave;
   const leftBase = char.leftShoe.userData.base || (char.leftShoe.userData.base = char.leftShoe.position.clone());
   const rightBase = char.rightShoe.userData.base || (char.rightShoe.userData.base = char.rightShoe.position.clone());
+  char.leftShoe.position.x=leftBase.x;char.rightShoe.position.x=rightBase.x;
+  char.leftShoe.rotation.y=char.rightShoe.rotation.y=0;
 
   const walkStride = 0.16 + walkBlend * 0.17;
   const sprintStride = sprintBlend * (0.29 + strideStrength*0.13);

@@ -1,10 +1,7 @@
 function updateBall(dt){
   if(ballState==="pass"){
     updatePassBall(dt);
-    if(ballShadow){
-      ballShadow.position.set(ball.position.x,.012,ball.position.z);
-      ballShadow.material.opacity=.32;
-    }
+    updateBallShadow(dt);
     lastBallVisualPos.copy(ball.position);
     return;
   }
@@ -54,6 +51,10 @@ function updateBall(dt){
       const eased = smoothstep(THREE.MathUtils.clamp(crossover.progress, 0, 1));
       sideValue = THREE.MathUtils.lerp(crossover.from, crossover.to, eased);
       diagonalPush = Math.sin(eased * Math.PI) * 0.62;
+      if(crossover.cut&&crossover.progress>=.55&&owner.velocity.dot(crossover.cut)>1.4){
+        triggerAnkleBreaker(getNearestOpponent(owner),owner,crossover.cut);
+        crossover.cut=null;
+      }
 
       if(crossover.progress >= 1){
         ballSideValue = crossover.to;
@@ -227,7 +228,7 @@ function updateBall(dt){
 
   const moveDelta = ball.position.clone().sub(lastBallVisualPos);
   const moveLen = moveDelta.length();
-  if(Number.isFinite(moveLen) && moveLen > 0.0001){
+  if(ballState!=="shot"&&Number.isFinite(moveLen) && moveLen > 0.0001){
     const rollAmount = moveLen / BALL_RADIUS;
     ball.rotation.x += THREE.MathUtils.clamp(moveDelta.z / BALL_RADIUS, -0.38, 0.38) * (1.25 + rollAmount * 0.24);
     ball.rotation.z -= THREE.MathUtils.clamp(moveDelta.x / BALL_RADIUS, -0.38, 0.38) * (1.25 + rollAmount * 0.24);
@@ -242,7 +243,11 @@ function updateBall(dt){
   }
   lastBallVisualPos.copy(ball.position);
 
-    // Strong visible ground shadow for judging ball height/distance.
+  updateBallShadow(dt);
+  ball.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 12);
+}
+
+function updateBallShadow(dt){
   if(ballShadow){
     ballShadow.position.set(ball.position.x, 0.012, ball.position.z);
 
@@ -254,7 +259,6 @@ function updateBall(dt){
     ballShadow.material.opacity = THREE.MathUtils.lerp(ballShadow.material.opacity, targetOpacity, dt * 8);
   }
 
-  ball.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 12);
 }
 
 function resolveBackboardBallCollision(dt){
@@ -298,7 +302,7 @@ function resolveBackboardBallCollision(dt){
   triggerBackboardImpact(0.035,0.16);
   updatePredictedReboundPoint(true);
   spawnParticle(ball.position,0x88d7ff);
-  playRimSound();
+  playRimSound("board");
 }
 
 function triggerBackboardImpact(strength = 0.035,duration = 0.16){
@@ -322,6 +326,7 @@ function keepBallInBounds(){
     ball.position.z=THREE.MathUtils.clamp(ball.position.z,minZ,maxZ);
     ballVelocity.set(0,0,0);
     ballSpin.multiplyScalar(.2);
+    if(hasShotThisPossession) finishShotRead("Missed");
     ballState="dead";
     updateLEDBoards("OUT OF BOUNDS");
     scheduleDeadPossession(nextOwner,420);

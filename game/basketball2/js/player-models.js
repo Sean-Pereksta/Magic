@@ -503,7 +503,9 @@ function chooseBasketballPlayerAnimation(char){
   const liveBall=typeof ballState!=="undefined" && ["dribble","pass","layup","dunk"].includes(ballState);
   const defending=liveBall && typeof teamOf==="function" && typeof possession!=="undefined" && teamOf(possession)!==char.teamId;
   if(defending){
-    if(speed>4.1 && ["closeout","recover","recovery","switch"].includes(role)) return {name:"run",mode:role==="closeout" ? "closeout" : "recover",speed:speed/3.8};
+    if(char.closeoutBrake>0 && char.playerModel?.actions.has("stop"))
+      return {name:"stop",mode:"brake",phase:.15+.7*(1-char.closeoutBrake/.2)};
+    if(speed>4.1) return {name:"run",mode:role==="closeout" ? "closeout" : "recover",speed:speed/3.8};
     return {name:"defensive_shuffle",speed:Math.max(.18,speed/3.5)};
   }
   if(speed>.15 && !char.hasBall && ["cut","roll","backdoor"].includes(role)) return {name:speed>4.7 ? "sprint" : "run",mode:role,speed:Math.max(.14,speed/(speed>4.7 ? 6.5 : 3.8))};
@@ -544,7 +546,7 @@ function updatePlayerModel(char,dt){
     // an additive pose on the existing rig, with no movement lock or new clip.
     for(const gameSide of ["left","right"]){
       const sign=gameSide==="left" ? -1 : 1,side=state.sideBones[gameSide],thigh=state.bones.get(`thigh_${side}`);
-      if(thigh) thigh.rotation.z+=sign*-.12;
+      if(thigh) thigh.rotation.z+=sign*.12;
       const boxOut=state.mode==="box_out";
       const target=new THREE.Vector3(sign*(boxOut ? .46 : .14)*(char.profile?.width || 1),(boxOut ? 1.28 : 1.12)*(char.profile?.height || 1),boxOut ? .05 : .19);
       solveBasketballArmIK(state,side,char.group.localToWorld(target));
@@ -571,7 +573,52 @@ function updatePlayerModel(char,dt){
       solveBasketballArmIK(state,side,target);
     }
   }
+  const pose=char.anim?.courtPose;
+  if(pose && !["dunk","layup","jump_shot","pass","crossover"].includes(animation.name) &&
+      (pose.step || pose.shuffle || pose.screen || pose.signal)){
+    for(const sign of [-1,1]){
+      const side=state.sideBones[sign<0 ? "left" : "right"];
+      if(pose.step || pose.shuffle || pose.screen)
+        plantBasketballFoot(state,side,sign,courtFootTarget(char,pose,sign));
+      // Preserve the actual contest and catch poses. Those hands participate
+      // in the block and ball attachment tests.
+      if(state.mode==="block" || animation.name==="catch" || pose.screen) continue;
+      const arm=state.bones.get("upper_arm_"+side),forearm=state.bones.get("forearm_"+side);
+      if(!arm || !forearm) continue;
+      if(pose.brake && pose.lead===sign){
+        arm.rotation.set(-2.08,0,sign*.18);forearm.rotation.set(-.6,0,0);
+      }else if(pose.shuffle){
+        arm.rotation.set(-.15,0,sign*.57);forearm.rotation.set(-.7,0,sign*.12);
+      }else if(pose.signal===2 || pose.signal===sign){
+        arm.rotation.set(-1.06,0,-sign*.22);forearm.rotation.set(-1.12,0,-sign*.12);
+      }
+    }
+  }
   state.group.updateMatrixWorld(true);
+}
+
+// Solve in hip space so body proportions and the authored side mapping
+// survive both LODs. The knee bends toward +Z, the player's local front.
+function plantBasketballFoot(state,side,sign,target){
+  const thigh=state.bones.get("thigh_"+side),shin=state.bones.get("shin_"+side),foot=state.bones.get("foot_"+side);
+  if(!thigh || !shin || !foot) return;
+  const a=shin.position.length(),b=foot.position.length();
+  if(a<.01 || b<.01) return;
+  const scratch=state.legScratch ||= {knee:new THREE.Vector3(),axis:new THREE.Vector3(),inv:new THREE.Quaternion()};
+  const {knee,axis,inv}=scratch;
+  thigh.parent.worldToLocal(target).sub(thigh.position);
+  const distance=THREE.MathUtils.clamp(target.length(),Math.abs(a-b)+.001,a+b-.001);
+  const along=(a*a-b*b+distance*distance)/(2*distance);
+  target.normalize();
+  knee.set(sign*.16,0,1);
+  knee.addScaledVector(target,-knee.dot(target)).setLength(Math.sqrt(Math.max(0,a*a-along*along)));
+  knee.addScaledVector(target,along);
+  target.multiplyScalar(distance).sub(knee);
+  thigh.quaternion.setFromUnitVectors(axis.copy(shin.position).normalize(),knee.normalize());
+  target.applyQuaternion(inv.copy(thigh.quaternion).invert());
+  shin.quaternion.setFromUnitVectors(axis.copy(foot.position).normalize(),target.normalize());
+  foot.quaternion.copy(thigh.parent.quaternion).multiply(thigh.quaternion).multiply(shin.quaternion).invert();
+  foot.rotateY(sign*.16);
 }
 
 function solveBasketballArmIK(state,side,target){

@@ -920,3 +920,48 @@ body:has(#menu[style*="flex"]){touch-action:pan-y;}
   .custom-roster-slot{grid-template-columns:1fr;gap:7px;}.custom-roster-slot-top{grid-column:1;}.custom-roster-chosen-name{font-size:14px;}
   #menu .custom-roster-browse{width:100%;}.custom-roster-picker{padding:10px;}.custom-roster-picker h3{font-size:16px;}
 }
+
+#menu #readChallengeBtn:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:8px 18px;flex-wrap:wrap;
+  width:100%;padding:13px 16px;margin-top:10px;border:1px solid #659ab9;
+  border-radius:9px;background:#11283d;color:#fff;cursor:pointer;font-size:15px;
+}
+#menu #readChallengeBtn:not([hidden]):hover{background:#1a3c58}
+#readChallengeBtn span{font-size:13px;color:#b5d7f2}
+#readChallenge:not([hidden]){
+  position:fixed;z-index:14;left:16px;top:16px;display:grid;gap:4px;
+  max-width:min(300px,calc(50vw - 342px));border-left:3px solid #ffd65c;
+  padding:10px 14px;background:#081422ed;color:#fff;border-radius:4px;
+  font-size:14px;line-height:1.32;pointer-events:none;
+}
+#readChallenge strong{color:#ffde83;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+@media(max-width:1050px){
+  #readChallenge:not([hidden]){top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:50%;transform:translateX(-50%);
+    width:calc(100vw - 290px);min-width:150px;max-width:300px;font-size:12px;padding:8px}
+}
+@media(max-width:540px){
+  #readChallenge:not([hidden]){top:108px;bottom:auto;width:85%;max-width:320px}
+}
+
+.quick-pads{grid-column:1/-1;min-width:0;border:1px solid #38536d;border-radius:12px;background:#0e1e30;padding:14px;}
+.quick-pads-head,.quick-pads-head>div,.quick-pads-slots>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.quick-pads-head>strong{font-size:15px}
+.quick-pads-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;}
+.quick-pads-slots>div{border-left:3px solid #69cdfa;background:#172c42;border-radius:5px;padding:10px 12px;}
+#localSetupOptions:has(#localTeamModeSelect option[value="competitive"]:checked) .quick-pads-slots>div+div{border-color:#ff937c}
+.quick-pads-slots span{flex:1;min-width:110px;display:grid;gap:4px;font-size:14px}
+.quick-pads-slots small,#quickPadHint{color:#c6d7e7;line-height:1.45;font-size:12px;overflow-wrap:anywhere;margin:0}
+#menu .quick-pads button{min-height:40px;border:1px solid #567490;color:#f1f7ff;background:#203851;border-radius:7px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;}
+#menu .quick-pads #pairGamepads:enabled{background:#9ae5eb;color:#102b3c}
+#menu .quick-pads button:disabled{color:#9caec2;background:#18283b;cursor:default}
+#menu .quick-pads button:enabled:hover{border-color:white}
+@media(max-width:700px){
+  .quick-pads-slots{grid-template-columns:minmax(0,1fr)}
+  #menu .quick-pads button{min-height:44px}
+  .quick-pads-head>div{justify-content:flex-start}
+}
+
+.court-key{display:flex;align-items:center;gap:14px;flex-wrap:wrap;align-self:end;min-height:44px;color:#c6d7e7;font-size:13px}
+.court-key b{display:flex;gap:6px;align-items:center;color:#00e5ff}
+.court-key b+b{color:#ffcf43}
+.court-key b:before{content:"";width:12px;height:12px;border-radius:50%;border:3px solid currentColor}

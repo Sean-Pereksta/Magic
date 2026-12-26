@@ -179,12 +179,15 @@
       visual.net.position.copy(rim.position);
       visual.net.quaternion.copy(rim.quaternion).multiply(visual.inverseRimRest);
       const life=netWobbleTimer>0?netWobbleTimer/(.28+Math.max(netWobbleStrength,.2)*.32):0;
-      const amplitude=.065*netWobbleStrength*life,time=performance.now()*.02;
-      // Pivoting at the rim keeps the top attached without per-vertex updates
-      // or a second net simulation; the original contact timers remain authoritative.
-      visual.net.rotateX(Math.cos(time*1.15)*amplitude*.6);
-      visual.net.rotateZ(Math.sin(time)*amplitude);
-      visual.net.scale.y=1+amplitude*.3;
+      // Stretch down with the ball, then swing back across the same axis.
+      // Gravity pulls through the pivot, so a dead-center drop barely sways.
+      const impulse=netWobbleStrength*life,phase=(1-life)*Math.PI;
+      const sway=impulse*.21*Math.sin(phase*2.5);
+      const dx=THREE.MathUtils.clamp(netContactPoint.x-HOOP_POS.x,-.4,.4);
+      const dz=THREE.MathUtils.clamp(netContactPoint.z-HOOP_POS.z,-.4,.4);
+      visual.net.rotateX(-sway*(netImpactDirection.z+dz));
+      visual.net.rotateZ(sway*(netImpactDirection.x+dx));
+      visual.net.scale.y=1+impulse*(.025+Math.max(0,Math.sin(phase*2))*Math.max(0,-netImpactDirection.y)*.12);
     }
     return result;
   };

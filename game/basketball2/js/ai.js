@@ -206,6 +206,11 @@ function aiGetTeamPlan(handler){
       if(aiPlanAction(plan)==="give_go") aiAdvancePlay(plan,"cut");
       if(aiPlanAction(plan)==="post_up"&&handler.id===plan.chemistry.interiorId) aiAdvancePlay(plan,"post");
       if(aiPlanAction(plan)==="drive_kick") aiAdvancePlay(plan,"rotate");
+      // A catch ends the two-player action. Never send a new screener to
+      // the old spot, or repurpose the passer as the previous roller.
+      if(aiPlanAction(plan)==="pick_roll"||aiPlanAction(plan)==="pick_pop"){
+        plan.pick=null;plan.screenTarget=null;plan.actorId=null;aiAdvancePlay(plan,"reset");
+      }
       if(plan.actorId===handler.id){plan.actorId=null;plan.screenTarget=null;}
     }
     plan.handlerId=handler.id;
@@ -227,10 +232,12 @@ function aiGetTeamPlan(handler){
     const actor=ordered.reduce((best,player)=>preference(player)>preference(best)?player:best,ordered[0]);
     plan.actorId=actor.id;plan.actorSide=actor.group.position.x<0?-1:1;
   }
-  if((aiPlanAction(plan)==="pick_roll"||aiPlanAction(plan)==="pick_pop")&&!plan.screenTarget){
+  if((aiPlanAction(plan)==="pick_roll"||aiPlanAction(plan)==="pick_pop")&&plan.phase!=="reset"&&
+    (!plan.screenTarget||plan.pick?.actorId!==plan.actorId)){
     const defender=getNearestOpponent(handler);
     const toRim=HOOP_POS.clone().sub(handler.group.position).setY(0).normalize();
     const actor=getPlayerById(plan.actorId);
+    plan.pick={actorId:actor.id,guardId:defender?.id,origin:handler.group.position.clone(),toward:toRim};
     const sidePosition=actor.group.position.clone().sub(handler.group.position);
     plan.screenSide=sidePosition.x*toRim.z-sidePosition.z*toRim.x>=0?1:-1;
     plan.screenTarget=(defender?defender.group.position:handler.group.position).clone();
@@ -295,9 +302,20 @@ function updateAITactics(handler,dt,frozen){
         else if(plan.phase==="fill"&&plan.phaseAge>1.2){plan.cycle++;plan.actorId=null;aiAdvancePlay(plan,"setup");}
       }else if(action==="pick_roll"||action==="pick_pop"){
         const screener=getPlayerById(plan.actorId);
-        const ready=screener&&flatDistance(screener.group.position,plan.screenTarget)<.85;
+        const ready=screener&&plan.screenTarget&&flatDistance(screener.group.position,plan.screenTarget)<.85;
         if(plan.phase==="setup"&&ready&&plan.phaseAge>.4) aiAdvancePlay(plan,"screen");
-        else if(plan.phase==="screen"&&plan.phaseAge>1.05) aiAdvancePlay(plan,action==="pick_pop"?"pop":"roll");
+        else if(plan.phase==="screen"){
+          // Read only a real plant. A hurried pass or a late screener keeps
+          // the ordinary playbook timings and never creates a phantom trap.
+          const pick=plan.pick;
+          if(screener?.aiScreen&&pick) pick.planted=true;
+          if(!passer&&pick?.planted&&plan.phaseAge>=(pick.nextRead??.28)){
+            pick.nextRead=plan.phaseAge+.24;
+            const read=aiReadScreenCoverage(offense,screener,plan,aiSettings());
+            if(read&&(read.kind!=="drop"||plan.phaseAge>.6)) aiSetScreenCounter(offense,plan,read,aiSettings());
+          }
+          if(plan.phase==="screen"&&plan.phaseAge>1.05) aiAdvancePlay(plan,action==="pick_pop"?"pop":"roll");
+        }
         else if((plan.phase==="roll"||plan.phase==="pop")&&plan.phaseAge>1.75) aiAdvancePlay(plan,"reset");
         else if(plan.phase==="reset"&&plan.phaseAge>.85){plan.cycle++;plan.actorId=null;plan.screenTarget=null;aiAdvancePlay(plan,"setup");}
       }else if(action==="drive_kick"){
@@ -409,6 +427,7 @@ function updateTeamAI(dt,options={}){
   const settings=aiSettings();
   const handler=getBallHandler();
   const frozen=options.countdown||possessionFrozen;
+  if(typeof aiUpdatePassDefense==="function") aiUpdatePassDefense(handler,settings,frozen);
   updateAITactics(handler,dt,frozen);
   for(const char of roster){
     if(aiIsHuman(char)) { char.aiScreen=false; continue; }
@@ -474,23 +493,21 @@ function decideTeamPlayer(char,brain,handler,settings,frozen){
     return;
   }
   if(ballState==="pass"&&passFlight){
-    if(passFlight.targetId===char.id){
+    const passer=getPlayerById(passFlight.passerId);
+    if(passer?.teamId===char.teamId&&passFlight.targetId===char.id){
       brain.role="receive";
       // Keep the planned cut, but stop overrunning a pass once it is nearby.
       if(flatDistance(char.group.position,ball.position)<2.2) brain.target.copy(ball.position).setY(0);
       brain.sprint=flatDistance(char.group.position,ball.position)>3;
       return;
     }
-    const passer=getPlayerById(passFlight.passerId);
     if(passer?.teamId!==char.teamId){
-      const receiver=getPlayerById(passFlight.targetId);
+      if(typeof aiDefendPass==="function") return aiDefendPass(char,brain,settings);
+      // Individual fallback for builds without the shared coverage module.
       const reach=flatDistance(char.group.position,ball.position);
-      const interceptor=aiRoster().filter(player=>player.teamId===char.teamId).reduce((best,player)=>{
-        const distance=flatDistance(player.group.position,ball.position);
-        const value=distance-(aiAssignedOpponent(player)===receiver ? .45 : 0);
-        return !best||value<best.value?{player,value}:best;
-      },null)?.player;
-      if(receiver&&reach<3.6&&interceptor===char){
+      const interceptor=aiRoster().filter(player=>player.teamId===char.teamId&&!aiIsHuman(player))
+        .sort((a,b)=>flatDistance(a.group.position,ball.position)-flatDistance(b.group.position,ball.position))[0];
+      if(reach<3.6&&interceptor===char){
         brain.role="intercept";
         brain.target.copy(ball.position).addScaledVector(ballVelocity,.16).setY(0);
         brain.sprint=reach>1.5;
@@ -518,6 +535,7 @@ function moveAIPlayer(char,brain,dt){
   input.moveY=0;
   input.protect=brain.protect;
   input.sprint=brain.sprint&&char.stamina>.32&&char.sprint>.2&&distance>1.2;
+  input.targetDistance=distance;
   updateModernPlayerControl(char,input,dt);
 }
 
@@ -576,7 +594,12 @@ function aiPassingPurpose(char,teammate,pass,shot,lane,plan,settings){
   let reason=null,bonus=0;
   // Each reason describes an observable advantage, not elapsed possession age.
   if(pass.rimFeed&&(pass.finishOpen||pass.finishFavorable)&&pass.value>shotValue-.04){reason=pass.finishFavorable?"mismatch":"rim_feed";bonus=.1;}
-  else if(tendencies.post>.45&&shot.distance<5.5&&pressure>=2&&pass.catchSpace>2.25&&
+  else if(role==="short_roll"&&pressure>=2&&pass.catchSpace>1.75&&pass.value>shotValue+.02){
+    reason="short_roll";bonus=.08;
+  }else if(aiRecentCatch(char)&&last?.to===char.id&&last.from!==teammate.id&&pass.catchSpace>2.5&&
+    pass.catchQuality>.7&&pass.catchValue>Math.max(shotValue,driveValue)+.075){
+    reason="extra_pass";bonus=.05;
+  }else if(tendencies.post>.45&&shot.distance<5.5&&pressure>=2&&pass.catchSpace>2.25&&
     pass.catchValue>shotValue+.015){reason="inside_out";bonus=.09;}
   else if(pass.points===3&&pass.catchSpace>2.5&&pass.catchQuality>.73&&
     aiPlayerTendencies(teammate).perimeter>.45&&pass.catchValue>shotValue+.025){reason="shooter_window";bonus=.045;}
@@ -621,10 +644,11 @@ function decideAIHandler(char,brain,settings){
   const toRim=HOOP_POS.clone().sub(position).setY(0).normalize();
   const committed=brain.driveUntil>teamAITime||char.velocity.dot(toRim)>2.2;
   const driveValue=aiDriveOpportunity(char,lane,distance);
+  const counter=(action==="pick_roll"||action==="pick_pop")&&["roll","pop"].includes(plan.phase)?plan.pick?.counter:null;
   const driveBias=(identity.type==="slasher"?.055:identity.type==="sharpshooter"?-.045:0)+tendencies.drive*.055-tendencies.perimeter*.045;
   const waitingForScreen=(action==="pick_roll"||action==="pick_pop")&&plan.phase==="setup"&&plan.screenTarget&&space<3;
   const drivePreferred=lane.drive&&distance>2.5&&!waitingForScreen&&
-    (committed||driveValue+driveBias>shotValue+.025||!read.inRange);
+    (committed||driveValue+driveBias+(counter?.slower ? .1 : 0)>shotValue+.025||!read.inRange);
   const clearRun=lane.direct&&lane.openness>.82&&lane.finishSpace>2.65&&!lane.blocked;
   // A running finish retains its approach; a jumper first settles its feet.
   if(shotCharging&&chargingPlayer===char){
@@ -661,7 +685,7 @@ function decideAIHandler(char,brain,settings){
   }
   const settledQuality=read.settledQuality??quality;
   const settledValue=shotValue+settledQuality-quality;
-  const cleanSettle=plan.age>1.4&&space>2.05&&settledQuality>THREE.MathUtils.lerp(.66,.76,settings.shotDiscipline);
+  const cleanSettle=(plan.age>1.4||counter?.kind==="drop")&&space>2.05&&settledQuality>THREE.MathUtils.lerp(.66,.76,settings.shotDiscipline);
   const developedSettle=plan.age>6.5&&space>1.45&&(read.pressure??0)<.46&&settledQuality>.58;
   const betterDrive=clearRun&&lane.drive&&driveValue+driveBias>settledValue+.05;
   if(ready&&!read.closeFinish&&read.inRange&&(cleanSettle||developedSettle)&&!betterDrive&&
@@ -675,7 +699,8 @@ function decideAIHandler(char,brain,settings){
     return;
   }
   const quickCatch=identity.type==="playmaker"||identity.type==="sharpshooter";
-  const patient=brain.possessionAge>(settings.quickReadTime??.4)*(quickCatch?.8:1);
+  const swing=bestPurpose?.reason==="extra_pass"||bestPurpose?.reason==="short_roll";
+  const patient=brain.possessionAge>(settings.quickReadTime??.4)*(swing ? .7-tendencies.creation*.2 : quickCatch ? .8 : 1);
   const lateRisk=plan.age>16&&distance<8.2&&space>.95&&quality>.1;
   const forced=(brain.possessionAge>7||plan.age>10)&&space>.85&&quality>.3||lateRisk;
   // A completed catch does not give a stalled team a fresh possession budget.
@@ -687,7 +712,7 @@ function decideAIHandler(char,brain,settings){
     if(char.velocity.length()<1.6) beginAIShot(char,brain);
     return;
   }
-  const smartPass=receiver&&patient&&bestPurpose;
+  const smartPass=receiver&&patient&&bestPurpose&&!(read.closeFinish&&(read.finishOpen||read.finishFavorable));
   if(smartPass&&brain.actionCooldown<=0){
     brain.passTargetId=receiver.id;
     brain.passUntil=teamAITime+.8;
@@ -987,6 +1012,7 @@ function decideAIOffBall(char,brain,handler,settings){
       }
     }
   }else if(action==="pick_roll"||action==="pick_pop"){
+    if(aiRunScreenCounter(char,brain,handler,plan,settings)) return;
     if(char.id===plan.actorId){
       if(plan.phase==="setup"||plan.phase==="screen"){
         brain.role=plan.phase==="screen"?"screen":"screen_setup";brain.roleUntil=teamAITime+.6;

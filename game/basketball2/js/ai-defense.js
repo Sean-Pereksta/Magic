@@ -63,8 +63,9 @@ function aiDefenseResolveAssignments(defense,teamId,previous,plan){
 }
 function aiDefenseAssignment(char){
   const plan=aiDefensePlans[char.teamId];
-  if(!plan?.coverage||plan.coverage.handlerId!==getBallHandler()?.id) return null;
-  const id=plan.coverage.assignments[char.id];
+  const flight=ballState==='pass'&&plan?.flight;
+  if(!flight&&(!plan?.coverage||plan.coverage.handlerId!==getBallHandler()?.id)) return null;
+  const id=(flight||plan.coverage).assignments[char.id];
   const assigned=id?getPlayerById(id):null;
   if(assigned&&char.aiBrain) char.aiBrain.assignedId=assigned.id;
   return assigned;
@@ -259,6 +260,149 @@ function aiDefenseSeparation(target,other,minDistance,side=1){
   target.copy(other).addScaledVector(delta,minDistance);
   return target;
 }
+// Read the flight from the visible ball and the runners crossing its path.
+// A closer cutter can fool this read. The passer's intended target, endpoint
+// and the ball solver's future catch time are deliberately unavailable here.
+function aiReadPassLane(observer,passer,settings){
+  const speed=Math.hypot(ballVelocity.x,ballVelocity.z);
+  if(speed<1) return null;
+  const direction=ballVelocity.clone().setY(0).normalize();
+  let best=null;
+  for(const runner of getTeammates(passer)){
+    const offset=runner.group.position.clone().sub(ball.position).setY(0);
+    const horizon=THREE.MathUtils.clamp(offset.dot(direction)/speed,0,aiCoordLookAhead(settings));
+    const position=aiCoordRead(observer,runner,settings,horizon);
+    const distance=position.clone().sub(ball.position).dot(direction);
+    if(distance<0) continue;
+    const miss=flatDistance(position,ball.position.clone().addScaledVector(direction,distance));
+    const score=miss+distance*.06;
+    if(miss>2.1||best&&(score>best.score||score===best.score&&runner.id>best.id)) continue;
+    best={id:runner.id,position,score,time:distance/speed};
+  }
+  return best;
+}
+
+// Estimate a race, never warp to its result. A tired player, a reversal or
+// a body already occupying the lane can make the closer defender slower.
+function aiDefenseArrival(player,target,reach=0){
+  const from=player.group.position,direction=target.clone().sub(from).setY(0);
+  const distance=direction.length()-reach;
+  if(distance<=0) return 0;
+  direction.normalize();
+  const sprint=player.stamina>.32&&player.sprint>.2&&distance>1.6;
+  const tuning=getGameplayTuning();
+  const speed=(sprint?7.05*THREE.MathUtils.lerp(1,player.profile.sprint,.76)*tuning.sprintSpeed:4.05*tuning.lateralSpeed)*
+    THREE.MathUtils.lerp(1,player.profile.speed,.76)*(player.stamina<.2?.82:1);
+  const momentum=THREE.MathUtils.clamp(player.velocity.dot(direction)/speed,-1,1);
+  const turn=(1-getForward(player.angle).dot(direction))*.04;
+  const blocked=aiRoster().some(other=>other!==player&&
+    flatDistance(other.group.position,target)>.95&&
+    aiCoordDistanceToLane(other.group.position,from,target)<.85);
+  return distance/speed+.15*(1-momentum)+turn+(blocked?.24:0);
+}
+
+function aiPlanPassDefense(plan,defense,passer,settings){
+  const coordinated=aiUseTeamDefense(settings);
+  const assignments=aiDefenseResolveAssignments(defense,plan.teamId,plan.coverage,plan);
+  const bots=defense.filter(player=>!aiIsHuman(player)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const flight={passerId:passer.id,assignments,humans:defense.filter(aiIsHuman).map(p=>p.id)};
+  // Individual defenders still read a long pass. Only the coordinated
+  // levels can trade matchups or leave a mark to jump another lane.
+  if(!bots.length) return flight;
+  const catchRead=aiReadPassLane(bots[0],passer,settings);
+  if(!catchRead) return flight;
+  flight.receiverId=catchRead.id;
+  const original=bots.find(player=>assignments[player.id]===catchRead.id);
+  // Exchange a pair together only when both routes are safe. Keep human
+  // matchups and any recent screen exchange intact.
+  if(coordinated&&original&&defense.length===3&&settings.defensiveIQ>=.82&&teamAITime>(plan.coverage?.switchUntil||0)){
+    const destination=catchRead.position;
+    const current=aiDefenseArrival(original,destination,1);
+    let swap=null,bestGain=.18;
+    for(const candidate of bots){
+      if(candidate===original) continue;
+      const mark=getPlayerById(assignments[candidate.id]);
+      if(!mark) continue;
+      const saved=current-aiDefenseArrival(candidate,destination,1);
+      const cost=aiDefenseArrival(original,mark.group.position,1)-aiDefenseArrival(candidate,mark.group.position,1);
+      const gain=saved-Math.max(0,cost);
+      if(gain<=bestGain||cost>.08&&flatDistance(mark.group.position,HOOP_POS)<3.8) continue;
+      bestGain=gain;swap=candidate;
+    }
+    if(swap){
+      assignments[original.id]=assignments[swap.id];
+      assignments[swap.id]=catchRead.id;
+      flight.switchUntil=teamAITime+.9;
+    }
+  }
+  // Reserve one reachable point before the catch. Never pull an unrelated
+  // rim defender out for a gamble. The pass solver alone awards possession.
+  const horizon=Math.min(.34,catchRead.time-.045);
+  for(let t=.05;t<=horizon;t+=.04){
+    const point=ball.position.clone().addScaledVector(ballVelocity,t);
+    for(const defender of bots){
+      const mark=getPlayerById(assignments[defender.id]);
+      if(!mark||!defender.onGround||defender.stumbledTimer>0||defender.reachRecovery>0) continue;
+      if(!coordinated&&mark.id!==catchRead.id) continue;
+      if(mark.id!==catchRead.id&&flatDistance(mark.group.position,HOOP_POS)<3.8) continue;
+      if(Math.abs(point.y-1.35*defender.profile.height)>.48) continue;
+      if(aiDefenseArrival(defender,point,.33)>t) continue;
+      flight.intercept={id:defender.id,point:point.setY(0),until:teamAITime+t};
+      return flight;
+    }
+  }
+  return flight;
+}
+
+// One snapshot per pass, before any bot takes a step. A short pass can be
+// caught before the defense reacts. Discard stale jobs even when possession
+// still names the old passer (e.g. a deflection to a loose ball).
+function aiUpdatePassDefense(handler,settings,frozen){
+  const passer=!frozen&&ballState==='pass'&&passFlight.active?getPlayerById(passFlight.passerId):null;
+  for(const plan of Object.values(aiDefensePlans)){
+    const flight=plan.flight;
+    if(!flight) continue;
+    const controlChanged=aiRoster().some(p=>p.teamId===plan.teamId&&flight.humans.includes(p.id)!==aiIsHuman(p));
+    if(passer?.id===flight.passerId&&!controlChanged) continue;
+    if(!controlChanged&&!frozen&&(ballState==='dribble'||passer)&&handler&&handler.teamId!==plan.teamId&&flight.switchUntil){
+      plan.coverage={...plan.coverage,assignments:flight.assignments,switchUntil:flight.switchUntil,until:0};
+    }
+    plan.flight=null;
+    for(const player of aiRoster()) if(player.teamId===plan.teamId&&!aiIsHuman(player)&&player.aiBrain)
+      player.aiBrain.thinkIn=0;
+  }
+  if(!passer||passFlight.elapsed<Math.max(.075,settings.reactionMin)) return;
+  const defense=getOpponents(passer);
+  if(!defense.length) return;
+  const teamId=defense[0].teamId;
+  const plan=aiDefensePlans[teamId]||(aiDefensePlans[teamId]={teamId,handlerId:passer.id,handlerAge:0,cooldownUntil:0,lastTime:-1});
+  if(plan.flight) return;
+  plan.flight=aiPlanPassDefense(plan,defense,passer,settings);
+  for(const player of defense) if(!aiIsHuman(player)&&player.aiBrain) player.aiBrain.thinkIn=0;
+}
+
+function aiDefendPass(char,brain,settings){
+  const flight=aiDefensePlans[char.teamId]?.flight;
+  if(!flight||flight.passerId!==passFlight.passerId) return;
+  const mark=getPlayerById(flight.assignments[char.id]);
+  if(!mark) return;
+  brain.assignedId=mark.id;
+  if(flight.intercept?.id===char.id&&teamAITime<flight.intercept.until){
+    brain.role='intercept';
+    brain.target.copy(flight.intercept.point);
+    brain.thinkIn=Math.min(brain.thinkIn,flight.intercept.until-teamAITime);
+  }else{
+    const position=aiDefenseRimRead(char,mark,settings);
+    const closeout=mark.id===flight.receiverId;
+    brain.role=closeout?'closeout':flatDistance(position,HOOP_POS)<3.6?'tag':'recover';
+    brain.target.copy(position).addScaledVector(HOOP_POS.clone().sub(position).setY(0).normalize(),closeout?.9:1.1);
+  }
+  keepInCourt(brain.target);
+  const travel=flatDistance(char.group.position,brain.target);
+  brain.defensiveRole=brain.role;
+  brain.sprint=travel>1.6;
+  brain.protect=brain.role!=='intercept'&&travel<1.35;
+}
 function aiDefensePlantedScreen(screener,plan,observe=false){
   if(screener.onGround===false) return false;
   if(screener.aiScreen||!aiIsHuman(screener)&&screener.aiBrain?.role==="screen"&&
@@ -407,6 +551,25 @@ function aiGetCoordinatedDefensePlan(teamId,handler,settings,dt=0){
     })[0] || null;
   }
   if(helper&&(danger&&(beaten||distance<5.4)||screenDrop||trap)) coverage.helperId=helper.id;
+  // Show the lane toward nearby help. Don't overplay a learned tendency
+  // or slide across the face of a handler who's already turned the corner.
+  if(helper&&!primaryRead.driving&&!charging&&!screen&&!trap&&!aiIsHuman(primary)&&distance>4.5){
+    const side=helper.group.position.x-primaryRead.position.x;
+    const depth=flatDistance(helper.group.position,HOOP_POS);
+    if(depth<distance-1&&Math.abs(side)>.8&&Math.abs(side)<4.5){
+      const centerX=primaryRead.position.x+primaryRead.toward.x*cushion;
+      primaryTarget.x=centerX+THREE.MathUtils.clamp(primaryTarget.x-centerX-Math.sign(side)*.18,-.48,.48);
+    }
+  }
+  // When the big steps up, the weak-side defender can take the diving
+  // roller. Don't ask a distant wing to cover two players or move a human.
+  const helpMark=coverage.helperId&&!trap?getPlayerById(assignments[coverage.helperId]):null;
+  const roll=helpMark&&beaten?aiDefenseRimRead(primary,helpMark,settings):null;
+  const lowMan=roll&&flatDistance(roll,HOOP_POS)<3.6&&remaining.find(player=>{
+    const own=getPlayerById(assignments[player.id]);
+    return player!==helper&&!aiIsHuman(player)&&own&&flatDistance(own.group.position,HOOP_POS)>4.2&&
+      flatDistance(player.group.position,roll)<3.4;
+  });
   for(const defender of remaining){
     const assigned=getPlayerById(assignments[defender.id]);
     if(!assigned) continue;
@@ -417,7 +580,10 @@ function aiGetCoordinatedDefensePlan(teamId,handler,settings,dt=0){
       role="double";
       const side=defender.group.position.x<handler.group.position.x?-1:1;
       target.copy(primaryRead.position).addScaledVector(primaryRead.toward,.15);target.x+=side*1.55;
-    }else if(receiverDistance<3.6){role="tag";}
+    }else if(defender===lowMan){
+      role="tag";
+      target.copy(roll).addScaledVector(HOOP_POS.clone().sub(roll).setY(0).normalize(),.75);
+    }else if(receiverDistance<3.6&&!(lowMan&&defender===helper)){role="tag";}
     else if(coverage.helperId===defender.id){
       role=screenDrop===defender?"drop":"rim_help";
       const threat=receiverDistance<5?0.3:0;
@@ -438,7 +604,7 @@ function aiGetCoordinatedDefensePlan(teamId,handler,settings,dt=0){
         if(helperMan&&helperMan!==assigned){target.lerp(helperMan.group.position,trap?.36:.22);role="pass_lane";}
       }
     }
-    if(['guard','tag','deny','recover'].includes(role)) aiDefenseAdaptiveTarget(defender,assigned,settings,target,'cut');
+    if(['guard','tag','deny','recover'].includes(role)) aiDefenseAdaptiveTarget(defender,defender===lowMan?helpMark:assigned,settings,target,'cut');
     coverage.targets[defender.id]=target;coverage.roles[defender.id]=role;
   }
   // Reserve actual distinct destinations. Priority is ball, rim, then recovery;
@@ -469,6 +635,7 @@ function aiTeamDefense(char,brain,handler,settings){
 function aiMovementPriority(char,brain){
   if(aiIsHuman(char)) return 100;
   if(char.aiScreen) return 90;
+  if(ballState==='pass'&&['intercept','closeout'].includes(brain?.role)) return 80;
   if(["contain","guard","closeout"].includes(brain?.role)&&brain?.assignedId===getBallHandler()?.id) return 80;
   if(["rim_help","drop","tag","double"].includes(brain?.role)) return 65;
   if(["handle","drive","finish"].includes(brain?.role)) return 75;

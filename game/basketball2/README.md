@@ -6,6 +6,21 @@
 
 **Graphics v2** loads the uploaded player, court and arena assets from the existing Cloudflare bucket root, with lighter models and local fallbacks. See [hosting, performance and validation](GRAPHICS-V2.md).
 
+## Two controllers on one court
+
+Choose **Local Two-Player**. Pick **Against each other** or **Same team vs. AI**. Choosing the same team from 1v1 fills a 2v2 lineup. Both 2v2 and 3v3 support co-op. The camera keeps the full play in one view. Cyan follows P1 and gold follows P2, including after switching teammates.
+
+Connect two controllers, press a button on each and click **Use two controllers**. Check the device numbers on the player cards. **Swap controllers** swaps devices while retaining each player's button map. For custom controls, choose **Map buttons** on either card, select **Edit** and press the new button. **Automatic** restores automatic device selection for both players, including keyboard and controller play.
+
+## Win the next pass
+
+In **Quick Play → 3v3 → One player**, select **Three Reads** under Start Game. Three guided possessions highlight the help defender in gold, then you get five attacks and three defensive stops. Look for the screen on your right. If two defenders chase you, hit the roller. If the wing leaves the shooter, pass across the lane. The drill uses your lineup and difficulty. The practice grade is separate from the scoreboard and campaign saves.
+
+- Let go of Sprint early when closing out to brake into a contest. On offense, attack the foot moving the wrong way during a crossover. Stop before shooting to steady the meter. Toggle **Shot tips** in Controls & Settings.
+- During long passes defenders track the ball, read possible catches and close out. On Hard and above the team can tag the roller and reserve one interception. On Elite and above two AI defenders can exchange recovery assignments if both routes are safe. The usual catch physics and human controls still apply.
+- Teammates read a planted screen for a short roll, seal or pop. Watch for a cutting player calling with one hand and a free teammate presenting both hands. A second pass can beat a closing defense.
+- Both rigs show braking steps and planted feet. The built-in arena has a painted key, an arc matching the scoring radius and reacting courtside fans. Hosted environments retain their authored floors. Narrow solo team views widen to keep more of the wings visible.
+
 ## Structure
 
 - `styles/main.css` — menus, clean score presentation, tour map, touch controls, and responsive layouts.
@@ -51,7 +66,7 @@ In team games, **B** requests a screen and **Shift+B** requests a cut. Hold **Al
 
 ## Match systems
 
-Quick Play supports 1v1, 2v2, and 3v3, with one or two humans. Local team matches can be cooperative or competitive, with side-by-side or top/bottom views. Teams have distinct blue and coral jerseys/indicators. The National Tour and tutorial remain 1v1; existing tour saves, settings, courts, characters, and cosmetic selections retain their storage keys. Team setup preferences use a separate `basketball2MatchV1` key.
+Quick Play supports 1v1, 2v2, and 3v3, with one or two humans. Local team matches can be cooperative or competitive, on one shared court. Teams have distinct blue and coral jerseys/indicators. The National Tour and tutorial remain 1v1; existing tour saves, settings, courts, characters, and cosmetic selections retain their storage keys. Team setup preferences use a separate `basketball2MatchV1` key.
 
 Quick Play opens directly into a team builder. Choose from nine roles, including Shooter, Playmaker, Slasher and Rim Protector, at **60, 70, 80 or 90 OVR**. The 108 role/tier options have calibrated ratings that are used on the court. Classic characters and owned franchise athletes remain available in the same picker. Every slot must be filled, an athlete can appear once per matchup, and each team's total must stay at or below the selected maximum.
 
@@ -61,7 +76,7 @@ The main setup shows the team builder and a **Uniforms** section using the exist
 
 `matchPlayers` holds individual players with immutable IDs, `teamId`, and optional `controllerSlot`. `p1`/`p2` refer to the current controlled characters, so systems must resolve ball ownership by ID rather than assuming those two characters are opponents. `takePossession` grants exactly one player ownership. Passes lead a moving receiver, travel through space, and can be intercepted. `lastTouchPlayerId` controls out-of-bounds possession separately from shot credit.
 
-Gameplay runs at a fixed 60 Hz, with position/rotation interpolation for rendering. Cameras translate with the action using a constant court-relative angle and distance, including both split views. Split rendering shares the shadow update. AI uses the same movement, stamina, collision, and shooting systems as humans; difficulty changes reaction and tactical decisions. Off-ball roles include spacing, cutting, screens/rolls, assignments/help, and rebounding/outlets.
+Gameplay runs at a fixed 60 Hz, with position/rotation interpolation for rendering. The solo camera translates at a fixed court-relative angle and distance. Local multiplayer keeps that orientation and adjusts distance to fit all players, the ball and the basket. AI uses the same movement, stamina, collision, and shooting systems as humans; difficulty changes reaction and tactical decisions. Off-ball roles include spacing, cutting, screens/rolls, assignments/help, and rebounding/outlets.
 
 New matches and rematches keep their three-second opening countdown. Ordinary possession restarts use a one-second ready beat after the existing score/out-of-bounds presentation, reducing repeated downtime while giving both sides a visible reset. Pause still suspends the simulation and inbound timer.
 
@@ -105,7 +120,7 @@ Several recent scoring cuts or drives also teach the defense which lane is payin
 
 The menu uses rendered artwork from the graphics pack with live HTML controls and native SVG mode/tactic diagrams. The earlier illustrated artwork remains in `assets/menu-hero.webp`; see `assets/README.md` for its provenance. Graphics v2 replaces the court, arena, hoop and player visuals with authored GLBs; the generated environment remains an outage fallback. Players retain run/sprint, shuffle/pivot, jump-shot, layup/dunk, pass/catch, block and crossover animation selection. Role-aware poses make screens, cuts, rolls, closeouts and catches readable using the existing rig. The loader shares mesh buffers while each athlete has independent bones, animation and materials. Assets load during the menu from `https://pub-b956b47cfcfd467d9f678959c08a5781.r2.dev/`, with bundled low-detail GLBs if the host is unavailable; generated players remain available if both sources fail. See `GRAPHICS-V2.md` for the root folder layout and recovery behavior. Covered court rendering and cosmetic menu previews redraw at 12 Hz while the HTML UI retains normal browser responsiveness.
 
-Expand **Equipment colors** in each player panel to independently customize jersey, shorts, shoes, socks, headband, arm sleeves, wristbands, accessories and accents. Item palettes remain the defaults. Selected equipment persists in the existing `basketball2MatchV1` save; the Tour stores its player's equipment in its supported save. Small optional `profile.equipment` defaults use the same region schema. Menus, real GLBs and generated fallback players use one appearance resolver; skin stays separate, and live updates change only that player's materials. Blue/coral floor rings preserve team identification with custom outfits, including split-screen. Region overrides support `color`, optional `accent`/`sole`, accessory `enabled`, and sleeve/wristband `side` (`left`, `right`, `both`). No duplicate large model assets are required.
+Expand **Equipment colors** in each player panel to independently customize jersey, shorts, shoes, socks, headband, arm sleeves, wristbands, accessories and accents. Item palettes remain the defaults. Selected equipment persists in the existing `basketball2MatchV1` save; the Tour stores its player's equipment in its supported save. Small optional `profile.equipment` defaults use the same region schema. Menus, real GLBs and generated fallback players use one appearance resolver; skin stays separate, and live updates change only that player's materials. Blue and coral mark the teams. Local human players have bright cyan and gold rings with matching P1 and P2 labels. Region overrides support `color`, optional `accent`/`sole`, accessory `enabled`, and sleeve/wristband `side` (`left`, `right`, `both`). No duplicate large model assets are required.
 
 Dunk rise is solved from the player's actual shoulder and extended arm reach. The finishing hand and ball reach just above the rim while the knees stay below it, across guard/wing/center rigs and generated players. Rim hangs use that same body height, and the scored-dunk landing continues during the inbound delay. Pausing suspends both the finish and inbound timers. The dedicated browser regression checks twelve rig/fallback/hang combinations, smooth per-frame motion, rim-height contact, one attempt/score and a completed landing.
 
@@ -147,11 +162,16 @@ node game/basketball2/tests/rise-save-transfer-browser.cjs
 node game/basketball2/tests/equipment-ui-browser.cjs
 node game/basketball2/tests/equipment-browser.cjs
 node game/basketball2/tests/ai-defense-browser.cjs
+node game/basketball2/tests/flight-defense-browser.cjs
+node game/basketball2/tests/screen-counters-browser.cjs
+node game/basketball2/tests/footwork-browser.cjs
+node game/basketball2/tests/three-reads-browser.cjs
+node game/basketball2/tests/local-gamepads-browser.cjs
 node game/basketball2/tests/offensive-autoplay-browser.cjs
 node game/basketball2/tests/dunk-finish-browser.cjs
 ```
 
-The browser tests serve source through request interception, without a development server. Set `BASKETBALL_CHROME` to use a system Chrome executable, `THREE_BUNDLE` to an existing Three.js 0.160 UMD bundle for offline testing, and `BASKETBALL_SCREENSHOTS` to an existing output directory to capture desktop/mobile views. Gameplay checks exercise all eight solo/local configurations, all nine offense selections, continuous AI possessions, passes/interceptions, switching, scoring, pause/rematch/menu, resize/split layouts, and Tour save/load. Menu checks cover four desktop/mobile sizes, artwork decoding, keyboard focus/activation, and style persistence through reloads and Tour. Player gameplay checks decode all three GLBs in Three.js, verify skeletal movement, make 54 open layups/jumpers using keyboard events across the three builds and both sides of the basket, and verify split/mobile rendering and repeated model disposal. Runtime unit tests use `THREE_BUNDLE` when supplied; asset and shooting pipeline tests do not require a renderer.
+The browser tests serve source through request interception, without a development server. Set `BASKETBALL_CHROME` to use a system Chrome executable, `THREE_BUNDLE` to an existing Three.js 0.160 UMD bundle for offline testing, and `BASKETBALL_SCREENSHOTS` to an existing output directory to capture desktop/mobile views. Gameplay checks exercise all eight solo/local configurations, all nine offense selections, continuous AI possessions, passes/interceptions, switching, scoring, pause/rematch/menu, shared camera resizing, and Tour save/load. Menu checks cover four desktop/mobile sizes, artwork decoding, keyboard focus/activation, and style persistence through reloads and Tour. Player gameplay checks decode all three GLBs in Three.js, verify skeletal movement, make 54 open layups/jumpers using keyboard events across the three builds and both sides of the basket, and verify local and mobile rendering and repeated model disposal. Runtime unit tests use `THREE_BUNDLE` when supplied; asset and shooting pipeline tests do not require a renderer.
 
 Automated keyboard, touch-pointer, and single/dual gamepad-frame checks complement browser simulation. Physical touchscreen/gamepad feel and frame pacing on low-end devices still require on-device playtesting. The tactical director is a bounded rule-based system using cached team decisions; it does not train a model or read hidden inputs.
 

@@ -108,9 +108,22 @@ const root=path.resolve(__dirname,'../../..');
     console.log('PASS: '+attempts.length+' real-keyboard open layups/jumpers across all three player builds and both green edges; '+madeJumpers+'/'+jumpers.length+' jumpers made');
     await page.evaluate(()=>{Math.random=globalThis.savedKeyboardRandom;updateTeamAI=globalThis.savedTeamAI;teamSize=3;twoPlayerMode=true;localTeamMode='competitive';selectedP1='smooth';startGame();countdownTimer=0;possessionFrozen=false;for(let i=0;i<180;i++)simulateBasketball(1/60);for(let i=0;i<90;i++)updateCameras(1/60);onResize();updateHUD();renderScene();});
     if(process.env.BASKETBALL_SCREENSHOTS)await page.screenshot({path:path.join(process.env.BASKETBALL_SCREENSHOTS,'basketball2-glb-gameplay.png')});
-    for(const layout of ['vertical','horizontal']){
-      await page.setViewportSize({width:1281,height:801});
-      await page.evaluate(value=>{splitLayout=value;onResize();updateCameras(1/60);renderScene();},layout);
+    for(const [width,height] of [[1281,801],[390,844]]){
+      await page.setViewportSize({width,height});
+      const frame=await page.evaluate(()=>{
+        onResize();
+        p1.group.position.set(-8,0,-12);p2.group.position.set(8,0,12);
+        ball.position.set(-7,8,7);
+        for(let i=0;i<90;i++)updateCameras(1/60);
+        renderScene();
+        const points=[HOOP_POS,ball.position,...matchPlayers.flatMap(player=>{
+          const feet=player.group.position;
+          return [feet,feet.clone().add(new THREE.Vector3(0,2.2,0))];
+        })];
+        return {aspect:camMain.aspect,points:points.map(point=>point.clone().project(camMain).toArray())};
+      });
+      assert.equal(frame.aspect,width/height);
+      assert.ok(frame.points.every(point=>point.every(n=>Math.abs(n)<1)),'shared projection fits both teams, hoop and high ball: '+JSON.stringify(frame));
     }
     await page.setViewportSize({width:844,height:390});
     await page.evaluate(()=>{teamSize=3;twoPlayerMode=false;startGame();countdownTimer=0;possessionFrozen=false;document.body.classList.add('touch-controls-active');for(let i=0;i<90;i++)updateCameras(1/60);onResize();updateHUD();renderScene();});
@@ -122,6 +135,6 @@ const root=path.resolve(__dirname,'../../..');
     });
     assert.ok(disposal.ready);assert.ok(disposal.after<=disposal.before+5,'rematches retain shared buffers and release per-player resources: '+JSON.stringify(disposal));
     assert.deepEqual(warnings,[]);assert.deepEqual(errors,[]);
-    console.log('PASS: split/mobile rendering and repeated player-model lifecycle, no fallback or browser exceptions');
+    console.log('PASS: shared court and mobile rendering and repeated player-model lifecycle, no fallback or browser exceptions');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

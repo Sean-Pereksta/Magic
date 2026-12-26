@@ -122,6 +122,7 @@ function updateInputDeviceUI(){
     if(!pads.length) status.textContent = "No controller connected";
     else status.textContent = pads.map(pad=>`Controller ${pad.index+1}: ${pad.id.replace(/\s*\([^)]*\)\s*/g," ").trim()}`).join(" · ");
   }
+  if(twoPlayerMode&&document.getElementById("pairGamepads")) updateLocalControllers(pads);
   const assignment = document.getElementById("deviceAssignmentStatus");
   if(assignment){
     const assigned=inputManager.getAssignments();
@@ -134,6 +135,50 @@ function updateInputDeviceUI(){
     };
     assignment.textContent=`Player 1: ${label("p1")}${twoPlayerMode?` · Player 2: ${label("p2")}`:" · Solo match"}`;
   }
+}
+
+function updateLocalControllers(pads){
+  const assigned=inputManager.getAssignments(pads);
+  const ready=assigned.p1&&assigned.p2;
+  document.getElementById("pairGamepads").disabled=pads.length<2;
+  document.getElementById("swapGamepads").disabled=!ready;
+  document.getElementById("quickPlayer2").textContent=localTeamMode==="cooperative"?"P2 · Blue":"P2 · Coral";
+  const missing=[];
+  for(const number of [1,2]){
+    const slot="p"+number,mode=controllerConfig.getPlayer(slot).inputMode,pad=assigned[slot];
+    const name=pad?.id.replace(/\s*\([^)]*\)\s*/g," ").trim();
+    const waiting=mode==="controller"&&!pad;
+    if(waiting) missing.push("P"+number);
+    const keyboard=number===1?"Keyboard / touch":"Keyboard";
+    document.getElementById("quickPad"+number).textContent=pad?
+      "Controller "+(pad.index+1)+(name?" · "+name:""):waiting?"Waiting for controller":keyboard;
+  }
+  const hint=document.getElementById("quickPadHint");
+  hint.textContent=missing.length?missing.join(" and ")+" disconnected. Reconnect, choose two controllers or use Automatic.":
+    pads.length<2?"Connect both controllers and press a button on each. Automatic also supports one controller and a keyboard.":
+    ready?"Each player has a controller. Choose Map buttons, then Edit and press the new input.":"Choose Use two controllers to assign the first two connected devices.";
+}
+
+function setupLocalControllers(){
+  document.getElementById("pairGamepads").onclick=()=>{
+    const pads=inputManager.getConnectedGamepads().slice().sort((a,b)=>a.index-b.index);
+    if(pads.length>=2) controllerConfig.setLocalControllers(pads[0],pads[1]);
+  };
+  document.getElementById("swapGamepads").onclick=()=>{
+    const {p1,p2}=inputManager.getAssignments();
+    if(p1&&p2) controllerConfig.setLocalControllers(p2,p1);
+  };
+  document.getElementById("autoGamepads").onclick=()=>controllerConfig.setLocalControllers("auto","auto");
+  document.querySelectorAll("[data-quick-map]").forEach(button=>{
+    button.onclick=()=>{
+      showControlsScreen("quickPlayScreen");
+      const slot=button.dataset.quickMap;
+      document.querySelector('[data-controller-player="'+slot+'"]').click();
+      const section=document.querySelector(".controller-bindings-card");
+      section.querySelector("[data-bind-action]").focus({preventScroll:true});
+      section.scrollIntoView({block:"start"});
+    };
+  });
 }
 
 function updateTouchPresentation(){
@@ -163,6 +208,8 @@ function applySettingsControls(){
   const controlStyle = document.getElementById("controlStyleSelect");
   const preset = document.getElementById("gameplayPresetSelect");
   const shotMeterSetting = document.getElementById("shotMeterSetting");
+  const tips=document.getElementById("shotTipsSetting");
+  if(tips){ tips.checked=!!gameSettings.get("shotTips"); tips.onchange=()=>gameSettings.set("shotTips",tips.checked); }
   const scale = document.getElementById("mobileScaleSetting");
   const opacity = document.getElementById("mobileOpacitySetting");
   const layout = document.getElementById("mobileLayoutSetting");
@@ -215,6 +262,7 @@ function setupControlsMenu(){
 
 function bootstrapIntegrations(){
   controllerSettingsPanel=mountControllerSettings(document.getElementById("controllerSettingsHost"));
+  setupLocalControllers();
   setupControlsMenu();
   updateControllerSettingsVisibility();
   inputManager.attachTouchControls();

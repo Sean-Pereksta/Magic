@@ -17,6 +17,13 @@ const BasketballDevelopment=(()=>{
   function legacyRating(char,key='shot'){
     return clamp(60+((Number(char?.profile?.[key])||1)-1)*90,25,95);
   }
+  // A small residual glide after a controlled stop should count as planted.
+  // Use this same continuous speed in the visible window and launch model.
+  function shotSpeed(char,type){
+    const speed=char.velocity?.length?.()||0;
+    if(type!=="setshot"&&type!=="jumper"&&type!=="pullup") return speed;
+    return speed*clamp((speed-.55)/1.55,0,1);
+  }
   function shotProfile(char,{distance=5.5,type='setshot',contest=0,timingError=0,halfWindow=.09,now=0,clutch=false}={}){
     const close=['layup','runner','floater','hook'].includes(type)||distance<3.6;
     const three=distance>7.15;
@@ -42,7 +49,7 @@ const BasketballDevelopment=(()=>{
     const quick=use('quickRelease',!close);
     const contestSkill=rating(char,close?'contactFinishing':'contestedShooting',r)*.006;
     const pressure=contest*(1-clamp(contestSkill*.23+deadeye*.13,0,.42));
-    const movement=Math.max(0,speed-(pullup?.95:0))*(stepback?.48:1);
+    const movement=Math.max(0,shotSpeed(char,type)-(pullup?.95:0))*(stepback?.48:1);
     const contact=char.contactTimer>.02?Math.max(0,.08-(rating(char,'contactFinishing',r)-50)*.001):0;
     const control=rating(char,'aerialControl',r);
     const offBalance=(type==='fadeaway'?.085:type==='hook'?.035:type==='stepback'?.045:0)*(1-stepback*.2)+(char.stumbledTimer>0?.2:0);
@@ -121,6 +128,6 @@ const BasketballDevelopment=(()=>{
     const theta=random()*Math.PI*2;
     return {side:Math.cos(theta)*radius,depth:Math.sin(theta)*radius};
   }
-  return Object.freeze({rating,ability,legacyRating,shotProfile,meterProfile,dunkProfile,canDunk,sampleAim});
+  return Object.freeze({rating,ability,legacyRating,shotSpeed,shotProfile,meterProfile,dunkProfile,canDunk,sampleAim});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=BasketballDevelopment;
