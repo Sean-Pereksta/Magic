@@ -1275,7 +1275,7 @@
       "key": "stonefall",
       "title": "Stonefall",
       "emoji": "🪨",
-      "imagePath": "/lobby/assets/game-tiles/stonefall.webp",
+      "imagePath": "/lobby/assets/game-tiles/stonefall-v2.webp",
       "desc": "Fight through Sunspire Citadel and Tyrian Harbor with stones, slings and clubs. Take on bots or invite friends to four first-person arena modes.",
       "route": "https://sean-pereksta.github.io/Truth/games/stonefall/",
       "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/stonefall/?online=1",
@@ -1296,12 +1296,12 @@
       ],
       "featured": false,
       "tier": "flagship",
-      "provenance": "original-game-screenshot",
-      "sourceArtwork": "Stonefall • in-engine Sunspire Citadel fighter portrait",
+      "provenance": "original-built-in-imagegen",
+      "sourceArtwork": "Stonefall • Crown of Cinders warrior and volcanic arena",
       "ready": true,
-      "tile": "game-tiles/stonefall.webp",
-      "thumb": "game-thumbnails/stonefall.webp",
-      "hero": "game-heroes/stonefall.webp"
+      "tile": "game-tiles/stonefall-v2.webp",
+      "thumb": "game-thumbnails/stonefall-v2.webp",
+      "hero": "game-heroes/stonefall-v2.webp"
     }
   },
   "files": {
@@ -2188,23 +2188,23 @@
       "bytes": 104620,
       "sha256": "a5a2db7215b258962a1ede83699dc6f66486630d91eaeb3f2f2af24d471c32a6"
     },
-    "game-tiles/stonefall.webp": {
+    "game-tiles/stonefall-v2.webp": {
       "width": 640,
       "height": 360,
-      "bytes": 32850,
-      "sha256": "ab03f21b4024bdd4409fd07eb7dedef3d56d85dba06a9f0de3872f009c1ea3eb"
+      "bytes": 71870,
+      "sha256": "34fef3d4c8b8de2d22dd681734dd97e1c05b5d133b85fbc506b0aff798683a87"
     },
-    "game-thumbnails/stonefall.webp": {
+    "game-thumbnails/stonefall-v2.webp": {
       "width": 240,
       "height": 135,
-      "bytes": 9098,
-      "sha256": "9db0cc1bac936894eea198767db37080f0ee2b2773e5b9ecbc4dd6940a19c472"
+      "bytes": 16286,
+      "sha256": "163647384ce7b6fc83a73670a1892102c5faab72f5dbe19c30b278262aaea89b"
     },
-    "game-heroes/stonefall.webp": {
+    "game-heroes/stonefall-v2.webp": {
       "width": 1280,
       "height": 720,
-      "bytes": 70636,
-      "sha256": "05c2819e63bf17b82d52abbea8d9696ff40d1e1210dc1de1ba17bdac8ec53bfb"
+      "bytes": 213616,
+      "sha256": "5ff22348d76e1c00a6da87d9638131edc69e8111e47f1c4a97d1308653d68e71"
     },
     "game-tiles/operation-whiskerfall-v3.webp": {
       "width": 640,
