@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const THREE=require('./vendor/three.min.js'),P=require('./progression.js'),V=require('./variety.js');
 const source=fs.readFileSync(__dirname+'/game.js','utf8');
-function game(){
+function game(withPocket=false){
   const elements=new Map(),storage=new Map();
   function element(){return {style:{},dataset:{},hidden:false,children:[],classList:{toggle(){},add(){},remove(){}},
     setAttribute(){},addEventListener(){},appendChild(child){this.children.push(child)},replaceChildren(){this.children=[]},
@@ -22,8 +22,76 @@ function game(){
     get ball(){return ball},get ballPrev(){return ballPrev},get ballVel(){return ballVel},get camera(){return camera},
     run(code){return eval(code)}};`;
   vm.runInContext(fs.readFileSync(__dirname+'/presentation.js','utf8'),context);
+  if(withPocket){
+    context.QBPlayerScale=require('./player-scale.js');
+    vm.runInContext(fs.readFileSync(__dirname+'/pocket.js','utf8'),context);
+  }
   vm.runInContext(source.replace(/\}\)\(\);\s*$/,hook+'})();'),context);context.q.resumeGame();return context;
 }
+test('the first-person sleeve exits the viewport through gather, pump and release',()=>{
+  const c=game(true),q=c.q;
+  const view=q.camera.children[0],arm=view.children[1];
+  for(const aspect of [320/900,390/844,16/9,844/390]){
+    q.camera.aspect=aspect;q.camera.updateProjectionMatrix();
+    for(const [held,relative,pump] of [[0,-1,0],[.65,-1,0],[0,-1,1],[.65,0,0],[.65,.12,0]]){
+      q.run(`firstPerson.update(true,${held},${relative},${pump},fieldPersonnel[0].mesh.userData.appearance)`);
+      q.camera.updateMatrixWorld(true);
+      const end=arm.localToWorld(new THREE.Vector3(0,4.5,0)).project(q.camera);
+      assert.ok(Math.abs(end.x)>1||Math.abs(end.y)>1||end.z>1,'sleeve must continue off screen');
+      assert.equal(view.children[0].children[0].visible,relative<0);
+    }
+  }
+});
+test('all four fingers clear the football and its raised laces through the entire windup',()=>{
+  const q=game(true).q,view=q.camera.children[0],grip=view.children[0],football=grip.children[0];
+  const fingers=grip.children.filter(o=>o.name.startsWith('Finger '));
+  assert.equal(fingers.length,4);
+  for(const held of [0,.16,.4,1.1]){
+    q.run(`firstPerson.update(true,${held},-1,0,fieldPersonnel[0].mesh.userData.appearance)`);
+    q.camera.updateMatrixWorld(true);
+    const inverse=football.matrixWorld.clone().invert(),p=new THREE.Vector3();
+    for(const finger of fingers){
+      const mesh=finger.children[0],positions=mesh.geometry.attributes.position;
+      const toBall=inverse.clone().multiply(mesh.matrixWorld);
+      let minGap=Infinity;
+      for(let i=0;i<positions.count;i++){
+        p.fromBufferAttribute(positions,i).applyMatrix4(toBall);
+        const gap=Math.hypot(p.x,p.y)-.19*Math.sqrt(1-(p.z/.3325)**2);
+        assert.ok(gap>=0,'finger penetrates leather');
+        if(Math.abs(p.x)<.036&&Math.abs(p.z)<.11)assert.ok(p.y>.2015,'finger penetrates laces');
+        minGap=Math.min(gap,minGap);
+      }
+      assert.ok(minGap<.005,'finger makes contact rather than floating');
+    }
+  }
+});
+test('film delivery preserves launch and archived frames remain usable after a second snap',()=>{
+  const c=game(true),q=c.q;
+  q.run("playState='live';replayRecording=true;startCharge()");
+  for(let i=0;i<18;i++)q.run('gameTime+=1000/30;poseQuarterback();captureReplay(true)');
+  const origin=c.QBPocket.releasePoint(q.camera);
+  q.run('stopCharge()');
+  assert.ok(q.ball.position.distanceTo(origin)<1e-7);
+  assert.equal(q.state().replayFrames.at(-1).phase,'thrown');
+  q.run('archiveReplay(replayFrames);setupPlay(true);watchLastReplay()');
+  assert.equal(q.state().replay.angle,'film');
+  q.updateReplay(.42);assert.ok(q.camera.position.toArray().every(Number.isFinite));
+  q.finishReplay();assert.equal(q.state().playState,'call');
+  assert.equal(q.run('fieldPersonnel.length'),1);
+});
+test('a one-handed catch keeps the first contact offset and settles between both palms',()=>{
+  const q=game(true).q,r=q.state().receivers[0];
+  const hand=r.mesh.userData.hands[0];
+  const point=hand.localToWorld(new THREE.Vector3(.04,.05,.09));
+  q.ball.position.copy(point);
+  q.run("playState='thrown';ballLive=true;pendingCatch={actor:receivers[0],limb:{mesh:receivers[0].mesh.userData.hands[0]},remaining:0,isDefense:false};receivers[0].catchOneHand=true");
+  q.finishSecuringCatch(1/120);
+  assert.ok(q.ball.position.distanceTo(point)<1e-6);
+  for(let i=0;i<24;i++)q.animatePlayerContact(r,1/60);
+  q.run('attachBallToCarrier()');
+  const [a,b]=r.mesh.userData.hands.map(h=>h.getWorldPosition(new THREE.Vector3()));
+  assert.ok(q.ball.position.distanceTo(a.lerp(b,.5))<1e-6);
+});
 test('all routes and coverage identities run finite live physics near midfield and goal line',()=>{
   const c=game(),q=c.q;
   for(const spot of [0,45])for(let round=1;round<=8;round++){
@@ -922,4 +990,69 @@ test('a queued audible snap does not wait for every defensive reassignment to fi
   q.state().defenders.forEach(d=>{d.setRead.readyAt=100000;});q.beginCountdown();
   for(let i=0;i<1800&&['call','countdown'].includes(q.state().playState);i++){q.run('gameTime+=1000/120');q.update(1/120,q.run('gameTime'));}
   assert.equal(q.state().playState,'live');assert.ok(q.state().defenders.every(d=>d.setRead.readyAt>q.run('gameTime')));
+});
+test('a dig brakes into the plant and accelerates across the field consistently at 30 and 60 Hz',()=>{
+  const c=game(),q=c.q;c.Math.random=()=>.999;
+  function rep(hz){
+    q.run("setupPlay(false);playState='live';gameTime=0;defenders.forEach(d=>d.mesh.position.set(90,0,90))");
+    const r=q.state().receivers[0];
+    Object.assign(r,{route:'Dig',path:q.pathFor('Dig',r.start),maxSpeed:8,runPhase:0});
+    Object.assign(r.profile,{turning:70,cutting:70});
+    r.velocity.set(0,0,-1.2);
+    const shape=q.run('routeShape(receivers[0].path)');
+    assert.ok(shape.samples.length>r.path.length);
+    shape.samples.forEach((p,i)=>assert.ok(p.distanceTo(q.routePosition(r.path,shape.distances[i]))<1e-6));
+    let minSpeed=Infinity,plant=0;
+    for(let i=0;i<3.5*hz;i++){
+      q.run(`gameTime+=1000/${hz};updateReceiver(receivers[0],1/${hz},gameTime)`);
+      if(r.distance>12&&r.distance<15){
+        minSpeed=Math.min(minSpeed,r.velocity.length());plant=Math.max(plant,r.plantPose);
+      }
+    }
+    assert.ok(plant>.45&&minSpeed<7);
+    assert.ok(r.velocity.x>7.6&&Math.abs(r.velocity.z)<1);
+    assert.ok(Math.abs(r.runPhase-2.1*r.distance)<1e-5);
+    return r.mesh.position.clone();
+  }
+  assert.ok(rep(30).distanceTo(rep(60))<.4);
+});
+test('a coverage defender pedals facing the release and opens his hips once beaten',()=>{
+  const q=game().q;
+  q.run("playState='live';currentDefense=defenses.find(d=>d.id==='off')");
+  const d=q.state().defenders[0],r=q.state().receivers[0];
+  d.mesh.position.set(0,0,0);d.mesh.rotation.y=0;d.velocity.set(0,0,-3);
+  r.mesh.position.set(0,0,6);r.velocity.set(0,0,-7);
+  q.updateDefender(d,new THREE.Vector3(0,0,-6),1/60);
+  assert.ok(d.backpedal&&d.readingField&&Math.abs(d.mesh.rotation.y)<.1);
+  r.mesh.position.z=-1;
+  q.updateDefender(d,new THREE.Vector3(0,0,-6),1/60);
+  assert.ok(d.hipsOpen&&!d.backpedal&&!d.readingField);
+  assert.ok(Math.abs(d.mesh.rotation.y)<.2,'opening takes more than one frame');
+});
+test('zone handoff follows only the observed crosser into the next landmark',()=>{
+  const q=game().q;
+  q.run("playState='live';currentDefense=defenses.find(d=>d.id==='underzone');receivers.forEach(r=>r.mesh.position.set(90,0,90))");
+  const [a,b]=q.state().defenders,r=q.state().receivers[0];
+  a.zoneX=-18;b.zoneX=-6;
+  r.history=[{p:new THREE.Vector3(-16,0,32),v:new THREE.Vector3(6,0,0),t:0}];
+  assert.ok(q.defenderTarget(a,0).x>-17);
+  assert.equal(q.defenderTarget(b,0).x,-6);
+  r.history.push({p:new THREE.Vector3(-10,0,32),v:new THREE.Vector3(6,0,0),t:1000});
+  assert.equal(q.defenderTarget(b,1000).x,-6,'new sample is not visible during reaction delay');
+  assert.equal(q.defenderTarget(a,1500).x,-18);
+  assert.ok(q.defenderTarget(b,1500).x<-6);
+});
+test('a corner gets one press attempt at the line, never a second shove during the pass',()=>{
+  const c=game(),q=c.q;c.Math.random=()=>.01;
+  q.run("playState='live';currentDefense=defenses.find(d=>d.id==='press');defenders.forEach((d,i)=>d.mesh.position.set(50+i*2,0,40))");
+  const d=q.state().defenders[0],r=q.state().receivers[0];
+  d.mesh.position.copy(r.mesh.position).z-=1;
+  q.run('solvePlayerCollisions(1/60)');
+  assert.ok(d.jamUsed&&d.shoveCooldown>0);
+  d.shoveCooldown=r.shoveCooldown=0;
+  q.run('solvePlayerCollisions(1/60)');
+  assert.equal(d.shoveCooldown,0);
+  d.jamUsed=false;
+  q.run("playState='thrown';ballLive=true;solvePlayerCollisions(1/60)");
+  assert.equal(d.shoveCooldown,0);
 });

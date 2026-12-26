@@ -89,6 +89,14 @@ test('late disruption and tip drills describe techniques without awarding an inv
   assert.equal(late.technique,'late_disruption');assert.equal(late.forceSwat,true);assert.equal(late.contactRequired,true);
   assert.equal(F.defensiveTechnique({defender,ball:{...ball,tipCount:1},observation}).technique,'tip_drill');
 });
+test('a trailing corner plays the hands instead of trying to pick through a receiver',()=>{
+  const defender=actor({position:{x:0,y:0,z:0},ballSkills:99});
+  const receiver=actor({position:{x:0,y:0,z:-.5},velocity:{x:0,y:0,z:-6},maxSpeed:8});
+  const ball={position:{x:0,y:1.5,z:-.3},velocity:{x:0,y:0,z:0}};
+  const result=F.defensiveTechnique({defender,receiver,ball,observation:{visible:true,observedFor:.4}});
+  assert.equal(result.technique,'trailing_breakup');assert.equal(result.canIntercept,false);
+  assert.equal(result.forceSwat,true);assert.equal(result.contactRequired,true);
+});
 function dive(){return F.beginTechnique({defender:actor({position:{x:0,y:0,z:0},velocity:{x:0,y:0,z:-6},maxSpeed:8,acceleration:20}),decision:{technique:'dive_swat',target:{x:.3,y:.9,z:-4},dive:true,forceSwat:true,commitment:.78,recovery:.72}});}
 test('a committed dive cannot steer or instantly recover, and stepping does not mutate inputs',()=>{
   const state=dive(),copy=JSON.parse(JSON.stringify(state)),next=F.advanceTechnique(state,.2,{target:{x:100,y:9,z:100}});

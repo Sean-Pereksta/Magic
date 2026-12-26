@@ -65,6 +65,14 @@ test('actual GLBs drive skin contacts, physique, replay ownership and game ball 
   assert.ok(neutral.bones.get('head').getWorldPosition(new THREE.Vector3()).distanceTo(rawHead)<5e-5,'The head and rendered body share the same enlarged stature');
   const secondPose=[...cb.bones].map(([n,bone])=>[n,bone.matrixWorld.elements.slice()]);
   const actor={mesh:a,profile,runIntensity:1};for(let i=0;i<20;i++)ca.pose(actor,1/60);assert.equal(ca.activeClip,'sprint');
+  actor.backpedal=true;actor.runPhase=-Math.PI/2;
+  a.userData.visualRig.rotation.y=.6;
+  for(let i=0;i<20;i++)ca.pose(actor,1/60);
+  assert.equal(ca.activeClip,'defense_backpedal');
+  assert.equal(ca.holder.rotation.y,.6,'the visible model follows the same planted turn as the fallback');
+  const clip=ca.clips.find(c=>c.name==='defense_backpedal'),action=ca.mixer.clipAction(clip);
+  assert.ok(Math.abs(action.time/clip.duration-.25)<1e-5,'the backpedal advances with distance');
+  actor.backpedal=false;a.userData.visualRig.rotation.y=0;
   actor.catchPose=1;actor.handTargets=[true,true];for(let i=0;i<45;i++)ca.pose(actor,1/60);assert.equal(ca.activeClip,'catch_two_hand');
   for(const [n,values]of secondPose)assert.deepEqual(cb.bones.get(n).matrixWorld.elements,values);
   for(const anchor of ca.contactLimbs){assert.equal(anchor.parent.isBone,true);assert.equal(anchor.userData.actualGLB,true);assert.ok(anchor.userData.contactRadius>0&&anchor.userData.contactRadius<.15);}

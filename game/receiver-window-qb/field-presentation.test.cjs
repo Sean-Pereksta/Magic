@@ -6,6 +6,8 @@ function canvasFactory(){
  const canvases=[];
  const factory=()=>{
   const canvas={width:0,height:0},context={digest:2166136261,text:[],calls:0};
+  context.createImageData=(w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)});
+  context.putImageData=function(image){this.calls++;this.image=image;};
   for(const method of ['fillRect','clearRect','beginPath','moveTo','lineTo','stroke','strokeText','fillText'])context[method]=function(...args){
    const string=[method,...args,this.fillStyle,this.strokeStyle,this.lineWidth,this.font].join('|');
    for(let i=0;i<string.length;i++)this.digest=Math.imul(this.digest^string.charCodeAt(i),16777619)>>>0;
@@ -74,9 +76,31 @@ test('turf and number atlases share ownership while end-zone identity stays inde
  }finally{a.close();b.close();}
 });
 
-test('seeded turf is repeatable across complete teardown and recreation',()=>{
- const first=fixture(),digest=first.turf.material.map.image.context.digest,calls=first.turf.material.map.image.context.calls;first.close();
- const second=fixture();try{assert.equal(second.turf.material.map.image.context.digest,digest);assert.equal(second.turf.material.map.image.context.calls,calls);assert.ok(calls>34000);}finally{second.close();}
+test('seeded turf bakes once and retains five-yard mowing stripes and fine grass grain',()=>{
+ const first=fixture(),pixels=first.turf.material.map.image.context.image.data;first.close();
+ const second=fixture();try{
+  const map=second.turf.material.map,ctx=map.image.context,version=map.version;
+  assert.equal(map.minFilter,THREE.LinearMipmapLinearFilter);
+  assert.deepEqual(ctx.image.data,pixels);
+  second.field.quality('low');second.field.theme({wet:true,turfColor:'#327d41'});
+  assert.equal(ctx.calls,1);assert.equal(map.version,version);
+  const {width,height}=ctx.image;
+  const stripeGreen=Array.from({length:13},(_,band)=>{
+   const row=Math.floor((band+.5)*height/13);
+   let green=0,grain=0;
+   for(let x=0;x<width;x++){
+    const i=4*(row*width+x);
+    green+=pixels[i+1];if(x)grain+=Math.abs(pixels[i+1]-pixels[i-3]);
+    assert.equal(pixels[i+3],255);
+   }
+   assert.ok(grain/width>5&&grain/width<19);
+   return green/width;
+  });
+  for(let i=1;i<13;i++){
+   const contrast=(stripeGreen[i]-stripeGreen[i-1])*(i%2?1:-1);
+   assert.ok(contrast>12&&contrast<35);
+  }
+ }finally{second.close();}
 });
 
 test('dispose restores caller materials and releases every owned resource exactly once',()=>{

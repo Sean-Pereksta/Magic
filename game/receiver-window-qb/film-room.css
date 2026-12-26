@@ -1,0 +1,311 @@
+/* Franchise hub, play sheet and the shared film-room palette. */
+:root {
+  --bg:#080f19;
+  --panel:#0b1626f2;
+  --line:#324357;
+  --muted:#adbed2;
+  --accent:#cdff50;
+  --display:Impact,Haettenschweiler,'Arial Narrow Bold','Arial Black',sans-serif;
+}
+button, .panel {border-radius:7px}
+button.primary, .managerActions .continue, .signBtn, #skipReplay, #jukeBtn {
+  background:var(--accent);
+  color:#0e1b24;
+}
+button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible {outline-color:var(--accent)!important}
+#startLayer {background:linear-gradient(115deg,#06101aef,#08101ad4),repeating-linear-gradient(110deg,#223e59 0 16px,#132236 16px 32px)}
+#startCard {
+  width:min(1090px,96vw);
+  padding:clamp(16px,2.8vw,34px);
+  background:#0c1624;
+  border-radius:12px;
+  text-align:left;
+  touch-action:pan-y;
+}
+#startCard h1, .matchPair h2, .matchPair i, #score, #resultFlash, .managerTop h2, .studioHeader h2, .playCallTitle {
+  font-family:var(--display);
+  font-weight:400;
+  font-style:italic;
+  letter-spacing:.02em;
+  text-transform:uppercase;
+}
+#startCard h1 {font-size:clamp(24px,3.3vw,45px)}
+#startCard h1:before {content:'///';color:var(--accent);padding-right:10px}
+#startCard h1 span, #effectsBtn[aria-pressed=true] {color:var(--accent)}
+#menuSummary {font-size:12px;margin:0;color:#b3c2d8;text-align:right}
+.franchiseHome {
+  display:grid;
+  grid-template-columns:minmax(0,1.37fr) minmax(290px,1fr);
+  margin:22px 0;
+  gap:clamp(16px,2.4vw,32px);
+}
+#franchiseHub {padding:0;border:none;min-width:0}
+.matchArt {
+  padding:20px;
+  text-align:center;
+  background:repeating-linear-gradient(110deg,#29456314 0 14px,transparent 14px 28px),
+    radial-gradient(ellipse at 50% 20%,#304963,#121e30 80%);
+  border:1px solid #3d5067;
+  border-radius:8px;
+}
+.hubEyebrow, .homeActions h2, .matchFacts, .homeActions button, .homeTools button, .homeTools a, #franchiseHub small {
+  font:bold 12px 'Segoe UI',system-ui,sans-serif;
+  text-transform:uppercase;
+  letter-spacing:.065em;
+}
+.hubEyebrow, .homeActions h2 {color:var(--accent);letter-spacing:.15em}
+.matchPair {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:9px;align-items:start}
+.matchPair h2 {font-size:clamp(19px,2.35vw,32px);line-height:1.15;margin:0;overflow-wrap:anywhere}
+.matchHelmet {width:min(100%,205px);filter:drop-shadow(0 12px 10px #02091280);margin-top:5px}
+.matchPair i {font-size:26px;color:#93a9c4;align-self:center}
+.matchFacts {margin-top:15px;color:#becde0}
+#franchiseHub .metricGrid {grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0 0;gap:6px}
+#franchiseHub .metricGrid>div {padding:12px 10px;border-radius:5px;overflow-wrap:anywhere}
+#franchiseHub small {font-size:10px}
+#franchiseHub strong {font-size:clamp(17px,1.85vw,24px);margin-top:5px}
+#franchiseHub .hubBottom {font-size:12px;line-height:1.4;margin:14px 0 0}
+.homeActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-content:start}
+.homeActions button, .homeTools button, .homeTools a {
+  padding:10px 7px;
+  text-align:center;
+  min-height:46px;
+  background:#172435;
+  border:1px solid var(--line);
+  border-radius:6px;
+  color:white;
+}
+.homeActions button:hover:not(:disabled), .homeTools button:hover, .homeTools a:hover {border-color:var(--accent)}
+#startBtn {
+  grid-column:1/-1;
+  min-height:59px;
+  font-size:16px;
+  font-weight:900;
+  background:var(--accent);
+  color:#091620;
+}
+.homeActions h2 {grid-column:1/-1;margin:15px 0 2px}
+.homeTools {display:flex;align-items:center;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.homeTools button, .homeTools a {min-height:40px;padding:10px 14px;background:transparent;color:#bdccdd;font-size:11px}
+.homeTools a {margin-left:auto;display:grid;align-items:center;text-decoration:none;border-color:transparent}
+#startCard #graphicsStatus, #startCard #mobileTip {font-size:11px;margin:12px 0 0;max-width:none;color:#a5b7cf}
+#startCard #graphicsStatus:empty {display:none}
+/* Pre-snap formation and play choice */
+#scorePanel {border-left:4px solid var(--accent)}
+#score {font-size:27px}
+.studioTabs [data-studio-category]:not(.selected) {background:#172435;color:#f1f4ff;border:1px solid #344965}
+.studioPlayGrid .playBtn>span {font-size:12px}
+.studioPlayGrid .playBtn>small {font-size:10px}
+body[data-phase=call] #throwClock {display:none}
+#playCallPanel {width:min(780px,calc(100vw - 354px));background:#0b1626fa}
+#playCallPanel .playMenuContent {max-height:calc(62dvh - 86px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.playCallTitle {font-size:21px;color:#fff;margin:0 4px;display:flex;justify-content:space-between;align-items:center}
+.playCallTitle span {font:600 11px system-ui;color:var(--muted);text-transform:none}
+#schemeHint {min-height:0;margin:4px 3px}
+#playTabs {padding-bottom:7px;overflow:auto;touch-action:pan-x}
+#playTabs button {min-height:36px;flex:1 0 auto}
+#playTabs .selected, .studioTabs .selected, .playBtn.selected, .audibleReceiverBtn.selected, .audibleRouteBtn.current,
+.devDialog button[aria-pressed=true], .qbModesDialog button[aria-pressed=true] {
+  background:#1f332b;
+  color:var(--accent);
+  border-color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent);
+}
+#playGrid {grid-template-columns:repeat(3,minmax(0,1fr));max-height:unset;overflow:visible;padding:3px}
+#playGrid .playBtn {
+  display:grid;
+  grid-template-columns:36% minmax(0,1fr);
+  align-content:center;
+  align-items:center;
+  gap:3px 8px;
+  min-height:70px;
+  background-color:#142436;
+}
+#playGrid .playBtn.selected {background-color:#21372f}
+#playGrid .playDiagram {grid-row:span 2;max-height:66px;align-self:center}
+#playGrid .playBtn>span {align-self:end;font-size:12px;line-height:1.25;padding:0;overflow-wrap:anywhere}
+#playGrid .playBtn small {font-size:9px;align-self:start;line-height:1.25}
+#playGrid .playBtn:hover, .studioPlayGrid .playBtn:hover {border-color:var(--accent)}
+.selectedPlayPanel summary {font-weight:700;color:#c7d7e9;padding:8px 4px}
+.selectedPlayPanel[open] {max-height:unset}
+#snapBtn, #togglePlaybook {min-height:46px;text-transform:uppercase;font-size:12px;letter-spacing:.07em}
+#togglePlaybook {flex:.52}
+body[data-phase=call] #toolbar {display:grid;grid-template-columns:1fr;width:144px;left:auto;top:auto;bottom:12px}
+body[data-phase=call] #toolbar button {background:#0c1929ee}
+body[data-phase=call] #placementPanel {top:110px;bottom:auto;right:12px;left:auto}
+body[data-phase=call] #routes {max-width:260px}
+body[data-phase=call] #centerMessage {width:min(48vw,630px);top:12%}
+body[data-phase=call] #headline {font-size:clamp(16px,2vw,27px)}
+body[data-phase=call] #detail {font-size:13px}
+#managerCard,.saveCard,.franchiseCard,.devDialog,.qbModesDialog {border-radius:10px;background:#101b2a}
+.managerTop h2, .studioHeader h2 {font-size:30px}
+@media(max-width:980px),(pointer:coarse),(max-height:620px){
+  #playCallPanel {
+    left:max(8px,env(safe-area-inset-left));
+    right:max(8px,env(safe-area-inset-right));
+    bottom:max(8px,env(safe-area-inset-bottom));
+    width:auto;
+    transform:none;
+    padding:8px;
+    z-index:6;
+  }
+  #playCallPanel .playMenuContent {max-height:calc(53dvh - 62px)}
+  #playCallPanel .playCallTitle {display:none}
+  #playCallPanel .playDiagram {max-height:54px}
+  #playCallPanel .playTabs button {min-height:44px}
+  body:is([data-phase=call],[data-phase=countdown]) #toolbar {
+    top:8px;
+    bottom:auto;
+    width:auto;
+    right:8px;
+    z-index:7;
+  }
+  body:is([data-phase=call],[data-phase=countdown]) #toolbar button:not(#menuBtn) {display:none}
+  body:is([data-phase=call],[data-phase=countdown]) #defensePanel {margin-right:73px;max-width:29vw}
+  body[data-phase=call] #placementPanel {top:130px;width:min(41vw,150px);z-index:7;max-height:62dvh;overflow:auto;touch-action:pan-y}
+  body[data-phase=call] #centerMessage {display:none}
+  body[data-phase=call] #routes {min-width:0;max-width:47vw;top:130px}
+}
+@media(max-width:760px){
+  #startLayer {padding:7px}
+  #startCard {padding:14px;width:100%;max-height:96dvh}
+  .brandLine {flex-wrap:wrap;gap:5px}
+  #menuSummary {font-size:10px}
+  .franchiseHome {grid-template-columns:1fr;gap:12px;margin:14px 0}
+  .matchArt {padding:12px}
+  .matchHelmet {width:min(100%,128px)}
+  .matchPair h2 {font-size:20px}
+  .matchFacts {margin-top:8px;font-size:10px}
+  .homeTools {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .homeTools a {margin:0;grid-column:1/-1}
+  .homeActions {gap:6px}
+  .homeActions button,.homeTools button {font-size:11px;min-height:44px}
+  #startBtn {min-height:50px}
+  #franchiseHub small {font-size:8px;letter-spacing:.025em}
+  #franchiseHub .metricGrid {margin:7px 0}
+  #franchiseHub .metricGrid>div {padding:7px 4px}
+  #franchiseHub .hubBottom {margin-top:6px;font-size:10px}
+  #playGrid .playBtn {display:flex;gap:2px}
+  #playGrid .playBtn>span {font-size:10px;text-align:center;align-self:stretch}
+  #playGrid .playBtn small {display:none}
+  #snapBtn, #togglePlaybook {padding:7px;font-size:11px}
+  #defenseName {font-size:10px}
+  #defensePanel {padding:6px}
+}
+@media(max-height:620px){
+  #playCallPanel .playMenuContent {max-height:calc(62dvh - 70px)}
+  #playGrid {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #playGrid .playBtn {display:flex;gap:2px}
+  #playGrid .playBtn small {display:none}
+  #playGrid .playBtn>span {font-size:10px;align-self:center}
+  #playCallPanel .playDiagram {max-height:40px}
+  body[data-phase=call] #placementPanel {top:70px}
+  body[data-phase=call] #routes {display:none}
+  #throwClock {top:8px}
+}
+@media(max-width:570px) and (max-height:620px){
+  #playGrid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  body[data-phase=call] #placementPanel {top:118px}
+  body[data-phase=call] #throwClock {display:none}
+}
+
+/* Flat compositing over the moving field. Use painted edges for depth. */
+.panel,#managerLayer,#franchiseLayer,.devLayer,.qbModesLayer {backdrop-filter:none}
+button:hover:not(:disabled),.qbModesDialog button:hover {filter:none}
+button {transition:none}
+.homeActions .ghost {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  padding-inline:14px 6px;
+  text-align:left;
+  line-height:1.3;
+  font-size:clamp(10px,1.1vw,12px);
+}
+.homeActions svg {
+  flex:none;
+  width:21px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  color:#93c9fa;
+  pointer-events:none;
+}
+.homeActions .ghost, #togglePlaybook, body #toolbar button, body #pumpBtn, .formationActions button, #roleControls button {
+  background:linear-gradient(150deg,#243953,#142438);
+  color:#f4f8ff;
+  border:1px solid #445e78;
+  box-shadow:inset 0 1px #ffffff13,0 3px #060f1b;
+  border-radius:5px;
+}
+#startBtn,#snapBtn,#jukeBtn,#continueBtn,#callSelectedPlay,#skipReplay {
+  padding-inline:clamp(20px,4vw,44px);
+  border:1px solid #d7ff71;
+  border-radius:5px;
+  background:
+    linear-gradient(114deg,#749512 0 9px,transparent 9px 13px,#9bbf25 13px 20px,transparent 20px),
+    linear-gradient(165deg,#dbff73,#b4f52b);
+  box-shadow:inset 0 2px #ffffff70,0 3px #608314,0 5px #071221;
+  font:italic 19px var(--display);
+  letter-spacing:.065em;
+  color:#0d1926;
+  text-transform:uppercase;
+}
+#startBtn {font-size:24px}
+#startBtn:after,#snapBtn:after,#continueBtn:after,#callSelectedPlay:after {
+  content:"";
+  display:inline-block;
+  width:.37em;
+  height:.37em;
+  margin:0 0 .14em .65em;
+  border-top:.16em solid;
+  border-right:.16em solid;
+  transform:skew(-8deg) rotate(45deg);
+}
+#jukeBtn,#skipReplay {padding-inline:24px;font-size:16px}
+#pumpBtn {border-left:4px solid #93c9fa;letter-spacing:.08em}
+#toolbar #menuBtn {border-left:4px solid var(--accent)}
+#toolbar #teamBtn {background:#18304a!important}
+#playGrid .playBtn, .studioPlayGrid .playBtn {box-shadow:inset 0 1px #ffffff12,0 2px #020b17}
+#playGrid .playBtn.selected,.studioPlayGrid .playBtn.selected {box-shadow:inset 3px 0 var(--accent)}
+@media (hover:hover) {
+  button:enabled:hover,.homeTools a:hover {outline:1px solid #93c9fa;outline-offset:-1px}
+  .homeActions .ghost:enabled:hover,#togglePlaybook:hover,#toolbar button:enabled:hover {background:#254364}
+  .homeActions .ghost:enabled:hover svg {color:var(--accent)}
+  #startBtn:enabled:hover,#snapBtn:enabled:hover,#jukeBtn:enabled:hover,#continueBtn:enabled:hover,#callSelectedPlay:enabled:hover,#skipReplay:enabled:hover {
+    outline:2px solid #f5ffd1;
+    outline-offset:-2px;
+    background-color:#e1ff86;
+    background-image:linear-gradient(114deg,#729920 0 15px,transparent 15px 19px,#9bbf25 19px 26px,transparent 26px);
+  }
+}
+button:enabled:active, .homeTools a:active {
+  transform:translateY(2px);
+  box-shadow:inset 0 2px 0 #0005!important;
+}
+button:focus-visible, .homeTools a:focus-visible {outline:2px solid white!important;outline-offset:2px}
+@media(max-width:760px) {
+  .homeActions .ghost {font-size:10px;gap:6px;padding-inline:8px 4px;letter-spacing:.025em}
+  .homeActions svg {width:18px}
+  #snapBtn {font-size:15px;line-height:1.1;padding-inline:20px 10px}
+  #startBtn {font-size:21px}
+}
+
+/* Keep the loading hand unobstructed. */
+@media(min-width:761px){
+  body[data-phase=live] #placementPanel {right:auto;left:12px;bottom:24px}
+  body[data-phase=live] #pumpBtn {top:75px;right:12px;bottom:auto}
+}
+@media(max-width:760px) and (min-height:541px){
+  body[data-phase=live] #throwClock {left:auto;right:10px;transform:none;top:70px;padding:6px 9px;font-size:11px}
+  body[data-phase=live] #pumpBtn {top:116px;right:10px;bottom:auto;padding:11px 13px}
+  body[data-phase=live] #placementPanel {top:116px;bottom:auto;left:10px;right:auto}
+}
+@media(max-height:540px){
+  body[data-phase=live] #chargeWrap {width:min(30vw,260px);bottom:22px}
+  body[data-phase=live] #chargeLabel {bottom:42px}
+  body[data-phase=live] #throwQuality {bottom:62px}
+  body[data-phase=live] #pumpBtn {top:60px;bottom:auto;right:10px;padding:10px}
+  body[data-phase=live] #placementPanel {bottom:12px;left:8px;right:auto;width:145px}
+}

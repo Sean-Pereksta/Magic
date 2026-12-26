@@ -180,8 +180,10 @@
       const trailing=r&&dot(flat(sub(d.position,r.position)),unit(flat(r.velocity),r.heading))<-.15&&flatLength(sub(d.position,r.position))<1.8;
       const origin=ball.origin?vector(ball.origin):vector(ball.position),lane=unit(flat(sub(r?.position||target,origin)));
       const undercut=r&&dot(flat(sub(d.position,r.position)),lane)<-.25&&t>.16;
-      if(intercept){technique=undercut?'undercut':'interception';canIntercept=true;}
-      else if(trailing)technique='trailing_breakup';
+      // Play through the hands when trailing a receiver. Trying a two-hand
+      // pick through the receiver's back should not beat taking inside position.
+      if(trailing)technique='trailing_breakup';
+      else if(intercept){technique=undercut?'undercut':'interception';canIntercept=true;}
     }
     const forceSwat=!canIntercept,right={x:-d.heading.z,y:0,z:d.heading.x};
     const handedness=canIntercept?'both':dot(sub(target,d.position),right)>=0?'right':'left';

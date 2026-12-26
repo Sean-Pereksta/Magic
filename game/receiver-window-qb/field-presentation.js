@@ -22,14 +22,43 @@ function acquire(T,factory,key,width,height,draw){
 }
 function release(key){const entry=sharedTextures.get(key);if(entry&&--entry.refs===0){entry.texture.dispose();sharedTextures.delete(key);}}
 function turfPaint(c,w,h){
- // Neutral fibres multiply the actual team/venue turf tint. Seed is fixed:
- // switching themes and quality never makes the field shimmer or reroll.
- const random=rng(0x51424647);c.fillStyle='#d0d5cc';c.fillRect(0,0,w,h);
- for(let stripe=0;stripe<13;stripe++){c.fillStyle=stripe%2?'rgba(48,68,42,.075)':'rgba(255,255,241,.045)';c.fillRect(0,stripe*h/13,w,h/13+.5);}
- for(let i=0;i<8500;i++){
-  const x=random()*w,y=random()*h,length=.7+random()*3.1;c.strokeStyle=i%3?'rgba(34,55,27,.055)':'rgba(255,255,239,.085)';c.lineWidth=.45+random()*.6;c.beginPath?.();c.moveTo?.(x,y);c.lineTo?.(x+(random()-.5)*1.3,y-length);c.stroke?.();
+ // Bake colour variation and short fibres into the existing mipmapped atlas
+ // once. No blade meshes, additional samplers or animated noise in motion.
+ if(!c.createImageData||!c.putImageData){c.fillStyle='#dce2ca';c.fillRect(0,0,w,h);return;}
+ const random=rng(0x51424647),image=c.createImageData(w,h),pixels=image.data;
+ // Interpolate two rows of seed values instead of drawing thousands of paths.
+ function patches(cell){
+  const stride=Math.ceil(w/cell)+1,values=new Float32Array(stride*(Math.ceil(h/cell)+1));
+  for(let i=0;i<values.length;i++)values[i]=random()-.5;
+  const row=new Float32Array(stride);
+  return y=>{
+   const start=Math.floor(y/cell)*stride,t=y%cell/cell;
+   for(let k=0;k<stride;k++)row[k]=values[start+k]*(1-t)+values[start+k+stride]*t;
+   return row;
+  };
  }
- for(let i=0;i<180;i++){const x=random()*w,y=random()*h;c.fillStyle='rgba(54,67,37,.025)';c.fillRect(x,y,2+random()*7,.5+random()*2);}
+ const canopy=patches(64),tufts=patches(8),fibres=new Float32Array(w);
+ for(let y=0,i=0;y<h;y++){
+  // The playing surface extends ten units past the goal line. Each pass
+  // of the mower spans one five-yard interval on the 130-unit turf plane.
+  const band=y*13/h,pass=Math.floor(band),fraction=band-pass;
+  const edge=Math.min(1,fraction*40,(1-fraction)*40);
+  const base=216+(pass%2?12:-12)*edge+(random()-.5)*3;
+  const broad=canopy(y),fine=tufts(y);
+  for(let x=0;x<w;x++){
+   const a=x>>6,b=x>>3;
+   const moisture=broad[a]+(broad[a+1]-broad[a])*(x&63)/64;
+   const tuft=fine[b]+(fine[b+1]-fine[b])*(x&7)/8;
+   // Correlate adjacent rows to resolve tiny blades instead of white noise.
+   const blade=fibres[x]=fibres[x]*.46+(random()-.5)*32;
+   const light=base+moisture*19+tuft*14+blade;
+   pixels[i++]=light+12+tuft*21;
+   pixels[i++]=light+5;
+   pixels[i++]=light-21+moisture*23-tuft*15;
+   pixels[i++]=255;
+  }
+ }
+ c.putImageData(image,0,0);
 }
 function numberPaint(c,w,h){
  c.clearRect(0,0,w,h);c.textAlign='center';c.textBaseline='middle';c.font='900 166px Arial, sans-serif';c.lineWidth=3;c.strokeStyle='rgba(25,47,33,.28)';c.fillStyle='#faf8eb';
