@@ -123,7 +123,7 @@ function create(ctx){
     for(const name of ['onpointerup','onpointercancel','onlostpointercapture'])button[name]=()=>keys.delete(code);
   }
   const actionButton=document.getElementById('roleAction');if(actionButton)actionButton.onclick=action;
-  return {get active(){return active();},get profile(){return saved();},config,summary,start,exit,next,dispatch,setup,snap,release,contact,endPlay,moveReceiver,defenderTarget,autoLaunch,passOrigin,tick,key,actor};
+  return {get active(){return active();},get profile(){return saved();},config,summary,start,exit,next,dispatch,setup,snap,release,contact,endPlay,moveReceiver,defenderTarget,autoLaunch,passOrigin,timeToRelease:()=>autoElapsed-releaseAt,tick,key,actor};
 }
 root.QBModeRuntime={create};
 })(typeof globalThis!=='undefined'?globalThis:this);

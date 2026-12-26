@@ -24,6 +24,16 @@ test('the actual fallback constructor enlarges offense and defense once while pr
     const enlarged=new THREE.Box3().setFromObject(actor,true).getSize(new THREE.Vector3());actor.scale.divideScalar(1.4);actor.updateMatrixWorld(true);
     const baseline=new THREE.Box3().setFromObject(actor,true).getSize(new THREE.Vector3());for(const key of ['x','y','z'])assert.ok(Math.abs(enlarged[key]/baseline[key]-1.4)<1e-6);
     assert.equal(actor.userData.hands.length,2);const hand=actor.userData.hands[0];assert.equal(hand.userData.contactRadius,.105);
+    for(const name of ['poseBone','bendJoint','poseJointedLimbs'])vm.runInContext(extract(name),context);
+    const runner={mesh:actor,runIntensity:1,runPhase:Math.PI/2};
+    context.poseJointedLimbs(runner);
+    assert.ok(actor.userData.feet[0].position.z>actor.userData.feet[1].position.z);
+    assert.ok(hand.position.z<actor.userData.hands[1].position.z,'arms swing opposite the leading leg');
+    runner.runPhase=0;context.poseJointedLimbs(runner);
+    assert.ok(actor.userData.feet[0].position.y>actor.userData.feet[1].position.y,'recovering heel rises');
+    runner.plantPose=1;runner.visualCutSide=-1;context.poseJointedLimbs(runner);
+    assert.ok(actor.userData.feet[0].position.y<.13,'the plant drops the outside cleat');
+    assert.ok(actor.userData.feet[0].position.x<-.3);
     actor.traverse(o=>{o.geometry?.dispose();if(o.material?.dispose)o.material.dispose();});
   }
 });

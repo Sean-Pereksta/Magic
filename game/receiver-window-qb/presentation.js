@@ -18,23 +18,33 @@ function dress(root,look,parts){
   const {body,helmet,head,faceguard,hands,legs,shins,hips,forearms}=parts;
   const seed=F.hash(look.identityId||look.number||'player');
   const material=color=>new T.MeshStandardMaterial({color,roughness:.6});
-  const pants=material(look.pantsColor||look.jerseyPrimary),socks=material(look.sockColor||look.jerseyAccent),gloves=material(look.accentColor||look.jerseyAccent);
+  const pants=material(look.pantsColor||look.jerseyPrimary),socks=material(look.sockColor||look.jerseyAccent),gloves=material(look.gloveColor||look.accentColor||look.jerseyAccent);
   hips.material=pants;for(const leg of legs)leg.material=pants;for(const shin of shins)shin.material=socks;for(const hand of hands)hand.material=gloves;
-  const bulk=.92+(look.strength||55)*.0014;body.scale.z=bulk;for(const arm of parts.arms)arm.scale.x=bulk;
+  const bulk=.92+(look.strength||55)*.0014;body.scale.z=bulk;
   const headRig=new T.Group();headRig.position.set(0,1.88,0);root.add(headRig);
   for(const piece of [head,helmet,faceguard]){piece.position.y-=1.88;headRig.add(piece);}root.userData.headRig=headRig;
-  helmet.scale.set(1,seed%3===0?1.08:1,seed%3===1?1.06:1);
-  if(seed%2===0){const guard=faceguard.clone();guard.position.y-=.07;headRig.add(guard);}
-  if(seed%3===0){const visor=new T.Mesh(new T.SphereGeometry(.246,8,4,0,Math.PI,Math.PI*.3,Math.PI*.3),material('#172638'));visor.position.set(0,.06,.04);headRig.add(visor);}
+  const trim=material(look.secondaryColor||look.jerseyAccent);
+  const visor=new T.Mesh(new T.SphereGeometry(.251,14,6,0,Math.PI,Math.PI*.37,Math.PI*.21),material(seed%3?'#132437':'#25435b'));
+  visor.material.roughness=.14;visor.material.metalness=.32;visor.position.set(0,.002,.042);headRig.add(visor);
+  const chin=new T.Mesh(new T.SphereGeometry(.09,10,6),trim);
+  chin.scale.set(1.18,.67,.68);chin.position.set(0,-.16,.182);headRig.add(chin);
   if(seed%2){for(const arm of forearms)arm.material=material(look.jerseyAccent);}
-  for(const hand of hands){const band=new T.Mesh(new T.TorusGeometry(.085,.023,4,8),material(look.secondaryColor||look.jerseyAccent));band.rotation.x=Math.PI/2;band.position.y=.055;hand.add(band);}
+  for(const [i,hand] of hands.entries()){
+    const band=new T.Mesh(new T.TorusGeometry(.085,.023,4,8),trim);band.rotation.x=Math.PI/2;band.position.y=.055;hand.add(band);
+    const thumb=new T.Mesh(new T.CapsuleGeometry(.037,.058,3,6),gloves);
+    thumb.position.set(i?-.084:.084,0,.05);thumb.rotation.x=-.62;hand.add(thumb);
+  }
   if(seed%3!==0){const towel=new T.Mesh(new T.PlaneGeometry(.14,.3),material(look.secondaryColor||'#ffffff'));towel.position.set(-.22,.74,.24);root.add(towel);}
   const number=String(look.number||11);
-  addDecal(root,number,look.numberColor||'#ffffff',0,1.26,.28,.40,.35);
-  addDecal(root,number,look.numberColor||'#ffffff',0,1.28,-.28,.43,.38,Math.PI);
-  addDecal(root,look.logo||'🏈','#ffffff',.24,1.53,.235,.17,.17);
+  // Keep decal ownership on the player for cache release, but let the fitted
+  // nameplate follow the rotating pads instead of floating through the chest.
   for(const side of [-1,1]){
-    const logo=addDecal(root,look.logo||'🏈','#ffffff',side*.292,2.02,.015,.24,.24,side*Math.PI/2);
+    const panel=addDecal(root,number,look.numberColor||'#ffffff',0,.087,side*.269,.48,.44,side>0?0:Math.PI);
+    panel.rotation.order='YXZ';panel.rotation.x=.14;body.add(panel);
+  }
+  body.add(addDecal(root,look.logo||'🏈','#ffffff',.23,.232,.237,.14,.14,.32));
+  for(const side of [-1,1]){
+    const logo=addDecal(root,look.logo||'🏈','#ffffff',side*.278,2.02,.015,.24,.24,side*Math.PI/2);
     logo.position.y-=1.88;headRig.add(logo);
   }
 }
@@ -94,10 +104,37 @@ function stadium(scene){
     const tunnel=new T.Group();box(side*38,3,-43,9,6,7,dark,tunnel);box(side*33.2,5.9,-43,.2,.4,7,team,tunnel);group.add(tunnel);structures.push(tunnel);
     box(side*27.7,.65,-34,.08,1.3,14,team);
   }
+  // Batch stationary sideline staff and furniture by geometry and material.
+  const batches=new Map();
+  for(const item of group.children){
+    if(!item.isMesh)continue;
+    const key=item.geometry.id+'-'+item.material.id;
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(item);
+  }
+  for(const pieces of batches.values()){
+    if(pieces.length<2)continue;
+    const batch=new T.InstancedMesh(pieces[0].geometry,pieces[0].material,pieces.length);
+    pieces.forEach((m,i)=>{m.updateMatrix();batch.setMatrixAt(i,m.matrix);group.remove(m);});
+    group.add(batch);
+  }
   const marker=new T.Group();box(27.3,1.2,0,.1,2.4,.1,orange,marker);box(27.3,2.45,0,.7,.4,.13,orange,marker);group.add(marker);
   const chain=new T.Group();for(const z of [0,50])box(28.2,1,z,.08,2,.08,orange,chain);box(28.2,.2,25,.04,.04,50,orange,chain);group.add(chain);
-  const crowd=new T.InstancedMesh(new T.BoxGeometry(.45,.8,.4),team,480);const dummy=new T.Object3D();
-  for(let i=0;i<480;i++){const side=i<240?-1:1,j=i%240;dummy.position.set(side*(30+Math.floor(j/60)*2),2.8+Math.floor(j/60)*1.7,-64+(j%60)*1.8);dummy.updateMatrix();crowd.setMatrixAt(i,dummy.matrix);crowd.setColorAt(i,new T.Color(i%4===0?'#ece4cf':i%3===0?'#4f6178':'#244970'));}group.add(crowd);
+  // Fill paired rows on both sidelines. Each material is drawn once per frame.
+  const count=4*2*104;
+  const crowd=new T.InstancedMesh(new T.BoxGeometry(.54,.86,.62),new T.MeshLambertMaterial(),count);
+  const heads=new T.InstancedMesh(new T.IcosahedronGeometry(.213,0),new T.MeshLambertMaterial(),count);
+  const dummy=new T.Object3D(),shirts=['#edf3ee','#526888','#d5c194','#33465d','#a95334','#216abc'];
+  for(let i=0;i<count;i++){
+    const row=Math.floor(i/208),seat=Math.floor(i/2)%104,side=i%2?1:-1;
+    const h=.83+(F.hash('fan'+i)%37)*.01;
+    dummy.position.set(side*(30.4+row*2),2.28+row*1.7+.43*h,-63+seat*1.03+(row%2)*.28);
+    dummy.scale.set(1,h,1);dummy.updateMatrix();crowd.setMatrixAt(i,dummy.matrix);
+    crowd.setColorAt(i,new T.Color(shirts[F.hash('shirt'+i)%shirts.length]));
+    dummy.position.y+=.43*h+.18;dummy.scale.setScalar(1);dummy.updateMatrix();heads.setMatrixAt(i,dummy.matrix);
+    heads.setColorAt(i,new T.Color(i%3===0?'#764837':i%5===0?'#151e31':'#d69d75'));
+  }
+  group.add(crowd,heads);
   const bowl=new T.Group();for(let i=0;i<4;i++)box(0,3+i*2,-83-i*2,66,.8,2,metal,bowl);group.add(bowl);
   const skyline=new T.Group();for(let i=0;i<12;i++)box(-58+i*10,8+(i%3)*3,-96,6,16+(i%3)*6,7,dark,skyline);group.add(skyline);
   const roof=new T.Group();for(const side of [-1,1])box(side*38,14,-10,20,.5,120,metal,roof);group.add(roof);
@@ -105,10 +142,10 @@ function stadium(scene){
   const scoreboard=new T.Mesh(new T.PlaneGeometry(19,4.75),new T.MeshBasicMaterial({map:texture}));scoreboard.position.set(0,10,-78);group.add(scoreboard);box(0,5,-78,.5,10,.5,dark);
   const banner=addDecal(group,'🐺','#ffffff',-28,3,-26,2,2,Math.PI/2);let key='',phase=0,opponent=null;
   return {
-    theme(round){opponent=F.opponent(round);team.color.set(opponent.primary);skyline.visible=opponent.venue===3;roof.visible=opponent.venue===5;bowl.visible=opponent.venue===1||opponent.venue===5;structures.forEach(s=>s.visible=opponent.venue!==0);crowd.count=opponent.venue===0?160:opponent.venue===4?240:480;key='';},
+    theme(round){opponent=F.opponent(round);team.color.set(opponent.primary);skyline.visible=opponent.venue===3;roof.visible=opponent.venue===5;bowl.visible=opponent.venue===1||opponent.venue===5;structures.forEach(s=>s.visible=opponent.venue!==0);crowd.count=heads.count=opponent.venue===0?416:opponent.venue===4?624:count;key='';},
     updateMarkers(spot,gain){marker.position.z=gain;marker.visible=gain>-60;chain.position.z=spot-50;},
     score(home,away,a,b,round){const next=[home.name,home.logo,away.name,away.logo,a,b,round].join('|');if(next===key)return;key=next;ctx.fillStyle='#081320';ctx.fillRect(0,0,1024,256);ctx.fillStyle='#a9bacd';ctx.font='28px system-ui';ctx.textAlign='center';ctx.fillText('ROUND '+round+'  •  RECEIVER WINDOW',512,43);ctx.fillStyle='#ffffff';ctx.font='bold 68px "Segoe UI Emoji", system-ui';ctx.fillText(home.logo+'  '+a+'  —  '+b+'  '+away.logo,512,137);ctx.font='28px system-ui';ctx.fillText(home.name+'  /  '+away.name,512,210);texture.needsUpdate=true;},
-    animate(dt,low){phase+=dt;if(low)return;crowd.position.y=Math.sin(phase*2)*.035;banner.rotation.z=Math.sin(phase*1.5)*.025;},
+    animate(dt,low){phase+=dt;if(low)return;heads.position.y=crowd.position.y=Math.sin(phase*2)*.035;banner.rotation.z=Math.sin(phase*1.5)*.025;},
     group,crowd
   };
 }

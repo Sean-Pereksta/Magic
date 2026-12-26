@@ -16,6 +16,8 @@
   'use strict';
   const visible=el=>el&&!el.hidden&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
   function scope(){
+    const dialog=document.querySelector('.devLayer:not([hidden]), .qbModesLayer:not([hidden])');
+    if(visible(dialog))return dialog;
     for(const id of ['franchiseLayer','saveLayer','managerLayer','startLayer','replayBar','audiblePanel']){const el=document.getElementById(id);if(visible(el))return el;}
     return document.body.dataset.phase==='call'?document.getElementById('hud'):null;
   }
@@ -47,4 +49,27 @@
   const observer=new MutationObserver(()=>{
     document.querySelectorAll('[data-audible-receiver]').forEach(el=>{el.tabIndex=0;el.setAttribute('role','button');});
   });observer.observe(document.getElementById('routes'),{childList:true});
+})();
+
+/* Leave the snap and play name accessible while checking the field. */
+(()=>{
+  const toggle=document.getElementById('togglePlaybook');
+  if(!toggle)return;
+  const choices=document.getElementById('playChoices'),grid=document.getElementById('playGrid');
+  const update=()=>{
+    toggle.textContent=choices.hidden?'Open playbook':'View field';
+    toggle.setAttribute('aria-expanded',String(!choices.hidden));
+    const selected=grid.querySelector('.selected > span');
+    document.getElementById('snapBtn').textContent=selected?'Start · '+selected.textContent:'Start play';
+    for(const item of grid.querySelectorAll('[data-play]')){
+      item.setAttribute('aria-pressed',String(item.classList.contains('selected')));
+    }
+  };
+  toggle.addEventListener('click',e=>{
+    e.stopPropagation();
+    choices.hidden=!choices.hidden;
+    update();
+  });
+  new MutationObserver(update).observe(grid,{subtree:true,attributes:true,attributeFilter:['class']});
+  update();
 })();

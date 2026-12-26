@@ -17,7 +17,12 @@ function ownedClone(template){
   const scene=cloneSkeleton(template.scene),materials=new Map(),skeletons=new Set();
   scene.traverse(o=>{
     if(o.skeleton&&!skeletons.has(o.skeleton)){skeletons.add(o.skeleton);o.skeleton.boneInverses=o.skeleton.boneInverses.map(m=>m.clone());}
-    if(o.geometry){o.geometry.userData.sharedPlayer=true;o.castShadow=true;o.receiveShadow=true;}
+    if(o.geometry){
+      o.geometry.userData.sharedPlayer=true;o.receiveShadow=true;
+      // Stitching and printed overlays sit flush against the same skinned
+      // uniform. Keep them in the color pass, omit their duplicate shadow draw.
+      o.castShadow=!/^(woven stitch|uniform \||skin detail|glove \| silicone grip)/i.test(o.material?.name||'');
+    }
     const copy=m=>{if(!m)return m;if(!materials.has(m))materials.set(m,m.clone());return materials.get(m);};
     if(o.material)o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
   });
@@ -46,26 +51,74 @@ function selectArchetype(profile={},offense=true,options={}){
 }
 function teamColors(scene,look={}){
   scene.traverse(o=>{for(const material of Array.isArray(o.material)?o.material:[o.material]){
-    if(!material?.color)continue;const name=material.name.toLowerCase();let color;
+    if(!material?.color)continue;const name=material.name.toLowerCase().replace(/\.\d+$/,'');let color;
     if(name.includes('jersey'))color=look.jerseyPrimary;
     else if(name.includes('helmet'))color=look.helmetColor;
     else if(name.includes('pants'))color=look.pantsColor;
-    else if(name.includes('glove'))color=look.gloveColor||look.jerseyAccent;
+    else if(name.includes('sock'))color=look.sockColor;
+    else if(name.includes('silicone grip'))color=look.helmetColor;
+    else if(name.includes('glove'))color=look.gloveColor||look.accentColor||look.jerseyAccent;
     else if(name.includes('cleat'))color=look.cleatColor;
     else if(name==='skin')color=look.skinColor;
-    else if(name.includes('accent')||name.includes('seams'))color=look.jerseyAccent;
+    else if(name.includes('seams'))color=look.secondaryColor||look.jerseyAccent;
+    else if(name.includes('accent'))color=look.accentColor||look.jerseyAccent;
     else if(name.includes('number'))color=look.numberColor;
     if(color)material.color.set(color);
   }});
 }
+// The authored pack has fixed numbers per archetype. Project the roster number
+// onto the jersey in bind space so it stretches with the skinned chest. Keep
+// per-player uniforms on cloned materials and leave shared geometry untouched.
+function rosterNumber(materials,entry,look={}){
+  if(!globalThis.document||!Number.isInteger(look.number)||look.number<0||look.number>99)return;
+  const jersey=materials.find(m=>/^jersey \| primary/i.test(m.name));
+  const print=materials.find(m=>/^uniform \| number/i.test(m.name));
+  if(!jersey||!print||!entry.heightM||!entry.proportions?.width)return;
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=160;
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  ctx.fillStyle='#fff';ctx.font='900 164px Impact, Arial, sans-serif';ctx.textAlign='center';
+  ctx.fillText(String(look.number),128,140,232);
+  const map=new THREE.CanvasTexture(canvas),size=new THREE.Vector2(entry.proportions.width,entry.heightM);
+  // Stock torso and thigh numerals share their materials with lettering and
+  // trim. Only remove the printed digits in the pack's two bind-space zones.
+  for(const mat of [jersey,print]){
+    const isFabric=mat===jersey;
+    mat.customProgramCacheKey=()=>isFabric?'qb-fabric-v1':'qb-trim-v1';
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.uniformSize={value:size};
+      shader.vertexShader='uniform vec2 uniformSize; varying vec3 kitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nkitPoint=vec3(position.xy/uniformSize,position.z);');
+      shader.fragmentShader='varying vec3 kitPoint;\n'+shader.fragmentShader;
+      if(isFabric){
+        shader.uniforms.ink={value:print.color};shader.uniforms.numeral={value:map};
+        shader.fragmentShader='uniform vec3 ink; uniform sampler2D numeral;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec2 uvNumber=vec2(kitPoint.x*sign(kitPoint.z)/.25+.5,(kitPoint.y-.67)/.105);
+          float paint=texture2D(numeral,uvNumber).a;
+          if(abs(kitPoint.x)<.18 && kitPoint.y>.42 && kitPoint.y<.48 && kitPoint.z>.07)discard;
+          if(abs(kitPoint.z)>.04 && all(lessThan(abs(uvNumber-.5),vec2(.5))))
+            diffuseColor.rgb=mix(diffuseColor.rgb,ink,paint);`);
+      }else{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          if(abs(kitPoint.x)<.18 && kitPoint.y>.65 && kitPoint.y<.772)discard;`);
+      }
+    };
+  }
+  return map;
+}
 function gameplayClips(clips){
-  return clips.map(source=>{
-    const clip=source.clone(),prone=/div|fall|recover|tackle/.test(clip.name);
+  // ownedClone has already isolated this player's tracks before retargeting.
+  for(const clip of clips){
+    const prone=/div|fall|recover|tackle/.test(clip.name);
     // Horizontal displacement belongs to game physics. Retain authored prone
     // grounding; jumps use the actor's actual ballistic height exactly once.
-    for(const track of clip.tracks){const b=THREE.PropertyBinding.parseTrackName(track.name);if(b.nodeName==='root'&&b.propertyName==='position')for(let i=0;i<track.values.length;i+=3){track.values[i]=0;track.values[i+2]=0;if(!prone)track.values[i+1]=0;}}
-    return clip;
-  });
+    for(const track of clip.tracks){
+      if(!track.name.endsWith('root.position')||THREE.PropertyBinding.parseTrackName(track.name).nodeName!=='root')continue;
+      for(let i=0;i<track.values.length;i+=3){track.values[i]=0;track.values[i+2]=0;if(!prone)track.values[i+1]=0;}
+    }
+  }
+  return clips;
 }
 function animationFor(a){
   if(a.celebrating||a.celebrationTime>0)return 'celebration_touchdown';
@@ -85,20 +138,28 @@ function animationFor(a){
   if((a.catchPose||0)>.25||a.handTargets)return a.catchOneHand?'catch_one_hand':a.jumpY>.08?'catch_high_point':'catch_two_hand';
   if(a.comebackPlant>0)return a.visualCutSide>0?'plant_right':'plant_left';
   if((a.plantPose||0)>.45)return a.visualCutSide>0?'route_cut_right':'route_cut_left';
+  if(a.backpedal)return 'defense_backpedal';
   if((a.runIntensity||0)>.78)return 'sprint';
   if((a.runIntensity||0)>.30)return 'jog';
   if((a.runIntensity||0)>.05)return 'walk';
   return 'idle_ready';
 }
+// The pose pass has already updated the whole skeleton once. Read those matrices
+// directly instead of recomputing the chain to the scene for every IK query.
+const ikPosition=new THREE.Vector3(),ikScale=new THREE.Vector3();
+function readRotation(bone){
+  const q=new THREE.Quaternion();bone.matrixWorld.decompose(ikPosition,q,ikScale);return q;
+}
+function readPosition(bone){return new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);}
 function rotateWorld(bone,direction,to){
   if(direction.lengthSq()<1e-12||to.lengthSq()<1e-12)return;
   const delta=new THREE.Quaternion().setFromUnitVectors(direction.normalize(),to.normalize());
-  const world=bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(delta);
-  const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const world=readRotation(bone).premultiply(delta);
+  const parent=readRotation(bone.parent).invert();
   bone.quaternion.copy(parent.multiply(world));bone.updateMatrixWorld(true);
 }
 function solveArm(upper,lower,hand,target,side){
-  const shoulder=upper.getWorldPosition(new THREE.Vector3()),elbow=lower.getWorldPosition(new THREE.Vector3()),wrist=hand.getWorldPosition(new THREE.Vector3());
+  const shoulder=readPosition(upper),elbow=readPosition(lower),wrist=readPosition(hand);
   const u=shoulder.distanceTo(elbow),l=elbow.distanceTo(wrist),delta=target.clone().sub(shoulder),distance=clamp(delta.length(),.005,u+l-.0001);
   if(!(u>0&&l>0))return;
   delta.normalize();const endpoint=shoulder.clone().addScaledVector(delta,distance),along=(u*u-l*l+distance*distance)/(2*distance);
@@ -106,8 +167,24 @@ function solveArm(upper,lower,hand,target,side){
   if(bend.lengthSq()<1e-8)bend.set(side*.5,-.5,-.4).addScaledVector(delta,-delta.dot(new THREE.Vector3(side*.5,-.5,-.4)));
   const wanted=shoulder.clone().addScaledVector(delta,along).addScaledVector(bend.normalize(),Math.sqrt(Math.max(0,u*u-along*along)));
   rotateWorld(upper,elbow.clone().sub(shoulder),wanted.clone().sub(shoulder));
-  const newElbow=lower.getWorldPosition(new THREE.Vector3()),newWrist=hand.getWorldPosition(new THREE.Vector3());
+  const newElbow=readPosition(lower),newWrist=readPosition(hand);
   rotateWorld(lower,newWrist.sub(newElbow),endpoint.sub(newElbow));
+}
+// Skin indices and weights are immutable across clones. Cache only the index
+// groups, then measure each player's own shaped and bound vertex positions.
+const skinGroups=new WeakMap();
+function dominantBoneGroups(geometry){
+  if(skinGroups.has(geometry))return skinGroups.get(geometry);
+  const {position,skinIndex,skinWeight}=geometry.attributes,groups=new Map();
+  for(let i=0;i<position.count;i++){
+    let weight=skinWeight.getX(i),bone=skinIndex.getX(i);
+    if(skinWeight.getY(i)>weight){weight=skinWeight.getY(i);bone=skinIndex.getY(i);}
+    if(skinWeight.getZ(i)>weight){weight=skinWeight.getZ(i);bone=skinIndex.getZ(i);}
+    if(skinWeight.getW(i)>weight)bone=skinIndex.getW(i);
+    if(!groups.has(bone))groups.set(bone,[]);
+    groups.get(bone).push(i);
+  }
+  skinGroups.set(geometry,groups);return groups;
 }
 function contactAnchors(model,bones){
   const boxes=new Map(),skeletons=new Set();model.updateMatrixWorld(true);
@@ -115,13 +192,16 @@ function contactAnchors(model,bones){
   const wanted=n=>/^(hand|upper_arm|forearm)\.[LR]$/.test(n)||/^(thumb|index|middle|ring|pinky)_\d+\.[LR]$/.test(n);
   const inverses=new Map([...bones].filter(([n])=>wanted(n)).map(([n,b])=>[n,b.matrixWorld.clone().invert()]));
   model.traverse(mesh=>{
-    if(!mesh.isSkinnedMesh)return;const {position,skinIndex,skinWeight}=mesh.geometry.attributes;if(!skinIndex||!skinWeight)return;
+    if(!mesh.isSkinnedMesh)return;const {skinIndex,skinWeight}=mesh.geometry.attributes;if(!skinIndex||!skinWeight)return;
     const v=new THREE.Vector3();
-    for(let i=0;i<position.count;i++){
-      const weights=[skinWeight.getX(i),skinWeight.getY(i),skinWeight.getZ(i),skinWeight.getW(i)],indices=[skinIndex.getX(i),skinIndex.getY(i),skinIndex.getZ(i),skinIndex.getW(i)];
-      const index=indices[weights.indexOf(Math.max(...weights))],name=originalName(mesh.skeleton.bones[index]);if(!inverses.has(name))continue;
-      mesh.getVertexPosition(i,v);v.applyMatrix4(mesh.matrixWorld).applyMatrix4(inverses.get(name));
-      if(!boxes.has(name))boxes.set(name,new THREE.Box3());boxes.get(name).expandByPoint(v);
+    for(const [index,vertices] of dominantBoneGroups(mesh.geometry)){
+      const name=originalName(mesh.skeleton.bones[index]),inverse=inverses.get(name);if(!inverse)continue;
+      if(!boxes.has(name))boxes.set(name,new THREE.Box3());
+      const box=boxes.get(name);
+      for(const i of vertices){
+        mesh.getVertexPosition(i,v);v.applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse);
+        box.expandByPoint(v);
+      }
     }
   });
   const result={hands:[],arms:[],forearms:[],fingers:[]};
@@ -181,35 +261,55 @@ export function createPlayerRuntime(options={}){
     const bones=new Map();model.traverse(b=>{if(b.isBone)bones.set(originalName(b),b);});
     const contacts=contactAnchors(model,bones),contactLimbs=[...contacts.hands,...contacts.arms,...contacts.forearms,...contacts.fingers];
     if(contacts.hands.length!==2||contacts.arms.length!==2||contacts.forearms.length!==2||contacts.fingers.length<28){holder.removeFromParent();for(const m of instance.materials.values())m.dispose();throw new Error('Loaded GLB has incomplete physical hand/arm chains.');}
-    const clips=gameplayClips(instance.animations),mixer=new THREE.AnimationMixer(model),actions=new Map(clips.map(c=>[c.name,mixer.clipAction(c)]));
+    const numberMap=rosterNumber([...instance.materials.values()],entry,rootMesh.userData.appearance);
+    // Construct mixer bindings lazily. Most players use only a handful of the
+    // 31 clips in a snap, and each binding set covers all 50 bones.
+    const clips=gameplayClips(instance.animations),mixer=new THREE.AnimationMixer(model),byName=new Map(clips.map(c=>[c.name,c]));
     const legacy=rootMesh.userData.visualRig,legacyVisibility=legacy?.visible;if(legacy)legacy.visible=false;
     let current=null,disposed=false;const tracked=[null,null];
     function play(name){
-      const next=actions.get(name)||actions.get('idle_ready');if(!next||next===current)return;
+      const clip=byName.get(name)||byName.get('idle_ready');if(!clip||clip===current?.getClip())return;
+      const next=mixer.clipAction(clip);
       next.reset();const loop=/^(idle_ready|walk|jog|sprint|defense_backpedal)$/.test(name);
       next.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);next.clampWhenFinished=!loop;next.enabled=true;next.play();
       if(current)current.crossFadeTo(next,.13,false);current=next;
     }
-    function updateContact(){rootMesh.updateMatrixWorld(true);for(const mesh of instance.scene.children)mesh.updateMatrixWorld?.(true);}
+    function updateContact(){rootMesh.updateWorldMatrix(true,false);holder.updateMatrixWorld(true);}
     function pose(actor,dt=0){
-      if(disposed)return;dt=clamp(dt,0,.1);play(animationFor(actor));mixer.update(dt);model.updateMatrixWorld(true);
+      if(disposed)return;dt=clamp(dt,0,.1);play(animationFor(actor));
+      // Match the same distance-based stride phase as the fallback. Preserve the
+      // authored clock for cuts, catches and any actor with no movement phase.
+      const clip=current?.getClip();
+      if(clip&&Number.isFinite(actor.runPhase)&&/^(walk|jog|sprint|defense_backpedal)$/.test(clip.name)){
+        const cycles=actor.runPhase*(clip.name==='defense_backpedal'?-1:1)/(Math.PI*2);
+        current.time=THREE.MathUtils.euclideanModulo(cycles,1)*clip.duration;
+        current.timeScale=0;
+      }else if(current)current.timeScale=1;
+      // Carry the same planted lean, spin and stumble through the visible skin
+      // and the contact bones. Authored dive / finish clips own their own roll.
+      if(legacy&&!actor.finishPose&&!actor.catchDive&&!actor.passTechnique?.dive&&!(actor.diveTime>0)){
+        holder.rotation.copy(legacy.rotation);holder.position.copy(legacy.position);
+      }else{
+        holder.rotation.set(0,0,0);holder.position.set(0,0,0);
+      }
+      mixer.update(dt);updateContact();
       const active=!!(actor.handTargets||actor.hasBall||actor.catchDive||(actor.catchPose||0)>.15||(actor.swatPose||0)>.15||(actor.blockPose||0)>.1||actor.stiffArmTime>0);
       if(active){
         const desired=rootMesh.userData.hands||[];
         for(let i=0;i<2;i++){
           const side=i===0?'R':'L',hand=bones.get('hand.'+side),palm=contacts.hands[i],upper=bones.get('upper_arm.'+side),lower=bones.get('forearm.'+side);
           if(!desired[i]||!hand||!upper||!lower)continue;
-          const target=desired[i].getWorldPosition(new THREE.Vector3()),palmPosition=palm.getWorldPosition(new THREE.Vector3());
+          const target=desired[i].getWorldPosition(new THREE.Vector3()),palmPosition=readPosition(palm);
           if(!tracked[i])tracked[i]=palmPosition.clone();const delta=target.sub(tracked[i]),step=dt*(actor.profile?11:8);
           if(delta.length()>step)delta.setLength(step);tracked[i].add(delta);
-          const wrist=hand.getWorldPosition(new THREE.Vector3()),offset=palmPosition.sub(wrist),wristTarget=tracked[i].clone().sub(offset);
+          const wrist=readPosition(hand),offset=palmPosition.sub(wrist),wristTarget=tracked[i].clone().sub(offset);
           solveArm(upper,lower,hand,wristTarget,i===0?-1:1);
         }
       }else{tracked[0]=null;tracked[1]=null;}
-      updateContact();
+      // rotateWorld updated each affected arm and its descendants individually.
     }
     function release(){
-      if(disposed)return;disposed=true;mixer.stopAllAction();mixer.uncacheRoot(model);holder.removeFromParent();
+      if(disposed)return;disposed=true;mixer.stopAllAction();mixer.uncacheRoot(model);holder.removeFromParent();numberMap?.dispose();
       for(const m of instance.materials.values())m.dispose();const textures=new Set();model.traverse(o=>{if(o.skeleton?.boneTexture)textures.add(o.skeleton.boneTexture);});for(const t of textures)t.dispose();
       if(legacy)legacy.visible=legacyVisibility;delete rootMesh.userData.assetController;delete rootMesh.userData.assetContact;controllers.delete(controller);
     }

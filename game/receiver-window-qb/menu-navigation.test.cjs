@@ -19,6 +19,30 @@ test('replay arrow keys pass through menu navigation to the camera handler',()=>
  assert.equal(f.key('ArrowRight').stopped,undefined);f.doc.activeElement=f.a;assert.equal(f.key('Enter').stopped,true);assert.equal(f.a.clicked,1);
 });
 
+test('collapsing the play sheet leaves the current call available on the snap button',()=>{
+  let click,onChange,selection='Mesh';
+  const button={setAttribute(key,value){this[key]=value;},addEventListener(type,handler){click=handler;}};
+  const item={...button,classList:{contains:()=>true}};
+  const elements={togglePlaybook:button,playChoices:{hidden:false},snapBtn:{},
+    playGrid:{querySelector:()=>({textContent:selection}),querySelectorAll:()=>[item]}};
+  const document={getElementById:id=>elements[id],querySelector:()=>({}),addEventListener(){}};
+  class MutationObserver{
+    constructor(fn){this.fn=fn;}
+    observe(target){if(target===elements.playGrid)onChange=this.fn;}
+  }
+  vm.runInNewContext(fs.readFileSync(__dirname+'/menu-navigation.js','utf8'),{document,MutationObserver});
+  assert.equal(elements.snapBtn.textContent,'Start · Mesh');
+  assert.equal(item['aria-pressed'],'true');
+  click({stopPropagation(){}});
+  assert.equal(elements.playChoices.hidden,true);
+  assert.equal(button['aria-expanded'],'false');
+  selection='Drive';onChange();
+  assert.equal(elements.snapBtn.textContent,'Start · Drive');
+  click({stopPropagation(){}});
+  assert.equal(elements.playChoices.hidden,false);
+  assert.equal(button['aria-expanded'],'true');
+});
+
 test('screen tuning loader gates play buttons and restores their prior disabled state',()=>{
   for(const event of ['onload','onerror']){
     let script;const buttons={startBtn:{disabled:false},continueBtn:{disabled:true},snapBtn:{disabled:false}};

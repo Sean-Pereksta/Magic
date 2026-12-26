@@ -6,16 +6,40 @@ const n=v=>(Number(v)||0).toLocaleString(undefined,{maximumFractionDigits:1});
 function uniformSVG(identity,kit,number='11'){
  return `<svg class="uniformPortrait" viewBox="0 0 180 230" role="img" aria-label="${esc(identity.name)} uniform"><ellipse cx="90" cy="220" rx="54" ry="7" fill="#000" opacity=".22"/><path d="M52 33Q53 4 90 4Q128 4 128 33L123 60H57Z" fill="${kit.helmet}"/><path d="M58 39H125V56H67Z" fill="#172332" stroke="${kit.secondary}" stroke-width="4"/><text x="90" y="32" font-size="24" text-anchor="middle">${esc(identity.logo)}</text><path d="M60 65L29 80L16 118L44 126L53 105V148H127V105L138 126L166 118L150 80L120 65Z" fill="${kit.jersey}"/><path d="M34 80L49 90M132 89L148 81" stroke="${kit.secondary}" stroke-width="10"/><text x="90" y="121" text-anchor="middle" font-size="38" font-weight="900" fill="${kit.number}">${esc(number)}</text><text x="113" y="86" text-anchor="middle" font-size="12">${esc(identity.logo)}</text><path d="M53 148H127L121 186H96L90 157L84 186H58Z" fill="${kit.pants}"/><path d="M57 149L63 181M122 149L117 181" stroke="${kit.accent}" stroke-width="5"/><path d="M61 186V209H81V186M100 186V209H120V186" fill="${kit.socks}"/><path d="M60 205H81V218H44Q43 207 60 205M100 205H120Q137 207 137 218H100Z" fill="${kit.shoes}"/><path d="M45 216H81M100 216H136" stroke="${kit.accent}" stroke-width="3"/></svg>`;
 }
+function helmet(kit,logo,away=false){
+ return `<svg class="matchHelmet" viewBox="0 0 210 170" aria-hidden="true">
+   <g transform="${away?'translate(210 0) scale(-1 1)':''}">
+     <path d="M37 125C8 88 16 22 77 13Q146 1 164 65L134 105L96 138Z" fill="#061121" stroke="#08101e" stroke-width="9"/>
+     <path d="M40 122C7 78 28 17 86 11Q152 8 164 65L132 71L113 130L93 137Z" stroke="#ffffff4d" stroke-width="2" fill="${kit.helmet}"/>
+     <path d="M36 113L103 109L123 90L114 130L93 137L40 122Z" fill="#051226" opacity=".45"/>
+     <path d="M76 12Q126 10 149 68L161 64Q134 4 76 12Z" fill="${kit.secondary}"/>
+     <path d="M81 12Q129 10 154 67" fill="none" stroke="${kit.accent}" stroke-width="4"/>
+     <path d="M28 69Q45 12 117 18Q52 19 28 69Z" fill="#fff" opacity=".52"/>
+     <path d="M132 73L158 68L158 83L126 92Z" fill="#bde6fc" opacity=".48"/>
+     <g stroke="#d3dfec" stroke-width="5" fill="none" stroke-linejoin="round">
+       <path d="M137 69L178 70L191 133L173 152L108 116M191 133L137 107L134 70M140 87L184 95M164 120L173 152"/>
+     </g>
+     <circle cx="106" cy="114" r="10" fill="#202f40" stroke="#c2d1e3" stroke-width="3"/>
+     <path d="M50 121L90 132" stroke="${kit.secondary}" stroke-width="5"/>
+   </g>
+   <text x="${away?136:74}" y="90" font-size="48" text-anchor="middle">${esc(logo)}</text>
+ </svg>`;
+}
 function diagram(play,index,paths){
- const primary=F.primary(play),palette=['#62d9ff','#ffd166','#7cffae','#ff82c6'];
+ const primary=F.primary(play),palette=['#80bfff','#ffd166','#7cffce','#ff93ce'];
+ palette[primary]='#cdff50';
  const x=v=>12+(v+26)*3.35,y=v=>174-(30-v)*2.5;
- let art='<rect x="1" y="1" width="198" height="194" rx="12" fill="#12352f"/>';
+ let art='<rect x="1" y="1" width="198" height="194" rx="8" fill="#0a1725"/>';
  for(let row=25;row<190;row+=25)art+=`<path d="M8 ${row}H192" stroke="#e9fff1" opacity=".13"/>`;
  art+='<path d="M8 174H192" stroke="#6fb5ee" opacity=".65"/>';
- paths.forEach((points,i)=>{const route=play.routes[i],block=route==='Lead',pts=points.map(p=>`${x(p.x).toFixed(1)},${Math.max(10,Math.min(187,y(p.z))).toFixed(1)}`).join(' '),last=points.at(-1),start=points[0],endX=x(last.x),endY=Math.max(10,Math.min(187,y(last.z)));
- art+=`<polyline points="${pts}" fill="none" stroke="${palette[i]}" stroke-width="${i===primary?3:1.8}" ${block?'stroke-dasharray="3 3"':''}/><circle cx="${x(start.x)}" cy="${y(start.z)}" r="${i===primary?6:4}" fill="${palette[i]}"/><text x="${x(start.x)}" y="${y(start.z)+16}" text-anchor="middle" font-size="10" fill="white">${['X','H','Y','Z'][i]}</text>`;
- if(block)art+=`<path d="M${endX-5} ${endY}h10" stroke="${palette[i]}" stroke-width="3"/>`;
- else art+=`<path d="M${endX-3} ${endY+5}l3 -5 3 5" fill="none" stroke="${palette[i]}" stroke-width="2"/>`;
+ paths.forEach((path,i)=>{
+ const route=play.routes[i],block=route==='Lead',points=path.map(p=>({x:x(p.x),y:Math.max(10,Math.min(187,y(p.z)))}));
+ const pts=points.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),{x:endX,y:endY}=points.at(-1),start=points[0];
+ // Track the final visible segment even when a deep route ends beyond the view box.
+ const previous=points.findLast(p=>Math.hypot(endX-p.x,endY-p.y)>1) || start;
+ const angle=Math.atan2(endX-previous.x,previous.y-endY)*180/Math.PI;
+ art+=`<g opacity="${i===primary?1:.77}"><polyline points="${pts}" fill="none" stroke="${palette[i]}" stroke-width="${i===primary?5:2.6}" stroke-linejoin="round" ${block?'stroke-dasharray="3 3"':''}/><circle cx="${start.x}" cy="${start.y}" r="${i===primary?6:4}" fill="${palette[i]}"/><text x="${start.x}" y="${start.y+16}" text-anchor="middle" font-size="12" fill="white">${['X','H','Y','Z'][i]}</text>
+   <path transform="translate(${endX} ${endY}) rotate(${angle})" d="${block?'M-6 0H6':'M-5 7L0 0L5 7'}" fill="none" stroke="${palette[i]}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></g>`;
  if(root.QBVariety.isOption(route))art+=`<path d="M${endX-15} ${endY}h30" stroke="${palette[i]}" stroke-dasharray="4 3"/><text x="${endX}" y="${endY-6}" fill="white" font-size="10">?</text>`;
  });
  for(const motion of root.QBVariety.motions(play)){
@@ -38,7 +62,28 @@ function create(ctx){
  function matchup(round){const own=f().identity,other={...F.opponent(round),name:ctx.opponent(round).name},record=f().opponentResults[round],top=[...f().team].sort((a,b)=>ctx.overall(b)-ctx.overall(a))[0],def=ctx.defense(round);
  return `<div class="matchupTeams"><article><div class="teamKicker">YOUR FRANCHISE</div><h3>${esc(own.logo)} ${esc(own.name)}</h3>${uniformSVG(own,own[own.active])}<p>${f().wins} W · ${f().losses||0} L</p><small>TOP RECEIVER · ${esc(top.name)} · ${ctx.overall(top)} OVR</small></article><div class="versus">VS</div><article><div class="teamKicker">ROUND ${round}</div><h3>${esc(other.logo)} ${esc(other.name)}</h3>${uniformSVG(other,other,'24')}<p>${esc(def.name)}</p><small>${def.strength>5?'Heavy hitters':def.strength<0?'Finesse tacklers':'Balanced tackling'} · ${def.speed>.1?'Fast secondary':'Measured pursuit'}</small><p class="meetingRecord">Previous meetings: ${record?.wins??(round<f().round?1:0)} W · ${record?.losses||0} L</p></article></div>`;}
  function hub(){const own=f().identity,round=ctx.round(),other=F.opponent(round),q=f().career.qb,last=f().lastGame;
- $('franchiseHub').innerHTML=`<div class="hubEyebrow">FRANCHISE ${ctx.slot()+1} · ROUND ${round}</div><div class="hubMatchup"><div><span class="teamKicker">NEXT MATCHUP</span><h2>${esc(own.logo)} ${esc(own.name)}<span>vs ${esc(other.logo)} ${esc(ctx.opponent(round).name)}</span></h2><p>${esc(ctx.defense(round).name)} · ${round<f().round?'REMATCH · 20% PRIZE':'CAMPAIGN'}</p></div>${uniformSVG(own,own[own.active])}</div><div class="metricGrid"><div><small>CASH</small><strong>$${n(f().cash)}</strong></div><div><small>RECORD</small><strong>${f().wins}–${f().losses||0}</strong></div><div><small>CAREER YARDS</small><strong>${n(q.yards)}</strong></div><div><small>PASSING TD</small><strong>${q.touchdowns}</strong></div></div><div class="hubBottom"><span>${last?`LAST RESULT · ${last.won?'WIN':'LOSS'} ${last.score.join('–')} vs ${esc(last.opponent)}`:'Your franchise story starts with the next snap.'}</span><span>${f().team.map(p=>esc(p.name.split(' ').at(-1))+' '+ctx.overall(p)).join(' · ')}</span></div>`;
+ const situation=ctx.situation(),drive=f().matchInProgress;
+ $('franchiseHub').innerHTML=`
+   <div class="matchArt">
+     <div class="hubEyebrow">${drive?'Drive in progress':'Next matchup'} · Round ${round}</div>
+     <div class="matchPair">
+       <div>${helmet(own[own.active],own.logo)}<h2>${esc(own.name)}</h2></div>
+       <i>VS</i>
+       <div>${helmet(other,other.logo,true)}<h2>${esc(ctx.opponent(round).name)}</h2></div>
+     </div>
+     <div class="matchFacts">${drive?`Down ${situation.down} · ${Math.ceil(situation.toGo)} yards to go · Ball on ${Math.round(50-situation.spot)}`:
+       `${esc(ctx.defense(round).name)} · ${round<f().round?'Rematch · 20% prize':'Best of 5'}`}</div>
+   </div>
+   <div class="metricGrid">
+     <div><small>Cash</small><strong>$${n(f().cash)}</strong></div>
+     <div><small>Record</small><strong>${f().wins}–${f().losses||0}</strong></div>
+     <div><small>Pass yards</small><strong>${n(q.yards)}</strong></div>
+     <div><small>Passing TD</small><strong>${q.touchdowns}</strong></div>
+   </div>
+   <div class="hubBottom">
+     <span>Starters &nbsp; ${f().team.map(p=>esc(p.name.split(' ').at(-1))+' '+ctx.overall(p)).join(' · ')}</span>
+     ${last?`<span>Last game · ${last.won?'Win':'Loss'} ${last.score.join('–')} vs ${esc(last.opponent)}</span>`:''}
+   </div>`;
  }
  function manager(round){$('matchupPreview').innerHTML=matchup(round);const last=f().lastGame;$('lastGameSummary').innerHTML=last?`<details><summary>LAST GAME · ${last.won?'WIN':'LOSS'} ${last.score.join('–')} vs ${esc(last.opponent)} — box score</summary>${qbHTML(last)}${receiversHTML(last)}</details>`:'';}
  function uniform(){
