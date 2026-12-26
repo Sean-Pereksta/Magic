@@ -50,8 +50,9 @@ export function recordStrategyAction(s, owner, action) {
 }
 
 function assess(s, k) {
-  const desperation=worstWarPosition(s,k.id);
-  s = planningView(s, k.id);
+  const view = planningView(s, k.id);
+  const desperation = worstWarPosition(s, k.id, view);
+  s = view;
   const tiles = Object.values(s.tiles).filter(t => t.owner === k.id && passable(t));
   const towns = settlements(s, k.id), forces = armiesOf(s, k.id);
   const enemies = s.armies.filter(a => atWar(s, k.id, a.owner));
@@ -159,6 +160,18 @@ export function chooseAIOpeningDecree(s, owner) {
   const decree=Object.keys(scores).sort((a,b)=>scores[b]-scores[a]||a.localeCompare(b))[0];
   return chooseRoyalDecree(s,owner,decree).ok?decree:null;
 }
+// A watchtower's six-hex radius has at most 127 cells, even on a large map.
+export function unexploredAtTower(s, tile) {
+  let count = 0;
+  for (let dr = -6; dr <= 6; dr++) {
+    const start = Math.max(-6, -6 - dr), end = Math.min(6, 6 - dr);
+    for (let dq = start; dq <= end; dq++) {
+      if (s.tiles[`${tile.q + dq},${tile.r + dr}`]?.fog === 'unknown') count++;
+    }
+  }
+  return count;
+}
+
 function buildingCandidates(s, k, c) {
   const pending = type => c.tiles.filter(t => t.project?.type === type).length;
   const totalLevel = type => c.tiles.reduce((n, t) => n + buildingLevel(t, type), 0);
@@ -224,7 +237,7 @@ function buildingCandidates(s, k, c) {
         if(tile.premiumYield===r)score+=18+(objectives.find(o=>o.tile.id===tile.id)?.score||0)*.3;
       }
       if(tile.premiumYield==='gold'&&['market','tradeOutpost','harbor'].includes(type))score+=24;
-      if (type === 'watchtower') score += Object.values(s.tiles).filter(t=>t.fog==='unknown'&&distance(tile,t)<=6).length*.6;
+      if (type === 'watchtower') score += unexploredAtTower(s, tile)*.6;
       if (type === 'town') score += neighbors(s, tile).reduce((n,t)=>n+(t.resource?(QUALITY[t.quality]||1)*Math.min(8,c.needs.find(x=>x.resource===t.resource)?.value||1):0),0)+quality+premiumExpansionScore(s,k.id,tile,objectives);
       if (type === 'wall') score += c.threats.find(t => t.tile.id === tile.id)?.enemy || (tile.id === c.home.id ? 5 : 0);
       if (nearby(s, c.enemies, tile, 2).length && !['wall','watchtower'].includes(type)) score -= 90;
