@@ -8,6 +8,18 @@ Use WASD, the arrow keys, or tap the battlefield to walk. Place a wall beside an
 
 Gather cheese around the mill throughout the match. You can build as many copies of an equipped structure as you can afford and have room for. Ultra Wall is the strongest wall and joins the other wall types.
 
+### Great Hunt maps
+
+Walk close to walls or cross carpet to soften your steps. Stop in a marked hiding place, beside Hidden Storage or under a Canopy to hide automatically. Turn a corner first if a hunter saw you enter. Water clears your freshest tracks. Snow and flour preserve them longer.
+
+Hold Shift to sneak across cracked boards or into a mouse hole in the direction of its arrow. The short arcs show which way nearby hunters face. Hold Space to sprint and walk to recover stamina. On a touchscreen, tap Sneak or Run to change pace and tap a hole while sneaking to slip through it.
+
+A question mark gives you time to break sight. Hit a calling rat with defenses or troops to interrupt its squeak. Nearby listeners check the sound. Scouts, runners and captains must reach a nest to report a specific building. Select a building to see how much the rats know about it. Large industrial districts make more noise.
+
+Listen for scratching before a wave emerges. Build a wall two to three tiles from an entrance to seal it for 16 seconds. The same nest can be sealed again after 44 seconds.
+
+### Classic Flour Mill
+
 Rats head for the closest reachable structure and spread out as they approach. Sappers still threaten groups of buildings, and Menders heal nearby enemies. The Cat chases mice within reach of an open path and gets faster over the match. Leave room to dodge its marked attacks. Hard adds a tail sweep, and Nightmare adds a charge across the battlefield.
 
 To host, choose **Multiplayer → Host Lobby** and set the room, battlefield, difficulty, seat count, and visibility. A public room appears under **Live Lobbies** in the Arcade after its connection verifies. For an invite-only room, copy the guest invitation and share it with the people you want to play with. Guests can use their regular browser.

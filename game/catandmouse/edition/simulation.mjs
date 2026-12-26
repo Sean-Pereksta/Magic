@@ -190,7 +190,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       ...spawn, spawn, facing: -Math.PI / 2, vx: 0, vy: 0, inputX: 0, inputY: 0,
       maxHp: 62, hp: 62, cheese: ranked ? rules.rankedOpeningCheese : OPENING_CHEESE,
       loadout: normalizeLoadout(!hunt && Array.isArray(loadout) ? loadout.map(id=>TOWERS[id]?.hunt ? null : id) : loadout),
-      ...(hunt && {sneak:false,running:false,noiseUntil:0,detection:'hidden'}),
+      ...(hunt && { sneak:false, running:false, noiseUntil:0, detection:'hidden',
+        stamina:100, exhausted:false, sprinting:false, concealed:false, stillSince:0 }),
       reviveAt: 0, lastHitAt: -1000000, path: [], destination: null,
     };
     return [id, actor];
@@ -280,6 +281,14 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
       bonusUntil: 0, disabledUntil: 0, windupUntil: 0, targetId: null,
     };
     if (hasAxis) structure.axis = axis;
+    if (hunt && hasAxis) {
+      const nest = director.nests.find(p => distanceSquared(p,structure) <= 9 && clearTerrain(p,structure));
+      if (nest && nest.readyAt <= time) {
+        nest.blockedUntil = time + 16000;
+        nest.readyAt = time + 44000;
+        event('sealed',nest,{entityId:actor.id,until:nest.blockedUntil});
+      }
+    }
     structures.set(cellAt(x, y), structure);
     actors.set(structure.id, structure);
     field = null;
@@ -300,6 +309,22 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     structure.branch = action.branch;
     event('upgrade', structure, { entityId: structure.id, ownerId: actor.id, branch: action.branch });
     return NONE;
+  }
+
+  // Push toward the gap while sneaking, or tap its entry as the final
+  // waypoint. Crossing a hole on a longer path must never divert the mouse.
+  function squeeze(actor, waypoint) {
+    if (!actor.sneak || actor.climbHeight || (actor.squeezeUntil ?? -350) + 350 > time) return;
+    const hole = map.holeAt(actor.x,actor.y);
+    if (!hole || !passable(hole.tx,hole.ty)) return;
+    const push = actor.inputX*(hole.tx-hole.x) + actor.inputY*(hole.ty-hole.y);
+    const tapped = waypoint && actor.path.length===1 && waypoint.x===hole.x && waypoint.y===hole.y;
+    if (!tapped && push <= 0) return;
+    climbing.reset(actor);
+    Object.assign(actor,{x:hole.tx,y:hole.ty,previousX:hole.tx,previousY:hole.ty,
+      path:[],destination:null,vx:0,vy:0,squeezeUntil:time+300,stillSince:time});
+    event('depart',hole,{entityId:actor.id,kind:'squeeze'});
+    return true;
   }
 
   function command(playerId, action) {
@@ -363,23 +388,50 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         }
         continue;
       }
-      if (hunt && climbing.tick(actor,time,STEP_SECONDS)) continue;
+      if (hunt) {
+        actor.concealed = actor.sprinting = false;
+        if (climbing.tick(actor,time,STEP_SECONDS)) continue;
+        if (actor.squeezeUntil > time) { actor.vx=actor.vy=0; continue; }
+      }
       if (actor.path.length && !walkable(actor.path[0].x, actor.path[0].y)) {
         actor.path = findPath(actor, actor.destination, map.size, walkable) ?? [];
       }
       const waypoint = actor.path[0];
-      const pace = actor.sneak ? 2.45 : actor.running ? 5.65 : 4.1;
+      const sprint = hunt && actor.running && !actor.exhausted && actor.stamina > 0;
+      const pace = actor.sneak ? 2.45 : sprint ? 6.3 : 4.1;
       const speed = hunt && map.surface(actor.x,actor.y)==='water' ? pace * .72 : pace;
       if (waypoint) {
         approach(actor, waypoint, speed, walkable);
       } else {
         moveEntity(actor, actor.inputX * speed * STEP_SECONDS, actor.inputY * speed * STEP_SECONDS, walkable);
       }
-      if (hunt) climbing.cross(actor,time);
+      if (hunt) {
+        climbing.cross(actor,time);
+        const moving = !!(actor.vx || actor.vy);
+        if (squeeze(actor,waypoint)) continue;
+        actor.sprinting = sprint && moving;
+        actor.stamina = Math.max(0,Math.min(100, actor.stamina + (actor.sprinting ? -1.25 : moving ? .58 : 1)));
+        if (!actor.stamina) actor.exhausted = true;
+        if (actor.stamina >= 32) actor.exhausted = false;
+        const {x,y} = actor;
+        // Stopping in cover is enough. Walking beside a wall softens
+        // footsteps, but sprinting or crossing a loose board gives you away.
+        if (moving || actor.climbHeight) actor.stillSince = time;
+        actor.byWall = map.wallAt(x,y);
+        actor.shaded = map.coverAt(x,y) || director.protectedBy(actor,'canopy',5)
+          || director.protectedBy(actor,'storage',1.6);
+        actor.concealed = actor.shaded && !moving && !actor.climbHeight && actor.noiseUntil <= time
+          && time-actor.stillSince >= 350;
+        if (!actor.sneak && map.creaksAt(x,y) && cellAt(x,y)!==cellAt(actor.previousX,actor.previousY)) {
+          actor.creakUntil = time + 500;
+          event('creak',actor,{entityId:actor.id});
+        }
+      }
       if (waypoint && distanceSquared(actor,waypoint) < .000001) actor.path.shift();
       for (const pickup of pickups.values()) {
         if (distanceSquared(actor, pickup) > 0.64) continue;
         actor.cheese += pickup.value;
+        if (hunt) actor.rustleUntil = time + 450;
         pickups.delete(pickup.id);
         event('collect', pickup, { entityId: actor.id, pickupId: pickup.id, value: pickup.value });
       }
@@ -391,6 +443,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   let cat = ranked ? null : spawnEnemy('cat', Math.floor(random() * map.spawns.length), wave);
 
   const director = hunt ? createHunt({ map, difficulty, structures, team, allies, enemies, event, random }) : null;
+  let nestOrigin;
   const roar = { windup: 950, range: 5.5, radius: 5.5, interval: 12000 };
 
   function beginWave() {
@@ -401,7 +454,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     const soloCount = WAVE_SIZES[wave - 1] ?? (WAVE_SIZES.at(-1) + (wave - WAVE_SIZES.length) * 2);
     const count = Math.min(48, soloCount + (team.size - 1) * (1 + Math.floor(wave / 2))
       + Math.floor(rules.waveBonus * (wave - 1) / 6));
-    const firstLane = Math.floor(random() * map.spawns.length);
+    let firstLane = Math.floor(random() * map.spawns.length);
     if (hunt) {
       // Leave the cap intact but rotate out stale, unseen roaming parties.
       // Without turnover a hidden player could permanently stop new waves.
@@ -412,7 +465,11 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         enemies.delete(e.id);
         actors.delete(e.id);
       }
-      director.scheduleHorde(wave, count, firstLane, map.spawns.length, schedule, director.alerted);
+      const active = Math.min(map.spawns.length, huntRules.nests + Math.floor((wave - 1) / 3));
+      const rally = director.rally;
+      nestOrigin ??= firstLane;
+      firstLane = rally >= 0 ? rally : nestOrigin;
+      director.scheduleHorde(wave, count, firstLane, map.spawns.length, schedule, rally >= 0, active);
     } else {
       for (let index = 0; index < count; index++) {
         const type = wave >= 3 && index % 5 === 4 ? 'runner' : 'rat';
@@ -473,12 +530,37 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     return enemy;
   }
 
+  function nestState(nest, lane) {
+    const next = pendingSpawns.find(p => p.lane === lane);
+    const eta = next ? Math.max(0, next.time - time) : Infinity;
+    const phase = nest.blockedUntil > time ? 'blocked' : time - nest.released < 600 ? 'releasing'
+      : eta <= 1250 ? 'active' : eta <= 3000 ? 'stirring' : time - nest.released < 4900 ? 'exhausted' : 'dormant';
+    return { id:nest.id, x:nest.x, y:nest.y, phase, blockedUntil:nest.blockedUntil, readyAt:nest.readyAt };
+  }
   function spawnEnemies() {
     if (nextWaveAt !== null && time >= nextWaveAt) beginWave();
+    if (hunt) {
+      // Delay a blocked lane independently. Re-open with a fresh warning
+      // and stagger arrivals even if the population cap was just released.
+      for (const [lane,nest] of director.nests.entries()) {
+        const entry = pendingSpawns.find(p => p.lane === lane);
+        if (!entry) continue;
+        if (nest.blockedUntil > time || bestWithin(nest,team.values(),3.5)) {
+          entry.time = Math.max(entry.time, time + 3050);
+          continue;
+        }
+        if (entry.time > time || enemies.size >= MAX_ENEMIES || time - nest.released < 300) continue;
+        pendingSpawns.splice(pendingSpawns.indexOf(entry),1);
+        const enemy = spawnEnemy(entry.type, lane, entry.wave);
+        nest.released = time;
+        Object.assign(enemy,{ role:entry.role, group:entry.group, squad:entry.wave+'/'+entry.group,
+          entrance:nest.id, emergingUntil:time+450 });
+      }
+      return;
+    }
     while (pendingSpawns.length && pendingSpawns[0].time <= time && enemies.size < MAX_ENEMIES) {
-      const { type, lane, wave: spawnWave, group, role } = pendingSpawns.shift();
+      const { type, lane, wave: spawnWave } = pendingSpawns.shift();
       const enemy = spawnEnemy(type, lane, spawnWave);
-      if (hunt) Object.assign(enemy, { role, group, squad: spawnWave + '/' + group });
       if (type === 'cat') cat = enemy;
     }
   }
@@ -782,7 +864,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     const kind = enemy.attackKind;
     enemy.lastAttackAt = time;
     enemy.lastAttackKind = kind;
-    enemy.nextAttackAt = time + (hunt && enemy===cat ? 950 : def.cooldown) * (enemy.enraged ? .68 : 1);
+    enemy.nextAttackAt = time + (hunt && enemy===cat ? 1150 : def.cooldown) * (enemy.enraged ? .68 : 1);
     if (kind === 'roar') {
       resolveSpecial(enemy, kind, roar);
     } else if (moves[kind]) {
@@ -798,7 +880,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
           candidate => candidate.type === 'king' || (candidate !== enemy && candidate.type === 'captain'));
         const breach = (enemy.type === 'cat' || enemy.type === 'ox')
           && structures.get(cellAt(target.x, target.y)) === target ? 1.45 : 1;
-        const bonus = hunt && enemy === cat && breach > 1 ? huntRules.breach : 1;
+        const bonus = hunt && enemy === cat && breach > 1 ? huntRules.breach
+          : hunt && enemy.breachUntil > time && structures.get(cellAt(target.x,target.y)) === target ? 3 : 1;
         const amount = Math.ceil(def.damage * rules.damage * enemy.damageScale * (supported ? 1.3 : 1) * breach * bonus);
         if (enemy.type === 'thief' && team.has(target.id) && target.cheese && !director.protectedBy(target, 'storage', 8)) {
           const value = Math.min(3, target.cheese);
@@ -812,7 +895,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
   }
 
   function windup(enemy, target) {
-    const delay = hunt && enemy === cat ? 400 : ENEMIES[enemy.type].windup;
+    const delay = hunt && enemy === cat ? 600 : ENEMIES[enemy.type].windup;
     if (time >= enemy.nextAttackAt) armAttack(enemy, MELEE_MOVES[enemy.type] ?? 'rat-bite', target, delay);
   }
 
@@ -866,10 +949,13 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
 
   function pursue(enemy, def) {
     const { target, intercept, route, sprinting } = director.decide(enemy);
-    const pace = sprinting ? huntRules.sprint * (enemy.enraged ? 1.09 : 1) : enemy === cat ? catSpeed(enemy) : def.speed;
+    const chaseSpeed = enemy.rushUntil > time && enemy.intent === 'chasing'
+      ? Math.min(6.15,def.speed + 2.5) : def.speed;
+    const pace = sprinting ? huntRules.sprint * (enemy.enraged ? 1.09 : 1) : enemy === cat ? catSpeed(enemy) : chaseSpeed;
     const speed = pace * (enemy.slowUntil > time ? (enemy === cat ? .78 : .52) : 1);
     const mouse = target && team.has(target.id);
     const building = target && structures.get(cellAt(target.x, target.y)) === target;
+    if (enemy.signalUntil > time || enemy.intent === 'digging') return;
     if (chooseSpecial(enemy, mouse ? target : null, building ? target : null)) return;
     if (target) {
       enemy.aiCell = null;
@@ -922,7 +1008,7 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
         if (enemy.windupUntil <= time) contact(enemy);
         continue;
       }
-      if (hunt) { pursue(enemy, def); continue; }
+      if (hunt) { if (!(enemy.emergingUntil > time)) pursue(enemy, def); continue; }
       const occupiedCell = cellAt(enemy.x, enemy.y);
       const structureReachable = siegeRoutes[occupiedCell] >= 0;
       const chase = enemy.type === 'cat' || (ranked && !structureReachable) ? chaseMouse(enemy) : null;
@@ -1398,6 +1484,8 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
     };
     if(hunt){
       state.seed=seed;
+      state.nests=director.nests.map(nestState);
+      for (const b of state.structures) b.awareness=director.awareness(b.id);
       state.finds=finds.remaining();
       state.worldVersion=WORLD_VERSION;
       state.catHp={hp:cat.hp,maxHp:cat.maxHp};
@@ -1420,6 +1508,10 @@ export function createSimulation({ matchId, mapId = 'flour-mill', difficulty = '
           }
           return sounds;
         });
+        state.nests=state.nests.filter(sight.sees);
+        // The wave countdown is public. Unseen entrances and lane counts are not.
+        state.events=state.events.map(e=>e.type==='wave' ?
+          {id:e.id,tick:e.tick,time:e.time,type:e.type,wave:e.wave,count:e.count,nextWaveAt:e.nextWaveAt} : e);
         state.enemies=state.enemies.filter(sight.sees);
         state.finds=state.finds.filter(sight.sees);
         state.pickups=state.pickups.filter(sight.sees);

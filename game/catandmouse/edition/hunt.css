@@ -58,3 +58,28 @@
  .hunt-dial.dense strong,.hunt-dial.dense button{position:static;transform:none;width:auto;max-width:none}
  .hunt-dial.dense strong{grid-column:1/-1}
 }
+
+.hunt-gauge{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--mint)}
+.hunt-gauge output{font-variant-numeric:tabular-nums;min-width:3ch}
+.hunt-gauge meter{width:82px;height:12px;accent-color:var(--mint)}
+.hunt-clue{font-size:11px;white-space:pre-wrap;color:var(--wheat)}
+.hunt-clue:empty{display:none}
+.hunt-ui .hunt-commands{top:max(15rem,calc(50% - 90px))}
+@media (pointer:coarse),(max-width:760px),(max-height:760px){
+ .hunt-ui .hunt-commands{top:auto;bottom:calc(4.7rem + env(safe-area-inset-bottom));grid-template-columns:repeat(2,auto)}
+ .hunt-location{max-width:51vw}
+ .hunt-gauge meter{width:62px}
+}
+@media(max-height:570px){
+ .hunt-ui .hunt-commands{grid-template-columns:repeat(3,auto);bottom:calc(4rem + env(safe-area-inset-bottom))}
+ .hunt-location{top:4.6rem}
+ .hunt-tip{bottom:20%;max-width:45vw}
+}
+@media (pointer:fine) and (min-width:571px) and (max-width:1080px) and (min-height:571px){
+ .hunt-ui .hunt-commands{top:auto;bottom:9rem;grid-template-columns:repeat(2,auto)}
+ .hunt-location{top:8rem}
+}
+@media(max-height:350px) {
+ .hunt-location b,.hunt-clue{display:none}
+ .hunt-ui .hunt-commands{bottom:3.65rem}
+}

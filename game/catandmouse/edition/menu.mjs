@@ -97,19 +97,19 @@ export const regionNote = m => regions[m.theme||'classic'][2];
 
 const enemies = {
   cat:['The Cat','On Normal and above, the Cat can outsprint you and aims ahead. Dodge sideways when the marker appears. Turn twice to break sight. At 35% health it goes into a frenzy.'],
-  rat:['Common Rat','The backbone of the siege. Place defenses where several lanes converge.'],
-  runner:['Runner','Use a web or a patch of slime to slow its pursuit.'],
+  rat:['Common Rat','Sneak behind it. Break sight before it recognizes you, or interrupt its call with damage.'],
+  runner:['Runner','Carries building sightings to a nest. Slow the messenger with a web or slime.'],
   stink:['Stink Rat','Spread your defenses out to limit local disruption.'],
   ox:['Ox','A heavy breacher. Put a second line behind the entrance.'],
   vulture:['Vulture','Watch for incoming airborne enemies around open areas.'],
   king:['Rat King','A major siege leader. Concentrate your fire when it approaches.'],
   sapper:['Sapper','Avoid packing fragile buildings against outer walls.'],
   mender:['Mender','Supports nearby enemies. Separate it from the attack group.'],
-  scout:['Scout','Interrupt its signal before other squads learn where to look.'],
+  scout:['Scout','Hit it before it squeaks. Stop it reaching a nest with news of your buildings.'],
   tracker:['Tracker','Follows old scent. Change course or cross shallow water.'],
   armored:['Armored Rat','A durable front line. Slow it down while dealing with the rest.'],
   thief:['Thief','Guard the cheese supply and watch the side doors.'],
-  burrow:['Burrow Rat','Check the flanks before committing every defender to the front.'],
+  burrow:['Burrow Rat','Digs at a barricade before dealing extra damage. Watch for the digging cue.'],
   captain:['Rat Captain','Organizes nearby rats. A lone patrol can become a siege.'],
 };
 export const foeName = id => enemies[id]?.[0]||id;

@@ -275,12 +275,53 @@ function build(meta, seed, attempt) {
 
   const forbidden = new Set([homeId, ...spawns.map(({ x, y }) => index[y * size + x])]);
   const finds = hideFinds(rooms, grid, forbidden, roll);
+  // Derive cover and short crawlways from the existing layout without
+  // consuming RNG or changing the navigable graph for older seeds.
+  const hides = [], holes = [], creaks = [], cover = new Set(), loose = new Set();
+  const reserved = new Set([...spawns,...playerSpawns,...cheese,...cheeseRefills,...finds].map(p => p.y * size + p.x));
+  for (const room of rooms) {
+    let firstHide = null, secondHide = null, passage = false;
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const i = y * size + x;
+      if (grid[y][x] !== '.' || reserved.has(i)) continue;
+      const walls = [[1,0],[0,1],[-1,0],[0,-1]].filter(([u,v]) => grid[y+v][x+u] === '#');
+      if (!passage) for (const [u,v] of walls) {
+        const tx = x + 2*u, ty = y + 2*v, end = ty*size+tx;
+        if (grid[ty]?.[tx] !== '.' || reserved.has(end)) continue;
+        holes.push({x,y,tx,ty}, {x:tx,y:ty,tx:x,ty:y});
+        reserved.add(i); reserved.add(end);
+        passage = true;
+        break;
+      }
+      if (reserved.has(i)) continue;
+      if (!firstHide && walls.length) {
+        firstHide = {x,y};
+        hides.push(firstHide); cover.add(i); reserved.add(i);
+      } else if (walls.length && x > room.cx && y > room.cy) {
+        secondHide = {x,y};
+      } else if (ground[i] === 'wood' && (x*23 + y*17) % 29 === 0) {
+        creaks.push({x,y}); loose.add(i); reserved.add(i);
+      }
+    }
+    if (secondHide && !reserved.has(secondHide.y*size+secondHide.x)) {
+      const i = secondHide.y*size+secondHide.x;
+      hides.push(secondHide); cover.add(i); reserved.add(i);
+    }
+  }
+  const mouths = new Map(holes.map(p => [p.y*size+p.x,p]));
   const cell = (x, y) => {
     x = Math.round(x); y = Math.round(y);
     return x < 0 || y < 0 || x >= size || y >= size ? -1 : y * size + x;
   };
   return Object.freeze({
     ...meta, seed, version: WORLD_VERSION, tiles: Object.freeze(grid.map(row => row.join(''))),
+    hides: freezeList(hides), holes: freezeList(holes), creaks: freezeList(creaks),
+    holeAt: (x,y) => mouths.get(cell(x,y)),
+    wallAt(x,y) {
+      x=Math.round(x); y=Math.round(y);
+      return grid[y][x-1]==='#' || grid[y][x+1]==='#' || grid[y-1][x]==='#' || grid[y+1][x]==='#';
+    },
+    coverAt: (x,y) => cover.has(cell(x,y)), creaksAt: (x,y) => loose.has(cell(x,y)),
     rooms: freezeList(rooms), spawns: freezeList(spawns), playerSpawns: freezeList(playerSpawns),
     cheese: freezeList(cheese), cheeseRefills: freezeList(cheeseRefills), finds,
     roomAt: (x, y) => rooms[index[cell(x, y)]] ?? null,

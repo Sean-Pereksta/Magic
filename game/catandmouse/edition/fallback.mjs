@@ -1,3 +1,4 @@
+import { drawSigns, hunterLabel } from './hunt-signs.mjs';
 import { Battlefield } from './board.mjs';
 import { generateWorld } from './worlds.mjs';
 import { TOWERS } from './battlefield.mjs';
@@ -119,6 +120,7 @@ export class FieldMap extends Battlefield {
     ctx.fillStyle = '#0e1b20';
     ctx.fillRect(0, 0, this.width, this.height);
     this.floor();
+    drawSigns(this,this.tileX,settings.reduced);
     for (const pin of state.markers ?? []) this.diamond(pin.x, pin.y, '#ffe79f', '#ffbf5755');
     const walls = new Map(state.structures.filter(s => isWall(s.type)).map(s => [wallKey(s.x, s.y), s]));
     if (target) {
@@ -163,6 +165,12 @@ export class FieldMap extends Battlefield {
         if (kind === 'ally' && state.selectedAllies?.includes(unit.id)) this.diamond(p.x, p.y, '#abfcf6', '#56d9ce55');
         const lift = unit.climbHeight ? Math.min(27,unit.climbHeight*22)*z : 0;
         this.pawn(unit, kind, x, y-lift, settings.reduced ? 0 : now);
+        const cue = kind === 'enemy' ? hunterLabel(unit,state.time) : unit.concealed ? 'Hidden' : '';
+        if (cue) {
+          ctx.save(); ctx.font='bold 12px system-ui'; ctx.textAlign='center';
+          ctx.lineWidth=3; ctx.strokeStyle='#14201f'; ctx.fillStyle='#ffdc9c';
+          ctx.strokeText(cue,x,y-45*z); ctx.fillText(cue,x,y-45*z); ctx.restore();
+        }
       }
     }
     if (target?.fixed) this.placementMarker(target);
@@ -311,6 +319,7 @@ export class FieldMap extends Battlefield {
       mini.fillRect(x * scale, y * scale, scale + .3, scale + .3);
     }
     const pin = (unit, color, r) => oval(mini, unit.x * scale, unit.y * scale, r, r, color);
+    for (const p of map.spawns) if (state.explored[p.y*map.size+p.x]) pin(p,'#ed9963',2);
     for (const s of state.structures) pin(s, '#f9ca74', 1.3);
     for (const ally of state.allies) pin(ally, '#a5d1bd', 1);
     if (state.lastCat) pin(state.lastCat, '#bd776f', 2);
