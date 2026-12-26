@@ -37,6 +37,11 @@ function buildMenu(){
   });
   document.getElementById("localTeamModeSelect").onchange=event=>{
     localTeamMode=event.target.value;
+    if(localTeamMode==="cooperative"&&teamSize===1){
+      // Use the existing size handler to fill both teams within their budgets.
+      document.querySelector('[data-team-size="2"]').click();
+      return;
+    }
     refreshMatchSetup();
     saveMatchSetup();
   };
@@ -123,6 +128,7 @@ function showMenuScreen(id){
   }
 }
 function showPrimaryMenu(message=""){
+  if(typeof readChallenge!=="undefined") readChallenge.stop();
   if(typeof leaveRiseMatch==="function") leaveRiseMatch();
   customMatchRoster=null;
   inputManager.clearAll();
@@ -139,6 +145,7 @@ function showPrimaryMenu(message=""){
   updateSavedMatchSummary();
 }
 function showQuickPlaySetup(size=null,local=null){
+  if(typeof readChallenge!=="undefined") readChallenge.stop();
   if(typeof leaveRiseMatch==="function") leaveRiseMatch();
   customMatchRoster=null;
   gameStarted=false;
@@ -208,6 +215,7 @@ function saveMatchSetup(){
 }
 
 function refreshMatchSetup(){
+  document.getElementById("readChallengeBtn").hidden=teamSize!==3||twoPlayerMode;
   if(teamSize===1) localTeamMode="competitive";
   document.querySelectorAll("[data-team-size]").forEach(button=>{
     const selected=Number(button.dataset.teamSize)===teamSize;
@@ -221,7 +229,7 @@ function refreshMatchSetup(){
   document.getElementById("localSetupOptions").hidden=!twoPlayerMode;
   const assignment=document.getElementById("localTeamModeSelect");
   assignment.value=localTeamMode;
-  assignment.disabled=teamSize===1;
+  assignment.querySelector('[value="cooperative"]').textContent=teamSize===1?"Same team vs. AI · Switch to 2v2":"Same team vs. AI";
   document.getElementById("splitLayoutSelect").value=splitLayout;
   document.getElementById("p2Title").textContent=twoPlayerMode?(localTeamMode==="cooperative"?"Player 2 · Teammate":"Player 2 · Opponent"):"Opponent Captain";
   const count=teamSize-1;

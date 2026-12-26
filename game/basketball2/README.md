@@ -6,6 +6,21 @@
 
 **Graphics v2** loads the uploaded player, court and arena assets from the existing Cloudflare bucket root, with lighter models and local fallbacks. See [hosting, performance and validation](GRAPHICS-V2.md).
 
+## Two controllers and split screen
+
+Choose **Local Two-Player**. Pick **Against each other** or **Same team vs. AI**. Choosing the same team from 1v1 fills a 2v2 lineup. Both 2v2 and 3v3 support co-op. Pick **Side by side** or **Top and bottom**.
+
+Connect two controllers, press a button on each and click **Use two controllers**. Check the device numbers on the player cards. **Swap controllers** swaps devices while retaining each player's button map. For custom controls, choose **Map buttons** on either card, select **Edit** and press the new button. **Automatic** restores automatic device selection for both players, including keyboard and controller play.
+
+## Win the next pass
+
+In **Quick Play → 3v3 → One player**, select **Three Reads** under Start Game. Three guided possessions highlight the help defender in gold, then you get five attacks and three defensive stops. Look for the screen on your right. If two defenders chase you, hit the roller. If the wing leaves the shooter, pass across the lane. The drill uses your lineup and difficulty. The practice grade is separate from the scoreboard and campaign saves.
+
+- Let go of Sprint early when closing out to brake into a contest. On offense, attack the foot moving the wrong way during a crossover. Stop before shooting to steady the meter. Toggle **Shot tips** in Controls & Settings.
+- During long passes defenders track the ball, read possible catches and close out. On Hard and above the team can tag the roller and reserve one interception. On Elite and above two AI defenders can exchange recovery assignments if both routes are safe. The usual catch physics and human controls still apply.
+- Teammates read a planted screen for a short roll, seal or pop. Watch for a cutting player calling with one hand and a free teammate presenting both hands. A second pass can beat a closing defense.
+- Both rigs show braking steps and planted feet. The built-in arena has a painted key, an arc matching the scoring radius and reacting courtside fans. Hosted environments retain their authored floors. Narrow solo team views widen to keep more of the wings visible.
+
 ## Structure
 
 - `styles/main.css` — menus, clean score presentation, tour map, touch controls, and responsive layouts.
@@ -147,6 +162,11 @@ node game/basketball2/tests/rise-save-transfer-browser.cjs
 node game/basketball2/tests/equipment-ui-browser.cjs
 node game/basketball2/tests/equipment-browser.cjs
 node game/basketball2/tests/ai-defense-browser.cjs
+node game/basketball2/tests/flight-defense-browser.cjs
+node game/basketball2/tests/screen-counters-browser.cjs
+node game/basketball2/tests/footwork-browser.cjs
+node game/basketball2/tests/three-reads-browser.cjs
+node game/basketball2/tests/split-gamepads-browser.cjs
 node game/basketball2/tests/offensive-autoplay-browser.cjs
 node game/basketball2/tests/dunk-finish-browser.cjs
 ```

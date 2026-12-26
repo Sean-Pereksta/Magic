@@ -75,7 +75,9 @@ function renderCourtViewport(cam,x,y,width,height){
   renderer.setViewport(x,y,width,height);
   renderer.setScissor(x,y,width,height);
   const aspect = width/Math.max(1,height);
-  if(cam.aspect !== aspect){ cam.aspect = aspect; cam.updateProjectionMatrix(); }
+  // Preserve the court orientation on phones while fitting both outlets.
+  const zoom=typeof teamSize!=="undefined"&&teamSize>1&&!twoPlayerMode?THREE.MathUtils.clamp(aspect/.66,.68,1):1;
+  if(cam.aspect!==aspect||cam.zoom!==zoom){cam.aspect=aspect;cam.zoom=zoom;cam.updateProjectionMatrix();}
   renderer.render(scene,cam);
 }
 
@@ -413,7 +415,10 @@ function tone(freq=240,duration=.06,type="sine",gain=.03){
 function playDribbleSound(){ tone(132,.035,"triangle",.012); }
 function playShoeSqueak(){ tone(840,.025,"sawtooth",.008); }
 function playShotSound(){ tone(520,.05,"triangle",.02); }
-function playRimSound(){ tone(300,.06,"square",.015); }
+function playRimSound(surface="rim"){
+  if(surface==="board") tone(126,.08,"triangle",.036);
+  else { tone(315,.07,"triangle",.026); tone(946,.045,"sine",.009); }
+}
 function playSwishSound(){ tone(980,.04,"sine",.01); }
 function playBlockSound(){ tone(180,.08,"square",.024); }
 function playCrowdPulse(){ tone(110,.12,"sawtooth",.015); }

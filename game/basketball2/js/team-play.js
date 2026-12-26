@@ -72,7 +72,7 @@ function setupMatchPlayers(){
     player.teamRing=new THREE.Mesh(new THREE.RingGeometry(.64,.72,28),new THREE.MeshBasicMaterial({
       color:player.teamId===0?0x62d9ff:0xff795c,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false}));
     player.teamRing.rotation.x=-Math.PI/2;
-    player.teamRing.position.y=.026;
+    player.teamRing.position.y=.064;
     player.group.add(player.teamRing);
     player.controlLabel=makeTextSprite(player.controllerSlot?.toUpperCase()||"",player.teamId===0?"#62d9ff":"#ff795c",64);
     player.controlLabel.position.set(0,2.85*player.profile.height,0);
@@ -82,7 +82,7 @@ function setupMatchPlayers(){
     player.receiverRing=new THREE.Mesh(new THREE.RingGeometry(.81,.88,28),new THREE.MeshBasicMaterial({
       color:0x8effa2,side:THREE.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
     player.receiverRing.rotation.x=-Math.PI/2;
-    player.receiverRing.position.y=.03; player.receiverRing.visible=false;
+    player.receiverRing.position.y=.065; player.receiverRing.visible=false;
     player.group.add(player.receiverRing);
   }
   simulationAccumulator=0; simulationTime=0;
@@ -111,6 +111,7 @@ function basketballComplementaryProfile(team,count,keys=Object.keys(profiles)){
 function takePossession(char,options={}){
   char=getPlayerById(char);
   if(!char) return false;
+  if(hasShotThisPossession&&!lastScored&&typeof finishShotRead==="function") finishShotRead("Missed");
   for(const player of matchPlayers) player.hasBall=player===char;
   char.hasBall=true;
   possession=char.id; ballOwner=char.id; ballState="dribble";
@@ -301,7 +302,8 @@ function updateTeamPresentation(dt){
     player.catchAnimation=Math.max(0,player.catchAnimation-dt);
     player.reachRecovery=Math.max(0,player.reachRecovery-dt);
     player.receiverRing.visible=target===player;
-    player.teamRing.material.opacity=player.controllerSlot?.85:.38;
+    const highlight=typeof readChallenge!=="undefined"&&readChallenge.active&&readChallenge.index<3&&readChallenge.timer<3&&readChallenge.highlight===player;
+    player.teamRing.material.opacity=highlight?1:player.controllerSlot?.85:.38;
     if(player.passAnimation>0||player.catchAnimation>0){
       const blend=Math.sin(Math.min(1,(player.passAnimation||player.catchAnimation)/.34)*Math.PI);
       player.leftArm.rotation.x=-.9*blend; player.rightArm.rotation.x=-.9*blend;

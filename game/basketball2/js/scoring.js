@@ -36,6 +36,11 @@ function releaseShot(shooter,shotType,options={}){
   const held = shooter.moveMeta.chargeHeld || 0;
   const contest = calculateShotContest(shooter);
   const timing = calculateShotTiming(held,shotType,shooter,contest);
+  // Snapshot at release. A late closeout or a rebound cannot change this read.
+  const finish=shotType==="layup"||shotType==="hook";
+  const tip=contest.value>=.48?"Create space":!finish&&shooter.velocity.length()>2.1?"Still drifting":
+    shooter.stamina<.22?"Low stamina":!finish&&groundDist>THREE_RADIUS+2?"Deep range":"";
+  if(typeof readChallenge!=="undefined"&&readChallenge.active) readChallenge.release(shooter,contest.value,finish);
   const meterProfile = timing.profile;
   const center=(meterProfile.greenStart+meterProfile.greenEnd)*.5;
   const halfWindow=Math.max(.025,(meterProfile.greenEnd-meterProfile.greenStart)*.5);
@@ -102,7 +107,8 @@ function releaseShot(shooter,shotType,options={}){
   ballVelocity.x = needed.x / flightTime;
   ballVelocity.z = needed.z / flightTime;
   ballVelocity.y = (needed.y - .5*GRAVITY*flightTime*flightTime) / flightTime;
-  ballSpin.set(shooter.velocity.z*.08,-(7.2+power*2.4),-shooter.velocity.x*.08);
+  // Backspin about the transverse axis, including on baseline jumpers.
+  ballSpin.copy(shotSide).multiplyScalar(7.2+power*2.4);
   if(shotType === "hook"){
     triggerShotSplash(releasePoint.clone(),"blue");
     spawnCourtThemedParticle(releasePoint.clone(),"hook");
@@ -123,6 +129,7 @@ function releaseShot(shooter,shotType,options={}){
   }
   const shotLabel = shotType === "layup" ? "Layup" : shotType === "hook" ? "Hook Shot" : shotType === "fadeaway" ? "Fadeaway" : shotType === "jumper" ? "High Jumper" : shotType === "setshot" ? "Set Shot" : (shotType === "pullup" ? "Pull-Up" : shotType === "stepback" ? "Step-Back" : "Jumper");
   const abilityLabel=developmentShot?.active.length ? developmentShot.active[0].replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase()) : "";
+  shooter.moveMeta.releaseRead={grade:timing.grade,coverage:contest.label,tip,label:shotLabel};
   showShotBreakdown(timing.grade,shotLabel,contest.label,abilityLabel?`In Flight • ${abilityLabel}`:"In Flight",shooter.id);
   playShotSound();
   flash(`${shooter.id.toUpperCase()} ${shotLabel.toLowerCase()}${abilityLabel?` • ${abilityLabel}`:""}!`);
@@ -535,7 +542,15 @@ function getShotBlockContact(blocker,shooter,from,to){
   return null;
 }
 
+function finishShotRead(result){
+  const shooter=getPlayerById(lastShotShooter),read=shooter?.moveMeta?.releaseRead;
+  if(!read) return;
+  showShotBreakdown(read.grade,read.label,read.coverage,result,shooter.id);
+  shooter.moveMeta.releaseRead=null;
+}
+
 function applyBlockDeflection(blocker,shooter,contact=null){
+  if(ballState==="shot") finishShotRead("Blocked");
   lastTouchPlayerId=blocker.id;
   const blockerForward = getForward(blocker.angle);
   const handSide = contact?.side || (getWorldHand(blocker,"left").distanceToSquared(ball.position)<getWorldHand(blocker,"right").distanceToSquared(ball.position) ? "left" : "right");
@@ -711,9 +726,10 @@ function checkScore(){
     const points = shotValueFor(shooterId);
       const shotKind = shooter.moveMeta.lastShotType === "hook" ? "Hook Shot" : shooter.moveMeta.lastShotType==="layup" ? "Layup" : "Jumper";
       if(!awardBasket(shooter,points,shotKind)) return;
-      showShotBreakdown(shooter.moveMeta.lastTimingGrade || "Good",shotKind,shooter.lastContestLabel,"Made");
+      if(shooter.moveMeta.releaseRead) finishShotRead("Made");
+      else showShotBreakdown(shooter.moveMeta.lastTimingGrade || "Good",shotKind,shooter.lastContestLabel,"Made");
       animateNetSwish();
-      triggerNetWobble(points===3 ? 1.1 : 0.95);
+      triggerNetWobble(points===3 ? 1.1 : 0.95,crossingPoint,ballVelocity);
       playSwishSound();
       playCrowdPulse();
       triggerShotSplash(HOOP_POS.clone(),points===3?"gold":(lastShotWasHook?"blue":"green"));
@@ -723,6 +739,7 @@ function checkScore(){
 }
 
 function checkGameWinner(){
+  if(typeof readChallenge!=="undefined"&&readChallenge.active) return;
   if(scoreP1 >= targetScore || scoreP2 >= targetScore){
     if(Math.abs(scoreP1 - scoreP2) >= winBy){
       endGame(scoreP1 > scoreP2 ? "p1" : "p2");
@@ -865,6 +882,7 @@ function resetPossession(who,reposition,countdown=1){
 }
 
 function rematchSamePlayers(){
+  if(typeof readChallenge!=="undefined"&&readChallenge.active){ readChallenge.start(); return; }
   if(typeof riseMatch!=="undefined"&&riseMatch){showRiseCampaign();return;}
   if(!gameStarted) return;
   inputManager.clearAll();
@@ -924,12 +942,17 @@ function resetBody(char){
   char.moveTimer = 0;
   char.moveDuration = 0;
   char.stumbledTimer = 0;
+  char.closeoutBrake=0;
+  char.plantTimer=0;
+  char.lastSeparationTime=-Infinity;
+  char.defensiveShadeSide=null;
+  char.defensiveShadeTime=0;
   char.contactTimer=0;char.contactCooldown=0;char.contactStrength=0;char.bodyUpTimer=0;
   char.screenSetTime=0;char.plantedScreen=false;
   char.reachRecovery=0;
   char.swipeConnected=false;
   char.passMotionTime=0;
-  if(char.moveMeta){char.moveMeta.approachSpeed=0;char.moveMeta.activeAbilities=[];}
+  if(char.moveMeta){char.moveMeta.releaseRead=null;char.moveMeta.approachSpeed=0;char.moveMeta.activeAbilities=[];}
   char.lastCatchTime=-Infinity;char.lastPassQuality=0;
   char.velocity.set(0,0,0);
   }

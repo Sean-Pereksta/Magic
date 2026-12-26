@@ -150,11 +150,7 @@ function buildArena(){
   line(0,COURT_L/2-.15,COURT_W,.08);
   line(-COURT_W/2+.15,0,.08,COURT_L);
   line(COURT_W/2-.15,0,.08,COURT_L);
-  line(0,0,COURT_W,.06);
-  line(0,-6.7,12,.08);
-  line(0,-10.8,4.2,.08,0xffd56a);
-  line(0,8.2,4.2,.055,0xffd56a);
-
+  for(const side of [-1,1]) line(side*(COURT_W/4+.8),0,COURT_W/2-1.6,.06);
   const center = new THREE.Mesh(
     new THREE.TorusGeometry(1.6,.035,8,80),
     new THREE.MeshBasicMaterial({color:0xffffff})
@@ -163,17 +159,7 @@ function buildArena(){
   center.position.y = .07;
   scene.add(center);
 
-  const key = new THREE.Mesh(
-    new THREE.BoxGeometry(5.2,.025,5.7),
-    new THREE.MeshBasicMaterial({color:theme.lineColor,transparent:true,opacity:.2})
-  );
-  key.position.set(0,.04,-9.6);
-  scene.add(key);
-
-  buildThreePointLine(line);
   addCourtLogos(theme);
-  addFloorScuffs();
-  addGlowingCourtLines();
   buildArenaWalls();
 
   // Back wall / crowd end zone behind the hoop
@@ -206,7 +192,13 @@ function buildArena(){
   batchBasketballCrowd();
   buildArenaBanners();
 
-  // Side bleacher hints so the world feels less empty.
+  // The rise and depth of each riser match the four staggered seating rows.
+  if(graphicsQuality!=="low"){
+    const risers=new THREE.InstancedMesh(new THREE.BoxGeometry(17.8,.54,.36),
+      new THREE.MeshStandardMaterial({color:0x263953,roughness:.78}),4);
+    for(let row=0;row<4;row++) risers.setMatrixAt(row,new THREE.Matrix4().makeTranslation(0,.83+row*.54,-13.72-row*.32));
+    scene.add(risers);
+  }
   for(let side of [-1,1]){
     for(let r=0;r<3;r++){
       const bench = new THREE.Mesh(
@@ -345,8 +337,10 @@ function createCrowdSection(side,rowCount,colCount){
     for(let i=0;i<colCount;i++){
       const type = types[(i+row*2)%types.length];
       const fan = createCrowdPerson(type,{top:[theme.trimColor,theme.lineColor,0xffffff],pants:[0x1a1f2c,0x2a3142]});
-      if(side === "back") fan.position.set(-8.2+i*.62,1.0+row*.39,-14.45-row*.24);
+      if(side === "back") fan.position.set((i-(colCount-1)*.5)*.86+(row%2)*.24,1.1+row*.54,-13.72-row*.32);
       else fan.position.set(sideSign*(COURT_W/2+2.8+row*.52),1+row*.38,-7.6+i*.72);
+      fan.userData.courtAngle=-sideSign*Math.PI/2;
+      fan.userData.bench=sideSign!==0&&row===0;
       fan.userData.baseY = fan.position.y; fan.userData.row=row; fan.userData.col=i;
       crowdMembers.push(fan); scene.add(fan);
     }
@@ -422,10 +416,18 @@ function animateCrowdPerson(person,dt,excitement){
   const standLift = react > .48 && person.userData.pose === "seated" && person.userData.standMix > 0.62 ? THREE.MathUtils.clamp((react-0.48)*0.3,0,0.11) : 0;
   const reactionLift = crowdReactionTimer > 0 ? Math.max(0,crowdReactionTimer) * 0.055 * crowdReactionStrength : 0;
   person.position.y = person.userData.baseY + bob + crowdWave*0.04 + standLift + reactionLift;
-  person.rotation.y = sway*0.4;
+  // Courtside fans turn toward the play and rise together on big finishes.
+  const bench=person.userData.bench;
+  const rise=bench && (crowdReactionState==="hype"||crowdReactionState==="gamePoint");
+  const lift=THREE.MathUtils.lerp(person.userData.lift||0,rise?.28:0,1-Math.exp(-dt*9));
+  person.userData.lift=lift;
+  person.position.y+=lift;
+  person.rotation.y = person.userData.courtAngle+sway*.4;
+  if(bench && ball) person.rotation.y+=THREE.MathUtils.clamp(
+    (ball.position.z-person.position.z)*Math.sign(person.position.x)*.04,-.42,.42);
   if(person.userData.armL && person.userData.armR){
     const clap = Math.sin(t*8 + person.userData.row)*0.5 + 0.5;
-    const hype = react > .4 || person.userData.pose === "hype";
+    const hype = rise || react > .4 || person.userData.pose === "hype";
     person.userData.armL.rotation.z = hype ? -0.45 - clap*(0.7+react*0.5) : -0.2 - clap*0.2;
     person.userData.armR.rotation.z = hype ? 0.45 + clap*(0.7+react*0.5) : 0.2 + clap*0.2;
   }
@@ -455,13 +457,12 @@ function updateCrowd(dt){
 }
 
 function buildArenaBanners(){
-  const theme = courts[selectedCourt] || courts.classicArena;
   const banners = [
-    {text:"1V1 ARENA",x:0,y:5.3,z:-14.72,w:6.1,h:1.15,ry:0},
+    {text:"HOME",x:-5.65,y:5.55,z:-14.72,w:4.6,h:1.05,ry:0},
     {text:"HOME COURT",x:-10.2,y:4.5,z:-3.2,w:4.6,h:1.0,ry:Math.PI/2},
     {text:"DEFENSE",x:10.2,y:4.5,z:2.6,w:4.2,h:1.0,ry:-Math.PI/2},
     {text:"DUNK CAM",x:0,y:4.2,z:14.6,w:4.8,h:0.95,ry:Math.PI},
-    {text:theme.name.toUpperCase(),x:0,y:6.6,z:-13.9,w:7.2,h:1.05,ry:0}
+    {text:"VISITORS",x:5.65,y:5.55,z:-14.72,w:4.6,h:1.05,ry:0}
   ];
   banners.forEach(({text,x,y,z,w,h,ry})=>{
     const banner = new THREE.Mesh(
@@ -548,25 +549,32 @@ function pulseArenaLights(colorIntensity){
   }
 }
 
-function buildThreePointLine(lineFn){
-  const mat = new THREE.LineBasicMaterial({color:0xffffff});
-  const pts = [];
-  const centerZ = HOOP_POS.z;
-
-  for(let i=0;i<=120;i++){
-    const angle = THREE.MathUtils.degToRad(200 - 220 * i/120);
-    const x = Math.cos(angle) * THREE_RADIUS;
-    const z = centerZ + Math.sin(angle) * THREE_RADIUS;
-    if(Math.abs(x) <= COURT_W/2 - 1.35 && z > -12.35){
-      pts.push(new THREE.Vector3(x,.09,z));
-    }
-  }
-
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  scene.add(new THREE.Line(geo,mat));
-
-  lineFn(-COURT_W/2+1.35,-10.2,.08,4.25);
-  lineFn(COURT_W/2-1.35,-10.2,.08,4.25);
+// Bake paint, hash marks and arcs into the floor instead of overlaying
+// transparent boxes. The three-point line follows the actual scoring radius.
+function drawHalfCourt(ctx,theme){
+  ctx.save();
+  ctx.translate(512,512);
+  ctx.scale(1024/COURT_W,1024/COURT_L);
+  const baseline=-COURT_L/2+.15, stripe=-6.7;
+  ctx.fillStyle="rgba(12,35,65,.53)";
+  ctx.fillRect(-2.6,baseline,5.2,stripe-baseline);
+  ctx.lineWidth=.075;
+  ctx.strokeStyle="#"+theme.lineColor.toString(16).padStart(6,"0");
+  ctx.strokeRect(-2.6,baseline,5.2,stripe-baseline);
+  const arc=(z,r,start,end)=>{
+    ctx.beginPath();ctx.arc(0,z,r,start,end);ctx.stroke();
+  };
+  const corner=Math.asin((HOOP_POS.z-baseline)/THREE_RADIUS);
+  arc(HOOP_POS.z,THREE_RADIUS,-corner,Math.PI+corner);
+  arc(HOOP_POS.z,1.35,0,Math.PI);
+  arc(stripe,1.82,0,Math.PI);
+  ctx.setLineDash([.31,.26]);
+  arc(stripe,1.82,Math.PI,Math.PI*2);
+  ctx.setLineDash([]);
+  ctx.fillStyle=ctx.strokeStyle;
+  for(const sign of [-1,1]) for(const depth of [1.65,2.55,3.45,4.35])
+    ctx.fillRect(sign*2.6,baseline+depth,sign*.27,.095);
+  ctx.restore();
 }
 
 function makeImprovedCourtTexture(theme=courts[selectedCourt]){
@@ -604,23 +612,31 @@ function makeImprovedCourtTexture(theme=courts[selectedCourt]){
   varnish.addColorStop(1,"rgba(255,255,255,0)");
   ctx.fillStyle = varnish;
   ctx.fillRect(0,0,1024,1024);
-  const traffic = [[510,695,240,120],[510,420,280,130],[510,530,150,90]];
-  traffic.forEach(([x,y,w,h])=>{
-    ctx.fillStyle = "rgba(44,27,15,.08)";
-    ctx.fillRect(x-w/2,y-h/2,w,h);
-    for(let i=0;i<44;i++){
-      ctx.strokeStyle = `rgba(25,18,14,${0.02+Math.random()*0.05})`;
-      ctx.lineWidth = 1+Math.random()*2;
-      ctx.beginPath();
-      ctx.moveTo(x-w/2+Math.random()*w,y-h/2+Math.random()*h);
-      ctx.lineTo(x-w/2+Math.random()*w,y-h/2+Math.random()*h);
-      ctx.stroke();
+  // Faint staggered board seams and overhead light falloff. Scuffs are
+  // short arcs in the varnish, with no extra meshes or live reflection pass.
+  if(!["street","blacktop","beach"].includes(theme.theme)){
+    ctx.fillStyle="rgba(77,45,16,.25)";
+    for(let i=0;i<28;i++)
+      for(let y=(i*83)%196;y<1024;y+=196) ctx.fillRect(i*37,y,37,1);
+    for(const x of [180,844]){
+      const light=ctx.createLinearGradient(x-95,0,x+95,0);
+      light.addColorStop(0,"rgba(255,247,220,0)");
+      light.addColorStop(.5,"rgba(255,247,220,.13)");
+      light.addColorStop(1,"rgba(255,247,220,0)");
+      ctx.fillStyle=light;ctx.fillRect(x-95,0,190,1024);
     }
-  });
-  drawPattern(ctx,theme.theme || "wave",{primary:parseInt(theme.woodA.replace('#',''),16),secondary:parseInt(theme.woodB.replace('#',''),16),trim:theme.trimColor},{x:190,y:188,w:644,h:644});
+  }
+  ctx.strokeStyle="rgba(50,30,20,.1)";
+  ctx.lineWidth=1.25;
+  for(let i=0;i<88;i++){
+    ctx.beginPath();
+    ctx.arc(512+Math.sin(8.7*i)*260,46+(i*137)%445,5+i%13,i,i+1.2);
+    ctx.stroke();
+  }
+  drawHalfCourt(ctx,theme);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1.1,1.6);
+  tex.repeat.set(1,1);
   tex.anisotropy = 8;
   return tex;
 }
@@ -639,7 +655,7 @@ function addCourtLogos(theme=courts[selectedCourt]){
   ctx.fillStyle = "#f2f6ff";
   ctx.font = "bold 46px Arial";
   ctx.textAlign = "center";
-  ctx.fillText(theme.logoText,256,248);
+  ctx.fillText(theme.theme==="classic"?"BB 2":theme.logoText,256,248);
   ctx.font = "bold 22px Arial";
   ctx.fillText((theme.style || theme.theme || "ARENA").toUpperCase(),256,292);
   const logoTex = new THREE.CanvasTexture(logoCanvas);
@@ -648,39 +664,8 @@ function addCourtLogos(theme=courts[selectedCourt]){
     new THREE.MeshStandardMaterial({map:logoTex,transparent:true,opacity:.96,emissive:theme.trimColor,emissiveIntensity:.18})
   );
   logo.rotation.x = -Math.PI/2;
-  logo.position.set(0,.03,.2);
+  logo.position.set(0,.03,0);
   scene.add(logo);
-}
-
-function addFloorScuffs(){
-  const scuffGeo = new THREE.PlaneGeometry(1.2,1.2);
-  for(let i=0;i<26;i++){
-    const dark = i%3===0;
-    const m = new THREE.Mesh(
-      scuffGeo,
-      new THREE.MeshBasicMaterial({color:dark?0x2a1808:0x4b2d14,transparent:true,opacity:dark?.11:.08})
-    );
-    m.rotation.x = -Math.PI/2;
-    m.rotation.z = Math.random()*Math.PI;
-    const nearRimBias = i < 12 ? -9.9 + Math.random()*3.1 : i<20 ? -6.8 + Math.random()*4.8 : -1.5 + Math.random()*3.8;
-    m.position.set((Math.random()-.5)*10.4,.026,nearRimBias);
-    scene.add(m);
-  }
-}
-
-function addGlowingCourtLines(){
-  const mat = new THREE.MeshBasicMaterial({color:0xbbe7ff,transparent:true,opacity:.42});
-  const lines = [
-    new THREE.Mesh(new THREE.BoxGeometry(12,.02,.06),mat),
-    new THREE.Mesh(new THREE.BoxGeometry(5.2,.02,.06),mat),
-    new THREE.Mesh(new THREE.BoxGeometry(.06,.02,4.25),mat),
-    new THREE.Mesh(new THREE.BoxGeometry(.06,.02,4.25),mat)
-  ];
-  lines[0].position.set(0,.08,-6.7);
-  lines[1].position.set(0,.08,-10.8);
-  lines[2].position.set(-COURT_W/2+1.35,.08,-10.2);
-  lines[3].position.set(COURT_W/2-1.35,.08,-10.2);
-  lines.forEach(l=>scene.add(l));
 }
 
 function applyCourtTheme(courtKey){
@@ -690,12 +675,12 @@ function applyCourtTheme(courtKey){
     const nextCourtMap=makeImprovedCourtTexture(theme);
     arenaThemeRefs.court.material.map=nextCourtMap;
     if(previousCourtMap && previousCourtMap!==nextCourtMap) previousCourtMap.dispose();
-    const glossy = graphicsQuality === "high" ? {roughness:.2,metalness:.24} : graphicsQuality === "medium" ? {roughness:.26,metalness:.18} : {roughness:.4,metalness:.1};
+    const glossy = ["high","ultra"].includes(graphicsQuality) ? {roughness:.2,metalness:.24} : graphicsQuality === "medium" ? {roughness:.26,metalness:.18} : {roughness:.4,metalness:.1};
     arenaThemeRefs.court.material.roughness = glossy.roughness;
     arenaThemeRefs.court.material.metalness = glossy.metalness;
     if(theme.theme === "neon" || theme.theme === "cyber" || theme.theme === "galaxy"){
       arenaThemeRefs.court.material.emissiveIntensity = .14;
-    }else if(theme.theme === "blacktop"){
+    }else if(theme.theme === "blacktop"||theme.theme==="street"){
       arenaThemeRefs.court.material.roughness = Math.min(.45,arenaThemeRefs.court.material.roughness+.1);
     }else if(theme.theme === "beach"){
       arenaThemeRefs.court.material.color = new THREE.Color(0xfff1d3);
@@ -896,15 +881,34 @@ function updateScoreboard(){
   scoreboardTexture.needsUpdate = true;
 }
 
+function makeCourtShadow(radius,subject){
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=64;
+  const ctx=canvas.getContext("2d"),fade=ctx.createRadialGradient(32,32,0,32,32,32);
+  fade.addColorStop(0,"#000");
+  fade.addColorStop(.46,"rgba(0,0,0,.78)");
+  fade.addColorStop(.8,"rgba(0,0,0,.25)");
+  fade.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(radius*2,radius*2),
+    new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,opacity:.42,depthWrite:false}));
+  // Read the interpolated position just before drawing. Keep player shadows
+  // in their group for disposal but never tilt or lift them with the body.
+  shadow.onBeforeRender=function(){
+    const p=subject.position;
+    this.matrixWorld.makeRotationX(-Math.PI/2).scale(this.scale).setPosition(p.x,.056,p.z);
+  };
+  return shadow;
+}
+
 function buildBall(){
   const ballMat = new THREE.MeshStandardMaterial({
-    color:0xc96522,
-    roughness:0.78,
-    metalness:0.03,
-    emissive:0x2a1308,
-    emissiveIntensity:0.06
+    color:0xe46b22,
+    roughness:0.62,
+    metalness:0,
+    emissive:0x692706,
+    emissiveIntensity:0.16
   });
-  const pebbleMat = new THREE.MeshStandardMaterial({color:0x8b4920,roughness:.9,metalness:0,transparent:true,opacity:.2});
   ball = new THREE.Mesh(
     new THREE.SphereGeometry(BALL_RADIUS,40,40),
     ballMat
@@ -913,22 +917,8 @@ function buildBall(){
   ball.receiveShadow = true;
   scene.add(ball);
 
-// Ground shadow under the ball
-ballShadow = new THREE.Mesh(
-  new THREE.CircleGeometry(BALL_RADIUS * 2.15, 32),
-  new THREE.MeshBasicMaterial({
-    color: 0x000000,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false
-  })
-);
-ballShadow.rotation.x = -Math.PI / 2;
-ballShadow.position.set(0, 0.018, 0);
-scene.add(ballShadow);
-
-  const pebble = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS*1.004,28,28),pebbleMat);
-  ball.add(pebble);
+  ballShadow=makeCourtShadow(BALL_RADIUS*2.15,ball);
+  scene.add(ballShadow);
 
   addBasketballSeams(ball);
   lastBallVisualPos.copy(ball.position);
@@ -936,12 +926,12 @@ scene.add(ballShadow);
 
 function addBasketballSeams(ballMesh){
   const seamMat = new THREE.MeshStandardMaterial({color:0x1a120d,roughness:0.68,metalness:0.02});
-  const tubeRadius = Math.max(0.0055, BALL_RADIUS * 0.028);
+  const tubeRadius = Math.max(0.0055, BALL_RADIUS * 0.035);
   const ringRadius = BALL_RADIUS * 1.004;
 
   const makeRing = (rx, ry, rz) => {
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(ringRadius, tubeRadius, 10, 128),
+      new THREE.TorusGeometry(ringRadius, tubeRadius, 6, 64),
       seamMat
     );
     ring.rotation.set(rx, ry, rz);
@@ -953,8 +943,17 @@ function addBasketballSeams(ballMesh){
 
   makeRing(Math.PI / 2, 0, 0);
   makeRing(0, Math.PI / 2, 0);
-  makeRing(Math.PI / 2, Math.PI / 4, 0);
-  makeRing(Math.PI / 2, -Math.PI / 4, 0);
+  // Curved side channels make spin readable even along a principal axis.
+  for(const sign of [-1,1]){
+    const points=[];
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI/16,s=Math.sin(angle);
+      const x=sign*(.28+.47*s*s),r=Math.sqrt(1-x*x);
+      points.push(new THREE.Vector3(x,r*s,r*Math.cos(angle)).multiplyScalar(ringRadius));
+    }
+    const curve=new THREE.CatmullRomCurve3(points,true);
+    ballMesh.add(new THREE.Mesh(new THREE.TubeGeometry(curve,64,tubeRadius,6,true),seamMat));
+  }
 }
 
 function makeCirclePoints(r,count){
@@ -1084,13 +1083,13 @@ function createCharacter(profile,pos,id,assignedTeam=null){
   leftHand.scale.set(1.2,.72,.9);
   group.add(leftHand);
   const leftThumb = new THREE.Mesh(new THREE.CapsuleGeometry(.018*w,.04*w,6,8),skin);
-  leftThumb.position.set(-.71*w,.72*h,.11*w); leftThumb.rotation.z = .7; group.add(leftThumb);
+  leftThumb.position.set(.065*w,0,.065*w); leftThumb.rotation.z = .7; leftHand.add(leftThumb);
 
   const rightHand = new THREE.Mesh(new THREE.SphereGeometry(.11*w,14,14),skin);
   rightHand.position.set(.65*w,.72*h,.07);
   rightHand.scale.set(1.2,.72,.9);
   group.add(rightHand);
-  const rightThumb = leftThumb.clone(); rightThumb.position.x = .71*w; rightThumb.rotation.z = -.7; group.add(rightThumb);
+  const rightThumb = leftThumb.clone(); rightThumb.position.x = -.065*w; rightThumb.rotation.z = -.7; rightHand.add(rightThumb);
 
   const leftLeg = makeLimb(.14*w,.42*h*legSpring,shorts,.102*w);
   leftLeg.position.set(-.19*w,.66*h,0);
@@ -1120,12 +1119,7 @@ function createCharacter(profile,pos,id,assignedTeam=null){
   addJerseyTrim({profile,group,w,h,jerseyStyle,appearance});
   const equipmentNodes=addPlayerAccessories({profile,group,w,h,leftArm,rightArm,leftForearm,rightForearm,leftCalf,rightCalf,head,appearance});
 
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(.82*w,36),
-    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.34,depthWrite:false})
-  );
-  shadow.rotation.x = -Math.PI/2;
-  shadow.position.y = .012;
+  const shadow = makeCourtShadow(.84*w,group);
   group.add(shadow);
 
   const player = {
@@ -1139,6 +1133,7 @@ function createCharacter(profile,pos,id,assignedTeam=null){
     sprint:1,
     bodyRadius:.55*w,
     leftArm,rightArm,leftForearm,rightForearm,leftHand,rightHand,leftLeg,rightLeg,leftShoe,rightShoe,torso,head,shadow,
+    leftKnee,rightKnee,leftCalf,rightCalf,
     hasBall:id==="p1",
     dribbleBounce:0,
     swipeSide:null,
@@ -1572,7 +1567,8 @@ function chooseShotType(player){
 }
 
 function getShotMeterProfile(shotType,shooter,contest){
-  const movePenalty = THREE.MathUtils.clamp((shooter.velocity ? shooter.velocity.length() : 0) * 0.028,0,0.16);
+  const speed=typeof BasketballDevelopment!=="undefined"?BasketballDevelopment.shotSpeed(shooter,shotType):(shooter.velocity?.length()||0);
+  const movePenalty = THREE.MathUtils.clamp(speed * 0.028,0,0.16);
   const contestPenalty = THREE.MathUtils.clamp((contest ? contest.value : 0) * 0.14,0,0.2);
   const base = {
     setshot:{greenStart:.54,greenEnd:.73,slightlyEarlyStart:.30,slightlyLateEnd:.91,greenAccuracyMultiplier:1.22,baseMakeBonus:.1,meterFillSpeed:1},

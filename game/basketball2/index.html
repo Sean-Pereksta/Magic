@@ -63,8 +63,23 @@
           <button id="twoPlayerBtn" class="modeBtn">Local two-player</button>
         </div></div>
         <div id="localSetupOptions" class="localSetupOptions" hidden>
-          <label>Human assignments<select id="localTeamModeSelect"><option value="competitive">Opposing teams</option><option value="cooperative">Same team · Cooperative</option></select></label>
+          <label>Play together or compete?<select id="localTeamModeSelect"><option value="competitive">Against each other</option><option value="cooperative">Same team vs. AI</option></select></label>
           <label>Split screen<select id="splitLayoutSelect"><option value="vertical">Side by side</option><option value="horizontal">Top and bottom</option></select></label>
+          <section class="quick-pads" aria-label="Local controllers">
+            <div class="quick-pads-head">
+              <strong>Controllers</strong>
+              <div><button type="button" id="pairGamepads">Use two controllers</button>
+                <button type="button" id="swapGamepads">Swap controllers</button>
+                <button type="button" id="autoGamepads">Automatic</button></div>
+            </div>
+            <div class="quick-pads-slots">
+              <div><span><strong>P1 · Blue</strong><small id="quickPad1"></small></span>
+                <button type="button" data-quick-map="p1" aria-label="Map Player 1 buttons">Map buttons</button></div>
+              <div><span><strong id="quickPlayer2">P2 · Coral</strong><small id="quickPad2"></small></span>
+                <button type="button" data-quick-map="p2" aria-label="Map Player 2 buttons">Map buttons</button></div>
+            </div>
+            <p id="quickPadHint" role="status"></p>
+          </section>
         </div>
         <p id="matchSetupSummary" class="matchSetupSummary">You against one AI opponent.</p>
       </section>
@@ -190,6 +205,7 @@
       </details>
       <div id="deviceAssignmentStatus" class="device-assignment">Player 1: WASD · Player 2: IJKL</div>
       <button id="startBtn">START GAME</button>
+      <button type="button" id="readChallengeBtn" hidden><strong>Three Reads</strong><span>3v3 practice · 3 tips, 5 attacks, 3 stops</span></button>
       <button class="menuBackBtn controls-shortcut" type="button" onclick="showControlsScreen('quickPlayScreen')">View controls</button>
     </div>
 
@@ -297,6 +313,7 @@
       <div class="settings-grid">
         <label>Movement style<select id="controlStyleSelect"><option value="modern">Modern 360°</option><option value="classic">Classic turning</option></select></label>
         <label>Gameplay preset<select id="gameplayPresetSelect"><option value="simulation">Simulation</option><option value="arcade">Arcade</option></select></label>
+        <label class="check-setting">Shot tips<input id="shotTipsSetting" type="checkbox"></label>
         <label class="check-setting">Shot meter<input id="shotMeterSetting" type="checkbox"></label>
         <label>Touch scale<input id="mobileScaleSetting" type="range" min="0.78" max="1.25" step="0.01"></label>
         <label>Touch opacity<input id="mobileOpacitySetting" type="range" min="0.35" max="1" step="0.01"></label>
@@ -322,6 +339,7 @@
 <div id="p2Label" class="splitLabel">PLAYER 2</div>
 <div id="hideTip" aria-hidden="true"></div>
 <div id="shotFeedback" class="splitLabel" style="left:50%;transform:translateX(-50%);bottom:auto;top:72px;display:none;"></div>
+<aside id="readChallenge" hidden aria-live="polite"><strong></strong><span></span></aside>
 <div id="tutorialOverlay" aria-live="polite"></div>
 
 <div id="touchControls" aria-label="Touch controls">
@@ -383,6 +401,7 @@
 <script src="assets/graphics-v2-config.js"></script>
 <script src="assets/graphics-v2/player-equipment-v2.js"></script>
 <script src="assets/graphics-v2/graphics-v2.js"></script>
+<script src="js/read-challenge.js"></script>
 <script src="js/bootstrap.js"></script>
 </body>
 </html>

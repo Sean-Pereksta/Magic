@@ -123,6 +123,17 @@ class BasketballControllerConfiguration {
     this.preventDuplicateAssignments(slot);
     return this.changed(slot,"assignment");
   }
+  // One save and one neutral-input gate for both seats. Button mappings,
+  // deadzones and stick settings stay with the player during a device swap.
+  setLocalControllers(first,second){
+    const pair=[first,second].map(pad=>pad==="auto"?"auto":validateControllerAssignment({index:pad?.index,id:pad?.id}));
+    if(pair.some(value=>!value)||first!=="auto"&&first?.index===second?.index) return false;
+    for(const [index,slot] of ["p1","p2"].entries()){
+      this.players[slot].assignment=pair[index];
+      this.players[slot].inputMode=pair[index]==="auto"?"auto":"controller";
+    }
+    return this.changed("p1","assignment");
+  }
   setInputMode(slot,value){
     if(!["p1","p2"].includes(slot) || !["auto","keyboard","controller"].includes(value)) return false;
     this.players[slot].inputMode=value;

@@ -72,6 +72,11 @@ jobs:
           node game/basketball2/tests/ai-angle-drive-browser.cjs
           node game/basketball2/tests/ai-defense-browser.cjs
           node game/basketball2/tests/ai-adaptive-defense-browser.cjs
+          node game/basketball2/tests/flight-defense-browser.cjs
+          node game/basketball2/tests/screen-counters-browser.cjs
+          node game/basketball2/tests/footwork-browser.cjs
+          node game/basketball2/tests/three-reads-browser.cjs
+          node game/basketball2/tests/split-gamepads-browser.cjs
           node game/basketball2/tests/offensive-autoplay-browser.cjs
           BASKETBALL_AUTOPLAY_DIFFICULTY=hard node game/basketball2/tests/offensive-autoplay-browser.cjs
       - name: Equipment and profile compatibility

@@ -77,6 +77,9 @@ function processUnifiedInputActions(char,state){
     const lateral = Math.abs(state.moveX)>.12 ? (state.moveX<0?"left":"right") : null;
     char.defensiveShadeSide = lateral;
     char.defensiveShadeTime = lateral ? Math.min(1.35,(char.defensiveShadeTime||0)+.05) : Math.max(0,(char.defensiveShadeTime||0)-.08);
+  }else{
+    char.defensiveShadeSide=null;
+    char.defensiveShadeTime=0;
   }
 
   if(state.pressed.takeover && char.takeover>=100) activateTakeover(char);
@@ -227,6 +230,7 @@ function attemptCrossover(char,screenSide){
     crossover.to = desiredSide;
     crossover.progress = 0;
     crossover.riskWindow = .28;
+    crossover.cut=null;
     flash(`${char.id.toUpperCase()} risky crossover!`);
     return;
   }
@@ -243,6 +247,10 @@ function attemptCrossover(char,screenSide){
   crossover.progress = 0;
   crossover.riskWindow = .28;
   crossover.screenSide = screenSide;
+  // Record the court direction before the handler turns. The change of hand
+  // earns separation only if the feet attack that side during the transfer.
+  crossover.cut=getBodyRightVector(char).multiplyScalar(desiredSide);
+  char.stamina=Math.max(0,char.stamina-.024);
   flash(`${char.id.toUpperCase()} crossover!`);
 }
 
@@ -340,6 +348,7 @@ function restoreSimulationTransforms(){
   ball.position.copy(ballSimulationPosition);
 }
 function simulateBasketball(dt){
+  if(typeof readChallenge!=="undefined"&&readChallenge.active&&readChallenge.tick(dt)) return;
   simulationTime+=dt;
   if(typeof updateRiseRuntime==="function") updateRiseRuntime(dt);
   if(updateScoredPossession(dt)){
@@ -507,7 +516,14 @@ function isDefendingLiveBall(char){
   return !!handler&&handler.teamId!==char.teamId;
 }
 
+// With the common exponential stop, remaining travel is speed / decay rate.
+// The final half step leaves space to contest without running through the catch.
+function closingDistance(char,tuning){
+  return .45+char.velocity.length()/(7.2*char.movement.stopSpeed*tuning.deceleration);
+}
+
 function updateModernPlayerControl(char,input,dt){
+  char.closeoutBrake=Math.max(0,(char.closeoutBrake||0)-dt);
   // Finish and block solvers own their captured approach until landing.
   // A second running motor would overshoot gathers or steer airborne blocks.
   if(activeFinishOwnsMovement(char)||typeof activeBlockJumpOwnsMovement==="function"&&activeBlockJumpOwnsMovement(char)) return;
@@ -544,6 +560,15 @@ function updateModernPlayerControl(char,input,dt){
   const handler=getBallHandler();
   const defending=isDefendingLiveBall(char);
   const defenderTarget=defending?handler:null;
+  if(input.source==="ai"&&defending&&ballState==="dribble"&&char.onGround){
+    const gap=flatDistance(char.group.position,handler.group.position);
+    if(gap<3.6&&input.targetDistance<closingDistance(char,tuning)&&char.velocity.dot(desiredDirection)>2.8){
+      input.sprint=false;
+      input.protect=true;
+    }
+    if(char.closeoutBrake>0&&gap<2.65&&char.swipeTime<=0&&char.reachRecovery<=0&&
+       isFacingTarget(char,handler.group.position,.6)) char.handsUpTime=Math.max(char.handsUpTime,.12);
+  }
   const wantsSprint=input.sprint&&amount>.18&&char.sprint>SPRINT_MIN;
   const baseSpeed=4.3*balancedSpeed*tuning.lateralSpeed;
   const sprintSpeed=7.05*balancedSpeed*balancedSprint*tuning.sprintSpeed;
@@ -558,18 +583,35 @@ function updateModernPlayerControl(char,input,dt){
   const facing=getForward(char.angle);
   const currentDirection=char.velocity.lengthSq()>.04?char.velocity.clone().normalize():facing;
   const reversal=amount>.1?currentDirection.dot(desiredDirection):-1;
+  const speed=char.velocity.length();
+  if(defending&&char.onGround&&ballState==="dribble"&&!countdownDribble){
+    const toward=handler.group.position.clone().sub(char.group.position).setY(0);
+    const gap=toward.length();
+    const closing=char.velocity.dot(toward)/Math.max(.01,gap);
+    if(!wantsSprint&&closing>3.35&&gap<1.45+closingDistance(char,tuning)&&
+      char.closeoutBrake<=0&&char.reachRecovery<=0){
+      char.closeoutBrake=.2;
+      char.anim.cutPlant=1;
+    }
+    // No automated hand contest for a human. Holding sprint commits the
+    // momentum, while releasing it before contact lets either side brake.
+    if(char.closeoutBrake>0&&!wantsSprint&&closing>0&&reversal>.35){
+      targetSpeed=Math.min(targetSpeed,Math.max(0,gap-1.05)*2.8);
+    }
+  }else char.closeoutBrake=0;
   char.plantTimer=Math.max(0,(char.plantTimer||0)-dt);
-  if(amount>.35&&char.velocity.length()>3.2&&reversal<-.34&&char.plantTimer<=0){
+  if(amount>.35&&speed>3.2&&reversal<-.34&&char.plantTimer<=0){
     char.plantTimer=.16+(profile.width>1.08?.07:0);
     char.anim.cutPlant=Math.max(char.anim.cutPlant||0,.82);
-    char.anim.cutDir=input.moveX<0?-1:1;
+    char.anim.cutDir=desiredDirection.x<0?-1:1;
   }
   if(char.plantTimer>0) targetSpeed*=tuning.reversePenalty;
 
   const targetVelocity=amount>.04?desiredDirection.clone().multiplyScalar(targetSpeed):new THREE.Vector3();
   const sizeAgility=THREE.MathUtils.clamp(1.12-(profile.width-1)*.55+(profile.handle-1)*.2,.7,1.35);
   const ratedAcceleration=profile.ratings?(.65+(profile.ratings.acceleration??50)*.007):1;
-  const response=amount>.04?(5.4*sizeAgility*tuning.acceleration*ratedAcceleration):(7.2*char.movement.stopSpeed*tuning.deceleration);
+  const stopping=amount<=.04||(!wantsSprint&&char.closeoutBrake>0&&targetSpeed<speed&&reversal>.35);
+  const response=stopping?7.2*char.movement.stopSpeed*tuning.deceleration:5.4*sizeAgility*tuning.acceleration*ratedAcceleration;
   const blend=1-Math.exp(-response*dt);
   char.velocity.lerp(targetVelocity,blend);
   if(char.plantTimer>0) char.velocity.multiplyScalar(1-dt*(profile.width>1.08?3.8:2.7));
@@ -586,7 +628,8 @@ function updateModernPlayerControl(char,input,dt){
     const targetAngle=Math.atan2(desiredDirection.x,desiredDirection.z);
     char.angle=lerpAngle(char.angle,targetAngle,dt*(wantsSprint?9.2:11.5)*sizeAgility);
   }else if(defenderTarget){
-    const toHandler=defenderTarget.group.position.clone().sub(char.group.position).setY(0);
+    const track=ballState==="pass"?ball.position:defenderTarget.group.position;
+    const toHandler=track.clone().sub(char.group.position).setY(0);
     if(toHandler.lengthSq()>.001){
       const targetAngle=Math.atan2(toHandler.x,toHandler.z);
       char.angle=lerpAngle(char.angle,targetAngle,dt*(input.protect?12:8.5));
