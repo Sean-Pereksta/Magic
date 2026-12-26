@@ -13,7 +13,9 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
   const root=document.createElement('div');
   root.className='hunt-ui';
   root.innerHTML=`
-    <div class="hunt-location"><b></b><small></small></div>
+    <div class="hunt-location"><b></b><small></small>
+      <div class="hunt-gauge"><span>Stamina</span><meter min="0" max="100" low="25" high="50" optimum="100" aria-label="Stamina"></meter><output></output></div>
+      <div class="hunt-clue"></div></div>
     <div class="hunt-commands">
       <button data-act="sneak" title="Move quietly · Shift">Sneak</button>
       <button data-act="run" title="Run · Space">Run</button>
@@ -85,7 +87,10 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
       ['Confirm',()=>{if(send({type:'dismantle',...place}))note('Dismantling · stay nearby for 2 seconds');}]
     ],e.clientX,e.clientY)]);
     if(mine().length)items.push(['Post guards',()=>send({type:'order',order:'guard',...place})]);
-    menu(def.name+' · '+Math.ceil(s.hp)+' HP',items,e.clientX,e.clientY);
+    const wait=Math.ceil((player.nextRecruitAt-state.time)/1000);
+    const status=def.role!=='Producer' ? s.awareness||'hidden'
+      : mine().length>=player.troopLimit ? 'Army full' : wait>0 ? 'Recruit delay '+wait+'s' : s.awareness||'hidden';
+    menu(def.name+' · '+Math.ceil(s.hp)+' HP · '+status,items,e.clientX,e.clientY);
   }
   function orders(ids,x,y){
     if(!ids.length){note('Build a Rabbit Den, Flea Nest or Barracks to train troops.');return;}
@@ -129,6 +134,7 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     function dot(p,color,r){
       ctx.fillStyle=color;ctx.beginPath();ctx.arc((p.x+.5)*size,(p.y+.5)*size,r,0,2*Math.PI);ctx.fill();
     }
+    for(const nest of map.spawns)if(state.explored[nest.y*n+nest.x])dot(nest,'#e78e53',6);
     for(const s of state.structures)dot(s,'#5eebdf',3);
     for(const find of state.finds||[])dot(find,'#94ceff',6);
     for(const e of state.enemies)dot(e,'#fb6650',e.type==='cat'?9:4);
@@ -161,6 +167,7 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     if(byId('overlay').open||!player||e.repeat||state.status!=='active')return;
     const key=e.key.toLowerCase();
     if(key==='escape'&&(!dial.hidden||target||!atlas.hidden)){close();e.stopImmediatePropagation();return;}
+    if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches?.('input,textarea,select,[contenteditable=true]'))return;
     if(key==='shift')mode('sneak');
     if(key===' '){e.preventDefault();mode('run');}
     if(key==='q'||key==='e')rotate(key==='q'?-1:1);
@@ -204,7 +211,12 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     if(getAudio()&&!sound)sound=createSoundscape(getAudio());
     sound?.update(state,events,player,ctx||settings);
     if(events.some(e=>e.type==='alarm'))note('Alarm bell · movement near your settlement');
-    if(events.some(e=>e.type==='report'))note('A scout reported your position. Watch the exits.');
+    if(events.some(e=>e.type==='squeak'))note('Alarm squeak · nearby hunters are investigating',1800);
+    if(events.some(e=>e.type==='hush'))note('Call interrupted',1400);
+    if(events.some(e=>e.type==='report'))note('A messenger reached a nest. A building has been reported.');
+    if(events.some(e=>e.type==='creak'&&e.entityId===id))note('Loose board! Sneak across cracked planks.',1800);
+    if(events.some(e=>e.type==='sealed'))note('Wall built · nest sealed for 16 seconds',1900);
+    if(events.some(e=>e.kind==='squeeze'&&e.entityId===id))note('Slipped through',850);
     if(events.some(e=>e.type==='roar'))note('Roar · troops shaken');
     for(const e of events)if(e.type==='discovery')note(e.kind==='crate'?'Supply cache · 18 cheese':e.kind==='relic'?'Healing relic · 30 seconds':'Blueprint · faster production for 45 seconds');
     if(state.time-lastHud<125)return;
@@ -212,13 +224,30 @@ export function controls({canvas,map,id,board,send,clearBuild,settings,getAudio}
     if(performance.now()>noteUntil)tip.hidden=true;
     const room=map.roomAt(Math.round(player.x),Math.round(player.y));
     const tag=player.detection||'hidden';
+    root.querySelector('meter').value=player.stamina??100;
+    root.querySelector('output').textContent=Math.ceil(player.stamina??100);
+    const nearNest=state.nests?.find(p=>Math.hypot(p.x-player.x,p.y-player.y)<=6);
+    const hole=map.holeAt(player.x,player.y);
+    const surface=map.surface(player.x,player.y);
+    const clue=root.querySelector('.hunt-clue');
+    const touch=matchMedia('(pointer:coarse)').matches;
+    clue.textContent=player.exhausted?'Winded · walk to recover':
+      hole?'Sneak into the mouse hole':
+      nearNest?(nearNest.readyAt>state.time?'Nest · '+nearNest.phase:'Build a wall within 3 tiles to seal the nest'):
+      player.concealed?(tag==='chased'?'Spotted in cover':'In cover · hold still'):
+      player.shaded?'Stop here to hide':
+      player.sprinting?'Loud footsteps':surface==='water'?'Water washes away tracks':
+      surface==='carpet'?'Carpet · soft steps':player.byWall?'Wall · soft steps':
+      player.sneak?'Sneaking · watch their facing arcs':
+      state.time<14000?(touch?'Stop in cover to hide':'Shift · Sneak    Space · Run'):'';
     root.dataset.alert=tag;
     const cat=state.enemies.find(e=>e.type==='cat'),nearby=state.sounds.find(s=>s.type==='cat'&&s.distance<14);
     root.dataset.side=nearby?(nearby.direction<0?'left':nearby.direction>0?'right':'both'):'';
     root.querySelector('.hunt-location b').textContent=(room?.name||'Passage')+'  ·  '+timeLabel(state.time);
     const perch=({up:'Climbing',down:'Dropping',top:'On top'})[player.climbPhase];
     root.querySelector('.hunt-location small').textContent=(perch||SETTLEMENTS[player.settlementLevel]||'Wilds')+' · '+tag+(cat?' · Cat '+(cat.enraged?'enraged':cat.intent||'in view'):nearby?' · Pawsteps':'');
-    act('army').textContent='Troops '+mine().length;
+    act('army').textContent='Troops '+mine().length+'/'+player.troopLimit;
+    act('army').title='Select all troops. Dens, nests and barracks share your limit and recruit at most once every 4 seconds.';
     if(state.catHp){
       const {hp,maxHp}=state.catHp;
       byId('objective').style.setProperty('--remaining',100*hp/maxHp+'%');

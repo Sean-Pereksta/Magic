@@ -3,11 +3,11 @@ import { distanceSquared as d2, terrainHit } from './navigation.mjs';
 // Perception and tactics run on the simulation clock. Only observations are
 // remembered: no trail, report or destination retains a live entity reference.
 export const HUNT_RULES = {
-  easy:       { hp: 1.20, speed: 1.06, sprint: 5.2,  power: 1.15, breach: 1.20, hearing: 14, memory: 35000, coordination: 2 },
-  normal:     { hp: 2.00, speed: 1.19, sprint: 7.25, power: 1.45, breach: 1.55, hearing: 22, memory: 75000, coordination: 3 },
-  hard:       { hp: 2.15, speed: 1.27, sprint: 7.7,  power: 1.50, breach: 1.70, hearing: 28, memory: 120000, coordination: 5 },
-  nightmare:  { hp: 2.35, speed: 1.37, sprint: 8.15, power: 1.55, breach: 1.95, hearing: 36, memory: 180000, coordination: 7 },
-  apocalypse: { hp: 2.55, speed: 1.44, sprint: 8.6,  power: 1.60, breach: 2.10, hearing: 42, memory: 210000, coordination: 9 },
+  easy:       { recognition: 1800, call: 6, search: 5000, nests: 1, hp: 1.20, speed: 1.06, sprint: 5.2,  power: 1.15, breach: 1.20, hearing: 14, memory: 35000, coordination: 2 },
+  normal:     { recognition: 1200, call: 8, search: 8000, nests: 1, hp: 2.00, speed: 1.19, sprint: 7.25, power: 1.45, breach: 1.55, hearing: 22, memory: 75000, coordination: 3 },
+  hard:       { recognition: 900, call: 10, search: 12000, nests: 2, hp: 2.15, speed: 1.27, sprint: 7.7,  power: 1.50, breach: 1.70, hearing: 28, memory: 120000, coordination: 5 },
+  nightmare:  { recognition: 700, call: 12, search: 16000, nests: 2, hp: 2.35, speed: 1.37, sprint: 8.15, power: 1.55, breach: 1.95, hearing: 36, memory: 180000, coordination: 7 },
+  apocalypse: { recognition: 500, call: 14, search: 22000, nests: 3, hp: 2.55, speed: 1.44, sprint: 8.6,  power: 1.60, breach: 2.10, hearing: 42, memory: 210000, coordination: 9 },
 };
 const spot = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
 const economic = new Set(['generator', 'farm', 'storage', 'depot']);
@@ -16,7 +16,7 @@ const roles = ['search', 'pursuit', 'raid', 'siege', 'ambush', 'reserve'];
 
 // Squad members enter through one opening in succession. Later groups
 // approach from other entrances and specialize according to discovered bases.
-export function scheduleHorde(wave, count, lane, lanes, schedule, alerted) {
+export function scheduleHorde(wave, count, lane, lanes, schedule, alerted, active = lanes) {
   const members = Math.min(54, count + 3 + Math.min(wave, 10));
   const choices = {
     search: ['scout', 'rat', wave >= 2 ? 'tracker' : 'rat', wave >= 3 ? 'runner' : 'rat'],
@@ -30,9 +30,14 @@ export function scheduleHorde(wave, count, lane, lanes, schedule, alerted) {
     const group = Math.floor(i / 4);
     const slot = i % 4;
     const role = group === 0 ? 'search' : roles[(group + wave) % Math.min(roles.length, wave + 1)];
-    const mission = alerted && group % 3 === 1 ? 'siege' : role;
+    const dispatched = alerted && group % 3 === 1;
+    const mission = dispatched ? 'siege' : role;
     const type = wave >= 5 && i === 7 ? 'king' : choices[mission][slot];
-    schedule(type, group * 685 + slot * 280, (lane + group) % lanes, mission, group);
+    // The first scratch precedes a release by three seconds. Keep waves
+    // under 17.5s even at the highest population and shortest interval.
+    const delay = 3000 + group * 980 + slot * 300;
+    const offset = dispatched ? 0 : group % active;
+    schedule(type, delay, (lane + offset) % lanes, mission, group);
   }
 }
 
@@ -127,11 +132,15 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
   const rules = HUNT_RULES[difficulty];
   const nav = navigator(map, structures);
   const sound = acoustics(map, structures);
+  const calls = acoustics(map, structures);
+  const inbox = new WeakMap(), witnesses = new WeakMap();
+  const dispatches = new Map(), intel = new Map();
+  const nests = (map.spawns || []).map(p => ({ ...p, blockedUntil: 0, readyAt: 0, released: -Infinity }));
   const minds = new WeakMap(), attention = new WeakMap(), alarms = new WeakMap();
-  const trails = [], observations = [], noise = [], blasts = [], reports = [], patrols = new Map();
+  const trails = [], noise = [], blasts = [], patrols = new Map();
   const danger = new Map(), visited = new Map();
   const now = { time: 0, tick: 0 };
-  let serial = 0, nextHelp = 0;
+  let serial = 0;
   const clear = (a, b) => terrainHit(map, a.x, a.y, b.x, b.y,
     (x, y) => '#~'.includes(map.tiles[y]?.[x] ?? '#') || (structures.has(y * map.size + x)
       && (x !== Math.round(b.x) || y !== Math.round(b.y)))) === null;
@@ -157,16 +166,19 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     if (!(attention.get(mouse)?.until > now.time)) mouse.detection = 'hidden';
     const p = spot(mouse), ground = map.surface(p.x, p.y);
     const moving = mouse.vx || mouse.vy;
-    const volume = moving ? (mouse.sneak ? 2 : mouse.running ? 12 : 5) : 0;
+    const running = mouse.sprinting ?? mouse.running;
+    const volume = moving ? (mouse.sneak ? 2 : running ? 12 : mouse.byWall ? 3 : 5) : 0;
+    const carpet = ground === 'carpet';
     mouse.noise = mouse.noiseUntil > now.time ? 16
-      : ground === 'carpet' ? volume * .5 : (ground === 'wood' && volume && random() < .08) ? 13 : volume;
+      : carpet ? Math.floor(volume * .5) : mouse.creakUntil > now.time ? 13 : volume;
+    mouse.noise = Math.max(mouse.noise, mouse.rustleUntil > now.time ? 4 : 0);
     if (mouse.noise) noise.push({ ...p, volume: mouse.noise, mouse: mouse.id });
     if (ground === 'water') {
       for (const t of trails) if (t.mouse === mouse.id && t.born > now.time - 4000) t.until = 0;
       return;
     }
     if (!moving) return;
-    const lifetime = (mouse.sneak ? 4200 : mouse.running ? 16000 : 10800)
+    const lifetime = (mouse.sneak ? 4200 : running ? 16000 : 10800)
       * (ground === 'snow' || ground === 'flour' ? 1.65 : 1) * (protectedBy(mouse, 'diffuser', 6) ? .5 : 1);
     trails.push({ ...remember(p, lifetime, 'tracking'), born: now.time, mouse: mouse.id });
   }
@@ -174,7 +186,9 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     now.time = time; now.tick = tick;
     nav.reset();
     if (tick % 5 !== 1) return;
-    for (const list of [trails, reports, observations, blasts]) {
+    for (const [lane, report] of dispatches) if (!valid(report)) dispatches.delete(lane);
+    for (const [id, record] of intel) if (!valid(record)) intel.delete(id);
+    for (const list of [trails, blasts]) {
       for (let i = list.length - 1; i >= 0; i--) if (!valid(list[i])) list.splice(i, 1);
     }
     for (const [id, route] of patrols) if (!valid(route)) patrols.delete(id);
@@ -184,9 +198,11 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     for (const mouse of team.values()) if (mouse.hp) observe(mouse);
     for (const b of structures.values()) {
       if (b.readyAt > time || b.disabledUntil > time) continue;
-      const volume = b.type === 'decoy' ? 32 : b.type === 'generator' ? 10 :
+      // A developed industrial district carries farther down open halls.
+      // One hidden generator stays quiet and walls still attenuate the sound.
+      const volume = b.type === 'decoy' ? 32 : b.type === 'generator' ? 10 + 6 * ((b.level || 1) - 1) :
         (b.lastHitAt > time - 1000 || (b.lastAttackAt > time - 1000 && b.lastAttackKind)) ? 30 : 0;
-      if (volume) noise.push({ ...spot(b), volume });
+      if (volume) noise.push({ ...spot(b), volume, building:b.id });
       if (b.type !== 'alarm' || alarms.get(b) > time) continue;
       for (const e of enemies.values()) if (near(e, b, 14)) {
         alarms.set(b, time + 6500);
@@ -202,18 +218,21 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     if (!target.hp || distance > radius ** 2) return false;
     const cover = structures.get(Math.round(target.y) * map.size + Math.round(target.x));
     if (cover && cover !== target && !(target.climbHeight > 0)) return false;
-    if (distance > 2.4 ** 2) {
+    if (target.concealed && distance > 1.15 ** 2 && witnesses.get(e) !== target.id) return false;
+    if (distance > (target.sneak ? 1.1 : 1.9) ** 2) {
       const forward = Math.cos(e.facing) * (target.x - e.x) + Math.sin(e.facing) * (target.y - e.y);
-      if (forward < -.08 * Math.sqrt(distance) && e.type !== 'vulture') return false;
+      if (forward < (e.type === 'cat' ? .14 : .48) * Math.sqrt(distance) && e.type !== 'vulture') return false;
       if (distance > (.5 * radius) ** 2 && protectedBy(target, 'canopy', 5)) return false;
+      if (target.shaded && distance > (.7 * radius) ** 2) return false;
     }
     return clear(e, target);
   }
   function clue(e, brain) {
     const cat = e.type === 'cat';
     const heard = noise[sound.sample(e)];
-    if (heard && near(e, heard, cat ? rules.hearing : 18) && !near(e, heard, .9)) {
+    if (heard && near(e, heard, cat ? Math.max(rules.hearing, heard.volume) : 18) && !near(e, heard, .9)) {
       if (heard.mouse) alert(team.get(heard.mouse), 1);
+      if (heard.building && !cat) record({id:heard.building}, near(e,heard,6) ? 2 : 1, rules.search);
       if (cat && !valid(brain.lead) && !valid(brain.lastSeen)) brain.listenUntil = now.time + 600;
       return remember(heard, 5800, 'investigating');
     }
@@ -226,25 +245,87 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
       return remember(t, 5300, 'tracking');
     }
   }
-  function signal(e, brain, target) {
+  // Knowledge lives with the witness. A squeak reaches only listeners
+  // present at that instant, attenuated by the same walls as footsteps.
+  function signal(e, b, target) {
+    const scout = e.type === 'scout' || e.type === 'captain';
     if (e.signalUntil) {
-      if (e.lastHitAt > brain.started) {
+      if (e.lastHitAt > b.started || e.trapUntil > now.time) {
         e.signalUntil = 0;
-        brain.nextSignal = now.time + 3000;
+        b.nextSignal = now.time + 3000;
+        event('hush', e, { entityId: e.id });
       } else if (now.time >= e.signalUntil) {
-        reports.unshift({ ...brain.message, until: now.time + rules.memory });
-        if (reports.length > 6) reports.pop();
-        event('report', e, { entityId: e.id, kind: brain.message.kind });
+        const volume = rules.call + (scout ? 5 : 0);
+        calls.update([{ ...spot(e), volume }]);
+        for (const ally of enemies.values()) {
+          if (ally === e || !ally.hp || calls.sample(ally) < 0) continue;
+          if (ally.type === 'cat' && !scout && !near(e, ally, 5)) continue;
+          inbox.set(ally, remember(e, rules.search, 'investigating'));
+        }
+        if (['rat','runner','scout','tracker','thief'].includes(e.type)) e.rushUntil = now.time + 2600;
+        event('squeak', e, { entityId: e.id, kind: scout ? 'alarm' : 'call' });
         e.signalUntil = 0;
-        brain.nextSignal = now.time + 14000;
+        b.nextSignal = now.time + 14000;
       }
-    } else if (target && !(brain.nextSignal > now.time)) {
-      brain.message = remember(target, rules.memory, target.type ? 'base' : 'sighting');
-      brain.started = now.time;
-      e.signalUntil = now.time + (e.type === 'captain' ? 2600 : 2050);
+    } else if (target && !(b.nextSignal > now.time)) {
+      b.started = now.time;
+      e.signalUntil = now.time + (scout ? 2050 : 1150);
       event('signal', e, { entityId: e.id, until: e.signalUntil });
     }
   }
+
+  // A building sighting covers one site, never its owner's whole settlement.
+  // Only a messenger reaching a real nest can redirect a future assault.
+  function record(site, level, life) {
+    const old = intel.get(site.id);
+    if (valid(old) && old.level > level) return;
+    intel.set(site.id, { level, until: now.time + life });
+  }
+  function courier(e, b, structure) {
+    if (!['runner','scout','captain'].includes(e.type) || !nests.length) return false;
+    if (!b.message && structure && !(b.nextDelivery > now.time)) {
+      b.message = { ...remember(structure, rules.memory, 'besieging'), id: structure.id };
+      b.home = nests.reduce((a, p) => d2(e, p) < d2(e, a) ? p : a);
+    }
+    if (!b.message) return false;
+    if (!valid(b.message)) { b.message = null; return false; }
+    if (!near(e, b.home, 1.6) || b.home.blockedUntil > now.time) {
+      b.destination = b.home;
+      e.intent = 'reporting';
+      return true;
+    }
+    const report = { ...b.message, until: now.time + rules.memory };
+    dispatches.set(b.home.id, report);
+    record(report, 4, rules.memory);
+    event('report', report, { entityId: e.id, kind: 'base' });
+    b.message = null;
+    b.nextDelivery = now.time + rules.memory;
+    return false;
+  }
+
+  function recognize(e, b, mouse) {
+    e.suspicion = 0;
+    if (!mouse) {
+      b.focus = null;
+      witnesses.delete(e);
+      return false;
+    }
+    if (b.focus !== mouse.id) { b.focus = mouse.id; b.noticed = now.time; }
+    const cat = e.type === 'cat';
+    const delay = rules.recognition * (cat ? .55 : 1) * (mouse.sneak ? 1.25 : 1);
+    if (near(e, mouse, 1.6) || (b.confirmed === mouse.id && valid(b.lastSeen))
+        || now.time - b.noticed >= delay) {
+      b.confirmed = mouse.id;
+      witnesses.set(e, mouse.id);
+      return true;
+    }
+    e.suspicion = Math.max(.05, (now.time - b.noticed) / delay);
+    e.intent = e.suspicion < .45 ? 'curious' : 'suspicious';
+    e.facing = Math.atan2(mouse.y - e.y, mouse.x - e.x);
+    alert(mouse, 1);
+    return false;
+  }
+
   function patrol(e, brain) {
     const route = patrols.get(brain.squad);
     if (valid(route) && !near(e, route, 2.5)) return route;
@@ -279,29 +360,8 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     if (!entry || near(e, entry, 1.5)) return report;
     return { ...spot(entry), kind: e.type === 'cat' ? 'intercepting' : 'flanking' };
   }
-  // Burrow rats travel between the eight established wave entrances. They
-  // cannot tunnel under a player's settlement or emerge on top of a mouse.
-  function tunnel(e, b, report) {
-    if (b.usedTunnel || !map.spawns.some(p => near(e, p, 2.5))) return false;
-    let destination, best = Math.sqrt(d2(e, report)) - 35;
-    for (const p of map.spawns) {
-      const distance = Math.sqrt(d2(p, report));
-      if (distance >= best || [...team.values()].some(m => m.hp && near(p, m, 14))) continue;
-      best = distance;
-      destination = p;
-    }
-    if (!destination) return false;
-    if (!e.digUntil) {
-      e.digUntil = now.time + 2200;
-      e.intent = 'digging';
-      event('dig', e, { entityId: e.id, until: e.digUntil });
-    } else if (e.digUntil <= now.time) {
-      b.usedTunnel = true;
-      Object.assign(e, spot(destination), { previousX: destination.x, previousY: destination.y, aiCell: null, digUntil: 0 });
-      event('emerge', e, { entityId: e.id });
-    }
-    return true;
-  }
+  // Burrowers now dig through an encountered barricade instead of
+  // relocating instantly between openings.
   function plan(e, b) {
     const cat = e.type === 'cat', t = now.time;
     const radius = e.type === 'scout' || e.type === 'vulture' ? 15 : cat ? 12 : 9;
@@ -317,10 +377,32 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     }
     b.victim = null;
     b.destination = null;
-    if (mouse) {
+    if (structure && !cat) record(structure, 3, rules.search);
+    if (e.type === 'burrow' && structure && near(e,structure,1.6) && !(b.nextDig > t)) {
+      if (!e.digUntil) {
+        e.digUntil = t + 1550;
+        event('dig',e,{entityId:e.id,until:e.digUntil});
+      }
+      if (e.digUntil > t) { e.intent = 'digging'; return; }
+      e.digUntil = 0;
+      b.nextDig = t + 6000;
+      e.breachUntil = t + 2000;
+    } else e.digUntil = 0;
+    const confirmed = recognize(e, b, mouse);
+    if (!cat) {
+      if (confirmed) {
+        b.lastSeen = remember(mouse, rules.search, 'searching');
+        alert(mouse, 3);
+      }
+      signal(e, b, confirmed ? mouse : null);
+      if (e.signalUntil) { e.intent = 'signalling'; return; }
+      if (courier(e, b, structure)) return;
+    }
+    if (mouse && !confirmed) return;
+    if (mouse && cat) {
       alert(mouse, 3);
-      b.lastSeen = remember(mouse, cat ? 11200 : 5200, 'searching');
-      if (cat && (mouse.vx || mouse.vy)) {
+      b.lastSeen = remember(mouse, rules.search * 1.4, 'searching');
+      if (mouse.vx || mouse.vy) {
         const room = roomAt(mouse);
         if (room) {
           const exit = room.exits.find(p => near(mouse, p, 3.5)
@@ -334,10 +416,6 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
           } else b.crossing = null;
         }
       }
-    }
-    if (e.type === 'scout' || e.type === 'captain') {
-      signal(e, b, structure || mouse);
-      if (e.signalUntil) { e.intent = 'signalling'; return; }
     }
     if (cat && e.hp <= .35 * e.maxHp && !e.enraged) {
       e.enraged = true;
@@ -358,17 +436,13 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     }
     if (valid(b.retreat)) { b.destination = b.retreat; e.intent = 'recovering'; return; }
     if (structure) b.base = remember(structure, cat ? rules.memory : 5300, 'besieging');
-    if ((mouse || structure) && t >= nextHelp && e.type !== 'scout') {
-      nextHelp = t + 1000;
-      observations.unshift({ ...remember(mouse || structure, 6700, 'reinforcing'), source: spot(e) });
-    }
+    if (structure && e.role === 'siege') record(structure, 5, 4500);
     // Don't walk against a roof forever trying to touch its occupant. Break
     // the support, even if there are cheaper targets elsewhere in the room.
     const support = mouse && structures.get(Math.round(mouse.y)*map.size + Math.round(mouse.x));
     const target = e.role === 'raid' && structure && economic.has(structure.type) ? structure
       : support || mouse || (troop && near(e, troop, 3) ? troop : null) || structure || troop;
     if (target) {
-      if (e.digUntil) e.digUntil = 0;
       b.victim = target;
       e.intent = target === structure || support ? 'besieging' : (cat && !near(e, target, 8) ? 'stalking' : 'chasing');
       if (cat && target === mouse) {
@@ -388,10 +462,11 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     }
     if (valid(b.lastSeen)) {
       if (!near(e, b.lastSeen, 1.2)) { b.destination = b.lastSeen; e.intent = b.lastSeen.kind; return; }
-      if (cat && b.routes.get(b.crossing) >= 2) b.waitUntil = t + 1800;
+      b.waitUntil = t + (cat && b.routes.get(b.crossing) >= 2
+        ? 2000 + rules.coordination * 360 : cat ? 1250 : 750);
       b.lastSeen = null;
     }
-    if (b.waitUntil > t) { e.intent = 'ambushing'; e.facing += .4; return; }
+    if (b.waitUntil > t) { e.intent = cat ? 'ambushing' : 'searching'; e.facing += .85; return; }
     const lead = clue(e, b);
     if (lead) b.lead = lead;
     if (b.listenUntil > t) {
@@ -401,17 +476,23 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
     }
     if (valid(b.lead) && near(e, b.lead, 1.1)) b.lead = null;
     if (valid(b.base) && near(e, b.base, 1.5)) b.base = null;
-    const assistance = observations.find(p => near(e, p.source, 9 + rules.coordination) && !near(e, p, 1));
-    const report = reports.find(p => !b.cleared.has(p)
-      && (cat || b.group % 10 < rules.coordination + Math.floor(t / 160000)));
-    if (report && e.type === 'burrow' && tunnel(e, b, report)) return;
-    if (e.digUntil) e.digUntil = 0;
+    const heard = inbox.get(e);
+    if (valid(heard)) {
+      b.lead = heard;
+      inbox.delete(e);
+      if (cat) {
+        b.listenUntil = t + 450;
+        e.intent = 'listening';
+        return;
+      }
+    }
+    // Orders are copied once when a siege squad leaves its own nest.
+    const report = valid(b.orders) ? b.orders : null;
     if (report && near(e, report, 2)) {
       b.cleared.add(report);
       if (e.role === 'ambush') b.waitUntil = t + 3600;
     }
     if (valid(b.lead)) b.destination = b.lead;
-    else if (assistance) b.destination = assistance;
     else if (valid(b.base)) b.destination = investigate(e, b, b.base);
     else if (report && !b.cleared.has(report)) b.destination = investigate(e, b, report);
     else b.destination = patrol(e, b);
@@ -423,14 +504,17 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
       const index = serial++;
       b = { index, squad: e.squad ?? index, group: e.group ?? 0, routes: new Map(), cleared: new WeakSet(), origin: spot(e),
         flank: 0, trailAt: -1 };
+      const orders = dispatches.get(e.entrance);
+      if (e.role === 'siege' && valid(orders)) b.orders = orders;
       minds.set(e, b);
     }
+    if (e.signalUntil && e.lastHitAt > b.started) signal(e,b,null);
     if (!b.planned || (now.tick + b.index) % 5 === 0 || (b.victim && !b.victim.hp)) {
       b.intercept = null;
       plan(e, b);
       b.planned = true;
     }
-    if (b.victim && clear(e, b.victim)) return { target: b.victim, intercept: b.intercept,
+    if (b.victim && (team.has(b.victim.id) ? see(e, b.victim, Infinity) : clear(e, b.victim))) return { target: b.victim, intercept: b.intercept,
       sprinting: !!b.sprinting && team.has(b.victim.id) };
     if (!b.destination) return {};
     const route = nav.step(e, b.destination);
@@ -438,7 +522,13 @@ export function createHunt({ map, difficulty, structures, team, allies, enemies,
   }
   return {
     pulse, decide, protectedBy, scheduleHorde,
-    get alerted() { return reports.some(valid); },
+    nests,
+    get alerted() { return [...dispatches.values()].some(valid); },
+    get rally() { return nests.findIndex(p => valid(dispatches.get(p.id)) && p.blockedUntil <= now.time); },
+    awareness(id) {
+      const item = intel.get(id);
+      return ['hidden','rumored','suspected','discovered','reported','besieged'][valid(item) ? item.level : 0];
+    },
     blast(p) { blasts.push({ ...remember(p, 1500, 'investigating'), volume: 40 }); },
   };
 }

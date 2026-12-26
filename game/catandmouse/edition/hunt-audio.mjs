@@ -129,7 +129,13 @@ export function createSoundscape(ctx) {
         voice('triangle', 690, 164, .23, .12, 0);
         voice('sine', 182, 55, .32, .17, 0);
       } else if (far || !Number.isFinite(level)) continue;
-      else if ((e.type === 'signal' || e.type === 'report') && ready(e.type, .66)) {
+      else if (e.type === 'creak' && ready('creak', .4)) {
+        voice('triangle', 390, 145, .32, level, pan);
+        voice('air', 1100, 2400, .23, level, pan, .03);
+      } else if (e.type === 'squeak' && ready('call', .45)) {
+        voice('sine', 1550, 2820, .14, level*1.25, pan);
+        voice('sine', 2560, 930, .22, level, pan, .13);
+      } else if ((e.type === 'signal' || e.type === 'report') && ready(e.type, .66)) {
         voice('sine', 1210, 2110, .16, level, pan);
         voice('sine', 1580, e.type === 'report' ? 660 : 2300, .21, level, pan, .12);
       } else if (e.type === 'windup' && ['cat-charge','pounce','tail-sweep','roar'].includes(e.kind)
@@ -175,6 +181,11 @@ export function createSoundscape(ctx) {
       return;
     }
     eventsAt(events || [], player);
+    for (const nest of next.nests || []) {
+      const dx=nest.x-player.x, dy=nest.y-player.y;
+      if (!['stirring','active','releasing'].includes(nest.phase) || Math.hypot(dx,dy)>13 || !ready('scratch',.66)) continue;
+      for(let i=0;i<3;i++) voice('air', 3150, 660, .16, .1, (dx-dy)/10, .14*i);
+    }
     const theme = next.mapId.replace(/-\d+$/, '');
     if (!Object.hasOwn(motifs, theme)) return;
     const visibleCat = next.enemies.find(enemy => enemy.type === 'cat');

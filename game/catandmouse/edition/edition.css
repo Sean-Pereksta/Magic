@@ -142,7 +142,7 @@ dialog::backdrop { background: #061110ba; }
   .title-view h1 { font-size: clamp(3.7rem,16vw,5.5rem); }
   .title-actions { max-width: 15rem; }
 }
-@media (pointer: coarse), (max-width: 570px) {
+@media (pointer: coarse), (max-width: 570px), (max-height: 570px) {
   .battle {
     --hud-top: max(.45rem, env(safe-area-inset-top));
     --hud-right: max(.45rem, env(safe-area-inset-right));

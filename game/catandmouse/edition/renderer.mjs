@@ -1,3 +1,4 @@
+import { drawSigns, hunterLabel } from './hunt-signs.mjs';
 import * as T from './three.module.js';
 import { ModelBatch } from './models.mjs';
 import { generateWorld } from './worlds.mjs';
@@ -248,7 +249,9 @@ export class HuntBoard {
       camera.x=lerp(camera.x,target.x,factor);
       camera.y=lerp(camera.y,target.y,factor);
     }
-    this.unit=Math.max(31,Math.min(66,Math.max(width/26,height/18)))*camera.zoom;
+    const chase = !settings.reduced && camera.follow && this.player?.detection==='chased';
+    this.pullback=lerp(this.pullback??1,chase ? .9 : 1,1-Math.exp(-this.dt/240));
+    this.unit=Math.max(31,Math.min(66,Math.max(width/26,height/18)))*camera.zoom*this.pullback;
     this.tileX=this.unit*Math.SQRT1_2; this.tileY=this.tileX*tilt;
     lens.right=width/this.unit*.5; lens.left=-lens.right;
     lens.top=height/this.unit*.5; lens.bottom=-lens.top;
@@ -411,6 +414,8 @@ export class HuntBoard {
         this.facings.set(e.id,options.facing);
         if(category!=='enemy')options.color=colors.get(e.ownerId||e.id);
       }
+      if (e.emergingUntil > state.time && !reduced) options.y -= (e.emergingUntil-state.time)/500;
+      if (e.concealed) options.scale = .72;
       models.draw(e,category,options);
       if(category!=='cheese') this.labels.push({e,p,category});
     };
@@ -505,6 +510,7 @@ export class HuntBoard {
       const [x,y]=this.project(f.x,f.y,1.2);
       text({crate:'Supply cache',blueprint:'Blueprint',relic:'Healing relic'}[f.kind],x,y,'#ffde92');
     }
+    drawSigns(this,unit,reduced);
     for(const {e,p,category} of this.labels) {
       const cat=e.type==='cat',enemy=category==='enemy',mouse=category==='mouse',building=category==='building';
       const [x,y]=this.project(p.x,p.y,(cat?2:building?1.45:mouse?1.37:1.03)+(p.climbHeight||0));
@@ -512,7 +518,9 @@ export class HuntBoard {
         ring(p,.52,mouse?(e.sneak?'#7be8c6':'#fff5bd'):'#98f9ff',null,mouse);
       if(e.shield>0||e.shieldHp>0)ring(p,.61,'#81daff88');
       if(e.trapUntil>state.time)ring(p,.44,'#a7e0ff','#75caff52');
-      if(e.signalUntil>state.time) text('!  REPORTING',x,y-12,'#ffbd69');
+      const cue = enemy && hunterLabel(e,state.time);
+      if(cue)text(cue,x,y-12,e.suspicion>.6||e.signalUntil>state.time?'#ff9268':'#ffdb94');
+      else if(mouse && e.concealed)text('Hidden',x,y-12,'#a4f1d2');
       else if(e.enraged)text('ENRAGED',x,y-12,'#ff6e58');
       else if(e.disabledUntil>state.time)text('×',x,y-7,'#d7bdf8');
       if(enemy&&e.windupUntil>state.time&&Number.isFinite(e.attackX)) {
@@ -609,6 +617,7 @@ export class HuntBoard {
     }
     ink.putImageData(pixels,0,0);c.imageSmoothingEnabled=false;c.drawImage(this.atlas,0,0,w,h);
     const mark=(e,color,r)=>{ c.fillStyle=color;c.fillRect((e.x+.5)*scale-r,(e.y+.5)*scale-r,r*2,r*2); };
+    for(const e of this.map.spawns)if(state.explored?.[e.y*this.map.size+e.x])mark(e,'#ed9963',2.3);
     for(const e of state.structures)mark(e,'#ffc66b',1);
     for(const e of state.pickups)if(this.seen(e))mark(e,'#ffe66f',.8);
     for(const e of state.markers||[])mark(e,'#fffcc1',2.5);

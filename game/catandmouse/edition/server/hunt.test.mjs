@@ -41,7 +41,7 @@ async function peer(match) {
 test('hunt server synchronizes maze and stance without transmitting concealed hunters', {timeout: 22000}, async t=>{
   const match=await createMatchServer({...options,capacity:2,map:'manor-224',difficulty:'hard'});
   t.after(()=>match.close());
-  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','exploration.mjs','models.mjs','climbing.mjs','climb-heights.mjs','art/building-icons.webp']){
+  for(const name of ['renderer.mjs','three.module.js','hunt.css','hunters.mjs','hunt-signs.mjs','exploration.mjs','models.mjs','climbing.mjs','climb-heights.mjs','art/building-icons.webp']){
     const res=await fetch(new URL('/'+name,match.url));
     assert.equal(res.status,200,name);await res.arrayBuffer();
   }
@@ -68,5 +68,9 @@ test('hunt server synchronizes maze and stance without transmitting concealed hu
   assert.ok(!a.events.some(e=>e.kind==='cat'));
   host.send('input',{command:{type:'pace',mode:'sneak'}});
   await guest.next('delta',m=>m.changes.players?.some(p=>p.id===seat.playerId&&p.sneak));
+  assert.deepEqual(a.state.nests,[]);
+  host.send('input',{command:{type:'pace',mode:'run'}});
+  host.send('input',{command:{type:'move',dx:1,dy:0}});
+  await guest.next('delta',m=>m.changes.players?.some(p=>p.id===seat.playerId&&p.sprinting&&p.stamina<100));
   host.close();guest.close();
 });

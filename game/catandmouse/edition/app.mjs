@@ -15,7 +15,7 @@ const screen = $('screen');
 const overlay = $('overlay');
 const canvas = $('field');
 let board = new Battlefield(canvas, $('minimap'));
-const mobileLayout = matchMedia('(pointer: coarse), (max-width: 570px)');
+const mobileLayout = matchMedia('(pointer: coarse), (max-width: 570px), (max-height: 570px)');
 const mill = MAPS['flour-mill'];
 const arcade = 'https://www.catnmice.com/lobby/lobby.html#live-lobbies';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => (
@@ -412,6 +412,9 @@ function settingsMarkup() {
     <label class="check"><input type="checkbox" id="follow" ${settings.follow ? 'checked' : ''}> Follow my mouse with the camera</label>
     <label class="check"><input type="checkbox" id="touch" ${settings.touch ? 'checked' : ''}> Touch controls</label>
     <p>Move with WASD, the arrow keys or a tap on the floor. On Great Hunt maps, run into a friendly wall or building to climb over it. Tap a building and choose Climb to stay on top. Gates let you through without slowing down.</p>
+    <p>On Great Hunt maps, walk close to walls or across carpet for quieter steps. Stop in cover to hide. If a rat saw you enter, break sight first. Water clears fresh tracks. Hold Shift to sneak over creaky boards or through mouse holes. Hold Space to sprint, then walk to recover. On touchscreens, tap Sneak or Run to change pace.</p>
+    <p>In Great Hunt, Rabbit Dens, Flea Nests and Barracks share the troop count shown on your Troops button. They recruit at most one unit every four seconds per player. Spread your troops out to avoid the Cat’s tail sweep.</p>
+    <p>A question mark means you still have time to slip away. A squeak brings nearby hunters to the sound. Stop scouts, runners and captains from carrying news of your buildings back to a nest. Building a wall two to three tiles from a nest seals it for 16 seconds.</p>
     <p>Choose a structure with 1–8 or the build menu, then click a tile or use the arrow keys to build on one of the four adjacent tiles. Press Esc to clear the selection. On touch, tap a tile and press Place.</p>
     <p>Defeat the Cat to win. His maximum health grows over time, and Menders or a break in combat can restore some of his health.</p>`;
 }
