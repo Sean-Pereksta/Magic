@@ -35,7 +35,7 @@ try{
    const food=state.kingdoms[0].resources.food;await page.locator('[data-formal-answer][data-house=redharbor][data-decision=accept]').click();state=await saved();assert.ok(state.kingdoms[0].resources.food>food);assert.equal(state.cooperation.formalProposals[0].responses.redharbor.offerAnswered,'accepted');
    await page.locator('#alliance-message').fill('Meet me at 5,6 within five turns.');await page.locator('.alliance-compose [type=submit]').click();await page.locator('[data-formal-ratify]').waitFor();
    const before=(await saved()).pledges.length;await page.locator('[data-formal-dismiss]').click();assert.equal((await saved()).pledges.length,before);
-   await page.locator('#alliance-council .close').click();await page.locator('[data-alliance]').first().click();assert.match(await page.locator('.alliance-formal-proposals').textContent(),/counteroffer accepted/);
+   await page.locator('#alliance-council .close').click();await page.locator('[data-alliance]').first().click();assert.match(await page.locator('.alliance-formal-proposals').textContent(),/Support offer accepted/);
   }else{
    await page.locator('[data-tab=council]').click();await page.locator('[data-talk=wintermere]').click();await clickChatAction(page,'#private-offer-request');
    await builder.locator('[name=type]').selectOption('AID');await builder.locator('[name=direction]').selectOption('offer');await builder.locator('[name=resource0]').selectOption('iron');await builder.locator('[name=amount0]').fill('20');await builder.locator('[type=submit]').click();

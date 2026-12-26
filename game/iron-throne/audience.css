@@ -1,0 +1,401 @@
+/* Court correspondence shares the map's paper, green enamel and gilded rules. */
+:root{
+  --vellum:radial-gradient(ellipse at 45% 15%,#fffaf0aa,transparent 77%),linear-gradient(112deg,#efdbb3,#fcf0d0 31%,#f6e5bf 85%,#ecd6a8);
+  --desk:linear-gradient(110deg,#133e3b,#062727 80%);
+  --brown-rule:#b49355;
+}
+.court-icon,#diplomacy .private-action-options button::before{
+  display:inline-block;flex:none;vertical-align:middle;width:var(--engraving,32px);height:var(--engraving,32px);
+  background:url("./assets/paint/seals.webp") var(--print,0 0) / 300% 300% no-repeat;
+}
+.court-icon.letter{--print:50% 0}
+.court-icon.scroll,#quick-promises{--print:100% 0}
+.court-icon.rings,#court-marriage{--print:0 50%}
+.court-icon.blades,#quick-request{--print:50% 50%}
+.court-icon.clasp,#quick-offer{--print:100% 50%}
+.court-icon.spy,#court-intelligence{--print:0 100%}
+.court-icon.scales{--print:50% 100%}
+.court-icon.time{--print:100% 100%}
+
+:is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) {
+  --gold:#523307;--muted:#6b4c27;--ink:#33200d;--line:#ad8c54;
+  width:min(515px,100%);max-height:min(66dvh,calc(100dvh - 176px));box-sizing:border-box;
+  background:var(--vellum);color:#30200f;border:2px solid #eac374;border-radius:12px;
+  box-shadow:0 0 0 2px #644418,0 8px 25px #150f0480,inset 0 0 0 3px #fff6d7,inset 0 0 0 4px #c8a05c;
+  padding:14px 19px 12px;text-align:left;scrollbar-width:thin;scrollbar-color:#b49355 #f7eac6;
+  display:flex;flex-direction:column;gap:10px;isolation:isolate;
+}
+:is(#diplomacy,#alliance-council) details.chat-options:not([open]) > .chat-options-panel,
+:is(#diplomacy,#alliance-council) .chat-options-panel [hidden]{display:none!important}
+:is(#diplomacy,#alliance-council) .chat-options-panel > * {flex:none;margin:0;min-width:0}
+:is(#diplomacy,#alliance-council) .chat-options-panel .letterhead{
+  order:-1;font:700 23px/1.2 Georgia,serif;color:#31200f;display:flex;align-items:center;gap:9px;
+}
+:is(#diplomacy,#alliance-council) .chat-options-panel .letterhead::after{
+  content:"";height:4px;flex:1;border-block:1px solid #b59457;
+}
+:is(#diplomacy,#alliance-council) .chat-options-panel .letterhead i{--engraving:39px}
+:is(#diplomacy,#alliance-council) .chat-options-panel :is(.fine,.toggle,.motto,small,label,.alliance-location-label){
+  color:#5c3b18;font:14px/1.4 Georgia,serif;letter-spacing:0;text-transform:none
+}
+:is(#diplomacy,#alliance-council) .chat-options-panel .diplomatic-action-search{padding:0;border:0;display:block}
+:is(#diplomacy,#alliance-council) .chat-options-panel .action-query{display:block;margin:0}
+:is(#diplomacy,#alliance-council) .chat-options-panel :is(input[type=search],select){
+  width:100%;margin:0;padding:9px 12px;min-height:40px;background:#fffbef;color:#271c0e;outline-offset:1px;
+  border:1px solid #ac8c58;border-radius:6px;box-shadow:inset 0 2px 5px #91652819;
+  font:16px/1.25 Georgia,serif;color-scheme:light
+}
+:is(#diplomacy,#alliance-council) .chat-options-panel input[type=search]::placeholder{color:#6d5941;font-style:italic}
+:is(#diplomacy,#alliance-council) .chat-options-panel :focus-visible{outline:2px solid #187064;outline-offset:1px}
+:is(#diplomacy,#alliance-council) .chat-options-panel .diplomatic-search-results:empty{display:none}
+:is(#diplomacy,#alliance-council) .chat-options-panel .diplomatic-search-results{margin-top:10px;display:grid;gap:7px}
+:is(#diplomacy,#alliance-council) .chat-options-panel .diplomatic-search-results button{display:grid;width:100%;gap:2px}
+:is(#diplomacy,#alliance-council) .chat-options-panel .diplomatic-search-results strong{font:700 16px/1.25 Georgia;color:#30200f}
+#diplomacy .private-action-options,#alliance-council .alliance-member-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#diplomacy[data-correspondence-ready] .private-action-options :is(.council-tools,#court-knowledge-options){display:contents}
+#diplomacy .private-action-options details{grid-column:1/-1;order:2}
+:is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) button{
+  padding:6px 10px;min-height:45px;display:flex;align-items:center;justify-content:flex-start;gap:8px;
+  border:1px solid #b19463;background:linear-gradient(#fffcf2,#fbefd3);color:#332311;border-radius:7px;
+  font:700 16px/1.14 Georgia,serif;letter-spacing:0;text-transform:none;text-align:left;
+  min-width:0;white-space:normal;box-shadow:inset 0 1px #fff9,0 1px 2px #59370720;margin:0;
+}
+#diplomacy #private-options-panel .diplomatic-search-results button{display:grid;gap:2px}
+#diplomacy .private-action-options button::before{content:""}
+#diplomacy #private-options-panel #expand-council{--print:50% 0}
+:is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) button:enabled:hover{background:#fffdf4;box-shadow:0 0 0 1px #ad7231}
+:is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) details{
+  background:none;max-height:none;overflow:visible;padding:0;border:0;border-top:1px solid #b0915b99;margin:0;
+}
+:is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) details summary{
+  cursor:pointer;background:none;color:#4a3213;min-height:32px;font:700 15px/1.25 Georgia,serif;padding:10px 1px 1px;
+}
+#diplomacy #private-options-panel #relations-summary{background:#fffaed85;border-radius:5px;padding:8px;max-height:none}
+#diplomacy #private-options-panel #relations-summary :is(b,span){color:#492d08}
+#diplomacy #private-options-panel #relations-summary>div{border-color:#d1af76}
+#diplomacy #private-options-panel #expand-council{display:flex}
+#diplomacy #private-options-panel .private-connection-options[open],#alliance-council #alliance-options-panel .private-connection-options[open]{padding-bottom:5px}
+#diplomacy #private-options-panel input[type=checkbox],#alliance-council #alliance-options-panel input[type=checkbox]{accent-color:#155042}
+#panel .inbox-links{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#panel .inbox-links button{display:flex;align-items:center;text-align:left;gap:6px;font:700 16px/1.12 Georgia;padding:5px 9px;min-height:44px;--engraving:31px}
+@media(max-width:520px){
+  :is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel){padding:13px;gap:8px}
+  :is(#diplomacy,#alliance-council) :is(#private-options-panel,#alliance-options-panel) button,#panel .inbox-links button{
+    font-size:14px;gap:6px;padding:6px;--engraving:27px;
+  }
+}
+
+/* One court at a time. The same log and composer survive a visit to Family. */
+#diplomacy .dialog-header #ruler-relation{min-height:0;height:auto;align-items:center;letter-spacing:0;text-transform:none;box-shadow:none;width:auto}
+#ruler-relation::after{content:"›";color:#ffd58b;font-weight:700;line-height:.75;font-size:1.3em}
+#diplomacy .dialog-header #ruler-relation:hover,#diplomacy .dialog-header #ruler-relation[aria-expanded=true]{background:#17514c;border-color:#ffe098}
+#diplomacy[data-correspondence-ready] .dialog-header{--banner-height:clamp(106px,16dvh,155px)}
+#diplomacy[data-correspondence-ready] #audience-actions{
+  display:grid;grid-template-columns:repeat(3,1fr);flex:none;align-items:center;
+  padding:0 3%;background:var(--desk);border-bottom:2px solid #b59150;box-shadow:0 2px 5px #45280f26;z-index:1;
+}
+#diplomacy #audience-actions button{
+  position:relative;display:flex;align-items:center;gap:8px;justify-content:center;
+  background:none;box-shadow:none;border:0;border-radius:0;color:#fff2d3;
+  font:bold 18px/1.14 Georgia,serif;min-width:0;min-height:46px;padding:3px 7px;--engraving:36px;
+}
+#diplomacy #audience-actions button::before{display:none}
+#diplomacy #audience-actions button+button::after{content:"";position:absolute;left:0;height:48%;width:1px;background:#d8b66d}
+#diplomacy #audience-actions button:is(:enabled:hover,[aria-expanded=true]){background:linear-gradient(0deg,#30746888,transparent);color:#ffda7c;box-shadow:inset 0 -3px #e7b44c}
+#diplomacy #audience-priority:not([hidden]){
+  display:flex;align-items:center;gap:8px;flex:none;padding:6px 16px;font:600 16px/1.2 Georgia;
+  background:linear-gradient(100deg,#f9deb3,#fff0c7);box-shadow:none;color:#602412;border:none;border-radius:0;border-bottom:1px solid #bba371;
+}
+#diplomacy #audience-priority b{margin-left:auto;white-space:nowrap;color:#0e3734;text-decoration:underline;text-underline-offset:3px}
+#diplomacy #audience-actions button:focus-visible,#diplomacy #chat-form button:focus-visible{outline:2px solid #ffdf7d;outline-offset:-3px}
+#diplomacy .correspondence-scroll[hidden],#diplomacy #audience-page[hidden],#diplomacy[data-business] :is(#court-shelf,.correspondence-latest),
+#diplomacy #court-shelf:has(.court-tools:only-child button:only-child){display:none!important}
+#diplomacy[data-correspondence-ready] .correspondence-scroll:has(.audience){display:flex;flex-direction:column}
+#diplomacy[data-correspondence-ready] .correspondence-scroll:has(.audience) #messages{margin-block:auto;flex:none}
+#diplomacy .audience{margin:auto;max-width:520px;padding:13px 9px}
+#diplomacy .audience p{font:italic 18px/1.3 Georgia;color:#735129;margin:0 auto 18px;text-wrap:balance}
+#diplomacy .audience h3{display:flex;align-items:center;gap:14px;color:#2e2719;font:bold 24px/1.18 Georgia,serif;margin-bottom:16px}
+#diplomacy .audience h3::before,#diplomacy .audience h3::after{content:"";height:1px;background:#b89b58;flex:1}
+#diplomacy .audience .court-actions{gap:9px}
+#diplomacy .audience .court-actions button{
+  display:flex;width:100%;align-items:center;gap:10px;text-align:left;padding:7px 15px;
+  border-radius:8px;font:17px/1.22 Georgia;color:#31200e;background:linear-gradient(#fffaf0,#f8ebcd);
+  box-shadow:inset 0 0 0 2px #fff9,0 2px 2px #623e1414;--engraving:38px;
+}
+#diplomacy .audience .court-actions button:hover{background:#fffdf6;box-shadow:0 0 0 1px #80520f}
+#diplomacy .audience .court-actions b{margin-left:auto;font-size:24px;color:#9c6d24}
+#diplomacy #chat-form #ask-intel,#diplomacy #chat-form #private-options-toggle{
+  display:flex;gap:7px;align-items:center;justify-content:center;flex:none;color:#ffedc6;background:#1a4741;
+  padding:5px 11px;border:1px solid #c1a061;border-radius:6px;min-height:39px;box-shadow:none;font:bold 15px/1.15 Georgia;--engraving:27px;
+}
+#diplomacy #chat-form #ask-intel:hover,#diplomacy #chat-form #private-options-toggle:hover{background:#276059}
+#diplomacy[data-correspondence-ready] #chat-form {background:var(--desk);gap:5px;padding:9px 13px 6px}
+#diplomacy #chat-form textarea#chat-message{background:#fff9e9;border:1px solid #a78950;color:#23180c;box-shadow:inset 0 1px 4px #6f481226}
+#diplomacy #chat-form #send-chat,#alliance-council .alliance-compose button[type=submit]{
+  color:#241606;background:var(--gold-leaf);border:1px solid #81540f;border-radius:8px;
+  box-shadow:inset 0 0 0 2px #ffe998,0 1px 3px #14100b80;min-height:40px;
+}
+#diplomacy #court-shelf{max-height:14dvh}
+#diplomacy #audience-page{
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#af8e59 transparent;
+  background:var(--vellum);color:#38240f;padding:0 clamp(14px,2.2vw,36px) 16px;font:16px/1.34 Georgia,serif;
+  scroll-padding-top:60px;scrollbar-width:thin;
+}
+#audience-page > *{max-width:680px;margin-inline:auto}
+#diplomacy #audience-page header{
+  display:flex;align-items:center;gap:14px;position:sticky;top:0;padding:10px 0 7px;background:linear-gradient(#fbf0d6 83%,#fbf0d600);z-index:2;
+}
+#diplomacy #audience-page :is(h3,h4){margin:0;font:700 25px/1.15 Georgia,serif;color:#35220e}
+#diplomacy #audience-page h4{font-size:20px;text-align:center}
+#diplomacy #audience-page p{font:16px/1.35 Georgia;color:#49331c;margin-block:6px 10px}
+#diplomacy #audience-page button{
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;min-width:0;white-space:normal;
+  background:linear-gradient(#fffcf1,#f5e3ba);color:#39220b;border:1px solid #af8c4e;box-shadow:inset 0 0 0 2px #fff7;
+  font:700 16px/1.18 Georgia,serif;padding:7px 12px;border-radius:7px;
+}
+#diplomacy #audience-page button:enabled:hover{border-color:#644614;filter:brightness(1.04)}
+#diplomacy #audience-page .paper-action{
+  width:100%;background:var(--gold-leaf);border:1px solid #915f0a;box-shadow:inset 0 0 0 2px #ffea9c,0 2px 3px #341a0950;
+  font:bold 19px/1.2 Georgia;color:#301d0a;min-height:44px;
+}
+#diplomacy #audience-page button:disabled{cursor:default;background:#eddfbf;color:#736041;opacity:1;box-shadow:none;border-color:#c1a375}
+#diplomacy #audience-page .family-caption{color:#65471e;margin-block:0 6px}
+#diplomacy .kin-row{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:0;margin-block:6px;
+  border:none;background:none;
+}
+#diplomacy .kin-row legend{font:700 16px/1.1 Georgia;color:#724514;padding:3px 0 6px}
+#diplomacy #audience-page .kin-row button{padding:5px 6px;min-height:59px}
+#diplomacy .kin-row button small{display:block;color:#7a4221;line-height:1.15;font-size:12px}
+#diplomacy #audience-page .kin-row button[aria-pressed=true]{
+  background:var(--desk);color:#fff0ca;border-color:#65411d;box-shadow:inset 0 0 0 2px #edbc55;
+}
+#diplomacy .kin-face{
+  flex:none;width:46px;height:46px;border:2px solid #cb9e48;border-radius:50%;
+  box-shadow:0 1px 3px #4224084a;
+}
+#diplomacy .kin-face.relative{background:#253735 url("./assets/paint/kin.webp") var(--kin-x) var(--kin-y)/400% 600% no-repeat}
+#diplomacy .kin-row button:disabled .kin-face{filter:grayscale(.9)}
+#diplomacy .court-advice{
+  display:flex;align-items:center;gap:10px;border-block:1px solid #c5a976;margin-block:14px;padding:8px 0;
+  color:#523514;--engraving:34px;line-height:1.25;
+}
+#diplomacy .court-advice .renew-by,#diplomacy #audience-page .settlement-note{font-weight:700;color:#7e3016}
+#diplomacy .match-conditions{padding:12px 0 6px;color:#62451d;cursor:pointer}
+#diplomacy .match-conditions summary{font-weight:700}
+#diplomacy .match-conditions li{margin:7px 0;list-style-type:circle;padding-left:5px}
+#diplomacy .match-conditions .met{color:#235a38;list-style-type:"✓ "}
+#diplomacy .match-buttons,#diplomacy .bond-pair{display:flex;align-items:center;justify-content:center;gap:12px;--engraving:55px}
+#diplomacy .match-buttons button{flex:1}
+#diplomacy .bond-pair{margin-block:10px 20px;text-align:center}
+#diplomacy .bond-pair div{display:grid;justify-items:center;gap:5px}
+#diplomacy .bond-pair .kin-face{width:72px;height:72px}
+#diplomacy #audience-page .match-intro{font:italic 18px/1.35 Georgia;color:#39240e;margin-block:10px 15px;text-wrap:pretty}
+#diplomacy :is(.standing,.settlement-facts,.treaty-facts){margin-block:12px 16px}
+#diplomacy .standing div{display:grid;grid-template-columns:25% 1fr;gap:11px;border-top:1px solid #bea069;padding-block:10px}
+#diplomacy .treaty-facts p{display:flex;gap:10px;align-items:center}
+#diplomacy #settlement-form{display:grid;gap:12px;color:#39230e}
+#diplomacy #settlement-form>div{display:flex;flex-wrap:nowrap;align-items:flex-end;gap:9px;margin:0}
+#diplomacy #settlement-form label{display:grid;font:700 15px/1.2 Georgia;gap:5px;flex:1;min-width:0;color:inherit}
+#diplomacy #settlement-form :is(select,input[type=number]){
+  background:#fff9e9;color:#2f1f0f;box-shadow:none;padding:7px;border:1px solid #b1925e;border-radius:5px;
+  min-width:0;width:100%;font:16px/1.2 Georgia;height:40px;flex:1;color-scheme:light
+}
+#diplomacy #settlement-form .settlement-toggles label{display:flex;align-items:center;gap:8px}
+#diplomacy #settlement-form input[type=checkbox]{accent-color:#1b4d35;width:18px;height:18px;flex:none}
+#diplomacy #settlement-summary{padding:10px 14px;border-block:1px solid #ae8948;background:#fff9e78a}
+#diplomacy #settlement-summary p{margin:6px 0 0}
+#formal-proposal-builder .war-effects,.settlement-diff{margin:10px 0;padding:8px 14px 8px 30px;background:#fcdbbf;color:#742a14;border-radius:7px;text-align:left}
+#formal-proposal-builder .war-effects li,.settlement-diff li{margin:4px 0;font:600 15px/1.25 Georgia}
+
+@media(max-width:760px){
+  #diplomacy[data-correspondence-ready] .dialog-header{--banner-height:clamp(84px,24vw,113px)}
+  #diplomacy[data-correspondence-ready] #audience-actions{padding:0}
+  #diplomacy #audience-actions button{font-size:clamp(13px,3.8vw,16px);padding:4px 2px;gap:4px;--engraving:clamp(21px,7vw,33px);min-height:44px}
+  #diplomacy .audience h3{font-size:20px;gap:9px}
+  #diplomacy .audience p{font-size:16px}
+  #diplomacy .audience .court-actions button{padding:8px 10px;gap:7px;--engraving:32px;font-size:16px}
+  #diplomacy #chat-form #ask-intel span{display:none}
+  #diplomacy #chat-form #ask-intel{padding:3px 7px}
+  #diplomacy #chat-form #send-chat{min-width:111px}
+  #diplomacy[data-correspondence-ready] #chat-form {padding:8px 9px}
+  #diplomacy #audience-page{padding-inline:12px}
+  #diplomacy #audience-page .kin-row button{flex-direction:column;padding:7px 2px;gap:4px;font-size:15px}
+  #diplomacy #audience-page :is(h3,h4){font-size:20px}
+  #diplomacy #audience-page button{font-size:15px;padding:6px 10px}
+  #diplomacy #audience-page .ink{font-size:15px}
+  #diplomacy #audience-page .paper-action{font-size:17px}
+  #diplomacy #audience-page header{gap:8px}
+  #diplomacy .standing div{grid-template-columns:1fr;gap:4px}
+  #diplomacy #settlement-form label{font-size:14px}
+  #diplomacy #settlement-form > div{gap:6px}
+}
+@media(max-height:500px){
+  #diplomacy[data-correspondence-ready] .dialog-header{--banner-height:62px}
+  #diplomacy #audience-actions button{min-height:34px;font-size:15px;--engraving:24px}
+  #diplomacy #chat-form #ask-intel span{display:none}
+  #diplomacy[data-correspondence-ready] #chat-form{gap:2px;padding-block:4px}
+  /* Keep the ruler, exit and actions anchored on short screens. A draft
+     stays in the composer and reappears when returning to the letters. */
+  #diplomacy[data-correspondence-ready][data-business] #chat-form{display:none}
+  #diplomacy #audience-page header{position:static}
+  #diplomacy #audience-page .kin-row button{flex-direction:row;min-height:41px;padding:4px}
+  #diplomacy .kin-face{width:32px;height:32px}
+}
+
+/* The signed offer, its revision, and the decision use one paper surface
+   across private audiences and shared councils. */
+:is(#diplomacy,#alliance-council) .formal-card:not(.trade-formal),
+#diplomacy #private-formal-proposals .trade-review-panel{
+  --gold:#66400e;--ink:#281d10;--line:#b99659;--muted:#66451f;
+  color:#302010;background:#fff8e5;border:1px solid #a47b38;box-shadow:inset 0 0 0 3px #fffbf1,inset 0 0 0 4px #dfc695,0 3px 7px #54350b20;
+  padding:15px 18px;border-radius:11px;max-width:690px;width:100%;min-width:0;
+  margin:10px auto;overflow-wrap:anywhere;font:16px/1.34 Georgia,serif;
+}
+:is(#diplomacy,#alliance-council) .formal-card :is(h3,h4,p,small,strong,.eyebrow,.formal-offer-result,.formal-counter-terms){
+  color:#3a2810;margin:5px 0;font:inherit;
+}
+:is(#diplomacy,#alliance-council) .formal-card h3{font:bold 18px/1.3 Georgia;margin-bottom:10px}
+:is(#diplomacy,#alliance-council) .formal-card :is(h4,strong){font-weight:700}
+:is(#diplomacy,#alliance-council) .formal-card .eyebrow{color:#734e1c;font:700 13px/1.32 Georgia;letter-spacing:.04em}
+:is(#diplomacy,#alliance-council) .formal-card .fine{font:14px/1.3 Georgia;color:#634822}
+:is(#diplomacy,#alliance-council) .formal-card blockquote{font:italic 17px/1.34 Georgia;color:#463016;margin:10px 4px}
+:is(#diplomacy,#alliance-council) .formal-card .formal-response{
+  padding:10px 0 3px;font:16px/1.27 Georgia;color:#37230b;border-color:#b49966
+}
+:is(#diplomacy,#alliance-council) .formal-card .formal-status{color:#744509}
+:is(#diplomacy,#alliance-council) .formal-card .formal-status.accepted{color:#186033}
+:is(#diplomacy,#alliance-council) .formal-card .formal-status:is(.declined,.invalid){color:#941d1a}
+:is(#diplomacy,#alliance-council) .formal-card .formal-delivery{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;color:#795533;font-size:14px;margin:7px 0}
+:is(#diplomacy,#alliance-council) .formal-card .formal-delivery button{font-size:14px;min-height:33px;padding:5px 8px}
+:is(#diplomacy,#alliance-council) .formal-card button{
+  background:linear-gradient(#fffdf7,#f9e8c5);box-shadow:inset 0 0 0 2px #fff6;color:#42290d;padding:9px;
+  border:1px solid #a48044;border-radius:7px;min-height:42px;min-width:0;white-space:normal;
+  font:700 16px/1.15 Georgia,serif;
+}
+:is(#diplomacy,#alliance-council) .formal-card button:is(.primary,[data-formal-ratify]){
+  color:#2a1907;background:var(--gold-leaf);box-shadow:inset 0 0 0 2px #ffe8a1,0 2px 3px #59360733;
+}
+:is(#diplomacy,#alliance-council) .formal-card button:hover{border-color:#5a360d;filter:brightness(1.045)}
+:is(#diplomacy,#alliance-council) .formal-card .formal-offer-actions{
+  display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:8px;margin:9px 0 2px
+}
+:is(#diplomacy,#alliance-council) .formal-card .formal-offer-actions:has([data-formal-modify]){grid-template-columns:1.8fr 1fr 1fr}
+:is(#diplomacy,#alliance-council) .formal-card .formal-offer-actions [data-decision=decline]{color:#802519;border-color:#bf8061}
+:is(#diplomacy,#alliance-council) .formal-card.has-revision{padding:8px 14px 12px;background:linear-gradient(110deg,#fffbef,#f8ebc9)}
+:is(#diplomacy,#alliance-council) .formal-card .counter-sheet{padding:0}
+:is(#diplomacy,#alliance-council) .has-revision .counter-sheet{border:0}
+:is(#diplomacy,#alliance-council) .formal-card .counter-title{
+  display:flex;align-items:center;gap:12px;padding:9px 13px;border:1px solid #51340f;
+  color:#fff4cc;background:var(--desk);border-radius:8px;box-shadow:inset 0 0 0 1px #eacf8c;
+  margin:0 -6px 8px;--engraving:47px
+}
+:is(#diplomacy,#alliance-council) .formal-card .counter-title div{flex:1;min-width:0}
+:is(#diplomacy,#alliance-council) .formal-card .counter-title b{font:bold 23px/1.04 Georgia,serif;color:#fff5d8}
+:is(#diplomacy,#alliance-council) .formal-card .counter-title small{display:block;color:#f2d590;margin:4px 0 0;font:15px/1.15 Georgia}
+:is(#diplomacy,#alliance-council) .formal-card .counter-title .court-face{width:52px;height:52px}
+:is(#diplomacy,#alliance-council) .receipt-table{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(#diplomacy,#alliance-council) .receipt-table section{padding:1px 10px}
+:is(#diplomacy,#alliance-council) .receipt-table section+section{border-left:1px solid #baa270}
+:is(#diplomacy,#alliance-council) .receipt-table h4{margin:5px 0 6px;font:700 19px/1.2 Georgia;text-align:center}
+:is(#diplomacy,#alliance-council) .receipt-table .receipt-item{display:flex;justify-content:flex-start;align-items:center;gap:8px;padding:6px;border-top:1px solid #d1b77e8c;line-height:1.12}
+:is(#diplomacy,#alliance-council) .receipt-table .trade-resource{width:37px;height:37px}
+:is(#diplomacy,#alliance-council) .receipt-table .receipt-item small{display:block;color:#674823;font-size:14px;margin:4px 0 0}
+:is(#diplomacy,#alliance-council) .receipt-table .receipt-item.altered,.terms-change{
+  background:#f5d59294;box-shadow:inset 3px 0 #bb7521;color:#57300d;
+}
+.receipt-item del{color:#8c3d21;font-weight:400}
+:is(#diplomacy,#alliance-council) .formal-card .receipt-timing{text-align:center;font:italic 15px/1.2 Georgia;color:#674823}
+:is(#diplomacy,#alliance-council) .original-offer{cursor:pointer;border-top:1px solid #c3a568;color:#5b411d;padding:7px 0 3px;margin-top:8px}
+.original-offer summary{font:700 15px/1.3 Georgia}
+:is(#diplomacy,#alliance-council) .formal-card .settled-match h4{display:flex;align-items:center;gap:10px;font:bold 18px Georgia;--engraving:43px}
+:is(#diplomacy,#alliance-council) .settled-match .trade-resource,.support-list .trade-resource{width:30px;height:30px;vertical-align:middle;margin-right:5px}
+:is(#diplomacy,#alliance-council) .formal-card .settled-match p{margin-block:5px}
+:is(#diplomacy,#alliance-council) .formal-card .settlement-diff{margin:7px 0;padding:5px 8px 5px 26px;background:#f8dfae;color:#5a2e05}
+.support-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#formal-proposal-builder .pressure-panel [data-aggression] svg{display:none}
+#formal-proposal-builder .pressure-panel [data-aggression]::before{
+  content:"";display:block;width:40px;height:40px;flex:none;background:url("./assets/paint/seals.webp") 50% 50%/300% 300% no-repeat;
+}
+#formal-proposal-builder .pressure-panel [data-aggression=threat]::before{background-position:50% 0}
+#formal-proposal-builder .pressure-panel [data-aggression=vassalage]::before{background-position:0 0}
+@media(max-width:550px){
+  :is(#diplomacy,#alliance-council) .formal-card:not(.trade-formal){padding:11px 12px;font-size:15px}
+  :is(#diplomacy,#alliance-council) .formal-card.has-revision{padding:8px 10px 10px}
+  :is(#diplomacy,#alliance-council) .formal-card .counter-title{margin:0 -3px 7px;padding:8px;gap:8px;--engraving:32px}
+  :is(#diplomacy,#alliance-council) .formal-card .counter-title b{font-size:20px}
+  :is(#diplomacy,#alliance-council) .formal-card .counter-title small{font-size:14px}
+  :is(#diplomacy,#alliance-council) .formal-card .counter-title .court-face{width:43px;height:43px}
+  :is(#diplomacy,#alliance-council) .receipt-table section{padding:0 3px}
+  :is(#diplomacy,#alliance-council) .receipt-table .receipt-item{font-size:15px;padding:4px;gap:4px}
+  :is(#diplomacy,#alliance-council) .receipt-table .receipt-item small{font-size:12px}
+  :is(#diplomacy,#alliance-council) .receipt-table .trade-resource{width:27px;height:27px}
+  :is(#diplomacy,#alliance-council) .formal-card .formal-offer-actions:has([data-formal-modify]){grid-template-columns:1fr 1fr;gap:6px}
+  :is(#diplomacy,#alliance-council) .formal-card .formal-offer-actions:has([data-formal-modify]) .primary{grid-column:1/-1}
+  :is(#diplomacy,#alliance-council) .formal-card .settled-match h4{font-size:16px;--engraving:30px}
+  #diplomacy #settlement-form{gap:9px}
+  #diplomacy #settlement-summary{padding:8px}
+  #diplomacy #audience-page .family-caption{font-size:14px}
+}
+
+#diplomacy #messages .sent-terms{display:flex;gap:12px;align-items:center;justify-content:center;font:italic 16px/1.2 Georgia;margin:10px auto;color:#725326}
+#diplomacy #messages .sent-terms::before,#diplomacy #messages .sent-terms::after{content:"";flex:1;max-width:114px;height:1px;background:#b89759}
+:is(#diplomacy,#alliance-council) .formal-card .receipt-table h4{font:bold 18px/1.2 Georgia}
+#formal-proposal-builder .proposal-body .formal-confirm{
+  position:sticky;bottom:-1px;z-index:1;padding-block:9px 10px;background:linear-gradient(#fff3da,#f8e9c9);
+  border-top:1px solid #c9ad74;box-shadow:0 -7px 11px -11px #40230478
+}
+#formal-proposal-builder .proposal-body .formal-confirm .fine{margin:0 0 7px}
+#formal-proposal-builder{scroll-padding-bottom:108px}
+#formal-proposal-builder :is(.formal-goods,.proposal-terms,.formal-target) :is(select,input){scroll-margin-block:18px}
+@media(max-height:520px){#formal-proposal-builder .proposal-body .formal-confirm{position:static}}
+
+#audience-page .invitation{padding:12px 14px;background:#fbe7b9;border:1px solid #b68740;border-radius:7px;line-height:1.35;margin:10px 0}
+#audience-page .invitation>div{display:flex;align-items:center;gap:10px}
+#audience-page .invitation b{color:#183c35;font-size:18px}
+#audience-page .invitation button{margin:6px 0 0 auto;display:block;text-decoration:underline;color:#79250c;background:none;box-shadow:none;border:0;min-height:36px}
+
+#diplomacy #audience-page .invitation{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 12px;margin:4px 0 7px}
+#diplomacy #audience-page .invitation button{border:0;background:none;color:#852715;box-shadow:none;text-decoration:underline;margin:0;padding:5px}
+@media(max-width:540px){
+  #diplomacy #audience-page .invitation{padding:6px 8px;font-size:14px}
+  #diplomacy #audience-page .invitation b{font-size:15px}
+  #diplomacy #audience-page .invitation .court-icon{display:none}
+  #diplomacy #audience-page .invitation button{font-size:15px;min-height:44px}
+}
+
+#formal-proposal-builder .proposal-body label,#formal-proposal-builder .formal-goods .form-row span,
+#formal-proposal-builder .fine{font:15px/1.28 Georgia,serif;color:#5c411d}
+#formal-proposal-builder .proposal-body :is(input,select){font:16px/1.22 Georgia,serif}
+#formal-proposal-builder .formal-balance{font:14px/1.23 Georgia,serif}
+#formal-proposal-builder .formal-goods .amount-revised{
+  background:#f5dfac;box-shadow:-3px 0 0 #b16815;padding:5px 4px;
+}
+#formal-proposal-builder .formal-goods .amount-revised .formal-balance:not(.shortfall){color:#5a3516}
+#formal-proposal-builder .proposal-body .formal-confirm{padding-bottom:6px}
+#formal-proposal-builder .dialog-header #formal-builder-title{font-family:Georgia,serif}
+#formal-proposal-builder [data-add-formal-resource]{font:700 15px Georgia,serif}
+#formal-proposal-builder .formal-goods [data-drop-resource]{min-height:36px}
+
+#diplomacy .pact-dispatch{
+  margin:10px 0 16px;background:rgba(255,247,222,.75);color:#412813;
+  border:1px solid #bb9356;border-radius:6px;box-shadow:inset 0 0 0 3px #fff7e3,0 2px 5px #59310918;
+  font:17px/1.42 Georgia,serif
+}
+#diplomacy .pact-dispatch summary{cursor:pointer;padding:10px 15px;font-size:18px;color:#153e39}
+#diplomacy .pact-dispatch small{float:right;margin-top:4px;font:600 13px/1.4 Georgia,serif;color:#6a4317}
+#diplomacy .pact-dispatch[open] summary{border-bottom:1px solid #c9ac77}
+#diplomacy .pact-alarm summary{color:#851d13;background:linear-gradient(90deg,#b0341712,transparent)}
+#diplomacy .pact-dispatch div{display:flex;align-items:center;gap:18px;padding:13px 18px}
+#diplomacy .pact-dispatch div p{margin:0}
+#diplomacy .pact-dispatch i{display:block;flex:none;width:42%;aspect-ratio:3/1;
+  background:url("./assets/paint/council.webp") center bottom/100% 300% no-repeat;mix-blend-mode:multiply}
+@media (max-width:1199px){
+  #diplomacy .pact-dispatch div{flex-direction:column;gap:5px;text-align:center;font-size:16px;padding:8px 12px 14px}
+  #diplomacy .pact-dispatch i{width:min(85%,270px)}
+  #diplomacy .pact-dispatch summary{font-size:16px;padding:9px 12px}
+}
+@media (max-width:360px){
+  #diplomacy #audience-priority:not([hidden]){font-size:14px;padding-inline:8px}
+  #diplomacy .pact-dispatch summary{font-size:14px}
+}

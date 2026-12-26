@@ -1,3 +1,5 @@
+import { paintSpan } from './span-art.mjs';
+import { paintFrame, shadow } from './painted.mjs';
 import { edgePort } from './geography-art.mjs';
 import { maskEdges, neighborId } from './geography.mjs';
 
@@ -97,8 +99,19 @@ function crossing(road,i,river,line,junctions) {
   }
   const x=(front.x+back.x)/2, y=(front.y+back.y)/2;
   const vx=front.x-back.x, vy=front.y-back.y;
-  return {x,y,angle:Math.atan2(vy,vx),length:Math.hypot(vx,vy),
-    stone:Math.min(road.level,front.level,back.level)>1, sine};
+  const stone=Math.min(road.level,front.level,back.level)>1;
+  // The illustrated approaches extend past the cleared river bed. Sample
+  // the same lane again there, including a continuation across a road node.
+  function landing(reach){
+    const start=bank(road,i,-1,hit,reach*.5,junctions,dx/len,dy/len);
+    const end=bank(road,i+1,1,hit,reach*.5,junctions,dx/len,dy/len);
+    if(!start||!end||side(end)*side(start)>=0)return null;
+    const ax=end.x-start.x,ay=end.y-start.y;
+    const width=Math.hypot(ax,ay);
+    if(width<reach*.88)return null;
+    return {x:(start.x+end.x)*.5,y:(start.y+end.y)*.5,angle:Math.atan2(ay,ax),length:width,stone,fitted:true};
+  }
+  return {x,y,angle:Math.atan2(vy,vx),length:Math.hypot(vx,vy),stone,sine,landing};
 }
 
 // Model the deck, near face and underside in road-local coordinates.
@@ -224,7 +237,7 @@ function paint(c,span,zoom) {
   c.restore();
 }
 
-export function drawCrossings(c,tiles,geography,visible,pixel,roads,zoom) {
+export function drawCrossings(c,tiles,geography,visible,pixel,roads,zoom,art=null,pitch=1) {
   if (!roads.length) return;
   const nearby=new Map(), junctions=new Map(), spans=[];
   function add(index,key,value) {
@@ -263,7 +276,29 @@ export function drawCrossings(c,tiles,geography,visible,pixel,roads,zoom) {
   const painted=[];
   for (const span of spans.sort((a,b)=>b.sine-a.sine)) {
     if (painted.some(p=>(p.x-span.x)**2+(p.y-span.y)**2<64)) continue;
-    paint(c,span,zoom);
+    if(art?.landmarks&&span.stone&&zoom>=1.18&&Math.abs(Math.sin(span.angle))<.41){
+      // Only use the side-view painting for a near-horizontal bearing.
+      // A shear along the road keeps every vertical pier upright.
+      const w=art.eastbridge?Math.min(57,span.length*2.89):Math.min(39,span.length*1.81);
+      const placed=span.landing(w*.896)||span;
+      c.save();c.translate(placed.x,placed.y);
+      c.transform(1,Math.tan(placed.angle),0,1/pitch,0,0);
+      shadow(c,1,3,w*.53,w*.156,'#163431c9');
+      if(art.eastbridge){
+        for(const x of [-.195,0,.195])shadow(c,x*w,.61,w*.112,w*.079,'#061f1dee');
+        c.save();
+        c.scale(1,1.24);
+        paintFrame(c,art,'viaduct',0,0,w);c.restore();
+        for(const side of [-1,1]){
+          const x=side*w*.103;
+          shadow(c,x,w*.12,w*.037,w*.014,'#021413d9');
+          c.beginPath();c.ellipse(x,w*.12,w*.043,w*.013,0,.2,Math.PI-.14);
+          c.lineWidth=.17;c.strokeStyle='#efefd9ba';c.stroke();
+        }
+      }else paintFrame(c,art,'bridge',0,4.21,w);
+      c.restore();
+    }else if(!art||zoom<.95||!paintSpan(c,span,pitch,art))paint(c,span,zoom);
     painted.push(span);
   }
+  return painted;
 }

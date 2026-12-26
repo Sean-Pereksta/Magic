@@ -1,3 +1,4 @@
+import { emptyPost } from './court-post.mjs';
 export const OPERATION_ROLES = {assault:'Main assault', flank:'Flanking force', siege:'Siege support', supply:'Supply food', defend:'Defend ally', hold:'Hold position'};
 export const OPERATION_STATUSES = ['Preparing','Executing','Completed','Abandoned'];
 export const ongoingOperation = o => ['Preparing','Executing'].includes(o.status);
@@ -8,6 +9,7 @@ export const memberOperation = (s, house) => s.cooperation?.operations.find(o =>
 export function initializeCooperation(s) {
   s.cooperation ??= {operations:[],proposals:[],balance:[],lastDiplomacyTurn:0};
   s.cooperation.vassalOrders??=[];
+  if(s.cooperation.mail===undefined&&!s.knowledgeView&&!s.projectionOnly)s.cooperation.mail=emptyPost();
 }
 export function pruneCooperation(s) {
   initializeCooperation(s);

@@ -1,3 +1,6 @@
+// Shared schema. Keep it independent of the negotiation and turn engines.
+export const MARRIAGE_FIELDS = ['actorMember','rulerMember','shipmentResource','shipmentAmount','shipmentTurns','defense','trade'];
+
 /** A negotiation is bilateral even when its last stored speaker changes.
  * Return the same match from the requested actor's perspective, without
  * resetting its start turn, progress or family members. Read-only. */

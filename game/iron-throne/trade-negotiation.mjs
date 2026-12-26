@@ -79,6 +79,24 @@ function facts(s, ruler, actor) {
     economy: economicRelationship(s, ruler, actor), route: tradeRoute(view, ruler, actor) };
 }
 
+// The published goods list depends only on the issuing House's needs. Pricing
+// and bilateral concerns may differ for every recipient, so keep them separate.
+function listedGoods(needs) {
+  return {
+    imports: needs.filter(n => n.need > 5).sort((a, b) => b.need - a.need).slice(0, 3).map(n => n.resource),
+    exports: needs.filter(n => n.surplus >= 12).sort((a, b) => b.surplus - a.surplus).map(n => n.resource)
+  };
+}
+
+export function publishedGoods(s, ruler, actor) {
+  if (s.knowledgeView) {
+    const brief = tradeBriefing(s, ruler, actor);
+    return brief ? { imports: brief.imports, exports: brief.exports } : null;
+  }
+  if (!kingdom(s, ruler) || ruler === actor || s.controllers && isHumanHouse(s, ruler)) return null;
+  return listedGoods(economicNeeds(s, ruler, {tradeReserves:true}));
+}
+
 // Deliberate voluntary disclosures, not a foreign treasury dump. A projected
 // client never reinterprets redacted zeroes as a shortage. Multiplayer publishes
 // the same dated, coarse briefing from the authoritative simulation.
@@ -91,8 +109,7 @@ export function tradeBriefing(s, ruler, actor = PLAYER) {
   const f = facts(s, ruler, actor), { r, military, route } = f;
   const unavailable = atWar(s, ruler, actor) ? 'war' : tradeBlocked(s, ruler, actor) ? 'embargo' : '';
   return {
-    turn: s.turn, actor, imports: f.needs.filter(n => n.need > 5).sort((a, b) => b.need - a.need).slice(0, 3).map(n => n.resource),
-    exports: f.needs.filter(n => n.surplus >= 12).sort((a, b) => b.surplus - a.surplus).map(n => n.resource),
+    turn: s.turn, actor, ...listedGoods(f.needs),
     concern: unavailable || (military.score >= 20 ? 'border_security' : serious(r) ? 'broken_confidence' : r.trust < 20 ? 'untested_commitment' : 'fair_exchange'),
     roadTrade: route.safe && /road|highway/i.test(route.status) ? 'connected' : route.safe ? 'prospective' : 'unconfirmed',
     preference: f.k.greed > .8 ? 'material_benefit' : f.k.paranoia > .6 ? 'limited_commitment' : f.k.honor > .8 ? 'reliable_partner' : 'mutual_benefit',

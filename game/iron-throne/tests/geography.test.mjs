@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GEOGRAPHY_PATHS, geographyLayers } from '../geography-assets.mjs';
-import { buildGeography, waterMask, maskEdges, canonicalMask, rotateMask, HEX_DIRECTIONS, neighborId, oppositeEdge, GeographyCache, riverKind } from '../geography.mjs';
+import { buildGeography, chartRiverOutlets, waterMask, maskEdges, canonicalMask, rotateMask, HEX_DIRECTIONS, neighborId, oppositeEdge, GeographyCache, riverKind } from '../geography.mjs';
+import { navalGraph, navalPath } from '../naval-graph.mjs';
 import { edgePort, shoreGeometry, coastDrawing, riverDrawing } from '../geography-art.mjs';
 import { parseSave } from '../core.mjs';
 import { createGame } from './fixtures/legacy-game.mjs';
@@ -70,6 +71,45 @@ test('all six mouth orientations, islands, bays and outer board edges',()=>{
   assert.equal(shoreGeometry(63).length,1);
   assert.equal(shoreGeometry(21).length,3,'three distinct bays retain dry land connections');
   assert.equal(shoreGeometry(31).length,1,'five wet sides form a connected peninsula');
+});
+test('a hidden downstream bend cannot invent a navigable outlet on the opposite shore',()=>{
+  const tiles=board(5);
+  for(const id of ['0,0','1,0','2,0','3,0'])tiles[id].river=true;
+  tiles['-2,0'].terrain=tiles['4,0'].terrain='water';
+  const known=structuredClone(tiles);
+  for(const t of Object.values(known)){
+    t.fog=t.q>0&&t.terrain!=='water'?'unknown':'visible';
+    if(t.fog==='unknown')t.river=false;
+  }
+  // This is exactly the former phantom shortcut, via a dry hex.
+  assert.deepEqual(navalPath({tiles:known},'sea:-2,0','river:0,0'),['river:-1,0','river:0,0']);
+  chartRiverOutlets(tiles,Object.values(tiles),known);
+  assert.equal(navalPath({tiles:known},'sea:-2,0','river:0,0'),null);
+  assert(!navalGraph({tiles:known}).has('river:-1,0'));
+  assert(!Object.hasOwn(known['1,0'],'chartedOutlet'));
+  assert.equal(buildGeography(known).get('0,0').riverMask,0);
+  for(const id of ['1,0','2,0','3,0'])Object.assign(known[id],{river:true,fog:'explored'});
+  chartRiverOutlets(tiles,Object.values(tiles),known);
+  assert.deepEqual(navalPath({tiles:known},'sea:4,0','river:0,0'),['river:3,0','river:2,0','river:1,0','river:0,0']);
+  assert.equal(navalPath({tiles:known},'sea:-2,0','river:0,0'),null);
+});
+test('real one-hex outlets appear on all six coastlines only after surveying the bank',()=>{
+  for(let edge=0;edge<6;edge++){
+    const tiles=board(4),origin=tiles['0,0'],bank=tiles[neighborId(origin,edge)],sea=tiles[neighborId(bank,edge)];
+    origin.river=true;sea.terrain='water';
+    const known=structuredClone(tiles);
+    for(const t of Object.values(known))t.fog='visible';
+    known[bank.id].fog='unknown';
+    const route=()=>navalPath({tiles:known},'river:0,0','sea:'+sea.id);
+    chartRiverOutlets(tiles,Object.values(tiles),known);
+    assert.equal(route(),null);
+    known[bank.id].fog='explored';
+    chartRiverOutlets(tiles,Object.values(tiles),known);
+    assert.deepEqual(route(),['river:'+bank.id,'sea:'+sea.id]);
+    assert.deepEqual(navalGraph({tiles:known}),navalGraph({tiles}));
+    assert.equal(known[bank.id].river,false,'A shoreline repair must not change ground movement costs.');
+    assert(!Object.hasOwn(origin,'chartedOutlet'));
+  }
 });
 test('cache invalidates on in-place geography edits and coast bases follow mainland',()=>{
   const tiles=board(),cache=new GeographyCache(),first=cache.get(tiles);

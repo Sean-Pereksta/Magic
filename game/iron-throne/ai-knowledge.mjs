@@ -7,10 +7,8 @@ import { atWar, distance, findPath, kingdom, neighbors, orderArmy, settlements, 
 // receive the canonical state; there is no fallback lookup for missing knowledge.
 export function planningView(world, owner) {
   if (world.knowledgeView) return world;
-  const view = knowledgeView(world, owner, {forecast:false});
+  const view = knowledgeView(world, owner, {forecast:false,planning:true});
   view.planningHouse = owner;
-  // Preserve the ruler's private memories, including previous border observations.
-  view.kingdoms = view.kingdoms.map(k => k.id === owner ? {...structuredClone(kingdom(world, owner)),knownAlive:k.knownAlive} : k);
   for (const k of view.kingdoms) if (k.id !== owner) {
     // Another court's private opinions are not ours to read. Spy reports are
     // explicit disclosures, never permission to inspect the underlying court.
@@ -66,9 +64,10 @@ export function scoutOrder(world, k, army, c, decisionView = null) {
   }
   const missing = view.armies.filter(a=>a.remembered&&atWar(view,k.id,a.owner)&&a.confidence>.15);
   const knownTargets = settlements(view).filter(t=>atWar(view,k.id,t.owner)&&t.fog!=='visible');
-  const rich = Object.values(view.tiles).filter(t=>t.fog!=='unknown'&&t.premiumRegion&&t.owner!==k.id);
+  const tiles=Object.values(view.tiles);
+  const rich = tiles.filter(t=>t.fog!=='unknown'&&t.premiumRegion&&t.owner!==k.id);
   const danger = view.armies.filter(a=>(army.scout||!a.remembered)&&atWar(view,k.id,a.owner)&&strength(a)*(a.confidence??1)>strength(army));
-  const candidates = Object.values(view.tiles).filter(t => t.id!==army.tile &&
+  const candidates = tiles.filter(t => t.id!==army.tile &&
     (t.fog!=='visible' || missing.some(a=>a.tile===t.id)) &&
     !danger.some(a=>distance(view.tiles[a.tile],t)<=2))
     .map(t=>({tile:t,score:(missing.some(a=>a.tile===t.id)?45:0)+

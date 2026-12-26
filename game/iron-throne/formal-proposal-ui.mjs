@@ -1,4 +1,6 @@
 import { LABELS, describeIntent } from './diplomacy.mjs';
+import { responseSheet } from './counteroffer.mjs';
+import { pressureWarnings } from './court-brief.mjs';
 import { RESOURCES } from './data.mjs';
 import { alive, atWar, treaty } from './core.mjs';
 import { isAiHouse } from './house-control.mjs';
@@ -17,7 +19,7 @@ export function installFormalProposalUI(doc,options){
   const rows=()=>options.getState().cooperation?.formalProposals||[];
   const active=()=>options.getActor();
   function form(){return dialog.querySelector('form');}
-  function open({councilId=null,ruler=null,proposal=null,intent=null,direction=null,replyTo=null,requestedHouses=null}={}){
+  function open({councilId=null,ruler=null,proposal=null,intent=null,direction=null,replyTo=null,requestedHouses=null,pressure=false}={}){
     const s=options.getState(),actor=active(),c=councilId&&s.allianceCouncils?.find(c=>c.id===councilId),members=replyTo?[replyTo.house]:c?c.participants.filter(h=>h!==actor):[ruler||options.getRuler()];
     if(councilId&&options.isCouncilBusy?.(councilId)){options.error('Wait for the current council conversation to finish.');return;}
     scope={councilId,members,replyTo,actor,turn:s.turn,campaign:options.getCampaignIdentity?.()};modifyId=proposal?.status==='draft'?proposal.id:null;
@@ -38,6 +40,15 @@ export function installFormalProposalUI(doc,options){
     if(!c&&!replyTo)presets.push(['aggression','Aggression']);
     const actions=groups.map(([group,keys])=>`<optgroup label="${group}">${keys.filter(key=>!(replyTo&&['WAR','BETRAY'].includes(key))&&(!c||!['WAR','BETRAY','VASSALAGE'].includes(key)))
       .map(key=>`<option value="${key}" ${key===actionType?'selected':''}>${esc(labels[key])}</option>`).join('')}</optgroup>`).join('');
+    if(replyTo&&['EXCHANGE','RECURRING'].includes(i.type)){
+      // Keep the received quantities to compare against edits, even after
+      // switching resources. Proposal ownership stays in the original order.
+      scope.received={};
+      for(const side of ['give','receive']){
+        const items=i[side+'Items']||[{resource:i[side+'Resource'],amount:i[side+'Amount']}];
+        scope.received[side]=new Map(items.map(row=>[row.resource,row.amount]));
+      }
+    }
     const goods=(side,items)=>{
       const give=side==='give';
       return `<div class="${give?'formal-resources':'formal-receive'}">
@@ -59,7 +70,7 @@ export function installFormalProposalUI(doc,options){
       <div><span class="eyebrow">${esc(recipient)}</span><h2 id="formal-builder-title">${replyTo?'Modify counteroffer':'Offer / Request'}</h2></div>
       <button type="button" data-formal-close aria-label="Close proposal">×</button></header>
       <form>
-        ${replyTo?'<p class="fine">Sending a revision replaces the earlier terms.</p>':''}
+        ${replyTo?'<p class="fine">Review both sides. Sending replaces the earlier terms.</p>':''}
         <div class="proposal-presets" role="group" aria-label="Quick proposals">
           ${presets.map(([key,label])=>`<button type="button" data-preset="${key}">${label}</button>`).join('')}
         </div>
@@ -77,7 +88,7 @@ export function installFormalProposalUI(doc,options){
             <span><strong>Demand vassalage</strong><small data-vassal-context></small></span>
           </button>
           <div class="pressure-review" aria-live="polite" hidden>
-            <h3></h3><p></p><button type="button" data-confirm-war></button>
+            <h3></h3><p></p><ul class="war-effects" hidden></ul><button type="button" data-confirm-war></button>
             <button type="button" data-demand-vassalage>Send demand</button>
           </div>
           <p class="pressure-error" role="alert"></p>
@@ -110,7 +121,8 @@ export function installFormalProposalUI(doc,options){
     updateTargets(i.targetId||proposal?.targetTile);
     if(!dialog.open)dialog.showModal();
     dialog.scrollTop=0;
-    if(['WAR','BETRAY'].includes(actionType))showPressure('war');
+    if(pressure)showPressure();
+    else if(['WAR','BETRAY'].includes(actionType))showPressure('war');
     else f.elements.type.focus({preventScroll:true});
   }
   function pressureFacts(){
@@ -119,7 +131,7 @@ export function installFormalProposalUI(doc,options){
     const valid=!scope.councilId&&scope.members.length===1&&scope.actor===actor&&scope.turn===s.turn&&
       scope.campaign===options.getCampaignIdentity?.()&&options.getRuler()===id&&alive(s,actor)&&alive(s,id)&&id!==actor&&!s.outcome;
     const treaties=s.treaties.filter(t=>t.expires>s.turn&&t.parties.includes(actor)&&t.parties.includes(id));
-    return {valid,id,name:other?.name||id,atWar:atWar(s,actor,id),bond:treaty(s,actor,id,'vassalage'),
+    return {valid,id,warnings:valid?pressureWarnings(s,actor,id):[],name:other?.name||id,atWar:atWar(s,actor,id),bond:treaty(s,actor,id,'vassalage'),
       ties:treaties.map(t=>t.type==='access'?'military access':t.type).sort().join(', ')};
   }
   function showPressure(choice=''){
@@ -137,6 +149,9 @@ export function installFormalProposalUI(doc,options){
     for(const b of panel.querySelectorAll('[data-aggression]'))b.setAttribute('aria-pressed',String(choice===b.dataset.aggression));
     const help=panel.querySelector('.pressure-review');
     help.hidden=!choice;
+    const effects=help.querySelector('.war-effects');
+    effects.hidden=choice!=='war'||!facts.warnings.length;
+    effects.innerHTML=facts.warnings.map(text=>'<li>'+esc(text)+'</li>').join('');
     const title=help.querySelector('h3'),detail=help.querySelector('p');
     const declaration=help.querySelector('[data-confirm-war]'),demand=help.querySelector('[data-demand-vassalage]');
     declaration.hidden=choice!=='war'||war;
@@ -144,8 +159,7 @@ export function installFormalProposalUI(doc,options){
     panel.querySelector('.pressure-error').textContent='';
     if(choice==='war'){
       title.textContent=war?'Already at war with '+name:'Declare war on '+name+'?';
-      detail.textContent=war?'Your Houses are already at war.':(ties?'You will break your agreements ('+ties+') and lose standing with every other House. ':'')+
-        'Hostilities begin immediately. Their allies will resent the attack. Your armies still need orders.';
+      detail.textContent=war?'Your Houses are already at war.':'Hostilities begin immediately. Your armies still need orders.';
       declaration.textContent=ties?'Break treaties and declare war':'Confirm declaration';
     }else if(choice==='vassalage'){
       title.textContent='Demand allegiance from '+name+'?';
@@ -171,7 +185,7 @@ export function installFormalProposalUI(doc,options){
     if(action==='war'||action==='vassalage'){showPressure(action);return;}
     if(!options.canAct()){error.textContent='Wait for your active House turn.';return;}
     const war=action==='confirm-war';
-    if(facts.ties!==previous.ties||facts.atWar!==previous.atWar||war&&facts.atWar||!war&&facts.bond){
+    if(JSON.stringify(facts.warnings)!==JSON.stringify(previous.warnings)||facts.ties!==previous.ties||facts.atWar!==previous.atWar||war&&facts.atWar||!war&&facts.bond){
       showPressure();error.textContent='Diplomatic relations changed. Review the latest terms.';return;
     }
     if(scope.acting)return;
@@ -205,6 +219,10 @@ export function installFormalProposalUI(doc,options){
       const note=row.querySelector('small');
       note.textContent=Number.isFinite(before)?'In stores  '+Math.round(before*10)/10+after:'';
       note.classList.toggle('shortfall',!!after&&before+change<0);
+      const values=scope.received?.[row.dataset.resourceSide],was=values?.get(resource)??0;
+      const changed=!!values&&['EXCHANGE','RECURRING'].includes(type)&&Number(row.querySelector('input').value)!==was;
+      row.classList.toggle('amount-revised',changed);
+      if(changed)note.textContent+=(was?' · Was '+was:' · New');
     }
     const timing=type==='RECURRING'?'Balances show the first delivery. ':'';
     f.querySelector('.formal-summary').textContent=!count?'Choose at least one House.':timing+
@@ -231,8 +249,10 @@ export function installFormalProposalUI(doc,options){
     receive.hidden=!exchange&&type!=='TRIBUTE'&&!loan;
     f.querySelector('.formal-goods').hidden=give.hidden&&receive.hidden;
     const request=f.elements.direction.value==='request'&&(exchange||flex);
+    const goods=f.querySelector('.formal-goods'),first=exchange&&request?receive:give;
+    if(goods.firstElementChild!==first)goods.prepend(first);
     give.querySelector('h3').textContent=loan?(request?'You borrow':'You lend'):(request?'You receive':'You give');
-    receive.querySelector('h3').textContent=loan?(request?'You repay':'You get back'):(request?'You return':'You receive');
+    receive.querySelector('h3').textContent=loan?(request?'You repay':'You get back'):(request?'You give':'You receive');
     for(const group of [give,receive]){
       const many=exchange||gift&&group===give;
       for(const row of [...group.querySelectorAll('[data-resource-side]')].slice(1))row.hidden=!many||!Number(row.querySelector('input').value);
@@ -319,17 +339,34 @@ export function installFormalProposalUI(doc,options){
     const button=f.querySelector('[type=submit]');if(button.disabled)return;button.disabled=true;
     try{const result=await submit(raw);if(result?.ok){if(modifyId)await options.action('formalDismiss',{id:modifyId});dialog.close();}else dialog.querySelector('.formal-error').textContent=result?.error||'Review the terms.';}finally{button.disabled=false;}
   });
+
   function responseRow(p,h,s){
     const r=p.responses[h],state=r.status,own=p.proposer===active(),expired=s.turn>p.expires;
     const actionable=formalReplyAvailable(s,p,active(),h)||!expired&&r.status==='awaiting-human'&&h===active();
-    const offered=r.counterIntent?formalDescription({...p,intent:r.counterIntent}):r.alternativeIntents?.map(i=>i.type==='AID'?(i.giveItems||[{resource:i.giveResource,amount:i.giveAmount}]).map(x=>`${x.amount} ${x.resource}`).join(' + '):describeIntent(i)).join(' · ');
-    return `<section class="formal-response" data-formal-house="${h}" data-formal-status="${state}"><strong><span class="formal-indicator" aria-hidden="true">${indicators[state]}</span> ${esc(s.kingdoms.find(k=>k.id===h)?.name)} — <span class="formal-status ${state}">${esc(statuses[state])}</span></strong>${r.voiceComplete&&r.source==='failed'||r.source==='scripted'&&r.spoken?`<p class="formal-voice-unavailable">Gemini reply unavailable</p>${own&&r.source==='failed'&&formalConversationCurrent(s,p)?`<button type="button" data-formal-retry="${p.id}" data-house="${h}" ${processors.has(conversation(p))?'disabled':''}>Retry Gemini reply</button>`:''}`:''}${!p.councilId&&r.source==='gemini'&&r.voice?`<blockquote>${esc(r.voice)}</blockquote>`:''}${offered?`<div class="formal-counter-terms"><strong>${r.status==='alternative'?'Offered support':'Counteroffer terms'}</strong><p>${esc(offered)}</p></div>`:''}${r.offerAnswered?`<p class="formal-offer-result">${r.offerAnswered==='modified'?'Revised offer sent. The earlier terms are closed.':`Support / counteroffer ${esc(r.offerAnswered)}`}</p>`:actionable?`<div class="button-row formal-offer-actions"><button type="button" class="primary" data-formal-answer="${p.id}" data-house="${h}" data-decision="accept">Accept${r.status==='alternative'?' Support Offer':r.status==='counter'?' Counteroffer':''}</button><button type="button" data-formal-answer="${p.id}" data-house="${h}" data-decision="decline">Decline</button>${own?`<button type="button" data-formal-modify="${p.id}" data-house="${h}">Modify / New Offer</button>`:''}</div>`:expired&&['counter','alternative'].includes(state)?'<p class="fine">This offer has expired.</p>':''}</section>`;
+    const failed=r.voiceComplete&&r.source==='failed'||r.source==='scripted'&&r.spoken;
+    const retry=failed&&own&&r.source==='failed'&&formalConversationCurrent(s,p);
+    const voice=failed&&options.hasVoice?.()!==false?`<div class="formal-delivery"><small class="formal-voice-unavailable">Gemini reply unavailable</small>
+      ${retry?`<button type="button" data-formal-retry="${p.id}" data-house="${h}" ${processors.has(conversation(p))?'disabled':''}>Retry Gemini reply</button>`:''}</div>`:
+      !p.councilId&&r.source==='gemini'&&r.voice?`<blockquote>${esc(r.voice)}</blockquote>`:'';
+    if(own&&(r.counterIntent&&state==='counter'||r.alternativeIntents?.length&&state==='alternative')){
+      return responseSheet(s,p,h,{actionable,voice});
+    }
+    const answer=actionable?`<div class="button-row formal-offer-actions">
+      <button type="button" class="primary" data-formal-answer="${p.id}" data-house="${h}" data-decision="accept">Accept</button>
+      <button type="button" data-formal-answer="${p.id}" data-house="${h}" data-decision="decline">Decline</button></div>`:'';
+    const decision=state==='awaiting-human'&&expired?'Expired':statuses[state];
+    return `<section class="formal-response" data-formal-house="${h}" data-formal-status="${state}">
+      <strong><span class="formal-indicator" aria-hidden="true">${indicators[state]}</span> ${esc(s.kingdoms.find(k=>k.id===h)?.name)} — <span class="formal-status ${state}">${esc(decision)}</span></strong>
+      ${voice}${answer}</section>`;
   }
   function card(p,s,offersOnly=false){
     if(p.status==='dismissed')return '';
     const own=p.proposer===active(),expired=s.turn>p.expires,compact=!!p.councilId;
     if(p.status==='draft')return own?`<article class="formal-card" data-formal-card="${p.id}"><span class="eyebrow">INTERPRETED REQUEST · NOT SENT</span><h3>${esc(formalDescription(p))}</h3><p class="fine">${p.intent?.type==='PEACE'?'Peace treaty for':'Within'} ${p.intent?.duration||0} turns · ${p.requestedHouses.map(h=>esc(s.kingdoms.find(k=>k.id===h)?.name)).join(', ')}</p><div class="button-row"><button data-formal-ratify="${p.id}" ${expired?'disabled':''}>Ratify & Send</button><button data-formal-modify="${p.id}">Modify</button><button data-formal-dismiss="${p.id}">Dismiss</button></div></article>`:'';
     const houses=offersOnly?p.requestedHouses.filter(h=>formalReplyAvailable(s,p,active(),h)):p.requestedHouses;
+    const response=houses.length===1&&p.responses[houses[0]];
+    if(own&&(response?.counterIntent&&response.status==='counter'||response?.alternativeIntents?.length&&response.status==='alternative'))
+      return `<article class="formal-card has-revision ${compact&&!offersOnly?'formal-tracker':''}" data-formal-card="${p.id}" aria-label="${offersOnly?'Unanswered offer':'Council Decision Tracker'}">${responseRow(p,houses[0],s)}</article>`;
     return `<article class="formal-card ${compact&&!offersOnly?'formal-tracker':''}" data-formal-card="${p.id}" aria-label="${offersOnly?'Unanswered offer':'Council Decision Tracker'}"><span class="eyebrow">${offersOnly?'UNANSWERED OFFER':compact?'COUNCIL DECISION TRACKER':'FORMAL PROPOSAL'} · TURN ${p.created}${p.intent?.duration?p.intent.type==='PEACE'?` · PEACE TERM ${p.intent.duration} TURNS`:` · DEADLINE T${(p.sentTurn||p.created)+p.intent.duration}`:''}</span><h3>${esc(formalDescription(p))}</h3>${compact?'':`<p class="fine">${esc(s.kingdoms.find(k=>k.id===p.proposer)?.name)} approved these terms. Each accepted commitment stands independently.</p>`}${houses.map(h=>responseRow(p,h,s)).join('')}</article>`;
   }
   function updateCards(holder,proposals,s,offersOnly=false){
@@ -387,7 +424,8 @@ export function installFormalProposalUI(doc,options){
   doc.addEventListener('click',async e=>{
     const b=e.target.closest('[data-formal-ratify],[data-formal-dismiss],[data-formal-answer],[data-formal-modify],[data-formal-retry]');if(!b||b.disabled)return;
     const id=b.dataset.formalRatify||b.dataset.formalDismiss||b.dataset.formalAnswer||b.dataset.formalModify||b.dataset.formalRetry,p=rows().find(p=>p.id===id);if(!p)return;
-    if(b.dataset.formalModify){const house=b.dataset.house,r=p.responses[house];if(r&&!formalReplyAvailable(options.getState(),p,active(),house)){options.error('This offer has already been answered or expired.');return;}open({councilId:p.councilId,ruler:house||p.requestedHouses[0],proposal:r?{...p,requestedHouses:[house]}:p,intent:r?.counterIntent||r?.alternativeIntents?.[0],direction:r?.alternativeIntents?'request':p.direction,replyTo:r?{proposalId:p.id,house}:null});return;}
+    if(b.dataset.formalModify){const house=b.dataset.house,r=p.responses[house];if(r&&!formalReplyAvailable(options.getState(),p,active(),house)){options.error('This offer has already been answered or expired.');return;}if(r?.counterIntent?.type==='MARRIAGE'&&options.reviewMarriage)return options.reviewMarriage(r.counterIntent,{proposalId:p.id,house});
+      open({councilId:p.councilId,ruler:house||p.requestedHouses[0],proposal:r?{...p,requestedHouses:[house]}:p,intent:r?.counterIntent||r?.alternativeIntents?.[0],direction:r?.alternativeIntents?'request':p.direction,replyTo:r?{proposalId:p.id,house}:null});return;}
     const type=b.dataset.formalRetry?'formalRetryVoice':b.dataset.formalRatify?'formalRatify':b.dataset.formalDismiss?'formalDismiss':'formalAnswer',result=await options.action(type,{id,house:b.dataset.house,decision:b.dataset.decision});if(!result?.ok)options.error(result?.error||'Terms could not be applied.');render();
   });
   return {open,submit,render};

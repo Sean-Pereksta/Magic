@@ -37,10 +37,26 @@ try {
     assert.equal(await page.locator('#resume').isDisabled(), true);
     assert.equal(await page.locator('#launch-loading').isVisible(), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    assert.equal(await page.locator('#launch-menu #custom-battle').isVisible(), true);
-    await page.locator('#custom-battle').click();
-    await page.locator('#custom-setup').waitFor({state:'visible'});
-    await page.locator('#custom-close').click();
+    // The board client starts a playable campaign directly. A client
+    // that also includes the tactical setup must still return to the menu.
+    if(await page.locator('#launch-menu #custom-battle').count()){
+      assert.equal(await page.locator('#launch-menu #custom-battle').isVisible(), true);
+      await page.locator('#custom-battle').click();
+      await page.locator('#custom-setup').waitFor({state:'visible'});
+      await page.locator('#custom-close').click();
+    }
+    const coastKey=saveKey+'.east-bridge';
+    assert.equal(await page.locator('#launch-menu #launch-coast').isVisible(), true);
+    await page.locator('#launch-coast').click();
+    await page.locator('#welcome').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#turn').textContent(),'Turn 1');
+    assert.equal(await page.evaluate(key=>localStorage.getItem(key),saveKey),null);
+    assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).tiles['16,12'].name,coastKey),'East Bridge');
+    await page.locator('#menu-button').click();
+    await page.locator('#return-to-main').click();
+    await page.locator('#launch-new').waitFor({state:'visible'});
+    assert.equal(await page.locator('#resume').isDisabled(),true);
+    assert.equal(await page.locator('#coast-label').textContent(),'Continue East Bridge');
     assert.equal(await page.locator('#launch-new').isVisible(), true);
     const crest = await page.locator('.launch-crest').boundingBox();
     await page.locator('#launch-new').click();
@@ -51,8 +67,10 @@ try {
     await page.locator('#welcome').waitFor({state:'hidden'});
     assert.equal(await page.locator('#turn').textContent(), 'Founding');
     const save = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), saveKey);
+    assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).kingdoms.length,coastKey),6);
     assert.equal(save.kingdoms.length, 12); assert.equal(save.difficulty, 'hard');
     await page.locator('#map').focus(); await page.keyboard.press('ArrowRight');
+    if(await page.locator('#compass').isVisible())await page.locator('#compass').click();
     await page.locator('#zoom-in').click();
     await page.locator('#menu-button').click(); await page.locator('#save-now').click();
     const position = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).presentation.board, saveKey);
@@ -91,6 +109,7 @@ try {
   for (const mode of ['private','council']) {
     if (mode === 'council') {
       await page.locator('[data-close=diplomacy]').click();
+      await page.locator('#dock [data-board=people]').click();
       await page.locator(`#dispatch-bar [data-alliance="${council.id}"]`).click();
     }
     const dialog = page.locator(mode==='private'?'#diplomacy':'#alliance-council');

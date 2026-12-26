@@ -76,7 +76,17 @@ try{
   await page.locator('#general-chat-form textarea').fill(`Hold ${army.tile}`);await page.locator('#general-chat-form button').click();await page.locator('.interpreted-order').waitFor();assert.equal((await saved()).armies[0].target,target.id);
   await page.locator('[data-general-dismiss-draft]').click();assert.equal((await saved()).armies[0].target,target.id);
   await page.locator('[data-general-close]').click();await page.locator('[data-tab="realm"]').click();
-  const before=(await saved()).armies.map(a=>a.units);await page.locator('[data-general-dismiss]').click();state=await saved();
+  const before=(await saved()).armies.map(a=>a.units);
+  await page.locator('[data-general-dismiss]').click();
+  const confirmation=page.locator('#order-confirmation');
+  assert(await confirmation.isVisible());
+  assert(await confirmation.locator('[value=cancel]').evaluate(b=>b===document.activeElement));
+  await page.keyboard.press('Escape');await confirmation.waitFor({state:'detached'});
+  assert.equal((await saved()).commanders.roster.length,1);
+  await page.locator('[data-general-dismiss]').click();
+  await confirmation.locator('[value=approve]').click();
+  await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')).commanders.roster.length);
+  state=await saved();
   assert.equal(state.commanders.roster.length,0);assert.deepEqual(state.armies.map(a=>a.units),before);assert.equal(state.armies[0].commandId,undefined);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
   console.log(`PASS ${viewport.width}px: candidate costs, vassal grouping, own-general verification/session, proposed orders, approval, Gemini-only failure/retry, hidden legacy speech, manual override and dismissal`);

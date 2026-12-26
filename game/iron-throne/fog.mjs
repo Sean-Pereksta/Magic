@@ -1,7 +1,8 @@
+import { petitionsFor } from './pact-records.mjs';
 import { projectPremiumRegions } from './premium-regions.mjs';
 import { projectStories } from './stories.mjs';
 import { repairOptions } from './reparations.mjs';
-import { isAiHouse } from './house-control.mjs';
+import { DEFAULT_HOUSE, isAiHouse } from './house-control.mjs';
 import { vassalBond, vassalMuster } from './vassal-role.mjs';
 import { fleetVision, publicFleet, SHIPS } from './naval-state.mjs';
 import { projectCourtIntelligence } from './court-intelligence.mjs';
@@ -12,6 +13,7 @@ import { operationProgress } from './operations.mjs';
 import { BUILDINGS, RESOURCES, UNITS } from './data.mjs';
 import { distance } from './world-hex.mjs';
 import { worldTileKeys, worldTiles } from './world-index.mjs';
+import { chartRiverOutlets } from './geography.mjs';
 
 // Observation records are authoritative snapshots. Rendering never consults the
 // current enemy board to fill holes in a remembered record.
@@ -28,18 +30,23 @@ export function initializeFog(s) { s.fog??={version:1,houses:{}};return s.fog; }
 export function setupVisible(s,viewer) { return s.phase==='founding'&&!s.founding?.houses[viewer]?.founded; }
 const visionCache = new WeakMap();
 export function visionTiles(s,viewer,{allied=true}={}) {
+  return sight(s,viewer,allied,worldTiles(s));
+}
+
+function sight(s,viewer,allied,tiles,owned=tiles) {
   const seen=new Set(),sources=[];
   const area=(id,radius)=>{const center=s.tiles[id];if(!center)return;for(let r=center.r-radius;r<=center.r+radius;r++)for(let q=center.q-radius;q<=center.q+radius;q++){const t=s.tiles[`${q},${r}`];if(t&&distance(center,t)<=radius)seen.add(t.id);}};
-  const tiles=worldTiles(s);
-  for(const t of tiles)if(t.owner===viewer){sources.push([t.id,structureVision(t)]);}
+  for(const t of owned)if(t.owner===viewer){sources.push([t.id,structureVision(t)]);}
   for(const a of s.armies)if(a.owner===viewer)sources.push([a.tile,armyVision(a)]);
   for(const f of s.fleets||[])if(f.owner===viewer)sources.push([f.tile,fleetVision(f)]);
   // Strong alliances share their own settlements and major forces, never the
   // ally's explored map, spy reports, or the vision of its other allies.
   const allies=(allied?s.treaties||[]:[]).filter(t=>t.type==='alliance'&&t.expires>s.turn&&t.parties.includes(viewer)).map(t=>t.parties.find(id=>id!==viewer)).filter(id=>(s.kingdoms.find(k=>k.id===id)?.relations[viewer]?.trust||0)+marriageSupport(s,id,viewer)>=50);
-  for(const t of tiles)if(allies.includes(t.owner)&&['city','town','fort'].includes(t.building))sources.push([t.id,1]);
-  for(const a of s.armies)if(allies.includes(a.owner)&&size(a)>=20)sources.push([a.tile,1]);
-  for(const f of s.fleets||[])if(allies.includes(f.owner))sources.push([f.tile,1]);
+  if(allies.length){
+    for(const t of tiles)if(allies.includes(t.owner)&&['city','town','fort'].includes(t.building))sources.push([t.id,1]);
+    for(const a of s.armies)if(allies.includes(a.owner)&&size(a)>=20)sources.push([a.tile,1]);
+    for(const f of s.fleets||[])if(allies.includes(f.owner))sources.push([f.tile,1]);
+  }
   // Reuse this House's visibility until its actual sight sources change. The
   // signature follows movement, casualties, construction, capture and alliance
   // eligibility, including direct edits to imported or projected states.
@@ -52,9 +59,13 @@ export function visionTiles(s,viewer,{allied=true}={}) {
   return seen;
 }
 const geographyKeys=['id','q','r','terrain','resource','quality','owner','building','road','river','capital','name','region','biome','mountainPass','levels','premiumRegion','premiumYield','premiumFactor'];
-function rememberedTile(t) {
-  const result={};
-  for(const key of geographyKeys)if(t[key]!==undefined)result[key]=clone(t[key]);
+// Building levels are a flat record of validated numbers. Copy that record
+// on both sides of observation so a planner cannot mutate an earlier report.
+function rememberedTile(t,result={}) {
+  for(const key of geographyKeys){
+    const value=t[key];
+    if(value!==undefined)result[key]=key==='levels'&&value?{...value}:clone(value);
+  }
   return result;
 }
 function record(s,viewer) { return initializeFog(s).houses[viewer]??={tiles:{},armies:{},battles:[],actions:[]}; }
@@ -69,13 +80,29 @@ function observe(s,k,seen,source='sight',spy=null) {
 export function refreshKnowledge(s,viewers=s.kingdoms.map(k=>k.id)) {
   if(s.knowledgeView||s.projectionOnly)return;
   initializeFog(s);
+  // All observers see this one instant. Rebuild holdings once per step so a
+  // capture, new tower or moving scout takes effect immediately.
+  const tiles=worldTiles(s),holdings=new Map();
+  if(viewers.length>1){
+    for(const t of tiles)if(t.owner){
+      if(!holdings.has(t.owner))holdings.set(t.owner,[]);
+      holdings.get(t.owner).push(t);
+    }
+  }
   for(const viewer of viewers){
     if(setupVisible(s,viewer))continue; // The founding preview creates no exploration memory.
-    const k=record(s,viewer),seen=visionTiles(s,viewer),direct=visionTiles(s,viewer,{allied:false});
-    observe(s,k,new Set([...seen].filter(id=>!direct.has(id))),'ally');observe(s,k,direct);
+    const owned=viewers.length>1?holdings.get(viewer)||[]:tiles;
+    const k=record(s,viewer),seen=sight(s,viewer,true,tiles,owned);
+    const shared=s.treaties?.some(t=>t.type==='alliance'&&t.expires>s.turn&&t.parties.includes(viewer));
+    const direct=shared?sight(s,viewer,false,tiles,owned):seen;
+    if(seen.size>direct.size)observe(s,k,new Set([...seen].filter(id=>!direct.has(id))),'ally');
+    observe(s,k,direct);
     // A lost holding is known to its own administration, without revealing
     // subsequent construction or the conqueror's garrison.
-    for(const [id,old]of Object.entries(k.tiles))if(old.tile.owner===viewer&&s.tiles[id].owner!==viewer)old.tile.owner=s.tiles[id].owner;
+    for(const id of Object.keys(k.tiles)){
+      const old=k.tiles[id].tile;
+      if(old.owner===viewer&&s.tiles[id].owner!==viewer)old.owner=s.tiles[id].owner;
+    }
     for(const e of s.militaryEvents||[])if(e.turn===s.turn&&(seen.has(e.tile)||[e.attacker,e.defender].includes(viewer))&&!k.battles.includes(e.id))k.battles.push(e.id);
     k.battles=k.battles.filter(id=>(s.militaryEvents||[]).some(e=>e.id===id)).slice(-100);
     // Actions become dated reports at observation, not when browsing history later.
@@ -99,10 +126,39 @@ export function recordSpyMapIntelligence(s,spy) {
 }
 function blankTile(t) {return {id:t.id,q:t.q,r:t.r,terrain:t.terrain,resource:null,quality:'normal',owner:null,building:null,road:false,river:false,walls:0,project:null,capital:null,levels:{}};}
 function spyCurrent(s,x,viewer) {return x.source==='spy'&&s.turn-x.turn<=2&&s.intelligence?.agents.some(a=>a.id===x.spyId&&a.owner===viewer&&a.status==='Embedded'&&a.assignedHouse===x.host&&(!x.mission||a.mission===x.mission));}
-export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={}) {
+// A planning projection never reads another ruler's relations. Strip those
+// records before cloning, rather than copying the history of every pairing
+// only to overwrite it with unknown values. Keep the owner's complete copy.
+function houseForPlan(h,viewer){
+  if(h.id===viewer)return h;
+  const relations={};
+  for(const id of Object.keys(h.relations))relations[id]=id===viewer?
+    {personal:h.relations[id].personal}:{};
+  return {...h,relations};
+}
+// Orders need the same surveyed tiles and visible units as the player.
+// They never consult population forecasts or a different House's opinions.
+export const routeView=(s,viewer)=>knowledgeView(s,viewer,{forecast:false,planning:true});
+
+export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true,planning=false}={}) {
   if(s.knowledgeView)return s;
   if(refresh)refreshKnowledge(s,[viewer]);
-  const v=clone({...s,fog:undefined,stories:undefined,kingdomDevelopments:undefined,tiles:{},armies:[]}),k=s.fog?.houses[viewer]||{tiles:{},armies:{},battles:[],actions:[]},setup=setupVisible(s,viewer),seen=setup?new Set(worldTileKeys(s)):visionTiles(s,viewer);
+  // Omit sealed correspondence before cloning a public, player or AI view.
+  const {mail:privateMail,...visibleCooperation}=s.cooperation||{};
+  const petitions=petitionsFor(s,viewer);
+  if(petitions.length)visibleCooperation.petitions=petitions;
+  const intelligence={...s.intelligence,
+    letters:(s.intelligence?.letters||[]).filter(l=>l.owner===viewer),
+    agents:(s.intelligence?.agents||[]).filter(a=>a.owner===viewer||a.captor===viewer),
+    reports:(s.intelligence?.reports||[]).filter(a=>a.owner===viewer),
+    incidents:(s.intelligence?.incidents||[]).filter(a=>[a.owner,a.actor].includes(viewer))};
+  const intrigue={plans:(s.intrigue?.plans||[]).filter(p=>p.actor===viewer),audit:[]};
+  const kingdoms=planning?s.kingdoms.map(h=>houseForPlan(h,viewer)):s.kingdoms;
+  const v=clone({...s,kingdoms,intelligence,intrigue,cooperation:visibleCooperation,courts:undefined,conversations:undefined,
+    militaryEvents:undefined,events:undefined,fleets:undefined,shipQueues:undefined,ambassadors:undefined,
+    councilFacts:undefined,councilInitiationTurns:undefined,commanders:undefined,fealty:undefined,
+    allianceCouncils:undefined,courtIntelligence:undefined,warBaselines:undefined,warPositions:undefined,
+    fog:undefined,stories:undefined,kingdomDevelopments:undefined,tiles:{},armies:[]}),k=s.fog?.houses[viewer]||{tiles:{},armies:{},battles:[],actions:[]},setup=setupVisible(s,viewer),seen=setup?new Set(worldTileKeys(s)):visionTiles(s,viewer);
   const tiles=worldTiles(s),livingHouses=new Set(tiles.filter(t=>t.building==='city'||t.building==='town').map(t=>t.owner));
   const capitals=new Map(Object.entries(s.founding?.houses||{}).map(([id,f])=>[f.capital,id]));
   v.knowledgeView=viewer;v.viewHouseId=viewer;delete v.fog;
@@ -130,7 +186,7 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
     const old=k.tiles[t.id];
     const known=blankTile(t);
     if(old){
-      Object.assign(known,clone(old.tile));
+      rememberedTile(old.tile,known);
       known.fog='explored';known.observedTurn=old.turn;
       known.intelligenceFresh=spyCurrent(s,old,viewer);known.intelligenceSource=old.source;
     }else known.fog='unknown';
@@ -139,6 +195,9 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
     if(capital&&!old){known.capital=capital;known.knownCapital=capital;known.building='city';known.name=capitalName(capital);known.levels={city:1};}
     v.tiles[t.id]=known;
   }
+  // Founders inspect the entire grid. Only partial charts need help
+  // distinguishing an unobserved mouth from a different nearby coast.
+  if(!setup)chartRiverOutlets(s.tiles,tiles,v.tiles);
   v.premiumRegions=projectPremiumRegions(v,viewer);
   v.kingdomDevelopments={version:1,houses:{[viewer]:{events:clone(s.kingdomDevelopments?.houses?.[viewer]?.events||[])}}};
   v.fleets=(s.fleets||[]).filter(f=>f.owner===viewer||seen.has(f.tile)).map(f=>f.owner===viewer?clone(f):publicFleet(f));
@@ -146,12 +205,13 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
   v.lastSeenFleets=Object.values(k.fleets||{}).filter(f=>!v.fleets.some(x=>x.id===f.id)).map(clone);
   v.armies=s.armies.filter(a=>a.owner===viewer||seen.has(a.tile)).map(a=>a.owner===viewer?clone(a):{id:a.id,owner:a.owner,tile:a.tile,units:clone(a.units),formation:a.formation,morale:a.morale,commandBonus:a.commandBonus||0,retreats:0,path:[],target:null,order:'observed'});
   v.lastSeenArmies=Object.values(k.armies).filter(a=>!v.armies.some(x=>x.id===a.id)).map(a=>({...clone(a),intelligenceFresh:spyCurrent(s,a,viewer)}));
-  v.militaryEvents=(s.militaryEvents||[]).filter(e=>[e.attacker,e.defender].includes(viewer)||k.battles.includes(e.id));
-  v.events=(s.events||[]).filter(e=>e.public||e.audience?.includes(viewer)||setup||e.turn===0&&e.message.includes('founds '));
+  v.militaryEvents=clone((s.militaryEvents||[]).filter(e=>[e.attacker,e.defender].includes(viewer)||k.battles.includes(e.id)));
+  v.events=clone((s.events||[]).filter(e=>e.public||e.audience?.includes(viewer)||setup||e.turn===0&&e.message.includes('founds ')));
   v.ambassadors=(s.ambassadors||[]).filter(a=>a.owner===viewer||a.detainedBy===viewer||seen.has(a.tile)).map(a=>a.owner===viewer?clone(a):{...clone(a),path:[],target:null});
-  v.intelligence={...v.intelligence,agents:(v.intelligence?.agents||[]).filter(a=>a.owner===viewer||a.captor===viewer),reports:(v.intelligence?.reports||[]).filter(a=>a.owner===viewer),incidents:(v.intelligence?.incidents||[]).filter(a=>[a.owner,a.actor].includes(viewer))};
-  for(const a of v.intelligence.agents)if(a.owner===viewer){a.risk=0;delete a.investigation;}
-  v.intrigue={plans:(v.intrigue?.plans||[]).filter(p=>p.actor===viewer),audit:[]};
+  for(const a of v.intelligence.agents){
+    if(a.owner===viewer){a.risk=0;delete a.investigation;}
+    else {delete a.followThread;delete a.quotedSource;}
+  }
   v.cooperation={...v.cooperation,operations:(v.cooperation?.operations||[]).filter(o=>o.owner===viewer||o.participants.some(p=>p.house===viewer&&['invited','accepted','counter'].includes(p.status))),proposals:(v.cooperation?.proposals||[]).filter(p=>[p.from,p.to].includes(viewer)),balance:[]};
   v.cooperation.formalProposals=(s.cooperation?.formalProposals||[]).filter(p=>p.status==='draft'||p.status==='dismissed'?p.proposer===viewer:p.audience.includes(viewer)).map(clone);
   v.cooperation.vassalOrders=(s.cooperation?.vassalOrders||[]).filter(o=>[o.liege,o.vassal].includes(viewer)).map(clone);
@@ -161,11 +221,15 @@ export function knowledgeView(s,viewer='ashen',{refresh=false,forecast=true}={})
   v.commerce={...v.commerce,offers:(v.commerce?.offers||[]).filter(o=>(o.to||'ashen')===viewer),aiTrades:{},cooldowns:{}};
   v.strategy={...v.strategy,history:(v.strategy?.history||[]).map(round=>({...round,houses:round.houses.map(h=>({...h,goal:'UNKNOWN',reason:'',orders:0,omitted:0,actions:h.actions.filter((a,i)=>['war','peace'].includes(a.kind)||k.actions.includes(`${round.turn}:${h.owner}:${i}`))}))}))};
   if(v.royalBonds){
+    v.royalBonds.invitations=(v.royalBonds.invitations||[]).filter(i=>i.to===viewer||i.from===viewer);
     v.royalBonds.negotiations=Object.fromEntries(Object.entries(v.royalBonds.negotiations).filter(([,n])=>[n.proposer,n.host].includes(viewer)));
     v.royalBonds.marriages=v.royalBonds.marriages.map(m=>m.parties.includes(viewer)?m:{id:m.id,parties:m.parties,members:m.members,status:m.status,turn:m.turn});
   }
   v.diplomacy={...v.diplomacy,tradeHistory:(v.diplomacy?.tradeHistory||[]).filter(x=>[x.from,x.to].includes(viewer))};
-  const c=s.controllers?s.courts?.[viewer]:{conversations:s.conversations,offers:s.diplomacy.offers,messages:s.diplomacy.messages};
+  // The single-player inbox belongs to Ashen alone. No other planning view
+  // inherits that conversation, its drafts or the player's remaining messages.
+  const c=s.controllers?s.courts?.[viewer]:viewer===DEFAULT_HOUSE?
+    {conversations:s.conversations,offers:s.diplomacy.offers,messages:s.diplomacy.messages}:null;
   v.courts=c?{[viewer]:clone(c)}:{};v.conversations=clone(c?.conversations||{});v.diplomacy.offers=clone(c?.offers||{});v.diplomacy.messages=clone(c?.messages||{turn:s.turn,regular:0,hosts:{}});
   v.treaties=v.treaties.map(t=>t.parties.includes(viewer)?t:{type:t.type,parties:t.parties,expires:t.expires,...(t.type==='vassalage'?{liege:t.liege,vassal:t.vassal}:{})});
   v.crownProgress={[viewer]:s.crownProgress?.[viewer]||0};

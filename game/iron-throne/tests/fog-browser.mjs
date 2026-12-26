@@ -33,7 +33,9 @@ try {
     await page.locator('#game-size').selectOption('12');await page.locator('#start-game').click();await page.locator('#welcome').waitFor({state:'hidden'});
     let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')));
     assert.equal(saved.width,WORLD_SIZES[12].width);assert.equal(saved.height,WORLD_SIZES[12].height);assert.equal(saved.kingdoms.length,12);assert.deepEqual(saved.fog.houses,{});
-    assert.match(await page.locator('#panel').textContent(),/12 HOUSES/);await page.locator('#fit-map').click();
+    assert.match(await page.locator('#panel').textContent(),/12 HOUSES/);
+    if(await page.locator('#compass').isVisible())await page.locator('#compass').click();
+    await page.locator('#fit-map').click();
     const site=await page.evaluate(async()=>{const {planFoundings}=await import('./founding.mjs');return planFoundings(JSON.parse(localStorage.getItem('catnmice.iron-throne.v1')))[0].capital;});
     const [q,r]=site.split(',').map(Number);await page.locator('#map').focus();
     for(let i=5;i!==q;i+=Math.sign(q-i))await page.keyboard.press(q>i?'ArrowRight':'ArrowLeft');
@@ -47,6 +49,8 @@ try {
       assert.equal(Object.values(scouts[0].units).reduce((n,count)=>n+count,0),2);
       assert.ok(Object.values(main[0].units).reduce((n,count)=>n+count,0)>2);
     }
+    // The opening decisions sheet has no kingdom tabs. Enter the realm first.
+    await page.locator('#dock [data-value="realm"]').click();
     await page.locator('[data-tab="council"]').click();assert.equal(await page.locator('.house-card').count(),11);
     await page.evaluate(async()=>{
       const {createGame}=await import('./tests/fixtures/legacy-game.mjs');const {refreshKnowledge}=await import('./fog.mjs');

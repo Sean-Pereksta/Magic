@@ -1,3 +1,4 @@
+import {observeBoard} from './fixtures/board-view.mjs';
 import { clickChatAction, revealChatAction } from './fixtures/chat-actions.mjs';
 import { createGame as legacyGame } from './fixtures/legacy-game.mjs';
 // Functional browser checks only: no generated previews, screenshots or assets.
@@ -49,6 +50,7 @@ try {
       return route.fulfill({json:{reply:decision?.reason||'Wintermere has heard your envoy and will review the formal terms.',tone:'neutral',intents}});
     });
     await page.goto(`${base}/game/iron-throne/index.html`);
+    await observeBoard(page);
     await page.locator('#resume').click();
     assert.equal(await page.locator('#turn').textContent(), 'Turn 1');
     assert.equal(await page.locator('#latest-events').isVisible(), false);
@@ -58,14 +60,11 @@ try {
     assert.equal(await page.locator('#chronicle-dialog').isVisible(), false);
     assert.equal(await page.locator('#ai-status').isVisible(), false);
     assert.equal(await page.locator('#chat-notice').isVisible(), false);
-    await page.locator('#map').focus(); await page.keyboard.press('ArrowRight'); await page.locator('#home').click();
+    await page.locator('#map').focus(); await page.keyboard.press('ArrowRight'); if(await page.locator('#compass').isVisible())await page.locator('#compass').click();
+    await page.locator('#home').click();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const bounds=await page.locator('#map').boundingBox(), zoom=Math.min(bounds.width<600?2.45:3.6,Math.max(1.35,bounds.height/150));
-    // Home now frames the legacy save's level-one palisade at its own height.
-    const citySize=Math.min(111,57+(zoom-1)*23);
-    const palisadeWidth=Math.min(citySize,Math.max(60,citySize*.68));
-    const badgeOffset=(palisadeWidth*.43-17+23+3)*zoom;
-    await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2+badgeOffset);
+    const badge=await page.evaluate(()=>window.__boardPoint('5,6',true));
+    await page.mouse.click(badge.x,badge.y);
     assert.match(await page.locator('#coordinates').textContent(), /5,6$/, 'clicking the lower edge of an army banner selects its real tile');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'viewport must not overflow horizontally');
     await page.locator('#map').focus(); await page.keyboard.press('ArrowDown');

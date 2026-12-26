@@ -2,7 +2,7 @@ import { armyArrivalTurns, projectArmyStep } from './movement-timing.mjs';
 import { FORMATIONS, UNITS } from './data.mjs';
 import { atWar, distance, neighbors, findPath, moveCost, log, canAfford, canEnter, kingdom, pay, resolveAmphibiousLanding } from './core.mjs';
 import { buildingLevel } from './economy.mjs';
-import { knowledgeView, refreshKnowledge } from './fog.mjs';
+import { routeView, refreshKnowledge } from './fog.mjs';
 import { SHIPS, initializeNaval, cargoCount, fleetCapacity, fleetSpeed, syncCargo, distributeCargo, troopCount, fleetAttackRange } from './naval-state.mjs';
 import { navalGraph, navalNode, navalPath, nodeTile, shoreNodes, adjacentShore } from './naval-graph.mjs';
 import { clearShot } from './structures.mjs';
@@ -151,7 +151,7 @@ export function boardingPlan(s,owner,armyId,fleetId) {
   const count=boardingCount(s,a,f);
   if(!count)return fail('Transport no longer has enough capacity. No unreserved transport space.');
   if(count<troopCount(a)&&s.armies.length+s.fleets.reduce((n,x)=>n+x.cargo.length,0)>=500)return fail('The campaign army limit prevents splitting this force.');
-  const route=findBoardingRoute(knowledgeView(s,owner),a,f);
+  const route=findBoardingRoute(routeView(s,owner),a,f);
   if(!route)return fail('No valid embark route remains. Embark from a friendly or unclaimed shoreline.');
   return {ok:true,count,remaining:troopCount(a)-count,...route};
 }
@@ -179,7 +179,7 @@ export function revalidateBoardingOrder(s,a) {
   if(!f)return stopBoarding(s,a,'Transport was destroyed or is no longer available.',{cancel:true});
   if(f.owner!==a.owner)return stopBoarding(s,a,'Transport is no longer friendly.',{cancel:true});
   if(boardingCount(s,a,f)<Math.min(order.count,troopCount(a)))return stopBoarding(s,a,'Transport no longer has enough capacity.');
-  const route=findBoardingRoute(knowledgeView(s,a.owner),a,f);
+  const route=findBoardingRoute(routeView(s,a.owner),a,f);
   if(!route)return stopBoarding(s,a,'No valid embark route remains. Transport moved out of reachable boarding range or the route is blocked.');
   Object.assign(order,{status:'active',embarkPosition:route.embarkPosition,turnsUntilCompletion:route.turns});delete order.reason;delete a.boardingNotice;
   a.path=route.path;a.target=route.path.length?route.embarkPosition:null;a.order=route.path.length?'move':'hold';a.structureTarget=null;
@@ -222,7 +222,7 @@ export function orderFleet(s,owner,id,target,order='move') {
   if(f.resolvedTurn===s.turn)return fail('This fleet has already acted this turn.');
   if(order==='hold'){Object.assign(f,{path:[],target:null,order,landing:null,escort:null,attackTile:null});return {ok:true};}
   if(order==='blockade'&&!f.ships.some(v=>v.type==='warship'))return fail('A blockade requires a Warship.');
-  const view=knowledgeView(s,owner),graph=navalGraph(view);let landing=null,escort=null,attackTile=null,ends=[];
+  const view=routeView(s,owner),graph=navalGraph(view);let landing=null,escort=null,attackTile=null,ends=[];
   if(order==='escort'){
     const leader=view.fleets.find(x=>x.id===target&&x.owner===owner&&x.id!==id&&x.order!=='escort');
     if(!leader)return fail('Choose another friendly fleet to escort.');
@@ -263,18 +263,18 @@ export function resolveFleetMovement(s,owner=null) {
     if(f.movementTurn!==s.turn){f.movementTurn=s.turn;f.movementSpent=0;}
     if(f.order==='escort'){
       const leader=s.fleets.find(x=>x.id===f.escort&&x.owner===f.owner);
-      if(leader){const v=knowledgeView(s,f.owner),end=leader.target||leader.node;f.path=navalPath(v,f.node,end)||[];f.target=end;}
+      if(leader){const v=routeView(s,f.owner),end=leader.target||leader.node;f.path=navalPath(v,f.node,end)||[];f.target=end;}
       else{f.order='hold';f.path=[];}
     }
     if(f.order==='intercept'&&!f.path.length){
-      const view=knowledgeView(s,f.owner),enemy=view.fleets.filter(e=>atWar(s,f.owner,e.owner)).map(e=>({e,path:navalPath(view,f.node,e.node)})).filter(x=>x.path!==null&&x.path.length<=fleetSpeed(f)).sort((a,b)=>a.path.length-b.path.length)[0];
+      const view=routeView(s,f.owner),enemy=view.fleets.filter(e=>atWar(s,f.owner,e.owner)).map(e=>({e,path:navalPath(view,f.node,e.node)})).filter(x=>x.path!==null&&x.path.length<=fleetSpeed(f)).sort((a,b)=>a.path.length-b.path.length)[0];
       if(enemy){f.path=enemy.path;f.target=enemy.e.node;}
     }
     const sailingBudget=fleetSpeed(f)+(f.sailingCarry||0);
     let fought=false;
     const fire=()=>{
       if(f.order!=='attack'||!f.attackTile)return false;
-      const view=knowledgeView(s,f.owner),enemy=view.fleets.find(e=>e.tile===f.attackTile&&atWar(s,f.owner,e.owner));
+      const view=routeView(s,f.owner),enemy=view.fleets.find(e=>e.tile===f.attackTile&&atWar(s,f.owner,e.owner));
       if(enemy){const actual=s.fleets.find(x=>x.id===enemy.id);if(resolveNavalCombat(s,f,actual,{contact:distance(s.tiles[f.tile],s.tiles[actual.tile])<=1}).ok)return true;}
       else if(coastalTarget(view,f.owner,f.attackTile)&&resolveCoastalAttack(s,f,f.attackTile))return true;
       return false;
@@ -315,7 +315,31 @@ export function blockadeAt(s,tile,owner) {
   if(!(s.fleets||[]).some(f=>f.order==='blockade'&&atWar(s,owner,f.owner)))return false;
   const nodes=shoreNodes(s,tile);return (s.fleets||[]).some(f=>f.order==='blockade'&&!f.path.length&&nodes.includes(f.node)&&atWar(s,owner,f.owner)&&f.ships.some(v=>v.type==='warship'));
 }
-export function validateNaval(s) {
+// Old local campaigns sometimes plotted a second sea outlet where the visible
+// part of a river ended. Only abandon a course if the archived survey reproduces
+// that exact shortest route, including an impossible sea-to-river crossing.
+// Arbitrary disconnected orders and invalid ships still fail validation.
+function recoverOldOutlet(s,f,graph){
+  const memory=s.fog?.houses?.[f.owner]?.tiles;
+  if(s.controllers||!memory||!f.path.length||f.order==='hold'||f.target!==f.path.at(-1))return false;
+  let previous=f.node,wrongOutlet=false;
+  for(const node of f.path){
+    if(typeof node!=='string')return false;
+    if(!graph.get(previous)?.includes(node)&&previous.startsWith('sea:')!==node.startsWith('sea:'))wrongOutlet=true;
+    previous=node;
+  }
+  if(!wrongOutlet)return false;
+  const tiles={};
+  for(const {id,q,r,terrain} of Object.values(s.tiles)){
+    tiles[id]={id,q,r,terrain,river:memory[id]?.tile?.river===true};
+  }
+  const old=navalPath({tiles},f.node,f.target);
+  if(old?.length!==f.path.length||old.some((node,i)=>node!==f.path[i]))return false;
+  Object.assign(f,{order:'hold',path:[],target:null,landing:null,escort:null,attackTile:null,sailingCarry:0});
+  if(f.owner==='ashen')log(s,'Your fleet at '+f.tile+' is holding position. The old chart showed a river mouth where there is no passage. Choose a new course.','world',{audience:[f.owner]});
+  return true;
+}
+export function validateNaval(s,{loading=false}={}) {
   initializeNaval(s);const fail=()=>{throw new Error('Damaged naval or embarked army data.');},graph=navalGraph(s);
   const int=(n,min=0,max=100000)=>Number.isInteger(n)&&n>=min&&n<=max,house=id=>s.kingdoms.some(k=>k.id===id);
   if(s.navalVersion!==1||!Array.isArray(s.fleets)||s.fleets.length>500||!Array.isArray(s.shipQueues)||s.shipQueues.length>500)fail();
@@ -331,8 +355,15 @@ export function validateNaval(s) {
     if(f.sailingCarry!==undefined&&(!Number.isFinite(f.sailingCarry)||f.sailingCarry<0||f.sailingCarry>=1+1e-8))fail();
     if(f.attackTile!=null&&(!s.tiles[f.attackTile]||f.order!=='attack'))fail();
     if(f.escort!=null&&(typeof f.escort!=='string'||f.escort===f.id||f.escort.length>80))fail();
-    let previous=f.node;for(const node of f.path){if(!graph.get(previous)?.includes(node))fail();previous=node;}
     if(f.path.length&&f.path.at(-1)!==f.target)fail();
+    let previous=f.node;
+    for(const node of f.path){
+      if(!graph.get(previous)?.includes(node)){
+        if(loading&&recoverOldOutlet(s,f,graph))break;
+        fail();
+      }
+      previous=node;
+    }
     for(const a of f.cargo){
       if(!a||typeof a.id!=='string'||!/^army-\d+$/.test(a.id)||armies.has(a.id)||a.owner!==f.owner||a.tile!==f.tile||a.embarkedFleetId!==f.id||!Object.hasOwn(FORMATIONS,a.formation)||!int(a.retreats)||!Number.isFinite(a.morale)||a.morale<.1||a.morale>1||!a.units||Object.keys(a.units).length!==Object.keys(UNITS).length||Object.keys(UNITS).some(u=>!int(a.units[u]))||!Array.isArray(a.path)||a.path.length||a.target!==null||a.structureTarget||a.order!=='embarked'||a.embarkOrder||!troopCount(a))fail();
       armies.add(a.id);

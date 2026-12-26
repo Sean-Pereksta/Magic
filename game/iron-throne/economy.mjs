@@ -37,10 +37,14 @@ export function constructionDuration(s,owner,t,type,spec=constructionSpec(t,type
   const localCrew=spec.turns>=5&&buildingLevel(t,'workshop')>=1;
   return spec.turns-(efficient||localCrew?1:0);
 }
+// Preserve catalogue order, while only examining entries which can affect
+// this pass. Roads and defenses make up most developed tiles in a large realm.
+const yieldBuildings=Object.entries(BUILDINGS).filter(([,b])=>b.yield);
+const processors=Object.entries(BUILDINGS).filter(([,b])=>b.recipe);
 export function tileProduction(t, owner) {
   const output = emptyResources();
-  for (const [id, b] of Object.entries(BUILDINGS)) {
-    const level = buildingLevel(t, id); if (!level || !b.yield) continue;
+  for (const [id, b] of yieldBuildings) {
+    const level = buildingLevel(t, id); if (!level) continue;
     const resourceSite = ['farm','lumber','quarry','mine','ranch'].includes(id);
     const quality = resourceSite && (t.resource === Object.keys(b.yield)[0] || id === 'farm' && t.river) ? QUALITY[t.quality || 'normal'] : 1;
     const industry = !t.biome && REGIONS[owner]?.industry === id ? 1.12 : 1;
@@ -56,9 +60,9 @@ export function tileProduction(t, owner) {
   }
   return output;
 }
-export function productionPlan(s, owner) {
+export function productionPlan(s, owner, tiles=worldTiles(s).filter(t=>t.owner===owner)) {
   const k = s.kingdoms.find(k=>k.id === owner), income = emptyResources(), gross = emptyResources(), stalls = [];
-  const tiles = worldTiles(s).filter(t=>t.owner === owner),openingFactor=openingProductionFactor(s,owner);
+  const openingFactor=openingProductionFactor(s,owner);
   for (const t of tiles) {
     const production = tileProduction(t, owner);
     if((buildingLevel(t,'fishingDock')||buildingLevel(t,'harbor'))&&blockadeAt(s,t.id,owner)){
@@ -69,8 +73,8 @@ export function productionPlan(s, owner) {
     for (const r of RESOURCES) { income[r] += production[r]; gross[r] += production[r]; }
   }
   // Stable tile/catalog order, with a shared input budget, prevents double spending.
-  for (const t of tiles) for (const [id,b] of Object.entries(BUILDINGS)) {
-    const level = buildingLevel(t,id); if (!level || !b.recipe) continue;
+  for (const t of tiles) for (const [id,b] of processors) {
+    const level = buildingLevel(t,id); if (!level) continue;
     const multiplier = level + (!t.biome && REGIONS[owner]?.industry === id ? 1 : 0);
     const input = Object.fromEntries(Object.entries(b.recipe.input).map(([r,n])=>[r,n*multiplier]));
     if (Object.entries(input).some(([r,n])=>k.resources[r]+income[r]<n)) {stalls.push({tile:t.id,type:id,input}); continue;}

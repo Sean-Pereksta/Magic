@@ -1,4 +1,5 @@
 import { marriageDiscussionFor } from './marriage-discussion-state.mjs';
+import { humanControlledHouseIds, isHumanHouse } from './house-control.mjs';
 import { RESOURCE_VALUES } from './data.mjs';
 import { PLAYER, alive, armiesOf, atWar, canAfford, kingdom, log, pay, relation, strength, treaty } from './core.mjs';
 import { planningView } from './ai-knowledge.mjs';
@@ -8,9 +9,12 @@ import { emotionalEvent, personalWillingness } from './emotions.mjs';
 
 // Three adult roles per court, no inheritance, children, ages, or dynasty simulation.
 export const FAMILY_ROLES = ['ruler','daughter','son'];
-export const MARRIAGE_FIELDS = ['actorMember','rulerMember','shipmentResource','shipmentAmount','shipmentTurns','defense','trade'];
+export { MARRIAGE_FIELDS } from './marriage-discussion-state.mjs';
 const keyFor=(a,b)=>[a,b].sort().join(':');
-export function initializeMarriage(s) {if(s.royalBonds===undefined)s.royalBonds={version:1,negotiations:{},marriages:[]};}
+export function initializeMarriage(s) {
+  if(s.royalBonds===undefined)s.royalBonds={version:1,negotiations:{},marriages:[]};
+  if(s.royalBonds&&typeof s.royalBonds==='object'&&s.royalBonds.invitations===undefined)s.royalBonds.invitations=[];
+}
 export function marriageBetween(s,a,b) {return s.royalBonds?.marriages.find(m=>m.parties.includes(a)&&m.parties.includes(b));}
 export function marriageSupport(s,a,b) {const m=marriageBetween(s,a,b);return m?.status==='active'?12:m?.status==='strained'?3:m?.status==='broken'?-20:0;}
 export function availableFamily(s,id) {
@@ -32,18 +36,24 @@ export function isMarriageTopic(message) {
 const declinesMarriage=text=>/\b(?:not interested in|no interest in|don't want|do not want)\b.*\b(?:marriage|marry|joining)\b|\b(?:never|not|don't|do not|won't) (?:wish to |want to )?(?:marry|discuss marriage)|(?:withdraw|cancel|decline|reject) (?:the |our |my )?(?:marriage|match|proposal)/i.test(text);
 function marriageDiscussion(s,host,message,actor,proposal=null){
   const n=negotiation(s,actor,host);
-  return isMarriageTopic(message)||!!(n&&declinesMarriage(message))||proposal?.type==='MARRIAGE'||!!(n&&s.turn-n.lastDiscussed<=3&&/\b(?:settlement|terms|offer|gold|food|iron|horses|shipments|defense|trade|consider|accept|agree)\b/i.test(message));
+  return isMarriageTopic(message)||!!((n||openMarriageInvitation(s,actor,host))&&declinesMarriage(message))||proposal?.type==='MARRIAGE'||!!(n&&s.turn-n.lastDiscussed<=3&&/\b(?:settlement|terms|offer|gold|food|iron|horses|shipments|defense|trade|consider|accept|agree)\b/i.test(message));
 }
 function negotiation(s,a,b){return marriageDiscussionFor(s,a,b);}
 export function discussMarriage(s,host,message,actor=PLAYER) {
   if(s.knowledgeView||s.projectionOnly||!marriageDiscussion(s,host,message,actor)||actor===host)return null;
+  const invitation=openMarriageInvitation(s,actor,host);
+  if(invitation)closeInvitation(s,invitation,declinesMarriage(message)?'declined':'discussed');
   if(declinesMarriage(message)){if(s.royalBonds)delete s.royalBonds.negotiations[keyFor(actor,host)];return null;}
   initializeMarriage(s);
   const key=keyFor(actor,host),old=negotiation(s,actor,host);
-  const actorRole=message.match(/\bmy (daughter|son)\b/i)?.[1]?.toLowerCase();
-  const hostRole=message.match(/\byour (daughter|son)\b/i)?.[1]?.toLowerCase()||(/\bmarry (?:you|me)\b/i.test(message)?'ruler':null);
-  const n=old&&s.turn-old.lastDiscussed<=12?old:{proposer:actor,host,started:s.turn,lastDiscussed:s.turn,rounds:0,
-    actorMember:actorRole||'ruler',rulerMember:hostRole||'daughter'};
+  // A letter may name a ruler as well as a relative. Progress belongs to
+  // these two adults, even when the other court writes the next letter.
+  const named=message.match(/\bmarriage between (me|my (?:daughter|son)) and (you|your (?:daughter|son))\b/i);
+  const actorRole=named?(named[1].toLowerCase()==='me'?'ruler':named[1].slice(3).toLowerCase()):message.match(/\bmy (daughter|son)\b/i)?.[1]?.toLowerCase();
+  const hostRole=named?(named[2].toLowerCase()==='you'?'ruler':named[2].slice(5).toLowerCase()):message.match(/\byour (daughter|son)\b/i)?.[1]?.toLowerCase()||(/\bmarry (?:you|me)\b/i.test(message)?'ruler':null);
+  const same=old&&s.turn-old.lastDiscussed<=12&&(!actorRole||actorRole===old.actorMember)&&(!hostRole||hostRole===old.rulerMember);
+  const n=same?old:{proposer:actor,host,started:s.turn,lastDiscussed:s.turn,rounds:0,
+    actorMember:actorRole||old?.actorMember||'ruler',rulerMember:hostRole||old?.rulerMember||'daughter'};
   if(actorRole)n.actorMember=actorRole;if(hostRole)n.rulerMember=hostRole;
   if(!n.rounds||n.lastDiscussed<s.turn)n.rounds=Math.min(20,n.rounds+1);
   n.lastDiscussed=s.turn;
@@ -68,6 +78,48 @@ function eligibility(s,host,actor,{consentingHuman=false}={}) {
   }
   return null;
 }
+// An invitation is a court decision. It cannot create a discussion round,
+// spend a dispatch, reserve an adult, or count as either House's consent.
+export function openMarriageInvitation(s,actor,host){
+  return s.royalBonds?.invitations?.find(i=>i.to===actor&&i.from===host&&i.status==='open'&&i.expires>=s.turn);
+}
+function closeInvitation(s,i,status){
+  i.status=status;i.closed=s.turn;
+}
+function suited(s,from,to){
+  return !isHumanHouse(s,from)&&isHumanHouse(s,to)&&alive(s,from)&&alive(s,to)&&
+    (treaty(s,from,to,'alliance')||s.kingdoms.some(k=>atWar(s,from,k.id)&&atWar(s,to,k.id)))&&
+    !negotiation(s,from,to)&&availableFamily(s,to).length&&availableFamily(s,from).length&&
+    !eligibility(s,from,to);
+}
+export function advanceMarriageInvitations(s){
+  if(s.knowledgeView||s.projectionOnly||s.outcome||s.phase==='founding')return;
+  initializeMarriage(s);
+  const d=s.royalBonds;
+  for(const i of d.invitations){
+    if(i.status==='open'&&(i.expires<s.turn||!suited(s,i.from,i.to)))closeInvitation(s,i,'lapsed');
+  }
+  d.invitations=d.invitations.filter(i=>i.status==='open'||s.turn-i.closed<10);
+  for(const to of humanControlledHouseIds(s)){
+    if(d.invitations.some(i=>i.to===to&&(i.status==='open'||s.turn-i.closed<3)))continue;
+    const from=s.kingdoms.map(k=>k.id).find(id=>id!==to&&
+      !d.invitations.some(i=>i.from===id||keyFor(i.from,i.to)===keyFor(id,to))&&suited(s,id,to));
+    if(!from)continue;
+    const expires=s.turn+4;
+    d.invitations.push({from,to,turn:s.turn,expires,status:'open'});
+    appendConversation(s,from,'council',`${kingdom(s,from).ruler} invites your House to discuss a royal marriage. Reply by turn ${expires}. No terms have been set.`,
+      {kind:'marriage',unread:true,actorHouseId:to});
+  }
+}
+export function declineMarriageInvitation(s,actor,host,turn){
+  const invitation=openMarriageInvitation(s,actor,host);
+  if(s.projectionOnly||s.knowledgeView||s.outcome||!invitation||turn!==invitation.turn||!isHumanHouse(s,actor))
+    return {ok:false,error:'That marriage invitation is no longer open.'};
+  closeInvitation(s,invitation,'declined');
+  appendConversation(s,host,'council','You declined the invitation to discuss marriage.',{kind:'marriage',actorHouseId:actor});
+  return {ok:true};
+}
+
 function requiredSettlement(s,host,actor) {
   const k=kingdom(s,host),r=relation(s,host,actor),view=planningView(s,host);
   const power=id=>armiesOf(view,id).reduce((n,a)=>n+strength(a)*(a.confidence??1),0);
@@ -207,6 +259,15 @@ export function validateMarriage(s) {
   const d=s.royalBonds;
   if(!obj(d)||d.version!==1||!obj(d.negotiations)||Object.keys(d.negotiations).length>s.kingdoms.length*(s.kingdoms.length-1)/2||!Array.isArray(d.marriages)||d.marriages.length>s.kingdoms.length*3/2)fail();
   for(const [key,n]of Object.entries(d.negotiations))if(!obj(n)||!house(n.proposer)||!house(n.host)||n.proposer===n.host||key!==keyFor(n.proposer,n.host)||!turn(n.started)||!turn(n.lastDiscussed)||n.started>n.lastDiscussed||!Number.isInteger(n.rounds)||n.rounds<1||n.rounds>20||!FAMILY_ROLES.includes(n.actorMember)||!FAMILY_ROLES.includes(n.rulerMember))fail();
+  if(!Array.isArray(d.invitations)||d.invitations.length>s.kingdoms.length*(s.kingdoms.length-1)/2)fail();
+  const invited=new Set();
+  for(const i of d.invitations){
+    if(!obj(i)||!house(i.from)||!house(i.to)||i.from===i.to||!turn(i.turn)||i.expires!==i.turn+4||
+      !['open','discussed','declined','lapsed'].includes(i.status)||
+      (i.status==='open'?i.closed!==undefined:!turn(i.closed)||i.closed<i.turn)||
+      invited.has(keyFor(i.from,i.to)))fail();
+    invited.add(keyFor(i.from,i.to));
+  }
   const used=new Set(),pairs=new Set(),ids=new Set();
   for(const m of d.marriages){
     if(!obj(m)||typeof m.id!=='string'||m.id.length>60||ids.has(m.id)||!Array.isArray(m.parties)||m.parties.length!==2||m.parties.some(id=>!house(id))||m.parties[0]===m.parties[1]||pairs.has(keyFor(...m.parties))||!Array.isArray(m.members)||m.members.length!==2||!['active','strained','broken'].includes(m.status)||!turn(m.turn)||!turn(m.lastPaid)||!Number.isInteger(m.missed)||m.missed<0||m.missed>1000||!Number.isInteger(m.shipmentsPaid)||m.shipmentsPaid<0||m.shipmentsPaid>20||!Number.isInteger(m.eventAfter)||m.eventAfter<0||!Array.isArray(m.called)||m.called.length>80||m.called.some(x=>!Number.isInteger(x)||x<0))fail();

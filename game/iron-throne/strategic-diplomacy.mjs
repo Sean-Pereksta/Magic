@@ -1,3 +1,4 @@
+import { ordinaryLetters, recordNegotiation } from './court-post.mjs';
 import { militaryArmiesOf } from './core.mjs';
 import { personalWillingness } from './emotions.mjs';
 import { marriageSupport } from './marriage.mjs';
@@ -50,9 +51,10 @@ export function proposeCooperation(s,from,to,kind,{target=null,planId=null,reaso
   if(s.cooperation.proposals.filter(p=>['pending','counter'].includes(p.status)).length>=24)return null;
   const p={id:`NEG-${s.nextId}`,from,to,kind,target,planId,reason:reason.slice(0,200),created:s.turn,updated:s.turn,expires:s.turn+4,duration:12,status:'pending',response:''};
   if(proposalError(s,p)||treaty(s,from,to,kind))return null;
-  s.nextId++;s.cooperation.proposals.push(p);return p;
+  s.nextId++;s.cooperation.proposals.push(p);recordNegotiation(s,p);return p;
 }
 function finish(s,p,status,reason) {
+  recordNegotiation(s,p,status==='rejected'&&reason!=='The invited court declined these terms.'?'withdrawn':status);
   p.status=status;p.response=reason.slice(0,240);p.updated=s.turn;
   const plan=s.intrigue.plans.find(x=>x.id===p.planId);
   if(plan&&activePlan(plan))transitionPlan(s,plan,status==='accepted'?'Completed':'Abandoned',reason);
@@ -68,7 +70,7 @@ export function respondCooperation(s,actor,id,decision) {
   }
   if(decision==='counter'){
     if(p.status==='counter')return {ok:false,error:'Counterterms must be accepted or declined.'};
-    p.status='counter';p.duration=6;p.updated=s.turn;p.response='Offer a limited six-turn agreement instead of twelve turns.';return {ok:true};
+    p.status='counter';p.duration=6;p.updated=s.turn;p.response='Offer a limited six-turn agreement instead of twelve turns.';recordNegotiation(s,p,'counter');return {ok:true};
   }
   if(!treaty(s,p.from,p.to,p.kind))s.treaties.push({id:`treaty-${s.nextId++}`,type:p.kind,parties:[p.from,p.to],expires:s.turn+p.duration,...(p.kind==='embargo'?{targetId:p.target}:{})});
   if(p.kind==='alliance'&&!treaty(s,p.from,p.to,'access'))s.treaties.push({id:`treaty-${s.nextId++}`,type:'access',parties:[p.from,p.to],expires:s.turn+p.duration});
@@ -219,5 +221,7 @@ export function runStrategicDiplomacy(s,onlyOwner=null) {
     }
   }
   for(const k of s.kingdoms.filter(k=>alive(s,k.id)&&isAiHouse(s,k.id)&&(!onlyOwner||k.id===onlyOwner)))initiateStrategicContact(s,k,views.get(k.id));
+  const living=s.kingdoms.filter(k=>alive(s,k.id)).map(k=>k.id);
+  for(const id of views.keys())ordinaryLetters(s,id,living);
   s.cooperation.lastDiplomacyTurn=s.turn;pruneCooperation(s);
 }

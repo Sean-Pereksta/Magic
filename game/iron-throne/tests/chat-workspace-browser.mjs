@@ -44,6 +44,9 @@ try{
   assert.equal(await textarea.evaluate(el=>Math.round(el.getBoundingClientRect().height)),40);assert.equal(await textarea.inputValue(),'Unsent draft\nSecond line of the draft');
   await summary.click();assert.equal(await menu.evaluate(el=>el.open),true);
   const panel=await menu.locator('.chat-options-panel').boundingBox();assert.ok(panel.y>=bounds.y&&panel.y+panel.height<=bounds.y+bounds.height,'options stay inside chat viewport');
+  const settings=menu.locator('.private-connection-options');
+  assert.equal(await settings.evaluate(el=>el.open),false,'connection settings stay folded during a normal audience');
+  await settings.locator(':scope > summary').click();
   if(mode==='private'){
    for(const id of ['quick-offer','quick-request','quick-promises','court-marriage','court-intelligence','expand-council','use-gemini'])assert.equal(await menu.locator(`#${id}`).isVisible(),true,id);
    await page.locator('#quick-promises').click();await page.locator('#treaty-drawer').waitFor({state:'visible'});assert.equal(await menu.evaluate(el=>el.open),false);assert.equal(await page.locator('#council-records').evaluate(el=>el.open),true);

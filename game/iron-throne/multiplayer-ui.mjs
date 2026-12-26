@@ -1,3 +1,4 @@
+import { confirmAction } from './confirmation.mjs';
 import { difficultyOptions } from './difficulty.mjs';
 import { showTurnProgress } from './turn-progress.mjs';
 import { mapOptions, MAP_PROFILES } from './map-profiles.mjs';
@@ -31,10 +32,15 @@ export class MultiplayerUI {
       if(e.target.id!=='online-settings')return;e.preventDefault();const f=new FormData(e.target);
       run(()=>network.setup('configure',{seed:Number(f.get('seed')),preset:f.get('preset'),timerSeconds:Number(f.get('timerSeconds')),absent:f.get('absent'),difficulty:f.get('difficulty'),castMode:f.get('castMode')}));
     });
-    this.bar.addEventListener('click',e=>{
+    this.bar.addEventListener('click',async e=>{
       const b=e.target.closest('[data-takeover]');if(!b)return;
       const permanent=b.dataset.permanent==='true';
-      if(!permanent||confirm('Permanently surrender this absent ruler’s House to AI? Their reserved seat will be released.'))run(()=>network.submit('takeover',{houseId:b.dataset.takeover,permanent}));
+      if(permanent){
+        const version=this.status?.meta?.stateVersion;
+        if(!await confirmAction('Release this seat?','The absent player will lose their reserved seat. The AI will rule this House permanently.','Release seat',{danger:true,section:'Council of Houses'}))return;
+        if(this.status?.meta?.stateVersion!==version)return;
+      }
+      run(()=>network.submit('takeover',{houseId:b.dataset.takeover,permanent}));
     });
     this.clock=setInterval(()=>this.render(this.status,this.state),1000);
   }

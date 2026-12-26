@@ -33,13 +33,19 @@ export function ensureWarBaselines(s) {
   for(const war of s.wars){const [a,b]=war.split(':');recordWarBaseline(s,a,b,{legacy:true});}
 }
 
-export function warDesperation(s,house,enemy) {
+function currentAssessment(s,house,known) {
+  return known?.planningHouse===house&&known.knowledgeView===house&&known.turn===s.turn
+    ? known : planningView(s,house);
+}
+
+export function warDesperation(s,house,enemy,known=null) {
   if(!atWar(s,house,enemy)||!kingdom(s,house)||!kingdom(s,enemy))return null;
   // Assessment is for the ruler's own knowledge. It is not a secret enemy census.
   // Projected clients receive qualitative positions separately from the controller.
   if(s.knowledgeView)return null;
   const baseline=s.warBaselines?.[pair(house,enemy)] || recordWarBaseline(s,house,enemy,{legacy:true});
-  const start=baseline.sides[house],view=planningView(s,house),towns=settlements(s,house),own=power(armiesOf(s,house));
+  const view=currentAssessment(s,house,known);
+  const start=baseline.sides[house],towns=settlements(s,house),own=power(armiesOf(s,house));
   const enemies=s.kingdoms.filter(k=>atWar(s,house,k.id)).map(k=>k.id);
   const observed=power(armiesOf(view,enemy));
   const totalPressure=power(view.armies.filter(a=>enemies.includes(a.owner)));
@@ -106,8 +112,12 @@ export function qualitativeWarPosition(s,house,enemy) {
     alliedAssistance:w.alliedAssistance>0?'meaningful allied forces are within reach':'no meaningful allied relief currently within reach',
     capitulationEligibility:w.eligible?'possible':'unavailable',submissionAttitude:submissionResistance(s,house,enemy)>=70?'highly resistant':submissionResistance(s,house,enemy)>=45?'resistant':'open to survival terms'};
 }
-export function worstWarPosition(s,house) {
-  return s.kingdoms.filter(k=>atWar(s,house,k.id)).map(k=>warDesperation(s,house,k.id)).filter(Boolean).sort((a,b)=>b.score-a.score)[0]||null;
+export function worstWarPosition(s,house,known=null) {
+  const enemies=s.kingdoms.filter(k=>atWar(s,house,k.id));
+  if(!enemies.length||s.knowledgeView)return null;
+  // All fronts are evaluated together, before any command changes the world.
+  const view=currentAssessment(s,house,known);
+  return enemies.map(k=>warDesperation(s,house,k.id,view)).filter(Boolean).sort((a,b)=>b.score-a.score)[0]||null;
 }
 export function warOpening(position) {
   return !position?null:position.desperation==='broken'?'Our armies have been shattered. I will not pretend the field remains ours. The survival of my House must be part of any terms.':

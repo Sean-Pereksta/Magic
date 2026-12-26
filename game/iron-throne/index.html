@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121b20">
-  <title>The Iron Throne Engine · Cat'N Mice</title>
+  <title>Iron Thrones · Cat'N Mice</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./multiplayer.css">
   <link rel="stylesheet" href="./correspondence.css">
@@ -21,11 +21,17 @@
 <link rel="stylesheet" href="./courts.css">
 <link rel="stylesheet" href="./alliance-letters.css">
 <link rel="stylesheet" href="./court-banner.css">
+<link rel="stylesheet" href="./painted.css">
+<link rel="stylesheet" href="./royal-table.css">
+<link rel="stylesheet" href="./audience.css">
+<link rel="stylesheet" href="./menus.css">
+<link rel="stylesheet" href="./letters.css">
+<link rel="stylesheet" href="./ledgers.css">
 </head>
 <body>
   <header class="topbar">
     <a class="hub" href="../../lobby/lobby.html" aria-label="Return to game lobby">‹ Lobby</a>
-    <div class="brand"><span class="crown">♛</span><div><small>A KINGDOM OF WORDS & WAR</small><h1 id="house-title">Iron Thrones</h1></div></div>
+    <div class="brand"><span class="crown" id="house-emblem" aria-hidden="true"></span><div><small>A KINGDOM OF WORDS & WAR</small><h1 id="house-title">Iron Thrones</h1></div></div>
     <div id="stocks"><span id="food-total"></span><span id="gold-total"></span><button id="stores" aria-expanded="false" aria-controls="resources">Stores</button><span id="order-count"></span></div>
     <div class="turn"><small id="season">SPRING · YEAR 1</small><strong id="turn">Turn 1</strong></div>
     <div class="turn-controls">
@@ -38,14 +44,33 @@
   <main>
     <section class="map-wrap" aria-label="World map">
       <canvas id="map" tabindex="0" aria-label="Hex strategy map. Drag to pan, pinch or scroll to zoom. Arrow keys select nearby tiles; Enter inspects a tile."></canvas>
-      <div id="layers"><button data-layer="terrain" aria-pressed="true">Terrain</button><button data-layer="borders" aria-pressed="false">Borders</button><button data-layer="supply" aria-pressed="false">Supply</button></div>
+      <div class="board-views">
+        <div id="layers"><button data-layer="terrain" aria-pressed="true">Terrain</button><button data-layer="borders" aria-pressed="false">Borders</button><button data-layer="supply" aria-pressed="false">Supply</button></div>
+      </div>
       <button id="allies-chat" type="button" hidden></button>
-      <div class="map-caption"><span class="eyebrow">THE GREAT HOUSES</span><span id="objective">A crown is won by the sword—or a promise kept.</span></div>
-      <div class="map-tools"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="home" aria-label="Center on your capital">⌂</button><button id="fit-map">World</button></div>
-      <div id="order-hint" class="order-hint" hidden></div>
+      <details class="map-caption"><summary>Victory</summary><span id="objective"></span></details>
+      <div class="map-tools" id="map-tools" role="group" aria-label="Map controls">
+        <button id="compass" aria-controls="map-actions" aria-expanded="false" aria-label="Map controls" title="Map controls">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="10.2" fill="none" stroke="#c99a50"/>
+            <path fill="#bf9349" d="M6 6l10 6 10-6-6 10 6 10-10-6-10 6 6-10z"/>
+            <path fill="#ffe3a0" stroke="#301b08" stroke-width=".7" d="M16 .6l3.2 12L30 16l-10.8 3.3L16 31l-3-11.7L2 16l11-3.4z"/>
+            <path fill="#cf872d" d="M16 2v14l3-3zM3.5 16H16l-3 3zm13 0 2.3 3-2.8 10-.1-13H29l-10-3z"/>
+            <circle cx="16" cy="16" r="2.4" fill="#913b1d" stroke="#fff3b4"/>
+          </svg>
+        </button>
+        <div id="map-actions">
+          <button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></button>
+          <button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+          <button id="home" aria-label="Center on your capital" title="Center on your capital"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2 3h4v4h4V3h4v4h4V3h4v7l-2 1 1.2 10H15v-4a3 3 0 0 0-6 0v4H2.8L4 11l-2-1zM6 10v3h1.8v-3zm10.2 0v3H18v-3z"/></svg></button>
+          <button id="fit-map" aria-label="Fit world map" title="Fit world map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path stroke="none" fill="currentColor" d="M8 12l2-3.5h4l2 3.5-2 3.5h-4z"/></svg></button>
+        </div>
+      </div>
+      <div id="order-hint" class="order-hint" hidden><span id="target-prompt" role="status"></span><button id="cancel-target" type="button" title="Cancel targeting (Esc)">Cancel</button></div>
       <div class="map-bottom"><span>Drag to explore · Select a banner to command</span><span id="coordinates">Emberkeep</span></div>
     </section>
     <aside class="side-panel">
+      <button id="fold-route" type="button" aria-controls="panel" aria-expanded="true" hidden>Hide orders</button>
       <button id="sheet-close" aria-label="Close command panel" data-board="close">×</button>
       <nav class="tabs" aria-label="Kingdom panels"><button data-tab="land" class="active">Land</button><button data-tab="realm">Realm</button><button data-tab="council">Houses</button><button data-tab="ledger">Pledges</button><button data-tab="intelligence">Intel</button><button data-tab="war-room">War Room</button></nav>
       <div id="panel" class="panel-scroll"></div>
@@ -53,10 +78,10 @@
     </aside>
   </main>
   <nav id="dock" aria-label="Royal court">
-    <button data-board="queue"><i>⚖</i> Decisions <b id="queue-count"></b></button>
-    <button data-board="tab" data-value="realm"><i>♜</i> Realm</button>
-    <button data-board="people"><i>♛</i> Council <b id="mail-count"></b></button>
-    <button data-board="chronicle"><i>✉</i> Chronicle</button>
+    <button data-board="queue"><i aria-hidden="true"></i><span>Decisions <b id="queue-count"></b></span></button>
+    <button data-board="tab" data-value="realm"><i aria-hidden="true"></i><span>Realm</span></button>
+    <button data-board="people"><i aria-hidden="true"></i><span>Council <b id="mail-count"></b></span></button>
+    <button data-board="chronicle"><i aria-hidden="true"></i><span>Chronicle</span></button>
   </nav>
   <dialog id="decree" aria-labelledby="decree-title"><h2 id="decree-title">Choose a royal decree</h2><p>Choose one · Free action · Lasts through turn 6</p><div id="choices"></div><button class="primary" id="issue" disabled>Choose a decree</button> <button data-close="decree">Decide later</button></dialog>
   <footer><span id="save-status">Local campaign</span><span id="ai-status" hidden>Gemini conversation</span><button id="developments-button" aria-haspopup="dialog" aria-controls="developments-dialog">Developments</button><button id="chronicle-button" aria-haspopup="dialog" aria-controls="chronicle-dialog">Chronicle</button><button id="help">How to rule</button></footer>
@@ -66,23 +91,28 @@
     <div class="launch-content">
       <span class="eyebrow">A KINGDOM OF WORDS &amp; WAR</span>
       <h2 id="launch-title">Iron Thrones</h2>
-      <svg class="launch-crest" viewBox="0 0 84 96" aria-hidden="true"><path d="M4 3h76v49C80 73 63 85 42 93 21 85 4 73 4 52Z" fill="#333830" stroke="#a48a50" stroke-width="3"/><path d="m19 31 12 10 11-21 11 21 12-10-5 30H24Z" fill="#c3a562" stroke="#ead293" stroke-width="2"/><path d="M25 66h34" stroke="#c3a562" stroke-width="4"/></svg>
+      <div class="launch-crest" aria-hidden="true"><i></i></div>
       <div id="launch-loading"><div class="launch-track"><progress id="art-progress" value="0" max="4" aria-label="Game loading"></progress><i class="launch-standard" aria-hidden="true"></i></div><p id="art-status" role="status" aria-live="polite">Preparing the main menu</p></div>
-      <div id="launch-menu" hidden><button type="button" id="resume" class="primary" disabled>Continue Campaign</button><button type="button" id="launch-new" class="primary">New Campaign</button><a class="launch-multiplayer" href="../../lobby/lobby.html">Multiplayer</a></div>
+      <div id="launch-menu" hidden>
+        <button type="button" id="launch-coast" class="primary"><span id="coast-label">Play East Bridge</span><small>A coastal campaign · Separate save</small></button>
+        <button type="button" id="resume" class="primary" disabled>Continue Campaign</button>
+        <button type="button" id="launch-new" class="primary">New Campaign</button>
+        <a class="launch-multiplayer" href="../../lobby/lobby.html">Multiplayer</a>
+      </div>
       <form id="new-game-form" hidden><div class="form-row"><label>World<select id="preset"><option value="random">Random map</option></select></label><label>Houses<select id="game-size"><option value="6">6 · Standard</option><option value="8">8 · Large</option><option value="10">10 · Vast</option><option value="12">12 · Epic</option></select></label><label>AI difficulty<select id="difficulty"></select></label><label>Rulers<select id="cast-mode"><option value="classic">Classic</option><option value="changing">Changing Courts</option></select></label><label>Map seed<input id="seed" type="number" min="1" max="4294967295" value="8147"></label></div><div class="fine" id="cast-preview"></div><button id="new-cast-seed" type="button" hidden>Shuffle map and rulers</button><div class="button-row"><button type="button" id="launch-back">Main Menu</button><button class="primary" type="submit" id="start-game">Begin your reign</button></div><p class="fine">Found your House on a new continent. Campaigns save on this device.</p></form>
       <div id="launch-error" hidden><p id="launch-error-message" role="alert"></p><div class="button-row"><button type="button" id="launch-retry">Retry</button><button type="button" id="launch-return">Return to Main Menu</button></div></div>
       <p id="load-warning" class="warning" hidden></p>
     </div>
   </dialog>
   <dialog id="diplomacy" class="diplomacy">
-    <header class="dialog-header"><div class="ruler-mark" id="ruler-mark">❄</div><i id="ruler-crest" aria-hidden="true"></i><div class="ruler-identity"><span class="eyebrow" id="ruler-house"></span><h2 id="ruler-name"></h2><small id="ruler-relation"></small></div><button id="expand-council" class="expand-council" type="button">Compact</button><button class="close" data-close="diplomacy" aria-label="Close diplomacy">×</button></header>
+    <header class="dialog-header"><div class="ruler-mark" id="ruler-mark">❄</div><i id="ruler-crest" aria-hidden="true"></i><div class="ruler-identity"><span class="eyebrow" id="ruler-house"></span><h2 id="ruler-name"></h2><button id="ruler-relation" type="button" aria-controls="audience-page" aria-expanded="false"></button></div><button id="expand-council" class="expand-council" type="button">Compact</button><button class="close" data-close="diplomacy" aria-label="Close diplomacy">×</button></header>
     <nav class="council-tools" aria-label="Diplomatic actions"><span id="message-allowance"></span><button type="button" id="quick-offer">Offer</button><button type="button" id="quick-request">Request</button><button type="button" id="quick-promises">Promises</button></nav>
     <details id="relations-details" class="relations-details"><summary>Relations & current concerns</summary><div id="relations-summary"></div></details>
     <div class="diplomacy-grid">
       <section class="conversation"><p class="motto" id="ruler-motto"></p><div id="messages" class="messages" role="log" aria-label="Ruler conversation"></div><div id="proposals"></div>
         <form id="chat-form"><label for="chat-message" class="eyebrow">ADDRESS THE RULER</label><textarea id="chat-message" maxlength="600" rows="2" placeholder="Write a letter or make your case…"></textarea><div class="button-row"><label class="toggle"><input type="checkbox" id="use-gemini" checked disabled>Gemini conversation</label><button id="gemini-diagnostics" type="button" aria-haspopup="dialog" aria-controls="gemini-diagnostics-dialog" hidden>Diagnostics</button><button id="send-chat" type="submit">Send envoy →</button></div><div id="turnstile"></div><p id="chat-notice" class="fine" hidden>Connect Gemini to receive AI dialogue. The treaty desk sets exact terms.</p><p class="fine" id="privacy" hidden>Gemini receives your conversation and fictional game state. Free-tier inputs may be used to improve Google's products. Keep personal information out of messages.</p></form>
       </section>
-      <section class="treaty-desk"><span class="eyebrow">THE TREATY DESK</span><h3>Give your words weight.</h3><p class="fine">Send exact terms for a decision. Accepted terms become active immediately; chat interpretations require Ratify &amp; Send.</p><form id="offer-form">
+      <section class="treaty-desk"><span class="eyebrow">THE TREATY DESK</span><h3>Give your words weight.</h3><p class="fine">Accepted offers take effect immediately. Choose Ratify &amp; Send to confirm terms drawn from a letter.</p><form id="offer-form">
         <label>Agreement<select id="offer-type"></select></label><label id="target-label">Target<select id="offer-target"></select></label><label id="condition-label" hidden>Oath trigger<select id="condition-target"><option value="">Unconditional commitment</option></select></label>
         <div class="form-row"><label>You give<input id="give-amount" type="number" min="0" max="1000" step="1" value="60"></label><label>Resource<select id="give-resource"></select></label></div>
         <div id="receive-fields"><div class="form-row"><label>You receive<input id="receive-amount" type="number" min="0" max="1000" step="1" value="0"></label><label>Resource<select id="receive-resource"></select></label></div></div>
@@ -99,8 +129,18 @@
   <dialog id="boarding-preview" class="small-dialog" aria-labelledby="boarding-preview-title"><header class="dialog-header"><h2 id="boarding-preview-title">Transport capacity</h2><button class="close" data-close="boarding-preview" aria-label="Cancel boarding">×</button></header><div class="dialog-body"><p id="boarding-preview-counts"></p><p class="fine">The boarding group marches to the transport. Remaining troops stay at the embark point when boarding completes.</p><button id="boarding-preview-confirm" type="button">Queue boarding</button></div></dialog>
   <dialog id="chronicle-dialog" class="small-dialog" aria-labelledby="chronicle-title"><header class="dialog-header"><h2 id="chronicle-title">The Chronicle</h2><button class="close" data-close="chronicle-dialog" aria-label="Close Chronicle">×</button></header><div class="dialog-body" id="latest-events"></div></dialog>
   <dialog id="developments-dialog" class="small-dialog" aria-labelledby="developments-title"><header class="dialog-header"><h2 id="developments-title">Kingdom Developments</h2><button class="close" data-close="developments-dialog" aria-label="Close Kingdom Developments">×</button></header><div class="dialog-body" id="developments-body"></div></dialog>
-  <dialog id="menu" class="small-dialog"><header class="dialog-header"><h2>Your campaign</h2><button class="close" data-close="menu" aria-label="Close menu">×</button></header><div class="dialog-body menu-actions"><div id="utilities"><button data-board="news">Developments</button><button data-board="help">How to rule</button></div><label class="toggle"><input id="reduced-effects" type="checkbox">Reduce map motion</label><button id="save-now">Save campaign</button><button id="export-save">Export save file</button><label class="file-button">Import save file<input id="import-save" type="file" accept="application/json,.json"></label><button id="new-campaign">Start a new campaign…</button><a href="../../lobby/lobby.html">Return to lobby</a><p class="fine">Export a copy to move your kingdom between devices. Browser storage can be cleared by the browser.</p></div></dialog>
-  <dialog id="help-dialog" class="small-dialog"><header class="dialog-header"><h2>Your first council</h2><button class="close" data-close="help-dialog" aria-label="Close help">×</button></header><div class="dialog-body"><ol class="help-steps"><li><strong>Grow your realm.</strong> Select a gold-bordered tile and build. Farms feed people and armies; forests and hills provide materials. New campaigns give 5 construction or recruitment orders through turn 3, then 3; workshops and city upgrades add more, up to 8. After founding, choose one temporary Royal Decree. Your First Frontier Charter discounts your first additional town. Royal Scouts reveal valuable land, marked ◆ once discovered.</li><li><strong>Command your banners.</strong> Select an army, press March and choose a destination. Check the route and arrival time, then confirm your march. Roads speed travel. Declare war before entering a rival's land, or negotiate an alliance for access.</li><li><strong>Win the council.</strong> Open Houses, speak to a ruler, and use the treaty desk. Actions build trust; repeated praise and gifts lose influence. Review counteroffers, then ratify. Gemini is optional; every treaty is available without it.</li><li><strong>Keep your word.</strong> Use Give My Word to confirm a proposed oath. Open Pledges to deliver promised resources. Build an Envoy Office for 4 dispatches and an ambassador; a Royal Chancery allows 5 and three ambassadors. A stationed ambassador gives 10 separate messages with their host. Allies march, defend, withdraw and build under the same rules as you.</li><li><strong>Resolve the round.</strong> Give your construction, recruitment and army orders, then press End Turn. Every surviving rival takes one turn: it assesses supplies and threats, spends its own orders, and directs its armies. In solo play all armies then move and fight. Online, only the active House may act: ending its activation moves its armies and advances to the next House. Construction, production and upkeep happen once after the complete round. New orders and dispatches become available for the next round. Kingdom Developments highlights important observed changes and opens their map locations or diplomacy. Realm → Rival Turns shows public activity. Private council priorities and unobserved orders require intelligence.</li><li><strong>Plan a sustainable campaign.</strong> Secure food and gold before enlarging your army. Build the required barracks, ranges, stables and siege works. Match formations to your troops, bring siege equipment against walls, and use roads to reinforce a threatened frontier. Rivals follow these same rules and can fight each other as well as you.</li><li><strong>Gather intelligence.</strong> Build a Whisper Office under Government. Open Intel to recruit named spies, send them to foreign courts, and choose missions. Reports contain real but incomplete information observed on their stated turn; plans can change. Upgrade to Level II for counterintelligence and Level III for five spies.</li><li><strong>Attack infrastructure.</strong> Select your army, then an enemy building. Structure Targets offers Attack and, for ranged siege engines, Bombard. Same-tile attacks remain attacks. Defenders must be defeated before the structure takes damage. Destroyed industry stops producing.</li><li><strong>Take the crown.</strong> Hold 60% of settlements, or keep alliances with a majority of surviving rivals for 3 turns. Losing your final settlement ends the campaign.</li></ol><p class="fine">City walls require a siege. Infantry can wear walls down slowly at a high cost. Mixed armies travel at the speed of their slowest unit. Drag or pinch the map; use +/− to zoom. Arrow keys select tiles, Enter inspects, Home centers your capital.</p></div></dialog>
+  <dialog id="menu" class="small-dialog"><header class="dialog-header"><h2>Your campaign</h2><button class="close" data-close="menu" aria-label="Close menu">×</button></header><div class="dialog-body menu-actions"><div id="utilities"><button data-board="news">Developments</button><button data-board="help">How to rule</button></div>
+      <section id="campaign-sound" aria-label="Sound settings">
+        <div class="audio-tools">
+          <span class="music-status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v13a4 3 0 1 0 2 2.6V8l9-1.8V14a4 3 0 1 0 2 2.6V1Z" fill="currentColor"/></svg><span id="music-status"></span></span>
+          <button type="button" id="next-track" aria-label="Next music track">Next <svg aria-hidden="true" viewBox="0 0 14 14"><path fill="currentColor" d="M1 1v12l9-6ZM11 1h2v12h-2Z"/></svg></button>
+          <button type="button" id="mute-game" aria-pressed="false">Mute all</button>
+        </div>
+        <label for="music-volume">Music <input id="music-volume" type="range" min="0" max="100" value="29" aria-label="Music volume"><output for="music-volume" id="music-value">29%</output></label>
+        <label for="effects-volume">Effects <input id="effects-volume" type="range" min="0" max="100" value="80" aria-label="Sound effects volume"><output for="effects-volume" id="effects-value">80%</output></label>
+      </section>
+      <label class="toggle"><input id="reduced-effects" type="checkbox">Reduce map motion</label><button id="save-now">Save campaign</button><button id="export-save">Export save file</button><label class="file-button">Import save file<input id="import-save" type="file" accept="application/json,.json"></label><button id="return-to-main">Main menu</button><button id="restart-coast" hidden>Restart East Bridge…</button><button id="new-campaign">Start a new campaign…</button><a href="../../lobby/lobby.html">Return to lobby</a><p class="fine">Export a copy to move your kingdom between devices. Browser storage can be cleared by the browser.</p></div></dialog>
+  <dialog id="help-dialog" class="small-dialog"><header class="dialog-header"><h2>Your first council</h2><button class="close" data-close="help-dialog" aria-label="Close help">×</button></header><div class="dialog-body"><ol class="help-steps"><li><strong>Grow your realm.</strong> Select a gold-bordered tile and build. Farms feed people and armies; forests and hills provide materials. New campaigns give 5 construction or recruitment orders through turn 3, then 3; workshops and city upgrades add more, up to 8. After founding, choose one temporary Royal Decree. Your First Frontier Charter discounts your first additional town. Royal Scouts reveal valuable land, marked ◆ once discovered.</li><li><strong>Command your banners.</strong> Select an army, press March and choose a destination. Check the route and arrival time, then confirm your march. With an army selected, hover over an enemy or tap to preview casualties on both sides. A skilled general narrows the estimate. Roads speed travel. Declare war before entering a rival's land, or negotiate an alliance for access.</li><li><strong>Win the council.</strong> Open Houses, speak to a ruler, and use the treaty desk. Actions build trust; repeated praise and gifts lose influence. Review counteroffers, then ratify. You can send formal offers and review decisions with Gemini off.</li><li><strong>Keep your word.</strong> Use Give My Word to confirm a proposed oath. Open Pledges to deliver promised resources. Build an Envoy Office for 4 dispatches and an ambassador; a Royal Chancery allows 5 and three ambassadors. A stationed ambassador gives 10 separate messages with their host. Allies march, defend, withdraw and build under the same rules as you.</li><li><strong>Resolve the round.</strong> Give your construction, recruitment and army orders, then press End Turn. Every surviving rival takes one turn: it assesses supplies and threats, spends its own orders, and directs its armies. In solo play all armies then move and fight. Online, only the active House may act: ending its activation moves its armies and advances to the next House. Construction, production and upkeep happen once after the complete round. New orders and dispatches become available for the next round. Kingdom Developments highlights important observed changes and opens their map locations or diplomacy. Realm → Rival Turns shows public activity. Private council priorities and unobserved orders require intelligence.</li><li><strong>Plan a sustainable campaign.</strong> Secure food and gold before enlarging your army. Build the required barracks, ranges, stables and siege works. Match formations to your troops, bring siege equipment against walls, and use roads to reinforce a threatened frontier. Rivals follow these same rules and can fight each other as well as you.</li><li><strong>Gather intelligence.</strong> Build a Whisper Office under Government. Open Intel to recruit named spies, send them to foreign courts, and choose missions. Diplomatic Intelligence can recover dated letters after the network reaches 40%. Follow a courier to prioritize a lead or confront the ruler. A quoted letter can expose your spy. Missing replies can change the meaning of a proposal. Upgrade to Level II for counterintelligence and Level III for five spies.</li><li><strong>Attack infrastructure.</strong> Select your army, then an enemy building. Structure Targets offers Attack and, for ranged siege engines, Bombard. Same-tile attacks remain attacks. Defenders must be defeated before the structure takes damage. Destroyed industry stops producing.</li><li><strong>Take the crown.</strong> Hold 60% of settlements, or keep alliances with a majority of surviving rivals for 3 turns. Losing your final settlement ends the campaign.</li></ol><p class="fine">City walls require a siege. Infantry can wear walls down slowly at a high cost. Mixed armies travel at the speed of their slowest unit. Drag or pinch the map; use +/− to zoom. Arrow keys select tiles, Enter inspects, Home centers your capital.</p></div></dialog>
   <dialog id="gemini-diagnostics-dialog" class="small-dialog diagnostics-dialog" aria-labelledby="diagnostics-title" aria-describedby="diagnostics-reason">
     <header class="dialog-header"><h2 id="diagnostics-title">Gemini diagnostics</h2><button class="close" data-close="gemini-diagnostics-dialog" aria-label="Close diagnostics">×</button></header>
     <div class="dialog-body">

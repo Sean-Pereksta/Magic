@@ -88,7 +88,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   }
   function openDrawer(trigger, focusTarget, view = '') {
     desk.dataset.view = view;
-    title.textContent = view === 'review' ? 'Review trade' : view === 'counter' ? 'Counteroffer' : 'The Treaty Desk';
+    title.textContent = view === 'review' ? 'Review trade' : view === 'counter' ? 'Counteroffer' : view === 'records' ? 'The royal ledger' : 'The Treaty Desk';
     desk.scrollTop = 0;
     if (trigger && !desk.contains(trigger)) returnFocus = trigger;
     drawerOpen = true; syncDrawer();
@@ -103,6 +103,10 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
   }
   function closeDrawer(restore = true) {
     drawerOpen = false; syncDrawer(); delete desk.dataset.view;
+    if (restore && dialog.open && dialog.classList.contains('council-terms')) {
+      dialog.close();
+      return;
+    }
     if (restore && dialog.open) {
       const original = returnFocus?.isConnected ? returnFocus : get('quick-offer');
       const target = original?.closest('.chat-options:not([open])')?.querySelector('summary') || original;
@@ -144,7 +148,7 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     if (proposals.contains(target) && target.hasAttribute('data-reply')) {
       closeDrawer(false);
     } else if (actions.includes(target)) {
-      openDrawer(target, target.id === 'quick-promises' ? get('council-records')?.querySelector('summary') : get('offer-type'));
+      openDrawer(target, target.id === 'quick-promises' ? get('council-records')?.querySelector('summary') : get('offer-type'), target.id === 'quick-promises' ? 'records' : '');
     } else if (proposals.contains(target) && (target.dataset.modify !== undefined || target.dataset.counter !== undefined)) {
       openDrawer(target, target);
     }
@@ -302,7 +306,8 @@ export function installCorrespondence(doc, { portraits = {}, houses = [] } = {})
     if (panel.parentNode !== scroll) cards.before(panel);
     for (const source of panel.children) {
       const id = source.dataset.formalCard;
-      if (!id) continue;
+      // An actionable counter already shows both sides and the linked decisions.
+      if (!id || source.classList.contains('has-revision')) continue;
       const model = tradeForFormal(context, id), last = formalCards.get(source);
       const terms = JSON.stringify(model);
       if (last && source.contains(last.card)) {

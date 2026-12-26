@@ -100,11 +100,30 @@ try{
     const march=()=>click(`[data-order="${s.armies[0].id}"]`);
     const hold=()=>click(`[data-hold="${s.armies[0].id}"]`);
     await goArmy();await march();await target('8,6');
-    await route(blue);assert.equal((await saved()).armies[0].path.length,0);
+    // A tentative land march uses gold. Its arrival time lives beside
+    // the confirm button. Committed sailing routes retain their blue dots.
+    await page.waitForFunction(()=>window.__dots['#ffc733']&&
+      /^This turn|^\d+ turns?/.test(document.querySelector('.march-card dd')?.textContent));
+    assert.equal((await saved()).armies[0].path.length,0);
     await click('[data-board="commit"]');
     assert.equal((await saved()).turn,1);assert.equal((await saved()).armies[0].tile,'7,6');
     assert.deepEqual((await saved()).armies[0].path,['8,6']);
     await goArmy();await hold();await goPort();
+    const sheet=page.locator('#panel .fleet-actions');
+    assert.equal(await sheet.locator('button').count(),6);
+    const bounds=await sheet.locator('button').evaluateAll(items=>items.map(b=>({
+      width:b.offsetWidth,height:b.offsetHeight,visible:b.scrollWidth<=b.clientWidth+1
+    })));
+    assert(bounds.every(b=>b.visible&&b.width>=100&&b.height>=40),'All six fleet orders must fit without breaking words.');
+    assert.equal(await page.locator('#panel .naval-build .naval-portrait').count(),3);
+    const prior=(await saved()).fleets[0];
+    await click('[data-naval-action="move"]');
+    assert(await page.isVisible('#cancel-target'));
+    assert(!await page.isVisible('#sheet-close'));
+    await click('#cancel-target');
+    assert(!await page.isVisible('#order-hint'));
+    assert.deepEqual((await saved()).fleets[0],prior,'Cancelling a target must not issue an order.');
+    await goPort();
     assert.equal(await page.locator('[data-naval-action="embark"]').isDisabled(),false);
     assert.match(await page.locator('#panel').textContent(),/70 troops ashore .*25 can board .*45 stay ashore/);
     await goArmy();await march();await target(port.id);

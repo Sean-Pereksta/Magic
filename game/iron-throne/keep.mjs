@@ -1,3 +1,4 @@
+import { drawCourtyard } from './courtyard.mjs';
 import { houseCell, drawStandard } from './heraldry.mjs';
 import { buildingLevel } from './economy.mjs';
 
@@ -8,7 +9,7 @@ export const keepScale=level=>[0,.68,.80,.91,1][level]||1;
 export function keepFrame(style,level){
   const row=Math.max(0,landscapes.indexOf(style));
   if(level<=1)return {sheet:'frontier',cols:3,rows:2,index:row};
-  // Keep the harbor road dry. Its old terrace has painted water across the gate.
+  // The coastal tiers share a dry foundation. Docks are a separate layer.
   if(level===3&&style==='harbor')return {sheet:'southern-keeps',cols:3,rows:2,index:1};
   if(level===3)return row===0?{sheet:'emberkeep',cols:1,rows:1,index:0}
     :{sheet:'biomes',cols:2,rows:2,index:row-1};
@@ -70,34 +71,10 @@ export function drawFrame(c,img,frame,x,base,width,house){
 
 export function drawKeep(c,atlas,tile,style,x,base,size,house){
   const level=buildingLevel(tile,'city');
+  if(drawCourtyard(c,atlas.paint,tile,style,x,base,size,house))return;
   const frame=keepFrame(style,level);
   if(!drawFrame(c,atlas[frame.sheet],frame,x,base,size,house)){
     atlas.stamp(c,0,x,base-size/2,size);
     return;
   }
-
-  if(!atlas.wards||size<=55)return;
-  c.save();c.globalAlpha*=.92;
-  for(const slot of completedWards(tile)){
-    // Early wards are lower and set inside the palisade.
-    const early=level===1,px=x+size*slot.x,py=base-size*(early?slot.height*.87:slot.height);
-    const w=size*slot.width*(early ? .88:1);
-    // The front row sits behind the sloping rampart. Hide the foundations
-    // where they meet the wall and keep the gatehouse completely exposed.
-    const front=!early&&slot.height<.37;
-    if(front){
-      c.save();c.beginPath();c.moveTo(x-size*.5,base-size);
-      c.lineTo(x+size*.5,base-size);
-      c.lineTo(x+size*.5,base-size*.415);
-      c.lineTo(x,base-size*.302);
-      c.lineTo(x-size*.5,base-size*.415);
-      c.closePath();c.clip();
-    }
-    c.fillStyle='rgba(51,32,16,.27)';
-    c.beginPath();c.ellipse(px+w*.04,py-w*.065,w*.45,w*.088,0,0,Math.PI*2);c.fill();
-    drawFrame(c,atlas.wards,wardFrame(slot.id),px,py,w,house);
-    if(front)c.restore();
-  }
-  c.restore();
 }
-

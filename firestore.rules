@@ -1595,6 +1595,18 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid','name','at']) && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string && request.resource.data.name.size() <= 40 && request.resource.data.at == request.time;
       }
+      // Only opaque references belong in these commands. The controller checks
+      // the seated House's agent, recovered letter or open invitation against
+      // the private campaign. A client can never supply evidence or a reply.
+      function validIronCourtAction(c) {
+        let a = c.args;
+        return (c.type != 'followCourier' || (
+            a.keys().hasOnly(['agent','thread']) && a.agent is string && a.thread is string
+            && a.agent.matches('^spy-[1-9][0-9]{0,14}$') && a.thread.matches('^folio-[1-9][0-9]{0,8}$')))
+          && (c.type != 'declineMarriage' || (
+            a.keys().hasOnly(['targetHouseId','turn']) && ironHouse(a.targetHouseId)
+            && a.targetHouseId != c.actorHouseId && a.turn is int && a.turn >= 0 && a.turn <= c.turn));
+      }
       match /iron_throne_commands/{commandId} {
         allow get: if ironMember() && (!exists(/databases/$(database)/documents/lobbies/$(gameId)/iron_throne_commands/$(commandId))
           || resource.data.uid == request.auth.uid || ironController());
@@ -1609,8 +1621,10 @@ service cloud.firestore {
           && request.resource.data.turn == ironMeta().turn && request.resource.data.epoch == ironMeta().epoch
           && request.resource.data.stateVersion is int && request.resource.data.stateVersion >= 1 && request.resource.data.stateVersion <= ironMeta().stateVersion
           && request.resource.data.sequence is int && request.resource.data.sequence > 0 && request.resource.data.clientId is string && request.resource.data.clientId.size() <= 64
-          && request.resource.data.type in ['royalDecree','formalSubmit','formalRatify','formalDismiss','formalConsider','formalResolve','formalAnswer','formalRetryVoice','formalVoice','shipBuild','shipCancel','fleetEmbark','fleetOrder','fleetMerge','reorganize','generalHire','generalAssign','generalDetach','generalOrder','generalChat','vassalCommand','vassalAccept','endActivation','councilOpen','councilBegin','councilConsider','councilCommit','councilRetry','councilFinalize','councilChat','councilVoice','councilRead','operationCreate','operationAnswer','operationSupply','operationLeave','cooperationAnswer','found','build','highway','recruit','order','structure','split','merge','formation','tax','recruitSpy','assignSpy','ransom','captive','recruitAmbassador','assignAmbassador','ambassadorIncident','deliver','repair','ratify','declineTrade','chat','humanProposal','respondProposal','read','ready','takeover']
-          && request.resource.data.args is map && request.resource.data.args.size() <= 12 && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
+          && request.resource.data.type in ['royalDecree','declineMarriage','formalSubmit','formalRatify','formalDismiss','formalConsider','formalResolve','formalAnswer','formalRetryVoice','formalVoice','shipBuild','shipCancel','fleetEmbark','fleetOrder','fleetMerge','reorganize','generalHire','generalAssign','generalDetach','generalOrder','generalChat','vassalCommand','vassalAccept','endActivation','councilOpen','councilBegin','councilConsider','councilCommit','councilRetry','councilFinalize','councilChat','councilVoice','councilRead','operationCreate','operationAnswer','operationSupply','operationLeave','cooperationAnswer','found','build','highway','recruit','order','structure','split','merge','formation','tax','recruitSpy','assignSpy','followCourier','ransom','captive','recruitAmbassador','assignAmbassador','ambassadorIncident','deliver','repair','ratify','declineTrade','chat','humanProposal','respondProposal','read','ready','takeover']
+          && request.resource.data.args is map && request.resource.data.args.size() <= 12
+          && validIronCourtAction(request.resource.data)
+          && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
         allow update: if ironController() && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','error','stateVersionApplied','resolvedAt'])
           && request.resource.data.status in ['accepted','rejected'] && request.resource.data.resolvedAt == request.time;

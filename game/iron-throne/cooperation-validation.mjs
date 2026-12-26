@@ -1,3 +1,4 @@
+import { validatePost } from './court-post.mjs';
 import { OBJECTIVE_TYPES } from './strategic-locations.mjs';
 import { kingdom } from './core.mjs';
 import { OPERATION_ROLES, OPERATION_STATUSES, initializeCooperation } from './cooperation-state.mjs';
@@ -5,6 +6,7 @@ import { NEGOTIATION_KINDS } from './strategic-diplomacy.mjs';
 
 export function validateCooperation(s) {
   initializeCooperation(s);
+  validatePost(s);
   const d=s.cooperation,fail=()=>{throw new Error('Damaged strategic cooperation data.');};
   const int=(x,min=0,max=1000000)=>Number.isInteger(x)&&x>=min&&x<=max;
   const text=(x,max)=>typeof x==='string'&&x.length<=max;

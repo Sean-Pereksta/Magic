@@ -5,7 +5,7 @@ import { appendConversation, recordTrade } from './living.mjs';
 import { tradeItems, itemCost, itemText, withItems } from './trade-package.mjs';
 export { tradeInfrastructure, tradeRoute, contractCheck, contractAnchors, economicNeeds, publicEconomy } from './trade-economy.mjs';
 import { tradeRoute, economicNeeds, packageValue, buyerTradeTerms } from './trade-economy.mjs';
-import { tradeBriefing, evaluateCommercial } from './trade-negotiation.mjs';
+import { publishedGoods, evaluateCommercial } from './trade-negotiation.mjs';
 import { RESOURCE_VALUES } from './data.mjs';
 
 function hardOpening(wanted, exports, terms) {
@@ -67,16 +67,26 @@ export function tradeCandidate(s,from,to) {
 }
 function candidateFor(s,from,to,context) {
   if(from===to||!alive(s,to))return null;
-  const known=context.known ||= planningView(s,from),route=tradeRoute(known,from,to);if(!route.safe)return null;
   const ours=context.needs ||= economicNeeds(s,from,{tradeReserves:true});
+  if (!ours.some(n=>n.need>=8) || !ours.some(n=>n.surplus>=6))return null;
   // Foreign needs are authorized disclosures, never a treasury query by the
   // proposing ruler. Exact availability is checked later by the recipient.
-  const foreign=Object.values(known.tiles).filter(t=>t.owner===to&&t.fog==='visible');
-  const briefing=tradeBriefing(s,to,from)||{exports:[...new Set(foreign.map(t=>t.resource).filter(Boolean))],imports:[]};
+  let briefing=context.listings?.get(to);
+  if(!briefing){
+    briefing=publishedGoods(s,to,from);
+    if(briefing)context.listings?.set(to,briefing);
+  }
+  if(!briefing){
+    const known=context.known ||= planningView(s,from);
+    const foreign=Object.values(known.tiles).filter(t=>t.owner===to&&t.fog==='visible');
+    briefing={exports:[...new Set(foreign.map(t=>t.resource).filter(Boolean))],imports:[]};
+  }
   const hard=s.difficulty==='hard';
   const wanted=ours.filter(n=>n.need>=8&&briefing.exports.includes(n.resource)).sort((a,b)=>b.need*b.value-a.need*a.value).slice(0,hard?1:2);
   const exports=ours.filter(n=>n.surplus>=6&&!wanted.some(w=>w.resource===n.resource)).sort((a,b)=>Number(briefing.imports.includes(b.resource))-Number(briefing.imports.includes(a.resource))||b.surplus-a.surplus);
   if(!wanted.length||!exports.length)return null;
+  const known=context.known ||= planningView(s,from),route=tradeRoute(known,from,to);
+  if(!route.safe)return null;
   const bargaining=hard?buyerTradeTerms(s,from,to,wanted.map(n=>({resource:n.resource,amount:1})),ours,known):null;
   let requested,payment;
   if(hard){
@@ -102,9 +112,10 @@ export function scheduleTrade(s,actorHouseId=PLAYER) {
   if((s.controllers?c.lastOfferByHouse?.[actorHouseId]:c.lastOfferTurn)===s.turn)return;
   const options=[];
   for(const k of s.kingdoms.filter(k=>isAiHouse(s,k.id)&&alive(s,k.id))){
-    const need=economicNeeds(s,k.id,{tradeReserves:true}).find(n=>n.resource==='food'),cooldown=need.state==='Critical'?3:5;
+    const needs=economicNeeds(s,k.id,{tradeReserves:true});
+    const cooldown=needs.find(n=>n.resource==='food').state==='Critical'?3:5;
     if(s.turn-(c.cooldowns[`${actorHouseId}:${k.id}`]??-9)<cooldown||c.offers.some(o=>o.from===k.id&&(o.to||PLAYER)===actorHouseId&&o.status==='pending'))continue;
-    const offer=tradeCandidate(s,k.id,actorHouseId);if(offer)options.push({...offer,from:k.id});
+    const offer=candidateFor(s,k.id,actorHouseId,{needs});if(offer)options.push({...offer,from:k.id});
   }
   options.sort((a,b)=>b.score-a.score||a.from.localeCompare(b.from));const best=options[0];if(!best)return;
   const offer={id:s.nextId++,from:best.from,to:actorHouseId,intent:best.intent,reason:best.reason,created:s.turn,expires:s.turn+3,status:'pending'};
@@ -113,11 +124,14 @@ export function scheduleTrade(s,actorHouseId=PLAYER) {
 }
 export function aiResourceTrade(s,onlyOwner=null) {
   if(s.turn%3)return;
+  // Share only published resource names within this pass. Projections contain
+  // recipient-specific disclosures and can never share a directory.
+  const listings=s.knowledgeView?null:new Map();
   for(const k of s.kingdoms.filter(k=>isAiHouse(s,k.id)&&alive(s,k.id)&&(!onlyOwner||k.id===onlyOwner))){
     if(s.turn-(s.commerce.aiTrades[k.id]||0)<4)continue;
     // Supplier options only read the same buyer state. This context ends before
     // negotiation can move resources; the next buyer always gets a fresh view.
-    const context={};
+    const context={listings};
     const options=s.kingdoms.filter(o=>isAiHouse(s,o.id)&&o.id!==k.id&&alive(s,o.id)).map(o=>({partner:o.id,offer:candidateFor(s,k.id,o.id,context)})).filter(x=>x.offer).sort((a,b)=>b.offer.score-a.offer.score);
     for(const best of options){
       const other=kingdom(s,best.partner);let i=best.offer.intent;
@@ -130,7 +144,7 @@ export function aiResourceTrade(s,onlyOwner=null) {
         i=withItems(agreed,tradeItems(agreed,'receive'),tradeItems(agreed,'give'));
         if(evaluateCommercial(s,k.id,i,other.id,null,false).status!=='accept')continue;
       }
-      const needs=economicNeeds(s,other.id,{tradeReserves:true}),buyerNeeds=economicNeeds(s,k.id,{tradeReserves:true}),give=tradeItems(i,'give'),receive=tradeItems(i,'receive');
+      const needs=economicNeeds(s,other.id,{tradeReserves:true}),buyerNeeds=context.needs,give=tradeItems(i,'give'),receive=tradeItems(i,'receive');
       // Recipient judges its own package and protected surplus. Both parties
       // must benefit according to their own values before any resources move.
       if(give.some(x=>needs.find(n=>n.resource===x.resource).surplus<x.amount))continue;
@@ -140,6 +154,7 @@ export function aiResourceTrade(s,onlyOwner=null) {
       pay(other,itemCost(give));pay(k,itemCost(receive));pay(k,itemCost(give),1);pay(other,itemCost(receive),1);
       for(const x of give)recordTrade(s,other.id,k.id,x.resource,x.amount,'ai-trade');
       for(const x of receive)recordTrade(s,k.id,other.id,x.resource,x.amount,'ai-trade');
+      listings?.clear();
       s.commerce.aiTrades[k.id]=s.turn;s.commerce.aiTrades[other.id]=s.turn;break;
     }
   }

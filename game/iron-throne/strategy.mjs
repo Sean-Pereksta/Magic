@@ -1,4 +1,5 @@
 import { economicNeeds } from './trade-economy.mjs';
+import { advancePactPolitics } from './pact-politics.mjs';
 import { castProfile } from './cast.mjs';
 import { premiumExpansionScore, premiumObjectives } from './ambition-ai.mjs';
 import { chooseRoyalDecree, openingActive, openingEnabled } from './opening.mjs';
@@ -49,8 +50,9 @@ export function recordStrategyAction(s, owner, action) {
 }
 
 function assess(s, k) {
-  const desperation=worstWarPosition(s,k.id);
-  s = planningView(s, k.id);
+  const view = planningView(s, k.id);
+  const desperation = worstWarPosition(s, k.id, view);
+  s = view;
   const tiles = Object.values(s.tiles).filter(t => t.owner === k.id && passable(t));
   const towns = settlements(s, k.id), forces = armiesOf(s, k.id);
   const enemies = s.armies.filter(a => atWar(s, k.id, a.owner));
@@ -82,9 +84,9 @@ function protectedPeace(s, a, b) {
   return ['peace', 'non-aggression', 'alliance', 'vassalage'].some(type => treaty(s, a, b, type));
 }
 function considerWar(s, k, c) {
-  if(c.desperation?.score>=30)return;
+  if(c.desperation?.score>=30||s.turn<difficulty(s).warTurn||c.war||c.crisis||c.threats.length||troopCount(c.forces)<20)return;
   const world=s; s=planningView(world,k.id);
-  if (s.intrigue?.plans.some(p=>p.actor===k.id&&activePlan(p)&&militaryPlan(p)) || s.turn < difficulty(s).warTurn || vassalOrder(s,k.id) || c.war || c.crisis || c.threats.length || troopCount(c.forces) < 20) return;
+  if(s.intrigue?.plans.some(p=>p.actor===k.id&&activePlan(p)&&militaryPlan(p))||vassalOrder(s,k.id))return;
   // Establish a recruiting economy before discretionary conquest. A larger
   // aggression score must not consume the population needed for expansion.
   if(difficulty(s).coordination>=2&&c.towns.length<2&&settlementAmbition(s,k,c)>1)return;
@@ -158,6 +160,18 @@ export function chooseAIOpeningDecree(s, owner) {
   const decree=Object.keys(scores).sort((a,b)=>scores[b]-scores[a]||a.localeCompare(b))[0];
   return chooseRoyalDecree(s,owner,decree).ok?decree:null;
 }
+// A watchtower's six-hex radius has at most 127 cells, even on a large map.
+export function unexploredAtTower(s, tile) {
+  let count = 0;
+  for (let dr = -6; dr <= 6; dr++) {
+    const start = Math.max(-6, -6 - dr), end = Math.min(6, 6 - dr);
+    for (let dq = start; dq <= end; dq++) {
+      if (s.tiles[`${tile.q + dq},${tile.r + dr}`]?.fog === 'unknown') count++;
+    }
+  }
+  return count;
+}
+
 function buildingCandidates(s, k, c) {
   const pending = type => c.tiles.filter(t => t.project?.type === type).length;
   const totalLevel = type => c.tiles.reduce((n, t) => n + buildingLevel(t, type), 0);
@@ -223,7 +237,7 @@ function buildingCandidates(s, k, c) {
         if(tile.premiumYield===r)score+=18+(objectives.find(o=>o.tile.id===tile.id)?.score||0)*.3;
       }
       if(tile.premiumYield==='gold'&&['market','tradeOutpost','harbor'].includes(type))score+=24;
-      if (type === 'watchtower') score += Object.values(s.tiles).filter(t=>t.fog==='unknown'&&distance(tile,t)<=6).length*.6;
+      if (type === 'watchtower') score += unexploredAtTower(s, tile)*.6;
       if (type === 'town') score += neighbors(s, tile).reduce((n,t)=>n+(t.resource?(QUALITY[t.quality]||1)*Math.min(8,c.needs.find(x=>x.resource===t.resource)?.value||1):0),0)+quality+premiumExpansionScore(s,k.id,tile,objectives);
       if (type === 'wall') score += c.threats.find(t => t.tile.id === tile.id)?.enemy || (tile.id === c.home.id ? 5 : 0);
       if (nearby(s, c.enemies, tile, 2).length && !['wall','watchtower'].includes(type)) score -= 90;
@@ -315,15 +329,17 @@ function command(s, k, a, target, order = 'move', avoid = null, view = null) {
   recordStrategyAction(s, k.id, { kind: target.id === a.tile ? 'hold' : 'march', army: a.id, from: a.tile, tile: target.id });
   return true;
 }
-function directArmies(s, k, c) {
+function directArmies(s, k, c, breach=null) {
   const world=s; s=c.view||planningView(world,k.id);
   const issue=(a,target,order='move',avoid=null)=>command(world,k,a,target,order,avoid,s);
   for (const tile of new Set(c.forces.map(a => a.tile))) if (armiesOf(world, k.id).filter(a => a.tile === tile).length > 1 && !armiesOf(world,k.id).some(a=>a.tile===tile&&a.scout)) {
+    if(breach&&c.forces.some(a=>a.id===breach.army&&a.tile===tile))continue;
     mergeArmies(world, k.id, tile); recordStrategyAction(world, k.id, { kind: 'merge', tile });
   }
   c.forces = armiesOf(world, k.id);
   const assignedPledges = new Set();
   for (const a of [...c.forces].sort((a, b) => strength(b) - strength(a) || a.id.localeCompare(b.id))) {
+    if(breach?.army===a.id&&issue(a,s.tiles[breach.tile],'attack'))continue;
     const location = s.tiles[a.tile], nearestEnemy = [...c.enemies].sort((x, y) => distance(location, s.tiles[x.tile]) - distance(location, s.tiles[y.tile]))[0];
     a.formation = chooseFormation(a, nearestEnemy, location);
     const safeTowns = c.towns.filter(t => forcePower(nearby(s, c.enemies, t, 1)) < strength(a, true, t)).sort((x, y) => distance(location, x) - distance(location, y));
@@ -447,6 +463,11 @@ export function runStrategyTurn(s, onProgress = () => {}, onlyOwner = null) {
     refreshHouseKnowledge(s,k.id);
     chooseAIOpeningDecree(s,k.id);
     let c = assess(s, k);
+    const breach=advancePactPolitics(s,k.id,c);
+    if(breach){
+      recordStrategyAction(s,k.id,{kind:'war',house:breach.target});
+      c=assess(s,k);
+    }
     if(c.desperation?.score>=55){
       const partner=s.kingdoms.filter(o=>o.id!==k.id&&alive(s,o.id)&&!atWar(s,k.id,o.id)&&!treaty(s,k.id,o.id,'alliance')&&atWar(s,o.id,c.desperation.enemy)&&relation(s,k.id,o.id).trust>=10)
         .sort((a,b)=>relation(s,k.id,b.id).trust-relation(s,k.id,a.id).trust)[0];
@@ -461,7 +482,7 @@ export function runStrategyTurn(s, onProgress = () => {}, onlyOwner = null) {
     prepareNavalEconomy(s,k.id);develop(s, k); recruitAIGeneral(s,k.id);
     if(!c.desperation||c.desperation.score<55)preparePlans(s,k,assess(s,k));
     if(!vassalOrder(s,k.id)&&!c.threats.length)prepareAIGeneralObjectives(s,k.id);
-    directArmies(s, k, assess(s, k));
+    directArmies(s, k, assess(s, k),breach);
     if(!vassalOrder(s,k.id)&&!c.threats.length&&(!c.desperation||c.desperation.score<55))prepareGenerals(s,k.id);
     directNavalForces(s,k.id);
     report.goal = k.goal;

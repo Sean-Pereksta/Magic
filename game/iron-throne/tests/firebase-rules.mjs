@@ -86,6 +86,18 @@ try{
  await assertSucceeds(setDoc(doc(b,path('iron_throne_commands',playingCommand.id)),playingCommand));
  await assertFails(setDoc(doc(a,path('iron_throne_commands','waiting-house')),{...playingCommand,id:'waiting-house',uid:'a',actorHouseId:'ashen'}));
  await assertFails(setDoc(doc(b,path('iron_throne_commands','late-activation')),{...playingCommand,id:'late-activation',activationId:complete.activationId-1}));
+ // Validate only the sealed references here. Campaign ownership and expiry
+ // are verified again by applyCommand on the authoritative campaign.
+ for(const [type,args,invalid] of [
+   ['followCourier',{agent:'spy-4',thread:'folio-16'},[{agent:'spy-0'},{thread:'folio-1.4'},{text:'private letter'}]],
+   ['declineMarriage',{targetHouseId:'vesper',turn:1},[{turn:2},{targetHouseId:'wintermere'},{turn:-1},{reply:'yes'}]],
+ ]){
+   const send=(id,extras)=>setDoc(doc(b,path('iron_throne_commands',id)),{...playingCommand,id,type,args,...extras});
+   await assertSucceeds(send(type,{}));
+   await assertFails(send(type+'-wrong-seat',{actorHouseId:'ashen'}));
+   await assertFails(send(type+'-wrong-turn',{turn:0}));
+   for(const [i,changes] of invalid.entries())await assertFails(send(type+'-args-'+i,{args:{...args,...changes}}));
+ }
  for(const type of ['councilBegin','councilConsider','councilCommit','councilRetry','councilFinalize','councilVoice','formalSubmit','formalRatify','formalDismiss','formalConsider','formalResolve','formalAnswer','formalRetryVoice','formalVoice','shipBuild','shipCancel','fleetEmbark','fleetOrder','fleetMerge','reorganize','operationCreate','operationAnswer','operationSupply','operationLeave','cooperationAnswer','generalHire','generalAssign','generalDetach','generalOrder','generalChat','vassalCommand','vassalAccept','endActivation','repair']){
    const id=`planning-${type}`;
    await assertSucceeds(setDoc(doc(b,path('iron_throne_commands',id)),{...playingCommand,id,type,args:{}}));

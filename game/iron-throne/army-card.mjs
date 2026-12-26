@@ -6,21 +6,15 @@ import { generalArmyControls } from './command-ui.mjs';
 import { portraitStyle } from './court-portraits.mjs';
 import { esc } from './expansion-ui.mjs';
 
-// Sheet coordinates are independent of the order in a saved army's unit map.
-const portraits=[
-  'levy','archer','cavalry','spearman',
-  'menAtArms','heavyInfantry','veteranArcher','crossbow',
-  'scout','lightCavalry','knight',null,
-  'siege','ram','catapult','trebuchet'
-];
+import { portraits, troopPortrait } from './troop-portrait.mjs';
 
 export function troopTiles(units){
   const roster=portraits.filter(id=>id&&units[id]>0);
   if(!roster.length)return '';
   return `<ul class="company-roster${roster.length>3?' many':''}" aria-label="Troops by type">${roster.map(id=>{
-    const index=portraits.indexOf(id),name=UNITS[id].name,count=units[id];
+    const name=UNITS[id].name,count=units[id];
     return `<li class="company" aria-label="${esc(count)} ${esc(name)}">
-      <span class="company-portrait" aria-hidden="true" style="background-position:${index%4*100/3}% ${Math.floor(index/4)*100/3}%"></span>
+      ${troopPortrait(id)}
       <b class="company-count">${esc(count)}x</b><span class="company-type">${esc(name)}</span>
     </li>`;
   }).join('')}</ul>`;

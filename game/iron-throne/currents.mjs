@@ -74,8 +74,7 @@ function build(tiles,geography,pixel){
     const end=reverse?a:b;
     if(reverse)points.reverse();
     if(!runs.has(id))runs.set(id,[]);
-    // With lineDashOffset = offset - elapsed * speed, the pattern flows
-    // downstream and reaches phase zero at the mouth.
+    // Use the distance to the outlet as the common phase reference.
     runs.get(id).push({tileId:id,points,length,offset:-end.distance-length,
       mouth:end.edge!==undefined,edge:end.edge});
   }

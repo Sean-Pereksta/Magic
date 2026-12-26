@@ -15,10 +15,12 @@ export function tradeInfrastructure(s,owner) {
 // Read-only route search. Called by rules/inspection, never by map animation.
 export function tradeRoute(s,from,to) {
   if(atWar(s,from,to)||tradeBlocked(s,from,to))return {safe:false,status:'War / embargo',path:[]};
-  const starts=settlements(s,from),ends=new Set(settlements(s,to).map(t=>t.id));
-  const occupied=t=>s.armies.some(a=>a.tile===t.id&&(atWar(s,from,a.owner)||atWar(s,to,a.owner)));
+  const starts=settlements(s,from),targets=settlements(s,to),ends=new Set(targets.map(t=>t.id));
+  if(!starts.length||!ends.size)return {safe:false,status:'Route blocked',path:[]};
+  const hostile=new Set(s.armies.filter(a=>atWar(s,from,a.owner)||atWar(s,to,a.owner)).map(a=>a.tile));
+  const occupied=t=>hostile.has(t.id);
   const ports=starts.filter(t=>buildingLevel(t,'harbor')&&!occupied(t)&&!blockadeAt(s,t.id,t.owner));
-  const destination=settlements(s,to).find(t=>buildingLevel(t,'harbor')&&!occupied(t)&&!blockadeAt(s,t.id,t.owner));
+  const destination=targets.find(t=>buildingLevel(t,'harbor')&&!occupied(t)&&!blockadeAt(s,t.id,t.owner));
   if(ports.length&&destination)return {safe:true,status:'Coastal shipping',path:[ports[0].id,destination.id],capacity:72,fee:0,anchors:[ports[0].id,destination.id]};
   for(const roadsOnly of [true,false]) {
     const queue=starts.filter(t=>!occupied(t)&&(!roadsOnly||t.road)).map(t=>t.id),came=new Map(queue.map(id=>[id,null]));

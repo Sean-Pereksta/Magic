@@ -1,3 +1,5 @@
+import { charge, battleFlag, livery } from './armorial.mjs';
+import { standards } from './painted.mjs';
 import { citadelBanners } from './citadel-banners.mjs';
 import { localBanners } from './local-banners.mjs';
 
@@ -30,7 +32,7 @@ export function houseCell(img,{sheet,index,cols,rows},house){
   if(!areas?.length||!/^#[0-9a-f]{6}$/i.test(color)||typeof document==='undefined')return null;
   let cells=tinted.get(img);
   if(!cells){cells=new Map();tinted.set(img,cells);}
-  const key=index+':'+color+':'+house.sigil;
+  const key=[index,color,house.id,house.sigil,!!standards.charges,!!standards.banners].join(':');
   if(cells.has(key))return cells.get(key);
   const w=img.width/cols,h=img.height/rows;
   const cell=document.createElement('canvas');
@@ -39,25 +41,27 @@ export function houseCell(img,{sheet,index,cols,rows},house){
   c.drawImage(img,index%cols*w,Math.floor(index/cols)*h,w,h,0,0,w,h);
   for(const [x,y,width,height,hue,kind] of areas){
     const patch=c.getImageData(x,y,width,height);
-    tintCloth(patch.data,hue,color);
+    tintCloth(patch.data,hue,livery(house));
     c.putImageData(patch,x,y);
     // Replace the painted device as well as the ground of each pennant.
     if(kind==='flag'&&house.sigil){
       c.save();c.translate(x,y);c.scale(width/32,height/16);
       c.beginPath();c.moveTo(1,1.6);c.bezierCurveTo(12,-1,20,4,30,2);
       c.lineTo(25,8);c.lineTo(30,14);c.bezierCurveTo(19,16,10,11,1,14);
-      c.closePath();c.fillStyle=color;c.fill();c.strokeStyle='#543b21';c.lineWidth=.78;c.stroke();
+      c.closePath();c.fillStyle=livery(house);c.fill();c.strokeStyle='#543b21';c.lineWidth=.78;c.stroke();
       c.textAlign='center';c.textBaseline='middle';c.fillStyle='#322516';c.font='bold 12px Georgia';
-      c.fillText(house.sigil,12.3,7.8,14);c.restore();
+      if(!charge(c,standards,house,12.9,7.8,10.5))c.fillText(house.sigil,12.3,7.8,14);
+      c.restore();
     }
     // Replace the default crown on a city gate after a change of ownership.
     // The smaller devices on workshops are their own trade insignia.
     if(kind==='shield'&&sheet!=='wards'&&width>26&&house.sigil){
       c.save();c.translate(x+width*.5,y+height*.44);
-      c.fillStyle=color;c.fillRect(-width*.34,-height*.28,width*.68,height*.56);
+      c.fillStyle=livery(house);c.fillRect(-width*.34,-height*.28,width*.68,height*.56);
       c.fillStyle='#302314';c.textAlign='center';c.textBaseline='middle';
       c.font='bold '+Math.round(height*.6)+'px Georgia';
-      c.fillText(house.sigil,0,0,width*.64);c.restore();
+      if(!charge(c,standards,house,0,0,Math.min(width*.66,height*.55)))c.fillText(house.sigil,0,0,width*.64);
+      c.restore();
     }
   }
   // Bound the number of full-resolution variants retained after conquests.
@@ -73,11 +77,12 @@ const poles={
   biomes:[[.11,.918],[.223,.735],[.112,.872],[.245,.885]],
   emberkeep:[],
   citadels:[null,null,null,null,null,null,[.198,.688],[.214,.72],[.215,.766]],
-  'southern-keeps':[[.252,.615],[.302,.687],[.246,.705],[.247,.59],[.237,.7],[.29,.685]]
+  'southern-keeps':[[.195,.623],[-.301,.921],[.29,.876],[.247,.59],[.237,.7],[.29,.685]]
 };
 export function drawStandard(c,{sheet,index},house,x,base,size){
   const pole=poles[sheet]?.[index];
   if(!pole||!house?.color)return;
+  if(battleFlag(c,standards,house,x+size*pole[0],base-size*(pole[1]+.16),size*.158,base-size*pole[1]))return;
   const scale=size/155;
   c.save();c.translate(x+size*pole[0],base-size*pole[1]);c.scale(scale,scale);
   c.strokeStyle='#523315';c.lineWidth=.95;

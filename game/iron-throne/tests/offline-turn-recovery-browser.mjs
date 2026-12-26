@@ -18,7 +18,11 @@ function cursorFixture(){
   Object.assign(d,{tile:'11,10',units:{...emptyUnits(),levy:40},path:[],target:null,order:'hold',morale:1});s.tiles[d.tile].owner=d.owner;
   configureOfflineBattles(s);orderArmy(s,a.owner,a.id,d.tile,'attack');endTurn(s);assert.ok(s.offlineBattle);resolveEncounterAutomatically(s);returnFromEncounter(s);assert.ok(s.offlineTurn);return s;
 }
-const cursor=cursorFixture(),expected=structuredClone(cursor);endTurn(expected);assert.equal(expected.turn,cursor.turn+1);
+const cursor=cursorFixture();
+// Imports restore their own active panel. Keep the tax control present so
+// the injected change actually exercises the unfinished turn's planning lock.
+cursor.presentation={reducedEffects:false,...cursor.presentation,board:{tab:'realm',selected:'5,6',x:320,y:240,zoom:1}};
+const expected=parseSave(JSON.stringify(cursor));endTurn(expected);assert.equal(expected.turn,cursor.turn+1);
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),file=path.resolve(root,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(root))throw Error();res.writeHead(200,{'Content-Type':{'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml'}[path.extname(file)]||'application/octet-stream'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
@@ -29,6 +33,7 @@ try{
   let workers=0;await page.route('**/turn-worker.mjs',route=>{workers++;return route.fulfill({contentType:'text/javascript',body:"self.onmessage=()=>self.postMessage({type:'error',message:'Injected worker failure'});"});});
   await page.goto(`http://127.0.0.1:${server.address().port}/game/iron-throne/index.html`);await page.locator('#resume').click();await page.locator('[data-tab=realm]').click();await page.locator('#menu-button').click();
   await page.locator('#import-save').setInputFiles({name:'cursor.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(cursor))});
+  await page.locator('#order-confirmation [value="approve"]').click();
   await page.waitForFunction(()=>document.querySelector('#end-turn').textContent==='Resume turn'&&!document.querySelector('#end-turn').disabled);assert.equal(workers,1,'cursor import resumes automatically');
   const before=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   await page.locator('#tax').evaluate(select=>{select.value='high';select.dispatchEvent(new Event('change',{bubbles:true}));});

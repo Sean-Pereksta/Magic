@@ -70,7 +70,7 @@ export function installDiplomaticActionSearch(details, { getActions, select }) {
   const section = doc.createElement('section');
   section.className = 'diplomatic-action-search';
   const label = doc.createElement('label');
-  label.textContent = 'Search diplomatic actions';
+  label.className = 'action-query';
   const input = doc.createElement('input');
   input.type = 'search'; input.placeholder = 'Search diplomatic actions…'; input.autocomplete = 'off';
   input.setAttribute('aria-label', 'Search diplomatic actions');
@@ -102,14 +102,23 @@ export function installDiplomaticActionSearch(details, { getActions, select }) {
       });
       results.append(button);
     }
-    status.textContent = searching ? entries.length ? `${entries.length} actions. Select one to review the terms.` : 'No matching actions in this conversation.' : 'Search offers, requests, declarations, treaties and promises.';
+    status.textContent = searching ? entries.length ? `${entries.length} actions. Select one to review the terms.` : 'No matching actions in this conversation.' : '';
   }
   input.addEventListener('input', render);
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter') { event.preventDefault(); results.querySelector('button')?.click(); }
     if (event.key === 'ArrowDown') { event.preventDefault(); results.querySelector('button')?.focus(); }
   });
-  details.addEventListener('toggle', () => { if (details.open) { render(); input.focus({ preventScroll: true }); } });
+  const trigger=details.querySelector('summary');
+  trigger.addEventListener('click',event=>{
+    if(details.open||event.defaultPrevented)return;
+    event.preventDefault();
+    details.open=true;
+    input.value='';render();panel.scrollTop=0;
+    // Opening a menu on a touch device should not cover it with a keyboard.
+    if(!doc.defaultView.matchMedia('(pointer: coarse), (max-width: 760px)').matches)input.focus({ preventScroll: true });
+  });
+  details.addEventListener('toggle',()=>{if(!details.open)input.value='';});
   render();
   return { input, render };
 }

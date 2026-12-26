@@ -83,14 +83,34 @@ function supportCandidates(s,attacker,defender,tile,primaryIds) {
   });
 }
 
+// Use the same eligibility and allocation rules for a map forecast as for
+// an actual encounter. The forecast caller supplies only the player's view.
+function encounterForces(s,attacker,defender,tile) {
+  const defenders=s.armies.filter(a=>a.tile===tile.id&&troopTotal(a)>0&&atWar(s,attacker.owner,a.owner));
+  const primary=[snapshot(s,attacker,0,tile),...defenders.map(a=>snapshot(s,a,1,tile))];
+  const supportOptions=supportCandidates(s,attacker,defender,tile,primary.map(a=>a.armyId));
+  return {primary,supportOptions};
+}
+
+export function automaticLossSamples(view,attacker,defender,tile,seeds) {
+  const {primary,supportOptions}=encounterForces(view,attacker,defender,tile);
+  const participants=primary.concat(supportOptions.filter(p=>p.joining));
+  const encounter={tile,participants};
+  const focused=[attacker,defender];
+  const samples=[[],[]];
+  for(const seed of seeds){
+    const result=automaticResult(encounter,seed);
+    focused.forEach((a,i)=>samples[i].push(troopTotal(a)-troopTotal(result.armies[i])));
+  }
+  return {samples,support:participants.length-2};
+}
+
 // Called only when movement has actually reached an enemy, never at order time.
 // Returns null for the unchanged legacy/online path, otherwise a handled flag.
 export function interceptOfflineEncounter(s,attacker,defender,tile,continuation) {
   if(!supportedOfflineCampaign(s)||!s.offlineBattles?.enabled)return null;
   if(s.offlineBattle)return {handled:true,paused:true};
-  const defenders=s.armies.filter(a=>a.tile===tile.id&&troopTotal(a)>0&&atWar(s,attacker.owner,a.owner));
-  const primary=[snapshot(s,attacker,0,tile),...defenders.map(a=>snapshot(s,a,1,tile))];
-  const supportOptions=supportCandidates(s,attacker,defender,tile,primary.map(a=>a.armyId));
+  const {primary,supportOptions}=encounterForces(s,attacker,defender,tile);
   const involved=primary.some(p=>p.playerControlled)||supportOptions.some(p=>p.playerControlled&&p.available);
   const id=`offline-${s.turn}-${s.nextId++}`;
   s.offlineBattle={version:1,id,turn:s.turn,status:'pending',seed:hash(s.rng,id,tile.id),tile:clone({...tile,fortIntegrity:tile.fortIntegrity??fortMaximum(tile)}),attackerId:attacker.id,defenderId:defender.id,playerOwner:'ashen',playerSide:primary.find(p=>p.playerControlled)?.side??supportOptions.find(p=>p.playerControlled&&p.available)?.side??0,primaryIds:primary.map(p=>p.armyId),participants:[...primary,...supportOptions.filter(p=>p.joining).map(p=>clone(p))],supportOptions,commitmentsLocked:false,checkpoint:null,result:null,continuation:clone(continuation)};

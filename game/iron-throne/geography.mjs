@@ -51,7 +51,7 @@ export function coastGround(tiles, t) {
 // Derive the visual graph without changing terrain, movement costs or save data.
 // Legacy maps stop their river one coast tile short of the ocean. A bounded
 // outlet search repairs that small gap; it never routes across unrelated inland hexes.
-export function buildGeography(tiles) {
+export function buildGeography(tiles, outlets) {
   const riverTiles = new Set(Object.values(tiles).filter(t=>t.river && t.terrain !== 'water').map(t=>t.id));
   const links = new Map([...riverTiles].map(id=>[id,0]));
   for (const id of riverTiles) for (let edge=0;edge<6;edge++) {
@@ -62,9 +62,25 @@ export function buildGeography(tiles) {
     riverTiles.add(next); links.set(id,(links.get(id)||0)|(1<<edge));
     links.set(next,(links.get(next)||0)|(1<<oppositeEdge(edge)));
   };
+  const openMouth = (start, edges) => {
+    let id=start;
+    for(const edge of edges.slice(0,-1)){
+      const next=neighborId(tiles[id],edge);
+      connect(id,edge,next);id=next;
+    }
+    const bit=1<<edges.at(-1);
+    links.set(id,(links.get(id)||0)|bit);
+    mouths.set(id,bit);
+  };
   // Process each existing connected river component independently. Prefer an
   // actual neighboring sea; otherwise bridge at most two coastal tiles.
   for (const root of [...riverTiles].sort()) {
+    // An observed piece of a river is not a separate drainage basin. Never
+    // manufacture a new estuary at the edge of a ruler's surveyed territory.
+    if (tiles[root].fog && Object.hasOwn(tiles[root],'chartedOutlet')) {
+      if(tiles[root].chartedOutlet)openMouth(root,tiles[root].chartedOutlet);
+      continue;
+    }
     if (seen.has(root)) continue;
     const component=[], queue=[root]; seen.add(root);
     for (let i=0;i<queue.length;i++) {
@@ -100,9 +116,9 @@ export function buildGeography(tiles) {
     candidates.sort((a,b)=>a.distance-b.distance || tiles[b.id].r-tiles[a.id].r || tiles[a.id].q-tiles[b.id].q || a.edge-b.edge);
     const outlet=candidates[0];
     if (outlet) {
-      for (const step of outlet.path) connect(step.id,step.edge,step.next);
-      links.set(outlet.id,(links.get(outlet.id)||0)|(1<<outlet.edge));
-      mouths.set(outlet.id,1<<outlet.edge);
+      const start=outlet.path[0]?.id||outlet.id,edges=[...outlet.path.map(step=>step.edge),outlet.edge];
+      outlets?.set(start,edges);
+      openMouth(start,edges);
     }
   }
   return new Map(Object.values(tiles).map(t=>{
@@ -112,10 +128,42 @@ export function buildGeography(tiles) {
 }
 
 export class GeographyCache {
-  get(tiles) {
+  get(tiles,cells=Object.values(tiles)) {
     // Terrain is mutable; object identity or turn number alone misses editor/import changes.
-    const signature=Object.values(tiles).map(t=>`${t.id}:${t.q}:${t.r}:${t.terrain}:${t.river?1:0}`).join('|');
-    if (this.signature!==signature) { this.signature=signature; this.value=buildGeography(tiles); }
+    // Compare fields directly so checking the chart doesn't allocate a world-sized string.
+    const same=this.snapshot?.length===cells.length && cells.every((t,i)=>{
+      const p=this.snapshot[i];
+      return t.id===p.id&&t.q===p.q&&t.r===p.r&&t.terrain===p.terrain&&t.river===p.river&&
+        (t.fog==='unknown')===p.unknown&&String(t.chartedOutlet)===p.outlet;
+    });
+    if (!same) {
+      this.snapshot=cells.map(t=>({id:t.id,q:t.q,r:t.r,terrain:t.terrain,river:t.river,unknown:t.fog==='unknown',outlet:String(t.chartedOutlet)}));
+      this.outlets=new Map();
+      this.value=buildGeography(tiles,this.outlets);
+    }
     return this.value;
+  }
+}
+
+const surveys=new WeakMap();
+// Copy only a surveyed river's outlet directions. Never expose a river tile
+// inside the fog or point at an undiscovered section of the land channel.
+// The sea itself, like the underlying terrain, is public on this board.
+export function chartRiverOutlets(source,cells,observed){
+  let survey=surveys.get(source);
+  if(!survey){survey=new GeographyCache();surveys.set(source,survey);}
+  survey.get(source,cells);
+  for(const t of cells){
+    const tile=observed[t.id];
+    if(!tile?.river||tile.fog==='unknown')continue;
+    tile.chartedOutlet=null;
+    const edges=survey.outlets.get(tile.id);
+    if(!edges)continue;
+    let next=tile;
+    for(let i=0;i<edges.length-1;i++){
+      next=observed[neighborId(next,edges[i])];
+      if(!next||next.fog==='unknown')break;
+    }
+    if(next&&next.fog!=='unknown')tile.chartedOutlet=edges.slice();
   }
 }

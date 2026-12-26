@@ -7,7 +7,7 @@ import { emptyUnits, tileProduction, productionPlan, completeConstruction, build
 import { damageStructure } from '../structures.mjs';
 import { SHIPS, cargoCount, fleetCapacity, distributeCargo, syncCargo } from '../naval-state.mjs';
 import { navalGraph, navalNode, navalPath, shoreNodes, nodeTile } from '../naval-graph.mjs';
-import { queueShip, shipBuildCheck, cancelShip, resolveShipConstruction, shipLaunchNode, orderEmbark, resolveEmbarkOrders, embarkArmy, orderFleet, resolveFleetMovement, mergeFleets, blockadeAt } from '../naval.mjs';
+import { queueShip, shipBuildCheck, cancelShip, resolveShipConstruction, shipLaunchNode, orderEmbark, resolveEmbarkOrders, embarkArmy, orderFleet, resolveFleetMovement, mergeFleets, blockadeAt, validateNaval } from '../naval.mjs';
 import { resolveNavalCombat, sinkShips } from '../naval-combat.mjs';
 import { prepareNavalEconomy, directNavalForces } from '../naval-ai.mjs';
 import { knowledgeView, refreshKnowledge } from '../fog.mjs';
@@ -189,6 +189,28 @@ test('save roundtrip preserves damage, cargo, construction and orders; old saves
   const loaded=parseSave(JSON.stringify(s));assert.deepEqual(loaded.fleets,s.fleets);assert.deepEqual(loaded.shipQueues,s.shipQueues);
   const old=world();delete old.fleets;delete old.shipQueues;delete old.navalVersion;assert.deepEqual(parseSave(JSON.stringify(old)).fleets,[]);
   for(const corrupt of [x=>x.fleets[0].node='sea:5,6',x=>x.fleets[0].cargo.push(x.fleets[0].cargo[0]),x=>x.fleets[0].cargo[0].units.levy=51,x=>x.fleets[0].ships[0].cargo[0].count=26,x=>x.fleets[0].path=['river:5,6'],x=>x.armies.push(x.fleets[0].cargo[0])]){const copy=structuredClone(s);corrupt(copy);assert.throws(()=>parseSave(JSON.stringify(copy)),/naval|army/i);}
+});
+test('an archived false estuary cancels just the impossible course while preserving cargo and strict validation',()=>{
+  const s=world();
+  for(let q=0;q<5;q++)for(let r=10;r<=14;r++){
+    Object.assign(s.tiles[q+','+r],{terrain:r===12&&(q===0||q===4)?'water':'plains',river:r===12&&(q===2||q===3)});
+  }
+  const f=fleet(s,['transport'],'ashen','0,12');
+  s.armies[0].tile='1,12';
+  cargo(s,f,21);refreshKnowledge(s);
+  const seen=s.fog.houses.ashen.tiles;
+  assert.equal(seen['2,12'].tile.river,true);
+  delete seen['3,12'];
+  Object.assign(f,{order:'move',path:['river:1,12','river:2,12'],target:'river:2,12'});
+  assert.throws(()=>validateNaval(s),/naval/);
+  const bad=structuredClone(s);
+  bad.fleets[0].path.unshift('sea:0,8');
+  assert.throws(()=>parseSave(JSON.stringify(bad)),/naval/);
+  const loaded=parseSave(JSON.stringify(s)),kept=loaded.fleets[0];
+  assert.equal(kept.order,'hold');assert.deepEqual(kept.path,[]);assert.equal(kept.target,null);
+  assert.deepEqual(kept.ships,f.ships);assert.deepEqual(kept.cargo,f.cargo);assert.equal(kept.node,f.node);
+  assert.equal(cargoCount(kept),21);assert.match(loaded.events[0].message,/old chart/);
+  assert.deepEqual(parseSave(JSON.stringify(loaded)).fleets,loaded.fleets);
 });
 test('multiplayer validates active owner, exact version and command replay for naval actions',()=>{
   const {state:s,meta:m}=onlineGame();activateForTest(s,m,'ashen');

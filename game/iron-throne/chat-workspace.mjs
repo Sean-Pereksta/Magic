@@ -35,7 +35,7 @@ export function installChatOptions(details){
 export function installPrivateChatWorkspace(doc,{connection}={}){
   const get=id=>doc.getElementById(id),dialog=get('diplomacy'),form=get('chat-form');
   const options=doc.createElement('details');options.id='private-chat-options';options.className='chat-options';
-  options.innerHTML='<summary id="private-options-toggle" role="button" aria-controls="private-options-panel">More <span aria-hidden="true"></span></summary><div class="chat-options-panel" id="private-options-panel"><strong>Diplomatic actions</strong><div class="private-action-options"></div><div class="private-connection-options"><strong>Gemini connection</strong></div></div>';
+  options.innerHTML='<summary id="private-options-toggle" role="button" aria-controls="private-options-panel">More <span aria-hidden="true"></span></summary><div class="chat-options-panel" id="private-options-panel"><h3 class="letterhead"><i class="court-icon seal" aria-hidden="true"></i>Court actions</h3><div class="private-action-options"></div><details class="private-connection-options"><summary>Settings &amp; connection</summary></details></div>';
   const actions=options.querySelector('.private-action-options'),settings=options.querySelector('.private-connection-options');
   const toolbar=doc.createElement('div');toolbar.className='chat-toolbar';
   const offer=get('private-offer-request');
@@ -60,5 +60,9 @@ export function installPrivateChatWorkspace(doc,{connection}={}){
   const observer=new doc.defaultView.MutationObserver(refresh);
   for(const node of [get('chat-notice'),get('gemini-diagnostics'),get('retry-private-gemini'),get('use-gemini'),get('turnstile')])observer.observe(node,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','disabled']});
   get('use-gemini').addEventListener('change',refresh);dialog.addEventListener('toggle',refresh);refresh();
+  options.addEventListener('toggle',()=>{
+    if(!options.open)settings.open=false;
+
+  });
   return {refresh};
 }

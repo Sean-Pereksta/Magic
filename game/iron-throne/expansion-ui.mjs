@@ -1,4 +1,8 @@
+import {merchantOffer} from './campaign-replies.mjs';
+import { troopPortrait } from './troop-portrait.mjs';
 import { cityStyle } from './atlas.mjs';
+import { courtFrame,drawCourtyard } from './courtyard.mjs';
+import { sheetImage,standards } from './painted.mjs';
 import { drawFrame, keepFrame, keepScale, wardFrame } from './keep.mjs';
 import { tradeItems, itemText } from './trade-package.mjs';
 import { knowledgeView } from './fog.mjs';
@@ -11,18 +15,49 @@ import { buildingLevel, buildingSpec, cityBenefits, constructionDuration, constr
 import { economicRelationship } from './living.mjs';
 import { publicEconomy, tradeInfrastructure, tradeRoute } from './trade.mjs';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cost=c=>Object.entries(c).map(([r,n])=>`${art(ART.resources[r],r,'cost-art')} ${n} ${r}`).join(' · ');
+const cost=c=>Object.entries(c).map(([r,n])=>`<i aria-hidden="true" class="trade-resource resource-${esc(r)} cost-art"></i> ${n} ${esc(r)}`).join(' · ');
 export const art=(url,alt,cls='catalog-art')=>`<img class="${cls}" data-iron-art src="${esc(displayArtURL(url))}" alt="${esc(alt)}" loading="lazy">`;
-export const systemTitle=id=>art(ART.titles[id],id.replaceAll('_',' '),'system-art');
+const sections={kingdom:'Realm',trade:'Trade',construction:'Construction',army:'Recruit troops',battle:'Battle',diplomacy:'Diplomacy',treasury:'Treasury',great_projects:'Great projects'};
+export const systemTitle=id=>`<div class="royal-heading ${esc(id)}"><i aria-hidden="true"></i>${esc(sections[id])}</div>`;
 function cityBenefitText(level){const c=buildingSpec('city',level);return `+${c.growth} growth/turn · ${c.capacity} population capacity · +${c.food} food and +${c.gold} gold/turn before local bonuses · +${c.orders} kingdom build/recruit orders (8 total maximum).`;}
 // Catalog thumbnails and the board use the same owner-specific cloth, even
 // if the panel opens before the board has finished loading its textures.
 const sheets=new Map();
+const cataloguePaint={};
+async function paintCourt(element,scale){
+  const {styleName,level,owner,color,sigil,buildings}=element.dataset;
+  const tier=Number(level),frame=courtFrame(styleName,tier);
+  const tile={building:'city',levels:{city:tier}};
+  for(const entry of (buildings||'').split(' ')){
+    if(!entry)continue;
+    const [id,n]=entry.split('=');
+    if(!Object.hasOwn(BUILDINGS,id))continue;
+    tile.levels[id]=Number(n);
+    if(id==='wall')tile.walls=60;
+    else tile[id]=true;
+  }
+  const names=[frame.sheet,'charges','banners',...(buildings?['guilds','districts','limestone']:[])];
+  await Promise.all(names.map(async name=>{
+    if(cataloguePaint[name])return;
+    const image=sheetImage(name);
+    try{await image.decode();}catch{return;}
+    cataloguePaint[name]=image;
+    if(name==='charges'||name==='banners')standards[name]=image;
+  }));
+  if(!element.isConnected)return true;
+  if(!cataloguePaint[frame.sheet])return false;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
+  const c=canvas.getContext('2d');c.imageSmoothingQuality='high';
+  drawCourtyard(c,cataloguePaint,tile,styleName,120,236,190*scale,{color,sigil,id:owner});
+  element.replaceChildren(canvas);
+  return true;
+}
 if(globalThis.customElements&&!customElements.get('realm-landmark')){
   customElements.define('realm-landmark',class extends HTMLElement{
-    connectedCallback(){
+    async connectedCallback(){
       const {sheet,color,sigil}=this.dataset;
       const [cols,rows,index,scale]=this.dataset.frame.split(',').map(Number);
+      if(this.dataset.styleName&&await paintCourt(this,scale))return;
       if(!sheets.has(sheet)){
         const image=new Image();
         image.src=new URL('./'+sheet+'.webp',import.meta.url).href;
@@ -44,14 +79,23 @@ if(globalThis.customElements&&!customElements.get('realm-landmark')){
   });
 }
 
-function landmark(frame,name,house,cls='catalog-art',scale=1){
+function landmark(frame,name,house,cls='catalog-art',scale=1,keep=null){
   const {sheet,cols,rows,index}=frame;
-  return `<realm-landmark class="${cls} landmark-art" role="img" aria-label="${esc(name)}" data-sheet="${sheet}" data-frame="${cols},${rows},${index},${scale}" data-color="${esc(house?.color)}" data-sigil="${esc(house?.sigil)}"></realm-landmark>`;
+  let details='';
+  if(keep){
+    const {style,level,t}=keep;
+    const buildings=t.fog!=='visible'||t.knownCapital?'':Object.keys(BUILDINGS)
+      .filter(id=>(BUILDINGS[id].settlement||id==='wall'&&t.walls>0)&&buildingLevel(t,id))
+      .map(id=>id+'='+buildingLevel(t,id)).join(' ');
+    details=` data-style-name="${style}" data-level="${level}" data-owner="${esc(house?.id)}" data-buildings="${esc(buildings)}"`;
+  }
+  return `<realm-landmark class="${cls} landmark-art" role="img" aria-label="${esc(name)}" data-sheet="${sheet}" data-frame="${cols},${rows},${index},${scale}" data-color="${esc(house?.color)}" data-sigil="${esc(house?.sigil)}"${details}></realm-landmark>`;
 }
 
 function structurePortrait(s,t,id,level,name){
   const frame=id==='city'?keepFrame(cityStyle(s.tiles,t),level):wardFrame(id);
-  return frame?landmark(frame,name,s.kingdoms?.find(h=>h.id===t.owner)):art(ART.structures[id][level],name);
+  const keep=id==='city'?{t,style:cityStyle(s.tiles,t),level}:null;
+  return frame?landmark(frame,name,s.kingdoms?.find(h=>h.id===t.owner),'catalog-art',1,keep):art(ART.structures[id][level],name);
 }
 export function keepProgression(s,t){
   if(t.building!=='city'||t.knownCapital||t.fog!=='visible')return '';
@@ -63,7 +107,7 @@ export function keepProgression(s,t){
     const status=active?'Current':level<current?'Built':t.project?.type==='city'&&t.project.level===level?'Building':level===current+1?'Next':'Future';
     return `<label class="keep-tier">
       <input type="radio" name="keep-level" value="${level}" ${active?'checked':''} aria-label="${esc(spec.name)}, level ${level}, ${status}">
-      <span class="keep-face">${landmark(keepFrame(style,level),spec.name,house,'keep-mini',keepScale(level))}
+      <span class="keep-face">${landmark(keepFrame(style,level),spec.name,house,'keep-mini',keepScale(level),{style,level,t})}
         <b>${titles[level-1]}</b><small>${status}</small></span>
       <span class="keep-effect"><strong>${esc(spec.name)} · Level ${level}</strong> ${cityBenefitText(level)}</span>
     </label>`;
@@ -90,13 +134,13 @@ export function constructionBrowser(s,t){s=knowledgeView(s,localHouseId(s));t=s.
 function benefits(id,level){const b=BUILDINGS[id];if(id==='city')return esc(`${level-1} / 3 city upgrades. ${cityBenefitText(level)}`);if(b.recipe)return `Manufactures ${cost(b.recipe.output)} per batch by consuming ${cost(b.recipe.input)}.`;if(b.yield)return `Production scales with level${['farm','mine','quarry','lumber','ranch'].includes(id)?' and deposit quality':''}. ${cost(b.yield)} base.`;const unlock=Object.values(UNITS).filter(u=>u.requires[id]===level&&!u.legacy).map(u=>u.name);return esc(unlock.length?`Unlocks ${unlock.join(', ')}.`:id==='storehouse'?`+${level*400} storage per resource.`:id==='fort'||id==='wall'?'Protects defending troops in proportion to remaining integrity. Assault now or bombard to reduce protection.':id==='road'?'Faster travel; contiguous roads increase trade capacity and remove transport fees.':id==='greatGranary'?'2,400 extra food storage; halves famine attrition.':id==='greatStable'?'Horse production and a morale boost when recruiting mounted troops.':id==='siegeFoundry'?'Reduces advanced siege recruitment material costs by 20%.':id==='envoyOffice'?`Shared dispatches and ambassadors; upper tiers add ${(level-1)*2} envoy movement.`:id==='watchtower'?`Reveals ${5+level} surrounding hexes continuously and adds ${level*15}% tower defense.`:b.description);}
 export function musterBrowser(s,t){s=knowledgeView(s,localHouseId(s));t=s.tiles[t.id];if(t.fog!=='visible')return '';
  const owner=localHouseId(s),city=cityBenefits(t),options=Object.entries(UNITS).filter(([id,u])=>!u.legacy&&!recruitCheck(s,owner,t.id,id));
- return `${systemTitle('army')}${city?`<p class="fine">City level ${city.level} · +${city.orders} kingdom build/recruit orders per turn (8 maximum). Each muster uses one order and its normal population and materials.</p>`:''}${options.length?`<div class="build-list">${options.map(([id,u])=>{const bonus=u.family==='infantry'?Math.max(0,Math.min(kingdom(s,owner).population-u.count-20,buildingLevel(t,'barracks')-1)):0;return `<button class="build-card" data-recruit="${id}">${art(ART.units[id],u.name)}<span class="build-title">${u.count+bonus} ${u.name}</span><span class="build-cost">${cost(recruitmentCost(t,id,null,s,owner))}</span><span class="build-desc">${esc(u.description)}</span></button>`;}).join('')}</div>`:'<p class="fine">No troops can be recruited here right now.</p>'}`;
+ return `${systemTitle('army')}${city?`<p class="fine">City level ${city.level} · +${city.orders} kingdom build/recruit orders per turn (8 maximum). Each muster uses one order and its normal population and materials.</p>`:''}${options.length?`<div class="build-list">${options.map(([id,u])=>{const bonus=u.family==='infantry'?Math.max(0,Math.min(kingdom(s,owner).population-u.count-20,buildingLevel(t,'barracks')-1)):0;return `<button class="build-card" data-recruit="${id}">${troopPortrait(id)}<span class="build-title">${u.count+bonus} ${u.name}</span><span class="build-cost">${cost(recruitmentCost(t,id,null,s,owner))}</span><span class="build-desc">${esc(u.description)}</span></button>`;}).join('')}</div>`:'<p class="fine">No troops can be recruited here right now.</p>'}`;
 }
 export function formationControl(a){return `<label>Formation<select data-formation="${a.id}">${Object.entries(FORMATIONS).map(([id,f])=>`<option value="${id}" ${a.formation===id?'selected':''}>${f.name}</option>`).join('')}</select></label><p class="fine">${esc(FORMATIONS[a.formation]?.description)} Morale ${Math.round(a.morale*100)}% · Retreats ${a.retreats||0}</p>`;}
 export function tradePanel(s,selected=null){s=knowledgeView(s,localHouseId(s));
   const pending=s.commerce.offers.filter(o=>(o.to||'ashen')===localHouseId(s)&&o.status==='pending'&&o.expires>=s.turn),infra=tradeInfrastructure(s,localHouseId(s));
   let html=`${systemTitle('trade')}<p class="fine">${s.treaties.filter(t=>t.type==='recurring'&&t.parties.includes(localHouseId(s))&&t.expires>s.turn).length}/${infra.capacity} contracts. Outpost level ${infra.level}. Exact foreign stores remain private.</p>`;
-  html+=pending.map(o=>{const i=o.intent,route=tradeRoute(s,localHouseId(s),o.from),r=kingdom(s,o.from).relations[localHouseId(s)];return `<article class="trade-dispatch"><strong>${esc(kingdom(s,o.from).name)} · Trade Dispatch</strong><p>${esc(o.reason)}</p><p>You send <b>${esc(itemText(tradeItems(i,'give')))}</b><br>You receive <b>${esc(itemText(tradeItems(i,'receive')))}</b></p><p class="fine">${i.type==='RECURRING'?`${i.duration} turns, per-turn exchange`:'Immediate exchange'} · ${esc(route.status)} · Trust ${r.trust} · Expires T${o.expires}</p><div class="button-row"><button data-trade-review="${o.id}">Accept · Review terms</button><button data-trade-counter="${o.id}">Counter</button><button data-trade-decline="${o.id}">Decline</button><button data-talk="${o.from}">Open Negotiation</button></div></article>`;}).join('');
+  html+=pending.map(o=>merchantOffer(s,o,tradeRoute(s,localHouseId(s),o.from),kingdom(s,o.from).relations[localHouseId(s)].trust)).join('');
   const contracts=s.treaties.filter(t=>t.type==='recurring'&&t.parties.includes(localHouseId(s))&&t.expires>s.turn);
   html+=contracts.map(t=>{const other=t.parties.find(id=>id!==localHouseId(s)),route=tradeRoute(s,localHouseId(s),other),i=t.intent,relation=economicRelationship(s,localHouseId(s),other),from=route.path.length?s.tiles[route.path[0]]?.name:'No connection',to=route.path.length?s.tiles[route.path.at(-1)]?.name:kingdom(s,other).name;return `<div class="realm-card"><strong>${esc(from||'Outpost')} ↔ ${esc(to||kingdom(s,other).name)}</strong><p>Exports ${esc(itemText(tradeItems(i,t.payer===localHouseId(s)?'give':'receive')))} → Imports ${esc(itemText(tradeItems(i,t.payer===localHouseId(s)?'receive':'give')))} / turn</p><p class="fine">${esc(t.routeStatus||route.status)} · ${t.expires-s.turn} turns left · Transport ${i.tradeKind==='preferential'?0:route.fee||0} gold/turn · Supplier dependence ${relation.dependency}%</p>${t.disrupted?'<p class="negative">Disrupted. After three missed turns this contract ends.</p>':''}</div>`;}).join('');
   if(!pending.length&&!contracts.length)html+='<p class="fine">No incoming proposals or active supply contracts. Markets and outposts attract useful trade as shortages develop.</p>';
