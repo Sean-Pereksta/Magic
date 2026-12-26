@@ -1,4 +1,5 @@
-import { fieldMarker } from './field-markers.mjs';
+import { fieldMarker, capitalStandard } from './field-markers.mjs';
+import { drawMist } from './frontier-mist.mjs';
 import { Shore, inland } from './shore.mjs';
 import { keepScale } from './keep.mjs';
 import { Atlas, cityStyle } from './atlas.mjs';
@@ -278,7 +279,11 @@ export class WorldMap {
     c.translate(this.width/2,this.height/2);c.scale(this.zoom,this.zoom*this.pitch);c.imageSmoothingEnabled=true;c.translate(-this.x,-this.y);
     const colors=Object.fromEntries(s.kingdoms.map(h=>[h.id,h.color]));
     const inView=p=>Math.abs(p.x-this.x)<this.width/this.zoom/2+90&&Math.abs(p.y-this.y)<this.height/(this.zoom*this.pitch)/2+150;
-    const visible=Object.values(s.tiles).filter(t=>inView(hexPixel(t)));
+    const onScreen=Object.values(s.tiles).filter(t=>inView(hexPixel(t)));
+    // A blank hex only needs the cloud layer. Keep the full perimeter for
+    // off-board ocean clipping and skip the covered terrain and object passes.
+    const uncharted=onScreen.filter(t=>t.fog==='unknown');
+    const visible=uncharted.length?onScreen.filter(t=>t.fog!=='unknown'):onScreen;
     const foundingCapitals=s.phase==='founding'?foundedCapitals(s):[];
     // Separate ground and object passes keep roads, borders and taller sprites coherent.
     if(!this.atlas?.landscape?.(c,visible,geography,hexPixel)){
@@ -289,7 +294,7 @@ export class WorldMap {
       const p=hexPixel(t);this.hex(p.x,p.y);
       c.strokeStyle=t.terrain==='water'?'#f7f4c922':this.aiming||this.selectionOnly?'#332c19ac':'#30261369';c.lineWidth=Math.max(.25,.8/this.zoom);c.stroke();
     }
-    this.shore?.prepare(visible,geography,hexPixel,s.tiles,this.atlas?.paint);
+    this.shore?.prepare(onScreen,geography,hexPixel,s.tiles,this.atlas?.paint);
     this.shore?.margin(c,this.zoom);
     const placements=new Map();
     for(const t of visible){
@@ -461,12 +466,15 @@ export class WorldMap {
     this.shore?.foreground?.(c,this.zoom,raised,!!(this.aiming||this.selectionOnly));
     // The fog is drawn over already-filtered objects. Unknown tiles contain no
     // structures/resources to expose through labels, hit tests or animation.
-    for(const t of visible)if(t.fog&&t.fog!=='visible'){
-      const p=hexPixel(t);this.hex(p.x,p.y);c.fillStyle=t.fog==='unknown'?'rgba(12,39,44,.94)':'rgba(31,49,50,.52)';c.fill();
-      if(this.selectionOnly&&t.fog==='unknown'&&this.zoom>.28){
-        c.lineWidth=.5/this.zoom;c.strokeStyle='#d8c89930';c.stroke();
+    for(const t of visible)if(t.fog==='explored'){
+      const p=hexPixel(t);this.hex(p.x,p.y);c.fillStyle='rgba(31,49,50,.52)';c.fill();
+    }
+    if(uncharted.length){
+      drawMist(c,this.atlas?.paint?.mist,uncharted,s.tiles,hexPixel,this.zoom);
+      if((this.selectionOnly||this.aiming)&&this.zoom>.28)for(const t of uncharted){
+        const p=hexPixel(t);
+        this.hex(p.x,p.y);c.lineWidth=.5/this.zoom;c.strokeStyle='#d8c89930';c.stroke();
       }
-      if(t.knownCapital){c.textAlign='center';c.font='bold 21px Georgia';c.fillStyle=colors[t.knownCapital];c.fillText('♛',p.x,p.y);}
     }
     for(const report of s.lastSeenArmies||[]){const t=s.tiles[report.tile],p=t&&hexPixel(t);if(!p||!inView(p))continue;
       c.save();c.translate(p.x,p.y+20);c.scale(Math.max(1,.6/this.zoom),Math.max(1,.6/this.zoom));c.globalAlpha=Math.max(.3,.75-(s.turn-report.turn)*.025);c.fillStyle='#a3b2bd';c.font='10px system-ui';c.textAlign='center';c.fillText(`⚑ Last seen T${report.turn}`,0,0);c.restore();
@@ -474,6 +482,9 @@ export class WorldMap {
     // Show orders over buildings, but never bury a nameplate, unit or arrival badge.
     const orders=drawLandOrders(c,s,project,this,hexPixel);
     this.hits=[];
+    for(const t of uncharted)if(t.knownCapital){
+      capitalStandard(this,c,t,hexPixel(t),s.kingdoms.find(h=>h.id===t.knownCapital));
+    }
     // A river workshop can project into a neighbouring river hex. Allow
     // clicks on its roof, below every troop, fleet and order hit target.
     if(!this.selectionOnly&&!this.aiming)for(const d of this.shore?.fronts||[]){
@@ -497,11 +508,18 @@ export class WorldMap {
     }
     for(const t of visible.filter(t=>['city','town'].includes(t.building))){
       if(this.zoom<.65&&!t.capital)continue;const p=placements.get(t.id)||hexPixel(t),label=(t.name||'Town')+(s.controllers&&isHumanHouse(s,t.owner)?' · HUMAN':'');
-      if(this.atlas?.nameplate&&!t.knownCapital&&this.zoom>=1.02){
+      if(this.atlas?.nameplate&&!t.knownCapital&&(this.zoom>=1.02||t.capital)){
+        // On a phone's full map a nameplate could hide several neighboring
+        // capitals. Mark the site with its colors and retain the troop count.
+        if(this.zoom<.255){
+          capitalStandard(this,c,t,p,s.kingdoms.find(h=>h.id===t.owner),true);
+          continue;
+        }
         const d=this.shore?.docks?.get(t.id),town=t.building==='town';
         const off=town?16:t.road?26+Math.min(9,17/this.zoom):21;
         const x=d?.ready?d.label.x:p.x;
-        const y=d?.ready?d.label.y:p.y+off/this.pitch;
+        const y=this.zoom<1.02?p.y+Math.max(18/this.zoom,off)/this.pitch:
+          d?.ready?d.label.y:p.y+off/this.pitch;
         const hold=!town?s.armies.filter(a=>a.tile===t.id&&a.owner===t.owner&&spriteVisible(t)):[];
         const garrison=hold.reduce((n,a)=>n+sizeOf(a),0);
         if(garrison)inside.add(t.id);
@@ -619,15 +637,14 @@ export class WorldMap {
         c.font='bold 11px system-ui';c.fillStyle='#fff1d0';c.fillText(total,5,6);c.restore();
       });
     }
-    // Discovery badges remain readable when the scouts that found a region
-    // occupy its tile. Troop-count controls retain the final overlay priority.
-    for(const marker of premiumMapMarkers(s)){
-      const t=s.tiles[marker.tile],p=t&&hexPixel(t);if(!p||!inView(p)||this.zoom<.35)continue;
-      const x=p.x-16,y=p.y-17;
-      c.save();c.globalAlpha=marker.remembered ? .65 : 1;c.fillStyle='#192f36';c.strokeStyle='#f0ce79';c.lineWidth=1.4;
-      c.beginPath();c.moveTo(x,y-9);c.lineTo(x+8,y);c.lineTo(x,y+9);c.lineTo(x-8,y);c.closePath();c.fill();c.stroke();
-      c.fillStyle='#f8dfa0';c.textAlign='center';c.font='bold 10px Georgia';c.fillText('◆',x,y+3);c.restore();
-      this.hits.push({tile:marker.tile,left:x-9,right:x+9,top:y-10,bottom:y+10});
+    // Rest a surveyor's glass beside a discovered rich region. Leave the
+    // road, troop totals and the intended destination clear during orders.
+    if(!this.aiming&&!this.selectionOnly&&!this.previewOrder&&this.zoom>=.35){
+      for(const marker of premiumMapMarkers(s)){
+        const t=s.tiles[marker.tile],p=t&&(placements.get(t.id)||hexPixel(t));
+        if(!p||!inView(p))continue;
+        fieldMarker(this,c,{...marker,type:'survey'},null,t,p,0,network.verges);
+      }
     }
     if(s.fleets?.length||s.lastSeenFleets?.length)drawFleets(this,c,s,hexPixel,inView,colors,waterMotion);
     if(!this.selectionOnly&&!this.aiming&&!this.previewOrder&&this.zoom>=.95&&s.intelligence?.letters?.length)

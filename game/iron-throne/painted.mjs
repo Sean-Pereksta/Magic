@@ -141,7 +141,7 @@ export function sheetImage(name) {
 export function loadPaint(update) {
   const sheets={};
   // Only request regional keeps that the player can actually see.
-  for(const name of ['foundations','alpine','groves','oasis','maritime','haven','sideport','anchorage','northwharf','sunwharf','dawnwharf','quays','quayside','shipwrights','yards','cartways','causeways','ford']){
+  for(const name of ['foundations','alpine','groves','oasis','maritime','haven','sideport','anchorage','northwharf','sunwharf','dawnwharf','quays','quayside','shipwrights','yards','cartways','causeways','ford','mist']){
     let requested=false;
     Object.defineProperty(sheets,name,{get(){
       const image=sheetImage(name);

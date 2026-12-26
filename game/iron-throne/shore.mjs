@@ -253,9 +253,9 @@ export class Shore {
         this.waterPaint=new SeaPaint(this.field,this.art.surfaces,this.surface,c.canvas.width<980,this.art.tide||null);
       }
       this.waterPaint.draw(c,zoom,this.tiles,this.pixel,this.geography,!!this.perimeter);
-      const water=waterSurface(c,this.art);
+      const water=waterSurface(c,this.art,zoom);
       if(water){
-        c.globalAlpha=this.art.basin?.52:.4;c.fillStyle=water;c.fill(this.sea,'evenodd');
+        c.globalAlpha=zoom<.65?.64:this.art.basin?.52:.4;c.fillStyle=water;c.fill(this.sea,'evenodd');
         c.globalAlpha=1;
       }
       c.restore();

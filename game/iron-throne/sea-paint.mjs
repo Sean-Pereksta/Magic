@@ -37,10 +37,21 @@ export function pattern(c,tile,x,y){
 
 // Sample fine brushwork in the output canvas, independent of the coarser
 // depth grid. The river and sea share this world-space texture across mouths.
-const surfacesByImage=new WeakMap();
-export function waterSurface(c,sheets){
+const surfacesByImage=new WeakMap(),distantSeas=new WeakMap();
+export function waterSurface(c,sheets,zoom=1){
   const image=sheets?.basin||sheets?.tide;
   if(!image)return;
+  if(zoom<.65){
+    // At world scale tiny crests collapse into bright single-pixel noise.
+    // Reduce the painting once, keeping the broad swells and fading the chop.
+    if(!distantSeas.has(image)){
+      const source=seamlessTile(image),coarse=canvas(360,240),g=coarse.getContext('2d');
+      g.imageSmoothingQuality='high';
+      g.drawImage(source,0,0,coarse.width,coarse.height);
+      distantSeas.set(image,pattern(c,coarse,3.2,2.4));
+    }
+    return distantSeas.get(image);
+  }
   if(!surfacesByImage.has(image)){
     const calm=image===sheets.basin;
     surfacesByImage.set(image,pattern(c,seamlessTile(image),calm?.129:.121,calm?.098:.087));
@@ -96,7 +107,7 @@ export class SeaPaint {
     const res=zoom>4?4:zoom>1.5?2:1;
     // At world scale a single continuous texture avoids churning the LRU.
     const m=c.getTransform();
-    c.fillStyle=this.deep;
+    c.fillStyle=zoom<.65?'#0c383d':this.deep;
     c.fillRect(-m.e/m.a-1,-m.f/m.d-1,c.canvas.width/m.a+2,c.canvas.height/m.d+2);
     if(zoom<.65)return;
     const x1=Math.floor(-m.e/m.a/SIDE),y1=Math.floor(-m.f/m.d/SIDE);
