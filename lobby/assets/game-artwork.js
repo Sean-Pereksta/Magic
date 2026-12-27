@@ -1314,10 +1314,9 @@
       "modes": [
         "single"
       ],
-      "singleLabel": "Solo / Local 2P",
+      "singleLabel": "Play Solo",
       "badges": [
-        "Jay Johnson",
-        "1–2 local players"
+        "Jay Johnson"
       ],
       "featured": false,
       "tier": "playable",
