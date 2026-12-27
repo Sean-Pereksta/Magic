@@ -1301,6 +1301,31 @@
       "tile": "game-tiles/stonefall-v2.webp",
       "thumb": "game-thumbnails/stonefall-v2.webp",
       "hero": "game-heroes/stonefall-v2.webp"
+    },
+    "arcaneopen": {
+      "key": "arcaneopen",
+      "title": "Arcane Open",
+      "emoji": "⛳",
+      "imagePath": "/lobby/assets/game-tiles/arcane-open.webp",
+      "desc": "Shape shots with spell cards in Jay Johnson’s fantasy golf game.",
+      "route": "/game/arcane-open/index.html",
+      "category": "Sports",
+      "modes": [
+        "single"
+      ],
+      "singleLabel": "Solo / Local 2P",
+      "badges": [
+        "Jay Johnson",
+        "1–2 local players"
+      ],
+      "featured": false,
+      "tier": "playable",
+      "provenance": "reused-existing-artwork",
+      "sourceArtwork": "/game/arcane-open/work/art/art-39.webp",
+      "ready": true,
+      "tile": "game-tiles/arcane-open.webp",
+      "thumb": "game-thumbnails/arcane-open.webp",
+      "hero": "game-heroes/arcane-open.webp"
     }
   },
   "files": {
@@ -2240,6 +2265,24 @@
       "height": 720,
       "bytes": 281816,
       "sha256": "ccc381269e2c67fe5c5c547ed47bb4e392f9af9c7e02aa0cd6566b3003d5f285"
+    },
+    "game-tiles/arcane-open.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 78298,
+      "sha256": "9882c3cc6798339bb6810bfba5ef6163fb0b97488c0542662adf594082b43815"
+    },
+    "game-thumbnails/arcane-open.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 14750,
+      "sha256": "300f1d14afb8d704b90819da05bc21400a04a37eb0125b5609bd544e96815228"
+    },
+    "game-heroes/arcane-open.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 205044,
+      "sha256": "a1af4248be0cb3ade8a07cb25ce56ddfeaa47214be6fe1e3a8ecbf3f03a63c0c"
     }
   },
   "interfaceFiles": {
