@@ -5,13 +5,28 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Arcane Open</title>
   <link rel="preload" href="/lobby/assets/game-heroes/arcane-open.webp" as="image">
-  <link rel="stylesheet" href="./arcane-online/course.css?v=nine-1">
+  <link rel="stylesheet" href="./arcane-online/course.css?v=glade-1">
 </head>
 <body>
   <main id="rooms" hidden>
     <nav><a href="/lobby/lobby.html">‹ Game library</a><a href="./arcane-open.html">Main menu ›</a></nav>
     <header><span class="kicker">The</span><h1>Arcane Open</h1><span class="kicker">Online matches</span></header>
     <div class="folio">
+      <fieldset class="golfers">
+        <legend>Choose your golfer</legend>
+        <label><input type="radio" name="golfer" value="0" checked>
+          <svg viewBox="81 24 295 469" aria-hidden="true"><image href="./arcane-open/work/art/art-395.png" width="1586" height="992"/></svg>
+          <span>Dwarf<small>+15% distance</small></span>
+        </label>
+        <label><input type="radio" name="golfer" value="1">
+          <svg viewBox="411 8 360 486" aria-hidden="true"><image href="./arcane-open/work/art/art-395.png" width="1586" height="992"/></svg>
+          <span>Giant<small>−15% spread</small></span>
+        </label>
+        <label><input type="radio" name="golfer" value="2">
+          <svg viewBox="842 5 263 489" aria-hidden="true"><image href="./arcane-open/work/art/art-395.png" width="1586" height="992"/></svg>
+          <span>Wizard<small>+1 Focus on the tee</small></span>
+        </label>
+      </fieldset>
       <section class="setup">
         <h2>Briarwatch Nine</h2>
         <p>Swing together, then watch your opponent. Fewest strokes over nine holes wins.</p>
@@ -20,7 +35,7 @@
         <label for="course">Starting hole</label>
         <select id="course"></select>
         <button id="create" class="gold" disabled>Create lobby</button>
-        <p class="note">Two human golfers start with the same Classic deck, Dwarf and wind. Spend gold on your own cards in the 30-second shop between holes.</p>
+        <p class="note">Both golfers start with the Classic deck and the same wind. Explore the Glade for two minutes between holes, or walk onto the south bridge to ready up early.</p>
       </section>
       <section class="directory">
         <div class="row"><h2>Open lobbies</h2><span id="count">—</span></div>
@@ -44,7 +59,7 @@
   <div id="match" hidden>
     <div id="bar">
       <button id="leave">Leave</button>
-      <span id="a"></span><strong><span id="round"></span> · <span id="turn" role="status"></span></strong><span id="b"></span>
+      <span id="a"></span><strong><span id="round"></span> · <span id="turn" role="status"></span><span id="seconds" role="timer" hidden></span></strong><span id="b"></span>
       <button id="replay" disabled>Replay</button>
     </div>
     <iframe id="courseView" allow="fullscreen; gamepad" title="Arcane Open golf course"></iframe>
@@ -53,16 +68,6 @@
       <h2 id="action"></h2><p id="club"></p>
       <div id="plays"></div><p id="spellNames"></p>
     </aside>
-    <section id="shop" hidden>
-      <div class="stall">
-        <div class="row"><h2>Spell shop</h2><b id="purse"></b><strong id="seconds" role="timer"></strong></div>
-        <progress id="clock" max="30" aria-label="Shopping time remaining"></progress>
-        <p id="payout"></p>
-        <div id="stock"></div>
-        <div class="row"><div><b id="build"></b><p id="next"></p></div><button class="gold" id="ready">Ready</button></div>
-        <p id="receipt" role="status"></p>
-      </div>
-    </section>
     <div id="report" aria-live="polite"></div>
     <div id="result" class="center" hidden>
       <div class="paper">
@@ -90,6 +95,6 @@
     <h2>Leave the match?</h2><p>This concedes the entire nine to your opponent.</p>
     <form method="dialog" class="row"><button value="stay">Keep playing</button><button value="leave">Concede</button></form>
   </dialog>
-  <script type="module" src="./arcane-online/launch.mjs?v=nine-1"></script>
+  <script type="module" src="./arcane-online/launch.mjs?v=glade-1"></script>
 </body>
 </html>

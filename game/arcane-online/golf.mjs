@@ -34,6 +34,19 @@ function customizeDuel(insert) {
   insert('const spriteBook=', 'const localStorage = {getItem(){return null},setItem(){},removeItem(){}};\nconst spriteBook=');
   insert("btn(260,16,141,41,'Practice holes',()=>openMenu('atlas'),false,16,'Choose a different hole   •   P')",
     "btn(260,16,141,41,'Online duel',()=>parent.arcaneDuel.details(),false,16,'Match rules')");
+  // Keep the native stand hit boxes, route planner and keyboard / pad shortcuts.
+  insert("S.challenge?'Play rival':'Next hole',departMarket", "parent.arcaneDuel.isReady()?'Ready ✓':'Walk to Ready',departMarket");
+  insert("'Cross the bridge')", "'Ready up at the bridge')");
+  insert('E   •   Cross the bridge','E   •   Ready up');
+  insert('Y to leave','Y to ready up');
+  insert('Y leaves for the next hole.', 'Y walks to Ready.');
+  // The scorecard columns follow play order, even on a rotating start.
+  for(const marker of ['first+S.hole*unit,rowY,','first+S.hole*unit,rowY+h,',
+                       'fresh=settled&&S.hole===j','first+unit*(S.hole+.5)']){
+    insert(marker,marker.replace('S.hole','parent.arcaneDuel.hole'));
+  }
+  insert('Fewest strokes wins the next hole.', 'Beat your online opponent on the next hole.');
+  insert("'Go to the tee',()=>{leaveStall();departMarket()}", "'Walk to Ready',()=>{leaveStall();departMarket()}");
   insert('const assets=new Array(505)', ';('+attach.toString()+')(parent.arcaneDuel);\nconst assets=new Array(505)');
 }
 
@@ -42,7 +55,8 @@ function attach(link) {
   const bootGame=launch, prepare=startHole, strike=launchShot, record=commitStroke;
   const holeEnd=endHole, draw=drawSaveNotice, menu=openMenu, pad=pollPad;
   let replay=null, opponent=null, ready=false, sent=false, solved=null;
-  const allowed=()=>ready && link.canPlay() && !sent && !replay;
+  let glade=false;
+  const allowed=()=>ready&&!replay&&(glade?link.canShop():link.canPlay()&&!sent);
   const sample=(n,len)=>clamp(round(n),0,36**len-1).toString(36).padStart(len,'0');
   const xy=p=>sample(p.x*10+10000,3)+sample(p.y*10+10000,3);
   const decode=s=>({x:(parseInt(s.slice(0,3),36)-10000)/10,y:(parseInt(s.slice(3,6),36)-10000)/10,
@@ -51,12 +65,14 @@ function attach(link) {
   const details=s=>[clubs[s.club]+'  ·  '+s.power+'%',s.cards?s.cards.split(',').map(id=>spells[+id]?.[0]).filter(Boolean).join('  ·  '):'No spells',
     s.balls>1?'Ball '+s.ball+' of '+s.balls:'',s.lie+(s.penalty?'  +'+s.penalty:'')+(s.putts?'  ·  '+s.putts+' putt'+(s.putts===1?'':'s'):'')].filter(Boolean);
   function tee(){
-    ready=sent=false;
+    ready=sent=glade=false;
+    bazaar=passage=trade=counterView=null;
+    resetTree();resetWish();moveKeys.clear();buttons=[];
     solved=replay=opponent=null;
     if(link.saved)resumeTravel(link.saved);
-    else travelTo(link.course,()=>newGame(0,0,true,link.course,[0,1]),'',link.course-firstHole(courseId(link.course)),false);
+    else travelTo(link.course,()=>newGame(0,0,true,link.course,[link.hero,1]),'',link.course-firstHole(courseId(link.course)),false);
   }
-  // Reuse the player's own illustrated spell prints in the shop and spectator panel.
+  // Reuse the player's own illustrated spell prints in the spectator panel.
   const prints=new Map();
   function print(id){
     if(!prints.has(id)){
@@ -74,9 +90,15 @@ function attach(link) {
     // Seed before setupLie, which deals the first hand and computes wind.
     startHole=()=>{
       S.seed=link.seed;
-      const golfer=S.players[0];
-      golfer.gold=link.gold;
-      for(const id of link.deck)golfer.deck.push({id});
+      // setupLie resets the per-hole fields, deals from the upgraded deck
+      // and keeps the native equipment, ball wear, wagers and shop history.
+      if(link.carry){
+        const prior=link.carry.S;
+        const golfer=S.players[0]=clone(prior.players[0]);
+        if(golfer.sale?.wood?.paid&&!golfer.sale.wood.done)golfer.gold+=golfer.sale.wood.price;
+        golfer.campBet=prior.challenge?.rival;
+        golfer.visit=null;
+      }
       prepare();
     };
     // Separate shuffles from physics randomness. Card play alone changes each discard pile.
@@ -93,6 +115,86 @@ function attach(link) {
     showTitle=leavePractice=()=>link.leave();
     tryHole=visitTrials=()=>link.details();
   };
+  // The ninth physical tee may be followed by the first in a rotated nine.
+  nextTee=()=>({nine:courseId(link.next),hole:link.next-firstHole(courseId(link.next))});
+  finalStop=()=>link.hole===8;
+  const originalOrder=roundOrder;
+  roundOrder=nine=>nine===undefined&&S?.practice?
+    Array.from({length:9},(_,i)=>18+(link.first-18+i)%9):originalOrder(nine);
+  campGuest=()=>glade?S.campOrder?.[link.hole]:null;
+  function enterGlade(rivalScore){
+    if(glade)return;
+    glade=true;
+    screen='reward';buttons=[];returnStack=[];overview=false;journey=flight=null;
+    parts=[];undo=[];tipUntil=0;
+    if(!P.sale){
+      // Use a separate stream for the shops so shot choices cannot reroll stock.
+      S.seed=(link.seed^0xa43d9921)>>>0;
+      const roll=rng(S.seed);
+      S.campOrder=[];
+      S.campOrder[link.hole]=roll()<1/3?campRivals[floor(roll()*campRivals.length)]:null;
+      const guest=P.campBet;
+      if(guest){
+        if(P.strokes<rivalScore){
+          P.victories[guest]=(P.victories[guest]||0)+1;
+          if(!P.relics.includes(guest))P.relics.push(guest);
+        }else if(P.strokes===rivalScore)P.gold+=25;
+        P.bountyResult=[P.bountyResult,P.strokes<rivalScore?relicName(guest)+' won':
+          P.strokes===rivalScore?'Camp tie +25 gold':'Camp challenge lost'].filter(Boolean).join(' · ');
+        delete P.campBet;
+      }
+      P.offer=scoreOffer();
+      openStock();
+    }else{
+      stockForStop();
+      arriveMarket();
+      if(treePending())visit(5);
+    }
+    checkpoint();
+  }
+  // The marshal offers the normal three-card draft on demand. Because
+  // stock is already open, advanceFromCard returns to the same clearing.
+  const desk=marshal,info=standDetail;
+  standDetail=id=>id===0&&!P.offer?.done?'Choose a free card':info(id);
+  marshal=()=>{
+    if(P.offer.done)return desk();
+    screen='tally';scoreTime=clock;buttons=[];returnStack=[];
+  };
+  checkpoint=()=>{
+    if(glade&&link.canShop())link.saveGlade(JSON.stringify({S,screen:'',courseTime}));
+  };
+  // All exits (including the controller's Y shortcut) follow the painted
+  // path. Only reaching the bridge can commit a player's Ready flag.
+  const walk=marketMotion,paint=marketWalk;
+  const coach=coachCue;
+  coachCue=()=>{if(!glade)coach()};
+  atExit=()=>bazaar.y>=866&&abs(bazaar.x-743)<85;
+  departMarket=()=>{
+    if(!glade||!link.canShop()||P.marketTab>=0)return;
+    if(!atExit())return walkToMarket(743,887);
+    stopWalk();moveKeys.clear();checkpoint();link.markReady();
+  };
+  marketMotion=dt=>{
+    if(!link.canShop())return;
+    const before=atExit();
+    walk(dt);
+    if(!before&&atExit())departMarket();
+  };
+  marketWalk=()=>{
+    paint();
+    const v=gladeView(),x=v.x+743*v.r,y=v.y+890*v.r;
+    const done=link.isReady();
+    c.save();
+    const shine=reduceIdle.matches||done?0:sin(clock*4);
+    oval(x,y,78*v.r,20*v.r,'#092c25aa');
+    ring(x,y,(71+shine*4)*v.r,(16+shine)*v.r,done?'#8affca':'#ffe9a0','#45ffc445',3);
+    const top=y-59,label=x+(bazaar.y>810&&abs(bazaar.x-743)<110?-166:0);
+    gladePanel(label-73,top,146,40,true);
+    brassType(done?'Ready ✓':'READY',label,top+20,20,120,done?'#a5ffca':'#ffefa9');
+    c.restore();
+    zone(x-80,top,160,85,departMarket,'Walk here to ready up');
+    if(label!==x)zone(label-73,top,146,40,departMarket,'Ready up');
+  };
   openMenu=k=>{
     if(k==='menu')return link.leave();
     if(['atlas','trials','hall','new','golfer','circuit','tutorial'].includes(k))return link.details();
@@ -103,7 +205,7 @@ function attach(link) {
     if(!allowed()){e.preventDefault();e.stopImmediatePropagation()}
   },{capture:true,passive:false});
   launchShot=()=>{
-    if(!allowed())return;
+    if(glade||!allowed())return;
     strike();
     // Capture before finishFlight discards the arcs. Only commitStroke knows
     // the player's final Scramble choice, after terrain and drop decisions.
@@ -133,6 +235,7 @@ function attach(link) {
   };
   endHole=(holed,from)=>{
     holeEnd(holed,from);
+    window.arcaneBoot?.request([...gladeSheets,443+heroId()],false);
     // Suppress the solo "play again" menu. Both players see the shared scorecard.
     screen='';buttons=[];overview=false;
     if(holed){latest.end=xy(pin);latest.left=0}
@@ -206,11 +309,11 @@ function attach(link) {
     draw();
     if(!S?.practice||travel||titleOpen)return;
     if(!ready){
-      if(S.mode!==0||S.players.length!==1||S.challenge||S.trial||layoutIndex()!==link.course||
-        S.deckStyle!==0||P.deck.map(a=>a.id).join()!==starter.concat(link.deck).join())return link.error('Unexpected online round. Please reopen the lobby.');
+      if(S.mode!==0||S.players.length!==1||S.trial||heroId()!==link.hero||layoutIndex()!==link.course||
+        S.deckStyle!==0||!P.deck.every(a=>playablePrint(a.id)))return link.error('Unexpected online round. Please reopen the lobby.');
       ready=true;
       link.ready({
-        tee,print,
+        tee,print,enterGlade,playable:id=>Number.isInteger(id)&&playablePrint(id),
         snapshot(){
           return [P.club,round(P.effort*100),(P.fx.faces||[]).join(','),flight?'swing':screen==='pick'?'pick':'aim'].join('/');
         },
@@ -220,6 +323,7 @@ function attach(link) {
         mark(shot){opponent=shot?decode(shot.end):null}
       });
     }
+    if(glade)return;
     if(replay)return replayFrame();
     if(opponent&&!flight&&!journey&&!screen&&!overview){
       const v=screenPos(opponent);

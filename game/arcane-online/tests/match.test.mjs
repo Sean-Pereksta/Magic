@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {codePattern,makeCode,seat,joinRoom,nextShot,commitShot,result,openRoom,ttl,mayShoot,visibleShots,courseIndex,score,advance,deadline,choose,shopOpens,price} from '../match.mjs';
+import {codePattern,makeCode,seat,joinRoom,nextShot,commitShot,result,openRoom,ttl,mayShoot,visibleShots,courseIndex,score,advance,deadline,readyUp,shopOpens} from '../match.mjs';
 import {onlinePage,titlePage} from '../golf.mjs';
 
 const stamp={toMillis:()=>Date.now()};
@@ -55,26 +55,38 @@ test('simultaneous final putts re-read a rival score committed during the transa
   assert.equal(score(current.b),2);
   assert.equal(current.a.shots.length,1);
 });
-test('independent paid selections lock on Ready or 30 seconds after replay',()=>{
+test('each seat picks its own base golfer and carries that choice across tees',()=>{
+  for(const id of [0,1,2]){
+    const lobby=openRoom('alpha','Al',26,stamp,id);
+    const d={...lobby,...joinRoom(lobby,'beta','Bea',null,2-id)};
+    assert.equal(d.a.hero,id);assert.equal(d.b.hero,2-id);
+    const shop=play(play(d,'alpha',2,true),'beta',4,true);
+    const next=advance(shop,0,Date.now()+126000);
+    assert.equal(next.a.hero,id);assert.equal(next.b.hero,2-id);
+    assert.equal(courseIndex({...shop,...next}),18);
+  }
+  for(const invalid of [-1,3,1.5,'1',null]){
+    assert.throws(()=>openRoom('alpha','Al',26,stamp,invalid));
+    assert.throws(()=>joinRoom(host,'beta','Bea',null,invalid));
+  }
+});
+test('the full two-minute window follows the replay and ends early only on two Ready flags',()=>{
   const d=play(play(match,'alpha',2,true),'beta',4,true);
   d.shopAt={toMillis:()=>1000};
   const start=shopOpens(d),end=deadline(d);
-  assert.equal(end-start,30000);
-  const pick=(s,uid,id)=>({...s,...choose(s,uid,0,id,start)});
-  assert.throws(()=>choose(d,'alpha',0,12,start-1));
-  assert.throws(()=>choose(d,'beta',0,12,end));
-  assert.throws(()=>pick(d,'alpha',99));
-  const chosen=pick(pick(d,'alpha',12),'beta',16);
-  assert.deepEqual(pick(chosen,'alpha',12).a.cart,[]);
-  const ready=pick(chosen,'alpha',null);
-  assert.throws(()=>pick(ready,'alpha',10));
+  assert.equal(start,6000);assert.equal(end-start,120000);
+  assert.throws(()=>readyUp(d,'alpha',0,start-1));
+  assert.throws(()=>readyUp(d,'beta',0,end));
+  assert.throws(()=>readyUp(d,'spectator',0,start));
+  assert.throws(()=>readyUp(d,'alpha',1,start));
+  const ready={...d,...readyUp(d,'alpha',0,start)};
+  assert.throws(()=>readyUp(ready,'alpha',0,start));
   assert.equal(advance(ready,0,end-1),null);
-  const tee=advance(ready,0,end);
-  assert.deepEqual(tee.a.deck,[12]);
-  assert.deepEqual(tee.b.deck,[16]);
-  assert.equal(tee.a.gold,d.a.gold-price);
-  assert.equal(tee.b.gold,d.b.gold-price);
-  assert.deepEqual(advance(pick(ready,'beta',null),0,start),tee);
+  const tee=advance(d,0,end);
+  assert.equal(tee.a.ready,false);assert.equal(tee.b.ready,false);
+  assert.deepEqual(tee.a.scores,[2]);assert.deepEqual(tee.b.scores,[4]);
+  assert.deepEqual(advance({...ready,...readyUp(ready,'beta',0,start)},0,start),tee);
+  assert.equal(advance({...d,...tee},0,end),null);
 });
 test('each starting tee visits nine distinct holes, scores accumulate and no tenth tee exists',()=>{
   for(let first=18;first<27;first++){
@@ -85,7 +97,7 @@ test('each starting tee visits nine distinct holes, scores accumulate and no ten
       assert.equal(d.hole,i);
       assert.equal(d.phase,'active');
       d=play(play(d,'alpha',2,true),'beta',i===8?3:2,true);
-      if(i<8)d={...d,...advance(d,i,Date.now()+36000)};
+      if(i<8)d={...d,...advance(d,i,Date.now()+126000)};
     }
     assert.equal(order.size,9);
     assert.equal(d.phase,'done');

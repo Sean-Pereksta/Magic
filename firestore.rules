@@ -2,31 +2,37 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // A private nine-hole match after two human players join an open listing.
-    // Each player owns one shot log, scorecard, purse, deck and pending shop selection.
+    // Each seat owns its shots and Ready flag. Older cart matches can finish on the old clock.
     match /arcaneDuels/{code} {
       function aliasOK(n) {
         return n.matches('^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$');
       }
       function bounded(n,lo,hi) { return n is int && n>=lo && n<=hi; }
+      function baseGolfer(p) {
+        return bounded(p.hero,0,2) && p=={'hero':p.hero,'shots':[],'scores':[],'ready':false};
+      }
       function start(d) {
         return code.matches('^[A-Z2-9]{8}$') && d.keys().hasOnly(['host','hostName','guest','guestName','course','hole','seed','phase','shopAt','a','b','pa','pb','quit','created','listed'])
           && d.host==request.auth.uid && aliasOK(d.hostName) && d.guest=='' && d.guestName==''
           && d.hole==0 && d.phase=='open' && d.quit==-1 && d.shopAt==null && d.pa=='' && d.pb==''
           && bounded(d.course,18,26) && bounded(d.seed,0,4294967295)
-          && d.a=={'shots':[],'scores':[],'deck':[],'gold':75,'cart':[],'ready':false} && d.b==d.a
+          && (d.b==null ? baseGolfer(d.a) : d.b==d.a && d.a=={'shots':[],'scores':[],'deck':[],'gold':75,'cart':[],'ready':false})
           && d.created==request.time && d.listed==request.time;
       }
       function waiting(o,d,k) {
         return o.host==request.auth.uid
           ? k.hasOnly(['listed']) && d.listed==request.time
-          : k.hasOnly(['guest','guestName','phase','listed']) && d.guest==request.auth.uid && aliasOK(d.guestName)
+          : (o.b==null ? k.hasOnly(['guest','guestName','phase','listed','b']) && baseGolfer(d.b)
+             : k.hasOnly(['guest','guestName','phase','listed']))
+            && d.guest==request.auth.uid && aliasOK(d.guestName)
             && d.phase=='active' && !('listed' in d) && request.time<o.listed+duration.value(120,'s');
       }
       function validShot(s,n,prev,par) {
         let count=prev+1+s.penalty+s.putts;
         return s.keys().hasOnly(['seq','club','power','cards','trail','ball','balls','aim','end','left','penalty','putts','lie','total','done'])
           && s.seq==n+1 && bounded(s.club,0,2) && bounded(s.power,0,100)
-          && s.cards.matches('^((([1-9]|10|12|16|18|28),){0,39}([1-9]|10|12|16|18|28))?$')
+          // Build 102 starter, draft and tree prints. No retired cards or curses.
+          && s.cards.matches('^((([1-9]|10|1[2-46-9]|2[4-689]|3[25]|49|5[0-68-9]|6[02-4689]|7[0-2]|8[4-68]|9[01579]|10[13-69]|11[02-579]|12[013-5789]|13[0-9]|14[01]),){0,39}([1-9]|10|1[2-46-9]|2[4-689]|3[25]|49|5[0-68-9]|6[02-4689]|7[0-2]|8[4-68]|9[01579]|10[13-69]|11[02-579]|12[013-5789]|13[0-9]|14[01]))?$')
           && s.trail.matches('^[a-z0-9]{264}$') && s.aim.matches('^[a-z0-9]{6}$') && s.end.matches('^[a-z0-9]{6}$')
           && bounded(s.balls,1,10) && bounded(s.ball,1,s.balls) && bounded(s.left,0,2000)
           && bounded(s.penalty,0,2) && bounded(s.putts,0,3) && s.lie.matches('^[A-Za-z -]{1,22}$')
@@ -43,26 +49,30 @@ service cloud.firestore {
         let s=p.shots[n];
         let par=[4,4,4,3,5,3,5,4,5][(o.course+o.hole)%9];
         let both=s.done && r.scores.size()>o.hole;
-        return k.hasOnly([key,'phase','shopAt']) && p.diff(m).affectedKeys().hasOnly(['shots','gold','scores'])
+        return k.hasOnly([key,'phase','shopAt']) && p.diff(m).affectedKeys().hasOnly('cart' in m ? ['shots','gold','scores'] : ['shots','scores'])
           && canHit(o,m,r) && p.shots==m.shots.concat([s])
           && validShot(s,n,n==0 ? 0 : m.shots[n-1].total,par)
           && p.scores==(s.done ? m.scores.concat([s.total]) : m.scores)
-          && p.gold==m.gold+(s.done ? 20+(s.total<=par ? 5*(par+1-s.total) : 0) : 0)
+          && (!('cart' in m) || p.gold==m.gold+(s.done ? 20+(s.total<=par ? 5*(par+1-s.total) : 0) : 0))
           && d.phase==(both ? (o.hole==8 ? 'done' : 'shop') : 'active')
           && d.shopAt==(both ? request.time : null);
       }
       function shop(p,m) {
-        return !m.ready && p.diff(m).affectedKeys().hasOnly(['cart','ready']) && p.ready is bool
+        return !m.ready && (!('cart' in m)
+          ? p.diff(m).affectedKeys().hasOnly(['ready']) && p.ready==true
+          : p.diff(m).affectedKeys().hasOnly(['cart','ready']) && p.ready is bool
           && p.cart is list && p.cart.size()<=6 && p.cart.toSet().size()==p.cart.size()
-          && p.cart.hasOnly([12,10,3,16,18,28]) && p.cart.size()*25<=m.gold;
+          && p.cart.hasOnly([12,10,3,16,18,28]) && p.cart.size()*25<=m.gold);
       }
       function checkout(p,m) {
-        return p.diff(m).affectedKeys().hasOnly(['shots','cart','deck','gold','ready'])
+        return !('cart' in m)
+          ? p=={'hero':m.hero,'shots':[],'scores':m.scores,'ready':false}
+          : p.diff(m).affectedKeys().hasOnly(['shots','cart','deck','gold','ready'])
           && p.shots==[] && p.cart==[] && p.ready==false
           && p.deck==m.deck.concat(m.cart) && p.gold==m.gold-25*m.cart.size();
       }
       function between(o,d,k,key) {
-        let ends=o.shopAt+duration.value(35,'s');
+        let ends=o.shopAt+duration.value('cart' in o.a ? 35 : 125,'s');
         return d.phase=='shop'
           ? k.hasOnly([key]) && request.time>=o.shopAt+duration.value(5,'s') && request.time<ends && shop(d[key],o[key])
           : (o.a.ready && o.b.ready || request.time>=ends)
