@@ -116,7 +116,7 @@
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
         const z = zStart + 7 + i * 14, faceRoad = -side * Math.PI / 2;
-        const variation = .86 + ((index * 7 + i * 3 + (side + 1)) % 7) * .055;
+        const variation = .8 + ((index * 5 + i * 3 + (side + 1)) % 7) * .078;
         if (biome === 'city') {
           batch.add('props/city-building.glb', side * 27, 0, z, [1, variation, 1], faceRoad);
           if (i !== 1) batch.add('props/street-light.glb', side * 19.8, 0, z + 4, [1, 1, 1], side < 0 ? 0 : Math.PI);
@@ -192,6 +192,7 @@
   }
 
   function realmScenery(chunk, zStart, biome) {
+    if(biome==='reef') return; // Reef coral takes the place of harbor cranes and rain.
     biome = realmName(biome);
     const result = group(biome + ' realm scenery'), batch = new Batches(result);
     const index = Math.floor(zStart / dimensions().chunk);
@@ -438,4 +439,162 @@ function runnerRelief(canvas,kind) {
   map.flipY=true;map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;
   map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
   return map;
+}
+
+function addRunnerVerges(chunk,z,biome){
+  const colors={
+    forest:[0x286352,0x3c8660,0x63ac54,0x9ace57],sakura:[0x644666,0x9f5075,0xf5709c,0xffc6d8],
+    desert:[0xaa5838,0xd0844c,0xebaa6e,0xffcc83],snow:[0x617caa,0x88b5db,0xc9e6f8,0xffffff],
+    aurora:[0x153560,0x39559c,0x88c8ef,0xd4fff7],reef:[0x10355d,0x127485,0x28b59d,0x84f4d1],
+    dream:[0x392967,0x6741b8,0x9981ef,0xff9ae8],ruins:[0x515052,0x726957,0x7e8758,0xc6ad6b],
+    volcanic:[0x342136,0x513040,0x8a4547,0xff8748],solar:[0x592836,0xa24a37,0xe57636,0xffbc62],
+    crystal:[0x18295d,0x245386,0x5098c4,0x9defff],harbor:[0x193e59,0x28677e,0x44929e,0x74b4b5],
+    carnival:[0x2b1c41,0x473660,0x84497b,0xdf7793],clockwork:[0x45352d,0x81522b,0xbb813c,0xf4cc86]
+  }[biome];
+  if(!colors) return;
+  const random=landscapeRandom(z), forms=[], t=new THREE.Object3D();
+  function form(x,y,d,w,h,l,tint,lean=0){
+    t.position.set(x,y,d);t.rotation.set(0,random()*.6,lean);
+    t.scale.set(w,h,l);t.updateMatrix();
+    forms.push([t.matrix.clone(),new THREE.Color(tint)]);
+  }
+  const grove=biome==='sakura'||biome==='forest'||biome==='dream';
+  for(const side of [-1,1]){
+    // Overlap the terrain rim with low foothills and a distant, higher ridge.
+    for(let i=0;i<4;i++){
+      form(side*(48+random()*9),-4,i*12,20,13+random()*15,15,colors[i%2]);
+      form(side*(36+random()*4),-2,i*12+4,9,4+random()*6,11,colors[1]);
+    }
+    if(grove){
+      for(let j=0;j<3;j++){
+        const x=side*(24.5+random()*4), d=4+j*14+random()*5, height=6+random()*4;
+        const bark=biome==='sakura'?0x512c40:0x574430;
+        form(x,height*.43,d,.68,height*.63,.69,bark,side*.08);
+        for(const fork of [-1,1]){
+          form(x+fork*1.25,height*.78,d,.38,3,.42,bark,-fork*.62);
+          for(let k=0;k<5;k++){
+            const u=k*2.4+j, off=2.1*fork+Math.cos(u)*1.6;
+            const shade=biome==='sakura'?[0xcc4069,0xfe7fa6,0xffafc3,0xffdee6][Math.min(3,k)]:
+              colors[k===0?1:k===4?3:2];
+            form(x+off,height+.6*k-1,d+Math.sin(u)*2,2.3+random(),1.6+random()*.55,2.6,shade,fork*.13);
+          }
+        }
+        if(biome==='sakura'){
+          // Hanging sprays along the ends of the branches.
+          for(let k=0;k<12;k++){
+            const a=k*2.4;
+            form(x+Math.cos(a)*4,height-1.4-random(),d+Math.sin(a)*2.8,.65,1.2,.65,k%2?0xffabc7:0xf86b98);
+          }
+        }
+      }
+      for(let k=0;k<24;k++){
+        const d=random()*42,x=side*(21+random()*3.5),r=.45+random()*1.2;
+        form(x,.23,d,r,r*.67,r,biome==='sakura'?0x436956:colors[1+k%2]);
+        if(k%2===0) form(x-side*.3,r*.81,d,.32,.22,.3,biome==='sakura'?0xffbfd4:0xffdc61);
+      }
+    }
+    if(biome==='reef'){
+      for(let j=0;j<6;j++){
+        const d=j*7+random()*3, x=side*(23+random()*5), height=3+random()*6;
+        const tint=[0xff6f7f,0xff9c53,0x43dcbe,0xbf82ff][j%4];
+        form(x,height*.42,d,.74,height*.63,.74,tint);
+        for(let k=-2;k<=2;k++){
+          form(x+k*.96,height*.85,d+k*.35,.58,height*.49,.57,tint,-k*.32);
+          form(x+k*1.43,height*(1.28-.065*Math.abs(k)),d+k*.35,.69,.82,.69,0xffdba9);
+        }
+        for(let i=0;i<5;i++) form(x+Math.sin(i)*2,.45,d+Math.cos(i),1.3,.52,1.25,colors[i%3]);
+      }
+    }
+  }
+  const geo=new THREE.IcosahedronGeometry(1,isMobileDevice?0:1);
+  const pos=geo.getAttribute('position'), rgb=[];
+  for(let i=0;i<pos.count;i++){
+    const shade=.82+.18*pos.getY(i);
+    rgb.push(shade,shade,shade);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  const batch=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({vertexColors:true}),forms.length);
+  forms.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color);});
+  batch.position.z=z;batch.receiveShadow=true;chunk.add(batch);
+}
+
+// The skyline is a single instanced draw. Each segment has a slightly different
+// height, setback and light color, using the same small illuminated window atlas.
+let runnerWindows;
+function addRunnerSkyline(chunk,z,biome){
+  if(!['city','rooftops','industrial','construction','neon'].includes(biome)) return;
+  if(!runnerWindows){
+    const canvas=document.createElement('canvas');canvas.width=128;canvas.height=384;
+    const ctx=canvas.getContext('2d'), random=landscapeRandom(791);
+    ctx.fillStyle='#111d3e';ctx.fillRect(0,0,128,384);
+    for(let y=5;y<380;y+=12) for(let x=4;x<126;x+=10){
+      const on=random();
+      ctx.fillStyle=on>.91?'#ffdc9f':on>.72?'#96dcff':on>.54?'#3e6294':'#213452';
+      ctx.fillRect(x,y,7,6);
+      ctx.fillStyle='#172343';ctx.fillRect(x+3,y,1,6);
+    }
+    ctx.fillStyle='#aaffff';ctx.fillRect(0,0,128,2);
+    runnerWindows=new THREE.CanvasTexture(canvas);runnerWindows.colorSpace=THREE.SRGBColorSpace;
+  }
+  const random=landscapeRandom(z+52), obj=new THREE.Object3D();
+  const city=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({map:runnerWindows}),12);
+  let i=0;
+  for(const side of [-1,1]) for(let j=0;j<6;j++){
+    const h=14+random()*31;
+    obj.scale.set(8+random()*5,h,8+random()*4);
+    obj.position.set(side*(36+(j%2)*10),h*.5-2,j*7);
+    obj.updateMatrix();city.setMatrixAt(i,obj.matrix);
+    city.setColorAt(i++,new THREE.Color([0xb5c4ff,0xffbbcf,0xadefff,0xbca5ff][j%4]));
+  }
+  city.position.z=z;chunk.add(city);
+}
+
+// One animated point cloud per visible section. Petals tumble, bubbles rise,
+// and embers drift. The shader uses the simulation clock so pausing freezes it.
+function addRunnerDrift(chunk,z,biome,accent){
+  const random=landscapeRandom(z+332);
+  const petals=biome==='sakura', bubbles=biome==='reef', snow=['aurora','snow'].includes(biome);
+  const rising=bubbles||['volcanic','solar','dream'].includes(biome);
+  const count=(petals||snow||bubbles?116:44)/(isMobileDevice?2:1);
+  const coords=[];
+  for(let i=0;i<count;i++) coords.push(random()*44-22,random()*15,random()*42);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{
+      time:{value:0}, speed:{value:rising?1.65:petals||snow?-1.35:.21},
+      size:{value:petals||bubbles?225:snow?105:76}, kind:{value:petals?1:bubbles?2:0},
+      tint:{value:new THREE.Color(petals?0xffbbd4:bubbles?0x7afaff:snow?0xe4f8ff:biome==='forest'?0xffe668:accent)}
+    },
+    vertexShader:`uniform float time,speed,size;
+      varying float spin,opacity;
+      void main(){
+        vec3 p=position;
+        spin=position.x*17.+time*1.4;
+        p.y=mod(p.y+speed*time,15.);
+        p.x+=sin(spin*.6)*1.75;
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        opacity=smoothstep(0.,1.,p.y)*(1.-smoothstep(13.,15.,p.y))*(1.-smoothstep(48.,96.,-v.z));
+        gl_Position=projectionMatrix*v;
+        gl_PointSize=clamp(size*(.8+.2*cos(spin))/max(1.,-v.z),1.,15.);
+      }`,
+    fragmentShader:`uniform vec3 tint; uniform float kind;
+      varying float spin,opacity;
+      void main(){
+        vec2 q=gl_PointCoord*2.-1.;
+        float r=length(q);
+        float a=1.-smoothstep(.1,1.,r);
+        if(kind==1.){
+          q=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*q;
+          a=1.-smoothstep(.68,.96,length(q*vec2(1.,1.65+.55*sin(spin))));
+        }else if(kind==2.){
+          a=.84*(1.-smoothstep(.03,.2,abs(r-.77)))+.82*(1.-smoothstep(.1,.32,length(q+vec2(.28,.35))));
+        }
+        gl_FragColor=vec4(tint,opacity*a*.92);
+        #include <colorspace_fragment>
+      }`
+  });
+  const motes=new THREE.Points(geo,material);motes.position.z=z;
+  chunk.add(motes);chunk.userData.motes=motes;
 }

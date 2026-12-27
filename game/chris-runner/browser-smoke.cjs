@@ -40,6 +40,24 @@ const server = http.createServer((req, res) => {
       });
       await page.goto(`http://127.0.0.1:${server.address().port}/game/chrisrunner.html`, {waitUntil: 'load'});
       await page.waitForFunction(()=>window.RunnerGraphics?.ready && document.getElementById('runnerLoadOverlay').hidden,{timeout:90000});
+      // The shared runner asset must keep its hair for other characters.
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const looks = await page.evaluate(() => {
+        function inspect(key) {
+          selectCharacter(key);
+          renderCharacterPreview();
+          let hair = 0;
+          characterPreviewModel.traverseVisible(mesh=>{if(mesh.material?.name==='hair') hair++;});
+          return {hair,width:characterPreviewModel.scale.x,depth:characterPreviewModel.scale.z};
+        }
+        const original=inspect('dawit'), bald=inspect('severing');
+        return {original,bald};
+      });
+      assert.ok(looks.original.hair>0 && looks.bald.hair===0);
+      assert.ok(looks.bald.width>1 && looks.bald.depth>1);
+      if(output && !mobile) await page.locator('#characterPreviewWrap').screenshot({path:path.join(output,'Severing-portrait.png')});
+      await page.evaluate(()=>selectCharacter('chris'));
+      await page.emulateMedia({reducedMotion:'no-preference'});
       await page.evaluate(() => {startGame(2); gameStarted = false;});
       assert.equal(await page.evaluate(() => players.length), 2);
       for (const realm of process.env.RUNNER_TEST_REALMS ? process.env.RUNNER_TEST_REALMS.split(',') : process.env.RUNNER_TEST_ROOT ? ['forest', 'dream'] : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork','aurora','reef','solar','sakura']) {
@@ -124,6 +142,21 @@ const server = http.createServer((req, res) => {
           assert.ok(state.width>=110 && state.height>=110 && state.fits,JSON.stringify(state));
         }
         if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+key+'.png')});
+        if(key==='severing'){
+          const returned=await page.evaluate(()=>{
+            updateTempEffects(.3);
+            animateRunner(player,.016,false,false);
+            renderer.render(scene,camera);
+            let scalp=false,hair=false;
+            player.rig.traverseVisible(node=>{
+              if(node.name==='head_skin') scalp=true;
+              if(node.material?.name==='hair') hair=true;
+            });
+            return {scalp,hair};
+          });
+          assert.deepEqual(returned,{scalp:true,hair:false});
+          if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+'rematerialized.png')});
+        }
       }
       // Exercise real key events, live animation, resize, and eight abilities.
       for (const key of ['chris', 'dawit', 'jay', 'anthony', 'kevon','tyler','justin','severing']) {

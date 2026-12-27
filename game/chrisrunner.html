@@ -944,7 +944,7 @@ const CHARACTER_PROFILES = {
 Object.assign(CHARACTER_PROFILES, {
   tyler: {...CHARACTER_PROFILES.dawit, id:'tyler', name:'Tyler', skin:0xffd6b4, modelScale:[.64,1.07,.8], trait:'Recruit a human chaser with Love'},
   justin: {...CHARACTER_PROFILES.chris, id:'justin', name:'Justin', skin:0xffcaa5, beard:false, modelScale:[.93,.82,.93], trait:'Scoot along the open route'},
-  severing: {...CHARACTER_PROFILES.jay, id:'severing', name:'Severing', modelScale:[.96,1,.96], trait:'Blink in the direction you face'},
+  severing: {...CHARACTER_PROFILES.jay, id:'severing', name:'Severing', bald:true, modelScale:[1.10,1,1.09], trait:'Blink in the direction you face'},
   anthony: { ...CHARACTER_PROFILES.chris, id:"anthony", name:"Anthony", skin:0xb67c53, beard:false, modelScale:[.9,1.02,.9], roundness:.9, forwardSpeed:1.04, sprintSpeed:1.04, lateralSpeed:1.35, energyRegenMultiplier:1, trait:"Parkour · 50 energy. Agile terrain traversal; costly special ability." },
   kevon: { ...CHARACTER_PROFILES.jay, id:"kevon", name:"Kevon", skin:0x42281f, hair:0x101014, afro:true, modelScale:[1.28,1.12,1.22], roundness:1.4, forwardSpeed:.78, sprintSpeed:.8, lateralSpeed:.9, trait:"Smash · 25 energy. Break amber barriers; slowest runner." }
 });
@@ -1016,10 +1016,10 @@ const POLICE_AIM_TIME = 2.4;
 const POLICE_BULLET_SPEED = 72;
 
 const BIOMES = {
-  forest: { groundColor: 0x2f7d32, roadColor: 0x303841, shoulderColor: 0x6b5a3c, skyColor: 0xbfdcff, fogColor: 0xdcecff, hemiSky: 0xeaf6ff, hemiGround: 0x6d8d55, sunColor: 0xfff4d6, sunIntensity: 2.05, treeType: "forest", rockType: "forest", grassType: "forest", enemyTypeModifier: "normal", decorationDensity: 1 },
+  forest: { groundColor: 0x2f7d32, roadColor: 0x303841, shoulderColor: 0x6b5a3c, skyColor: 0x449de4, fogColor: 0xbce8ee, hemiSky: 0xeaf6ff, hemiGround: 0x6d8d55, sunColor: 0xfff4d6, sunIntensity: 2.05, treeType: "forest", rockType: "forest", grassType: "forest", enemyTypeModifier: "normal", decorationDensity: 1 },
   snow: { groundColor: 0xddeeff, roadColor: 0x69788a, shoulderColor: 0xeaf4ff, skyColor: 0xa8c8e8, fogColor: 0xddeeff, hemiSky: 0xf7fbff, hemiGround: 0x9ab0c2, sunColor: 0xddeeff, sunIntensity: 1.65, treeType: "pine", rockType: "snow", grassType: "snow", enemyTypeModifier: "normal", decorationDensity: 0.85 },
   desert: { groundColor: 0xd9b46f, roadColor: 0x7a6957, shoulderColor: 0xc99352, skyColor: 0xf4b66f, fogColor: 0xf1d1a0, hemiSky: 0xffdfb3, hemiGround: 0xb9793f, sunColor: 0xffd39a, sunIntensity: 2.35, treeType: "palm", rockType: "desert", grassType: "desert", enemyTypeModifier: "desertStalker", decorationDensity: 0.7 },
-  city: { groundColor: 0x313946, roadColor: 0x151a22, shoulderColor: 0x596170, skyColor: 0x7183a6, fogColor: 0xa9b7cf, hemiSky: 0xbfd7ff, hemiGround: 0x38445a, sunColor: 0xdbeafe, sunIntensity: 1.45, treeType: "city", rockType: "city", grassType: "city", enemyTypeModifier: "police", decorationDensity: 0.9 },
+  city: { groundColor: 0x313946, roadColor: 0x151a22, shoulderColor: 0x596170, skyColor: 0x111944, fogColor: 0x675a9b, hemiSky: 0xbfd7ff, hemiGround: 0x38445a, sunColor: 0xdbeafe, sunIntensity: 1.45, treeType: "city", rockType: "city", grassType: "city", enemyTypeModifier: "police", decorationDensity: 0.9 },
   dream: { groundColor: 0x24164f, roadColor: 0x17112d, shoulderColor: 0x5b3c91, skyColor: 0x100824, fogColor: 0x2d1a55, hemiSky: 0x8b7cff, hemiGround: 0x27143f, sunColor: 0xe9d5ff, sunIntensity: 0.85, treeType: "dream", rockType: "dream", grassType: "dream", enemyTypeModifier: "spirit", decorationDensity: 1.15 }
 };
 
@@ -1388,11 +1388,11 @@ function init() {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = detectMobileDevice() ? 512 : 1024;
   sunLight.shadow.mapSize.height = detectMobileDevice() ? 512 : 1024;
-  sunLight.shadow.camera.left = -90;
-  sunLight.shadow.camera.right = 90;
-  sunLight.shadow.camera.top = 90;
-  sunLight.shadow.camera.bottom = -90;
-  scene.add(sunLight);
+  Object.assign(sunLight.shadow.camera,{left:-54,right:54,top:54,bottom:-54,far:160});
+  sunLight.shadow.camera.updateProjectionMatrix();
+  sunLight.shadow.normalBias=.045;
+  sunLight.shadow.bias=-.00022;
+  scene.add(sunLight,sunLight.target);
 
   createStarryBackground();
 
@@ -1462,38 +1462,7 @@ function createStarryBackground() {
   const starGroup = new THREE.Group();
   starGroup.name = "starryBackground";
 
-  const starMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const goldStarMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
-  const blueStarMat = new THREE.MeshBasicMaterial({ color: 0xd9ecff });
-
-  for (let i = 0; i < 190; i++) {
-    const size = rand(0.035, 0.13);
-
-    const matRoll = Math.random();
-    let mat = starMat;
-    if (matRoll > 0.86) mat = goldStarMat;
-    if (matRoll < 0.12) mat = blueStarMat;
-
-    const star = new THREE.Mesh(
-      new THREE.SphereGeometry(size, 6, 6),
-      mat
-    );
-
-    star.position.set(
-      rand(-105, 105),
-      rand(26, 88),
-      rand(20, 245)
-    );
-
-    star.userData = {
-      baseScale: rand(0.85, 1.55),
-      twinkleSpeed: rand(0.7, 2.2),
-      phase: gameRandom() * Math.PI * 2
-    };
-
-    starGroup.add(star);
-  }
-
+  // The horizon atlas already supplies the star field. Keep the guiding star.
   const brightStar = new THREE.Group();
   brightStar.name = "brightGuidingStar";
 
@@ -1567,30 +1536,12 @@ function createStarryBackground() {
 
 function updateStarryBackground(dt) {
   const starGroup = scene.getObjectByName("starryBackground");
-  if (!starGroup) return;
-
+  if (!starGroup?.visible) return;
   starGroup.position.z = player.rig.position.z - 18;
-
-  for (const obj of starGroup.children) {
-    if (obj.name === "brightGuidingStar") {
-      obj.userData.phase += dt;
-
-      const pulse = 1 + Math.sin(obj.userData.phase * 2.8) * 0.09;
-      obj.scale.setScalar(pulse);
-      obj.rotation.z += dt * 0.11;
-      continue;
-    }
-
-    if (!obj.userData || obj.userData.baseScale === undefined) continue;
-
-    if (frameCount % 2 === 0) {
-      const twinkle =
-        obj.userData.baseScale +
-        Math.sin(performance.now() * 0.001 * obj.userData.twinkleSpeed + obj.userData.phase) * 0.25;
-
-      obj.scale.setScalar(Math.max(0.45, twinkle));
-    }
-  }
+  const guide = starGroup.children[0];
+  guide.userData.phase += dt;
+  guide.scale.setScalar(1 + Math.sin(guide.userData.phase * 2.8) * .09);
+  guide.rotation.z += dt * .11;
 }
 
 function updateEnvironmentSky(dt) {
@@ -1600,6 +1551,7 @@ function updateEnvironmentSky(dt) {
   const cfg = getBiomeConfig(biome);
   currentSkyBiome = biome;
   const blend = 1 - Math.pow(0.018, dt);
+  updatePrismSky(biome,blend);
 
   if (scene.background && scene.background.isColor) scene.background.lerp(new THREE.Color(cfg.skyColor), blend);
   if (scene.fog && scene.fog.color) {
@@ -1613,6 +1565,10 @@ function updateEnvironmentSky(dt) {
     hemiLight.intensity += ((biome === "dream" ? 1.05 : 1.45) - hemiLight.intensity) * blend;
   }
   if (sunLight) {
+    // Keep the shadow frustum on the section being played, even miles from spawn.
+    const shadowZ=anchor.rig.position.z+24;
+    sunLight.target.position.z=shadowZ;
+    sunLight.position.z=shadowZ-30;
     sunLight.color.lerp(new THREE.Color(cfg.sunColor), blend);
     sunLight.intensity += (cfg.sunIntensity - sunLight.intensity) * blend;
   }
@@ -1687,12 +1643,14 @@ function buildCharacterModel(profile, jerseyColor = 0x1d4ed8) {
   rig.add(head);
   parts.head = head;
 
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.6, 18, 8), hairMat);
-  hair.position.set(0, 4.82, -0.03);
-  hair.scale.set(profile.headScale[0], 0.38, profile.headScale[2] * 0.94);
-  if (profile.afro) { hair.scale.set(1.35, 1.05, 1.25); hair.position.y = 5.05; }
-  hair.castShadow = true;
-  rig.add(hair);
+  if (!profile.bald) {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.6, 18, 8), hairMat);
+    hair.position.set(0, 4.82, -0.03);
+    hair.scale.set(profile.headScale[0], 0.38, profile.headScale[2] * 0.94);
+    if (profile.afro) { hair.scale.set(1.35, 1.05, 1.25); hair.position.y = 5.05; }
+    hair.castShadow = true;
+    rig.add(hair);
+  }
 
   if (profile.beard) {
     const beard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.08), hairMat);
@@ -2041,27 +1999,32 @@ function createDreamHazard(chunk, zStart) {
   const countdownRing = new THREE.Mesh(new THREE.RingGeometry(radius*.19,radius*.3,36),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide})); countdownRing.rotation.x=-Math.PI/2; countdownRing.position.y=.115; group.add(countdownRing);
   const core = new THREE.Mesh(new THREE.CylinderGeometry(radius*.73,radius*.73,.11,36),new THREE.MeshStandardMaterial({color:0x3b0a64,emissive:0xec4899,emissiveIntensity:.25,transparent:true,opacity:.34,roughness:.22})); core.position.y=.055; core.receiveShadow=true; group.add(core);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(radius*.12,radius*.86,7.5,28,1,true),new THREE.MeshBasicMaterial({color:0xf0abfc,transparent:true,opacity:.08,depthWrite:false,side:THREE.DoubleSide})); beam.position.y=3.75; group.add(beam);
-  const crackGroup = new THREE.Group();
-  for (let i=0;i<10;i++) {
-    const crack = new THREE.Mesh(new THREE.BoxGeometry(.075,.03,radius*1.45),new THREE.MeshBasicMaterial({color:i%2?0x67e8f9:0xf472b6,transparent:true,opacity:.65,depthWrite:false}));
-    crack.position.y=.11;
-    crack.rotation.y=i*Math.PI/5;
-    crackGroup.add(crack);
+  // Five diameters are sufficient for ten spokes. The old second set
+  // overlapped the first exactly, causing flicker and extra transparent draws.
+  const crackGroup = new THREE.InstancedMesh(new THREE.BoxGeometry(.075,.03,radius*1.45),
+    new THREE.MeshBasicMaterial({transparent:true,opacity:.65,depthWrite:false}),5);
+  const warningOrbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.12,8,7),
+    new THREE.MeshBasicMaterial({transparent:true,opacity:.75,depthWrite:false}),12);
+  const transform = new THREE.Matrix4();
+  for(let i=0;i<5;i++){
+    crackGroup.setMatrixAt(i,transform.makeRotationY(i*Math.PI/5).setPosition(0,.12,0));
+    crackGroup.setColorAt(i,new THREE.Color(i%2?0x67e8f9:0xf472b6));
   }
-  group.add(crackGroup);
-  const warningOrbs=[];
-  for (let i=0;i<12;i++) {
-    const orb=new THREE.Mesh(new THREE.SphereGeometry(.12,8,7),new THREE.MeshBasicMaterial({color:i%2?0x67e8f9:0xf9a8d4,transparent:true,opacity:.75,depthWrite:false}));
+  for(let i=0;i<12;i++){
     const angle=i*Math.PI/6;
-    orb.position.set(Math.cos(angle)*radius*.88,.25,Math.sin(angle)*radius*.88);
-    group.add(orb); warningOrbs.push(orb);
+    warningOrbs.setMatrixAt(i,transform.makeTranslation(Math.cos(angle)*radius*.88,.25,Math.sin(angle)*radius*.88));
+    warningOrbs.setColorAt(i,new THREE.Color(i%2?0x67e8f9:0xf9a8d4));
   }
+  warningOrbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  warningOrbs.boundingSphere=new THREE.Sphere(new THREE.Vector3(),radius+1);
+  group.add(crackGroup,warningOrbs);
+  beam.material.forceSinglePass=true;
   const burstSpikes=[];
   for (let i=0;i<9;i++) {
     const spike=new THREE.Mesh(new THREE.ConeGeometry(.18,rand(2.3,4.8),8),new THREE.MeshStandardMaterial({color:0xffd1e8,emissive:0xff174f,emissiveIntensity:2.2,transparent:true,opacity:0}));
     const angle=i*Math.PI*2/9;
     spike.position.set(Math.cos(angle)*radius*.55,1.2,Math.sin(angle)*radius*.55);
-    group.add(spike); burstSpikes.push(spike);
+    spike.visible=false; group.add(spike); burstSpikes.push(spike);
   }
   const light = new THREE.PointLight(0xec4899,0,18,2); light.position.y=2.6; group.add(light);
   group.position.copy(safePosition);
@@ -2078,6 +2041,8 @@ function updateDreamHazards(dt) {
   let nearestNotice = null;
   for (const h of dreamHazards) {
     if (!h.group.parent) continue;
+    const live=h.phase!=='cooldown';
+    h.crackGroup.visible=h.warningOrbs.visible=h.beam.visible=live;
     h.timer -= dt;
     h.innerRing.rotation.z += dt * 1.25;
     h.countdownRing.rotation.z -= dt * 2.2;
@@ -2101,8 +2066,11 @@ function updateDreamHazards(dt) {
       h.beam.material.opacity=.07+progress*.25+pulse*.06;
       h.beam.scale.set(1+progress*.25,1,1+progress*.25);
       h.light.intensity=.25+progress*2.35+pulse*.25;
-      h.crackGroup.children.forEach((crack,i)=>{ crack.material.opacity=.3+progress*.55+(i%2?pulse*.12:0); });
-      h.warningOrbs.forEach((orb,i)=>{ orb.position.y=.28+Math.sin(performance.now()*.004+i)*(.18+progress*.32); orb.material.opacity=.55+progress*.35; });
+      h.crackGroup.material.opacity=.3+progress*.55+pulse*.06;
+      h.warningOrbs.material.opacity=.55+progress*.35;
+      const now=performance.now()*.004;
+      for(let i=0;i<12;i++) h.warningOrbs.instanceMatrix.array[16*i+13]=.28+Math.sin(now+i)*(.18+progress*.32);
+      h.warningOrbs.instanceMatrix.needsUpdate=true;
       for (const p of getActiveRunners()) {
         const d=flatDistance(p.rig.position,h.group.position);
         if (d<h.radius+1.55) h.threatenedPlayers.add(p.id);
@@ -2124,7 +2092,7 @@ function updateDreamHazards(dt) {
       h.beam.scale.set(expansion,1+(1-life)*.35,expansion);
       h.group.scale.setScalar(expansion);
       h.light.intensity=5.6*life+1.4;
-      h.burstSpikes.forEach((spike,i)=>{ spike.material.opacity=.9*life; spike.scale.y=.7+(1-life)*.75; spike.rotation.y+=dt*(i%2?2.4:-2.4); });
+      h.burstSpikes.forEach((spike,i)=>{ spike.visible=true; spike.material.opacity=.9*life; spike.scale.y=.7+(1-life)*.75; spike.rotation.y+=dt*(i%2?2.4:-2.4); });
       for (const p of getActiveRunners()) {
         const d=flatDistance(p.rig.position,h.group.position);
         if (d<26 && (!nearestNotice || d<nearestNotice.distance)) nearestNotice={hazard:h,distance:d,active:true};
@@ -2145,7 +2113,7 @@ function updateDreamHazards(dt) {
         }
         h.phase="cooldown"; h.timer=h.cooldown; h.group.scale.setScalar(1);
         h.core.material.opacity=.1; h.core.material.emissiveIntensity=0; h.beam.material.opacity=0;
-        h.light.intensity=0; h.burstSpikes.forEach(spike=>spike.material.opacity=0);
+        h.light.intensity=0; h.burstSpikes.forEach(spike=>spike.visible=false);
         h.threatenedPlayers.clear(); h.escapeCandidates.clear();
       }
     } else {
@@ -2287,18 +2255,8 @@ function addReadableObstacleTreatment(obstacle, biome, options = {}) {
     );
     beacon.position.y = 2.75;
     beacon.userData.isReadabilityEffect = true;
+    beacon.material.forceSinglePass=true;
     obstacle.add(beacon);
-
-    for (let i = 0; i < 6; i++) {
-      const root = new THREE.Mesh(
-        new THREE.BoxGeometry(.09, .035, Math.max(1.2, rz * 1.45)),
-        new THREE.MeshBasicMaterial({ color:i % 2 ? colors.base : colors.glow, transparent:true, opacity:.72, depthWrite:false })
-      );
-      root.position.y = .09;
-      root.rotation.y = i * Math.PI / 3;
-      root.userData.isReadabilityEffect = true;
-      obstacle.add(root);
-    }
   }
 
   obstacle.userData.readabilityTreatmentAdded = true;
@@ -2978,43 +2936,7 @@ function addGrassPatches(chunk, zStart, biome) {
   base.receiveShadow = true;
   patch.add(base);
 
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: biome === "snow" ? 0xe8f6ff : biome === "desert" ? 0x9ab06a : 0x22c55e,
-    roughness: 0.9,
-    transparent: true,
-    opacity: 0.92
-  });
-
-  const darkBladeMat = new THREE.MeshStandardMaterial({
-    color: biome === "snow" ? 0xb5d4e8 : biome === "desert" ? 0x6e8a4f : 0x166534,
-    roughness: 0.9,
-    transparent: true,
-    opacity: 0.95
-  });
-
-  const bladeCount = biome === "desert" ? 10 : 18;
-
-  for (let i = 0; i < bladeCount; i++) {
-    const bladeHeight = rand(3.0, 4.8);
-
-    const blade = new THREE.Mesh(
-      new THREE.ConeGeometry(rand(0.25, 0.45), bladeHeight, 5),
-      Math.random() > 0.45 ? bladeMat : darkBladeMat
-    );
-
-    blade.position.set(
-      rand(-width / 2, width / 2),
-      bladeHeight / 2,
-      rand(-depth / 2, depth / 2)
-    );
-
-    blade.rotation.x = rand(-0.35, 0.35);
-    blade.rotation.z = rand(-0.35, 0.35);
-    blade.castShadow = false;
-    blade.receiveShadow = false;
-
-    patch.add(blade);
-  }
+  patch.add(runnerGrassMesh(width,depth,biome));
 
   const x = rand(
     -WORLD_WIDTH / 2 + width / 2 + 2,

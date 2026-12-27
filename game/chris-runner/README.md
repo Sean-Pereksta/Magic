@@ -43,7 +43,9 @@ Gold orbs move the runner forward, aiming for 25 yards and choosing nearby clear
 
 Roads and obstacles use six cached surface finishes including asphalt, pavers, rock, terrain, timber and metal. The renderer generates them locally, adds UVs to the shared meshes and uses mipmaps to keep the distant surface stable. Desktop materials use baked normal maps. Mobile keeps relief on metal and timber. A single recycled particle buffer holds up to 640 desktop or 288 mobile sparks, halos, trails and shockwaves. Reduced motion disables this layer. A gradient sky, layered ridges, contact shadows and luminous route arrows carry across all worlds.
 
-The three new runners customize the existing Dawit rig with private materials, adjusted proportions and accessories. No new downloads are required. Scenery is instanced, distant obstacles switch to simple proxies, and sustained slow frames lower pixel density. Mobile skips dynamic shadows and ambient particles.
+The three new runners customize the existing Dawit rig with private materials, adjusted proportions and accessories. Severing has a bald head, a curved green visor and a broader build. His silhouette changes leave the shared player collision radius and movement stats intact.
+
+The renderer builds the skyline and layered horizon locally. The sun's shadow camera follows the lead runner. Roadside hills, trees and coral use instancing, and each hiding patch uses one mesh for all its grass blades. Distant obstacles switch to simple proxies. Mobile skips dynamic shadows, uses simpler foliage and halves the number of drifting particles. Reduced motion disables the drift and pauses the aurora and underwater rays.
 
 Optional edge routes offer gold behind obstacle rows; the wider cyan corridor remains usable by ordinary movement. Amber obstacles retain Smash, Parkour, and automatic low-hurdle traversal. Recovery occurs at least every seventh section, offers energy, and spawns no new enemies. Pursuit waves warn on approach. Existing pursuers can still follow into a recovery section.
 

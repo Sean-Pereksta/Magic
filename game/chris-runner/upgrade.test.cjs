@@ -370,3 +370,31 @@ integration('particle bursts recycle one bounded buffer and reset between rounds
     }
   `);
 });
+
+integration('Dream telegraphs stay visible until the burst and return after cooldown',()=>{
+  runtime().run(`
+    setReplaySeed(813);
+    for(let i=24;i<30;i++) generateChunk(i*CHUNK_LENGTH);
+    const h=dreamHazards[0]; assert.ok(h);
+    assert.equal(h.crackGroup.count,5);
+    assert.equal(h.warningOrbs.count,12);
+    const previous=h.warningOrbs.instanceMatrix.version;
+    updateDreamHazards(.1);
+    assert.ok(h.warningOrbs.instanceMatrix.version>previous);
+    assert.ok(h.warningOrbs.visible && h.crackGroup.visible);
+    assert.ok(h.burstSpikes.every(s=>!s.visible));
+    updateDreamHazards(2.4);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'burst');
+    assert.ok(h.burstSpikes.every(s=>s.visible));
+    updateDreamHazards(.7);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'cooldown');
+    assert.ok(!h.warningOrbs.visible && !h.crackGroup.visible && !h.beam.visible);
+    assert.ok(h.burstSpikes.every(s=>!s.visible));
+    updateDreamHazards(3);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'warning');
+    assert.ok(h.warningOrbs.visible && h.crackGroup.visible && h.beam.visible);
+  `);
+});

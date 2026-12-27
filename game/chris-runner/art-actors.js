@@ -79,6 +79,7 @@ function styleNewRunner({model,parts,rig},profile) {
   model.traverse(node=>{
     if(node.name==='headband') node.visible=false;
     const m=node.material;
+    if(profile.bald && m?.name==='hair') node.visible=false;
     if(m && palette[m.name]!==undefined) m.color.setHex(palette[m.name]);
   });
   const {head,torso}=parts;
@@ -113,8 +114,16 @@ function styleNewRunner({model,parts,rig},profile) {
       attach(torso,new THREE.ShapeGeometry(shape),0xfff4d0,0,1.14,sign*.48).rotation.y=sign<0?Math.PI:0;
     }
   } else {
-    runnerBox(head,[1.13,.21,.2],[0,.04,.49],0x30ff98,true);
-    runnerBox(torso,[1.22,1.75,.2],[0,.91,-.38],0x08111a);
-    for(let i=-1;i<=1;i++) runnerBox(torso,[.07,1.28-.4*Math.abs(i),.05],[i*.27,1,-.51],0x43ff9a,true);
+    // Keep the face close to its original size on the stockier rig.
+    head.scale.multiply(new THREE.Vector3(.94,1,.95));
+    head.getObjectByName('head_eye-white').visible=false;
+    head.getObjectByName('head_dark').visible=false;
+    const visor=attach(head,new THREE.CylinderGeometry(.57,.57,.26,24,1,true,-1.50,3),0x081622,0,.065,.015);
+    visor.material.metalness=.45;
+    visor.material.roughness=.24;
+    const lens=attach(head,new THREE.CylinderGeometry(.58,.58,.092,24,1,true,-1.29,2.58),0x38ff9c,0,.085,.015);
+    lens.material.emissive.setHex(0x1cff85);
+    runnerBox(torso,[1.02,1.39,.14],[0,.99,-.53],0x08111a);
+    for(let i=-1;i<=1;i++) runnerBox(torso,[.08,1.04-.42*Math.abs(i),.05],[i*.24,.99,-.61],0x43ff9a,true);
   }
 }

@@ -266,7 +266,7 @@ function updateRunnerWorld(dt) {
       for(const item of c.children) if(item.userData.type==='wall') item.visible=!far;
     }
     const motes=c.userData.motes;
-    if(motes) motes.position.y=1.4*Math.sin(runnerWorldTime*.7+c.userData.zStart);
+    if(motes && c.visible) motes.material.uniforms.time.value=runnerWorldTime;
     const scenery = c.userData.realmScenery;
     if (!scenery || Math.abs(c.userData.zStart - z) > (isMobileDevice ? 100 : 150)) continue;
     for (const mesh of scenery.children) {
@@ -1061,6 +1061,8 @@ function rideRunnerScooter(p,actor,dt){
 // One instanced draw for the luminous route, edge strips and realm silhouettes.
 function addPrismLandscape(chunk,z,biome){
   const plan=chunk.userData.plan;
+  addRunnerVerges(chunk,z,biome);
+  addRunnerSkyline(chunk,z,biome);
   const accent=RUNNER_NEW_REALMS[biome]?.accent || 0x81fff1;
   const pieces=[], transform=new THREE.Object3D();
   function block(x,y,d,w,h,l,color,roll=0,yaw=0){
@@ -1081,24 +1083,14 @@ function addPrismLandscape(chunk,z,biome){
     for(const d of [6,27]){
       block(side*20.8,1.25,d,.42,2.5,.48,0x1b2138);
       block(side*20.8,2.5,d,.48,.4,.52,accent);
-      if(biome==='sakura'){
-        block(x,5,d,1.2,10,1.2,0x542f49,side*.14);
-        for(let j=0;j<7;j++) block(x+Math.sin(j*4)*4,10+Math.cos(j*2)*2,d+j-3,6,3,6,j%2?0xffa4bf:0xffd8df,j*.4,j);
-      } else if(biome==='reef'){
-        for(let j=-2;j<=2;j++){
-          block(x+j*1.5,4,d+j,1,9,1,0xfa617b,-j*.28);
-          block(x+j*2.5,8,d+j,1.4,1.4,1.4,accent,.7);
-        }
-      } else if(biome==='aurora'){
-        for(let i=0;i<12;i++) block(x+Math.cos(i*.6)*3,17+Math.sin(i*.42)*4,d+i*1.75,.32,11,1.68,i%3?0x38cfbc:0x8eface,.23);
-      } else if(biome==='solar'){
+      if(biome==='solar'){
         for(let i=0;i<20;i++){
           const a=i*Math.PI/10;
           block(x+Math.cos(a)*7,11+Math.sin(a)*7,d,.85,2.3,1.3,i%5?0xffce54:0xff6138,a);
         }
       }
     }
-    if(z%252===0){
+    if(z%252===0 && z>0){
       block(side*19,8,3,.85,16,.85,0x19263d);
       block(side*19,8,2.5,.24,15,.15,accent);
       block(side*13,15,3,13,.8,1,accent,-side*.17);
@@ -1107,13 +1099,8 @@ function addPrismLandscape(chunk,z,biome){
   const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial({emissive:0x181325}),pieces.length);
   pieces.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color);});
   batch.position.z=z;chunk.add(batch);
-  if(isMobileDevice || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const points=[];
-  for(let i=0;i<54;i++) points.push(Math.sin(i*31+z)*22,2+(i*17%23),i*13%42);
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-  const motes=new THREE.Points(geo,new THREE.PointsMaterial({color:accent,size:.13,transparent:true,opacity:.72,depthWrite:false}));
-  motes.position.z=z;chunk.add(motes);chunk.userData.motes=motes;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  addRunnerDrift(chunk,z,biome,accent);
 }
 
 let runnerFrameSeconds=0, runnerSampleCount=0;
@@ -1129,34 +1116,96 @@ function tuneRunnerResolution(dt){
   if(Math.abs(current-next)>.01) renderer.setPixelRatio(next);
 }
 
-// A camera-centered sky costs one background draw and shares the biome fade.
+// One cached texture packs cloud opacity, starlight and distant ridges into
+// separate channels. The horizon blends continuously as the runner changes worlds.
+let runnerSkyUniforms;
+function runnerHorizon(){
+  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=512;
+  const ctx=canvas.getContext('2d'), random=landscapeRandom(703);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,1536,512);
+  for(let i=0;i<30;i++){
+    const x=random()*1536,y=170+random()*197,w=36+random()*115;
+    ctx.fillStyle=i%2?'#a00000':'#e60000';
+    for(let j=0;j<12;j++){
+      const r=w*(.13+random()*.25);
+      ctx.beginPath();ctx.ellipse(x+(j-5)*w/7,y-r*.36,r,r*.55,0,0,Math.PI*2);ctx.fill();
+    }
+    ctx.fillStyle='#780000';ctx.fillRect(x-w*.77,y,w*1.65,3);
+  }
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<1250;i++){
+    const x=random()*1536,y=random()*394,r=.5+random()*1.15;
+    ctx.fillStyle=i%3?'#008000':'#00ff00';ctx.fillRect(x,y,r,r);
+  }
+  // Layered ridges slope down toward the vanishing point.
+  for(let k=0;k<3;k++){
+    ctx.fillStyle=['#000038','#000048','#000075'][k];
+    ctx.beginPath();ctx.moveTo(0,512);
+    for(let x=0;x<=1540;x+=4){
+      const rise=Math.min(1,Math.abs(x-768)/280);
+      const ridge=44+Math.sin(x*.025+k*2)*18+Math.sin(x*.061+k)*7+random()*4;
+      ctx.lineTo(x,382+24*k-rise*ridge);
+    }
+    ctx.lineTo(1536,512);ctx.fill();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function updatePrismSky(biome,blend){
+  if(!runnerSkyUniforms) return;
+  const u=runnerSkyUniforms;
+  const night=['city','dream','neon','clockwork','carnival','aurora'].includes(biome);
+  u.night.value+=((night?1:0)-u.night.value)*blend;
+  u.aurora.value+=((biome==='aurora'?1:0)-u.aurora.value)*blend;
+  u.reef.value+=((biome==='reef'?1:0)-u.reef.value)*blend;
+  if(!u.still.value) u.time.value=runnerWorldTime;
+}
+
 function createPrismSky(){
+  runnerSkyUniforms={
+    zenith:{value:scene.background},haze:{value:scene.fog.color},atlas:{value:runnerHorizon()},
+    night:{value:0},aurora:{value:0},reef:{value:0},time:{value:0},
+    still:{value:window.matchMedia('(prefers-reduced-motion: reduce)').matches}
+  };
   const sky=new THREE.Mesh(new THREE.SphereGeometry(460,32,16),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,
-    uniforms:{zenith:{value:scene.background},haze:{value:scene.fog.color}},
+    side:THREE.BackSide,depthWrite:false,uniforms:runnerSkyUniforms,
     vertexShader:`varying vec3 ray;
       void main(){
         ray=position;
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
       }`,
     fragmentShader:`uniform vec3 zenith,haze;
+      uniform sampler2D atlas;
+      uniform float night,aurora,reef,time;
       varying vec3 ray;
       void main(){
         vec3 n=normalize(ray);
         float h=n.y;
-        vec3 sky=mix(haze,zenith*.58,smoothstep(-.1,.33,h));
-        float r=distance(n,normalize(vec3(.37,.105,1.)));
-        vec3 sun=vec3(1.,.81,.48);
-        sky+=sun*.36*exp(-r*7.);
-        sky=mix(sky,sun,1.-smoothstep(.061,.063,r));
-        float ridge=.022+.046*sin(n.x*13.)+.018*sin(n.x*48.);
-        sky=mix(haze*.78,sky,smoothstep(ridge-.003,ridge,h));
-        sky=mix(haze,sky,smoothstep(-.11,.002,h));
+        vec3 mask=texture2D(atlas,vec2(.5+.5*n.x,.22+h*1.65)).rgb;
+        vec3 sky=mix(haze,zenith*.62,smoothstep(-.035,.24,h));
+        float r=distance(n,normalize(vec3(.245,.091,1.)));
+        vec3 sun=mix(vec3(1.,.82,.53),vec3(.77,.95,1.),night);
+        sky+=sun*(.44-.27*night)*exp(-r*9.);
+        sky=mix(sky,sun,(1.-smoothstep(.045,.047,r))*(1.-reef));
+        sky+=mask.g*night*.83;
+        sky=mix(sky,mix(vec3(1.,.96,.90),haze,night),mask.r*(.66-.53*night)*(1.-reef));
+        if(aurora>.001){
+          float u=n.x*8.+time*.16;
+          float v=h-.073-.054*sin(u)-.024*cos(u*2.3);
+          float veil=smoothstep(-.012,.014,v)*exp(-max(0.,v)*12.);
+          sky+=aurora*veil*(.68+.18*sin(42.*u)+.14*sin(63.*u))*mix(vec3(.06,1.,.65),vec3(.62,.22,1.),smoothstep(.0,.16,v));
+        }
+        if(reef>.001){
+          float band=(n.x-.32*h)*25.+time*.24;
+          sky+=reef*vec3(.05,.32,.35)*smoothstep(-.1,.24,h)*(.65+.25*sin(band)+.1*cos(band*4.1));
+        }
+        sky=mix(sky,haze*.25+zenith*.18,mask.b*.87);
+        sky=mix(haze,sky,smoothstep(-.16,-.02,h));
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`
   }));
-  sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
+  sky.frustumCulled=false;sky.renderOrder=1000;scene.add(sky);
 }
 
 // All contact sparks, pickup coronas, speed wakes and power bursts share one
@@ -1265,4 +1314,41 @@ function initPrismFX(){
     for(const attribute of Object.values(geometry.attributes)) attribute.needsUpdate=true;
   }
   prismFX={burst,tick,clear(){params.fill(0);geometry.attributes.spark.needsUpdate=true;}};
+}
+
+// Decorative randomness never advances the replay stream. All props below sit
+// outside the playable road and are released with the owning 42-yard section.
+function landscapeRandom(seed) {
+  let state=(seed^0x5cd018f3)>>>0;
+  return ()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+}
+
+// Build the entire hiding patch as a single colored mesh, including the bent
+// blade tips. Keep the original six RNG draws per tuft for replay compatibility.
+function runnerGrassMesh(width,depth,biome){
+  const positions=[],colors=[],desert=biome==='desert',snow=biome==='snow';
+  const bottom=new THREE.Color(snow?0x8199bb:desert?0x865d26:0x104836);
+  const tip=new THREE.Color(snow?0xf0ffff:desert?0xffd978:0xa6eb63);
+  const random=landscapeRandom(Math.floor(width*1000));
+  function vertex(x,y,z,t){
+    positions.push(x,y,z);
+    colors.push(bottom.r+(tip.r-bottom.r)*t,bottom.g+(tip.g-bottom.g)*t,bottom.b+(tip.b-bottom.b)*t);
+  }
+  for(let i=0;i<(desert?10:18);i++){
+    const height=rand(2.5,4.2),radius=rand(.52,1.15),x=rand(-width/2,width/2),z=rand(-depth/2,depth/2);
+    const swayX=rand(-.5,.5),swayZ=rand(-.5,.5);
+    for(let j=0;j<11;j++){
+      const a=j*2.4,dx=Math.cos(a),dz=Math.sin(a),offset=random()*radius;
+      const bx=x+dx*offset,bz=z+dz*offset,h=height*(1-offset*.52)*(.67+random()*.35);
+      const mx=bx+dx*.22+swayX*.4,mz=bz+dz*.22+swayZ*.4;
+      const shade=.55+random()*.45;
+      vertex(bx-dz*.18,.11,bz+dx*.18,0);vertex(bx+dz*.18,.11,bz-dx*.18,0);vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);
+      vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);vertex(bx+dz*.18,.11,bz-dx*.18,0);vertex(mx+dz*.11,h*.58,mz-dx*.11,.33*shade);
+      vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);vertex(mx+dz*.11,h*.58,mz-dx*.11,.33*shade);vertex(bx+dx*.89+swayX,h,bz+dz*.89+swayZ,shade);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
 }
