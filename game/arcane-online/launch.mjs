@@ -43,7 +43,7 @@ if (online) {
   $('return').href = './arcane-open.html?online=1';
   $('return').textContent = 'Open lobbies';
   loading('Finding open lobbies…');
-  import('./rooms.mjs').then(m => m.start({ $, frame, game, loading, ready, fail, params }))
+  import('./rooms.mjs?v=nine-1').then(m => m.start({ $, frame, game, loading, ready, fail, params }))
     .catch(error => { console.error(error); fail('Could not connect to the clubhouse.'); });
 } else {
   // Paint the welcome screen before loading the game and its native title menu.
@@ -53,7 +53,7 @@ if (online) {
   loading('Opening the clubhouse…');
   try {
     const [{titlePage}, response] = await Promise.all([
-      import('./golf.mjs?v=title-1'), fetch(game)
+      import('./golf.mjs?v=nine-1'), fetch(game)
     ]);
     if (!response.ok) throw Error('Game not found');
     frame.srcdoc = titlePage(await response.text(), game.href);

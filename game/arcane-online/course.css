@@ -81,3 +81,42 @@ progress:indeterminate{animation:pulse 1.4s ease-in-out infinite alternate}
 @media(orientation:portrait){#match:not(.solo){width:100dvh;height:100vw;inset:0 auto auto 100vw;transform:rotate(90deg);transform-origin:0 0}}
 @media(max-height:520px),(max-width:520px){#bar{font-size:13px;padding:3px;gap:4px}#bar button{min-height:32px;font-size:13px;padding:5px 8px}#report{font-size:12px;padding:3px 8px;min-height:20px}.flight{margin-top:7px}.crest h1{font-size:2.5rem}}
 @media(prefers-reduced-motion:reduce){.flight i,progress:indeterminate{animation:none}}
+#match:not(.solo){container-type:size}
+#bar strong{color:#ffdf86}
+#watchPanel,#shop{position:absolute;grid-area:2/1;z-index:1;inset:0;overflow:auto;text-align:center}
+#watchPanel{display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(90deg,#081e23dd,#06151dee,#081e23dd);padding:1cqh}
+#watchName{color:#7de8d9;overflow-wrap:anywhere}
+#action{font-size:clamp(1.2rem,4.8cqh,2.7rem);margin:1.2cqh}
+#club{font:bold clamp(1rem,3.6cqh,1.7rem) Georgia,serif;color:#ffdb86}
+#plays{display:flex;gap:1.3cqw;margin:2cqh 0;max-width:94%}
+#plays img{height:min(38cqh,18cqw);filter:drop-shadow(0 5px 8px #0006)}
+#spellNames{max-width:90%;font-weight:bold}
+#shop{display:grid;place-items:center;background:linear-gradient(#08262290,#081e24d4),url(/lobby/assets/game-heroes/arcane-open.webp) center/cover;padding:1.6cqh 1.2cqw}
+.stall{width:min(100%,1100px);padding:clamp(8px,2cqh,22px) 1.7cqw;color:var(--ink);background:radial-gradient(ellipse,#fff8d8,#ffe4ad);border:5px double #854a21;box-shadow:0 0 0 3px #ffdb80,0 15px 55px #051f21;border-radius:14px;font-size:clamp(12px,1.9cqh,16px)}
+.stall h2,#seconds,#purse{font:bold clamp(16px,3.7cqh,30px) Georgia,serif}
+#seconds{color:#8e3523;min-width:3.1em;font-variant-numeric:tabular-nums}
+#purse{color:#774113}
+#clock{width:100%;height:9px;margin:1.1cqh auto;background:#173634}
+#stock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.7cqw;margin:1.4cqh auto 2cqh}
+#stock button{display:flex;flex-direction:column;align-items:center;gap:.6cqh;justify-content:space-between;padding:1.2cqh .3cqw;font-size:clamp(12px,1.5cqw,17px)}
+#stock img{width:min(100%,25cqh,138px)}
+#stock small{font:normal .82em/1.15 "Trebuchet MS",sans-serif}
+#stock span{color:#ffdf86}
+#stock button[aria-pressed=true]{background:linear-gradient(#37795a,#12452e);outline:3px solid #308059}
+#stock button[aria-pressed=true] span{color:#b6ffbe}
+#stock button:disabled{cursor:default;opacity:.74}
+.stall .row:last-of-type{text-align:left}
+#ready{min-width:18%;font-size:clamp(15px,2.6cqh,21px)}
+#receipt{font-weight:bold;color:#8e3523}
+#result .paper{width:min(94%,620px)}
+#scorecard table{border-collapse:collapse;width:100%;font-size:clamp(12px,2.1cqw,16px)}
+#scorecard th,#scorecard td{padding:.35em .15em;border-bottom:1px solid #a97243}
+#scorecard th{text-align:left}
+@container (max-height:520px){
+  .stall{padding:1cqh 1.4cqw}#stock{margin:.8cqh 0 1.3cqh}
+  #stock img{width:min(100%,20cqh)}#stock small{display:none}
+  #ready{min-height:32px;padding:5px 10px}
+  #spellNames,#watchName{font-size:13px}
+  #result .paper{padding:12px 20px}#result .paper button{margin-top:7px;min-height:32px;padding:6px}
+}
+@container (max-width:680px){#stock{grid-template-columns:repeat(3,minmax(0,1fr))}#stock img{width:min(100%,13cqh)}}
