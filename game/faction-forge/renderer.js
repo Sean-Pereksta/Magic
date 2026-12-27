@@ -1,3 +1,4 @@
+import {NEW_PORTRAITS,painting} from './painting.js';
 import {animationDefinition,frameRectangle,drawSpriteFrame} from "./assets.js";
 import {createBattleEffects,UNIT_EFFECTS} from "./effects.js";
 import {evolutionFor} from "./evolutions.js";
@@ -198,7 +199,7 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
       entry.motion.move(unit.x,unit.y,time,battle.tickMs || 340);entry.unit={...unit};entry.removingAt=null;
       if(!entry.host && layer){
         const node=layer.ownerDocument.createElement("div");node.className="ff-visual-unit";node.dataset.unitId=String(unit.id);node.innerHTML='<div class="unit"><div class="troop-art"></div></div><div class="hp"><i></i></div>';layer.appendChild(node);entry.node=node;entry.host=node.querySelector(".unit");
-        const art=entry.host.querySelector(".troop-art"),path=fallbackPath(unit.type);if(path){const img=layer.ownerDocument.createElement("img");img.className="troop-image";img.src=path;img.alt=troops[unit.type]?.name||unit.type;art.appendChild(img);}else art.textContent=troops[unit.type]?.emoji||"◆";
+        const art=entry.host.querySelector(".troop-art"),path=fallbackPath(unit.type);if(NEW_PORTRAITS.includes(unit.type)){art.innerHTML=painting(unit.type);}else if(path){const img=layer.ownerDocument.createElement("img");img.className="troop-image";img.src=path;img.alt=troops[unit.type]?.name||unit.type;art.appendChild(img);}else art.textContent=troops[unit.type]?.emoji||"◆";
       }
     }
     for(const entry of records.values())if(!live.has(entry.id) && !entry.removingAt){entry.removingAt=time;entry.unit.removing=true;}

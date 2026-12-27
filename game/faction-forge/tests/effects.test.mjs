@@ -16,8 +16,9 @@ const silentAudio=()=>({settings:{audio:false,volume:.35},play:()=>false,configu
 function harness(options={}){let time=0;const fx=createBattleEffects({now:()=>time,audio:silentAudio(),...options});return {fx,setTime(t){time=t;},event:(kind,extra={})=>fx.event({id:`${kind}:${time}`,type:'combat',kind,unitType:'vrocket',sourceId:'source',targetId:'target',x1:1,y1:8,x2:4,y2:3,radius:1,at:1000,...extra})};}
 const context=()=>new Proxy({calls:[],globalAlpha:1},{get(target,key){if(key in target)return target[key];return (...args)=>target.calls.push([key,...args]);},set(target,key,value){target[key]=value;return true;}});
 
-test('all 32 existing sprite units have distinct attack, ability and death presentation',()=>{
-  assert.deepEqual(Object.keys(UNIT_EFFECTS).sort(),Object.keys(ASSET_MANIFEST.units).sort());
+import {RECRUITS} from '../reinforcements.js';
+test('all 41 units have distinct attack, ability and death presentation',()=>{
+  assert.deepEqual(Object.keys(UNIT_EFFECTS).sort(),Object.keys({...ASSET_MANIFEST.units,...RECRUITS}).sort());
   for(const unitType of Object.keys(UNIT_EFFECTS)){
     const {fx,event}=harness();assert.equal(event('attack',{unitType}),true,unitType);
     assert.ok(fx.stats.active>0,unitType+' attack');fx.clear();

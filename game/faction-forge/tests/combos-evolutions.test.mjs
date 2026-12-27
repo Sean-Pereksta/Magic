@@ -89,7 +89,7 @@ for(const [type,paths] of Object.entries(EVOLUTIONS))for(const path of Object.va
   const legendary=make(type,{lvl:3});applyEvolution(legendary,path.id);assert.equal(legendary.evolutionPower,1.25);
 });
 
-test('evolution roster covers the authoritative 32-unit catalog and ranked specialization never derives from Forge tier',async()=>{
+test('evolution roster covers the authoritative 41-unit catalog and ranked specialization never derives from Forge tier',async()=>{
   const modules=await loadModules(),adapter=createCombatAdapter({seed:'evolution-catalog',modules});
   assert.deepEqual(Object.keys(EVOLUTIONS).sort(),Object.keys(adapter.troops).sort());
   const raw=make('storm',{lvl:2});const a=units.initializeForgeUnit({...raw},{ranked:true,forgeTier:1}),b=units.initializeForgeUnit({...raw},{ranked:true,forgeTier:3});applyEvolution(a,'b');applyEvolution(b,'b');

@@ -146,10 +146,13 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
       await assertSucceeds(progress.upgradeTroop('rifleman',{requestId:'solo-upgrade'}));
       if(progress.profile.forgeDust!==0||progress.profile.troops.rifleman.forgeTier!==2)throw Error('Solo upgrade cost was not applied.');
       await assertSucceeds(updateDoc(solo,{forgeDust:50}));
+      const totalCards=()=>Object.values(progress.profile.troops).reduce((n,t)=>n+t.cards,0);
+      const beforePurchase=totalCards();
       await assertSucceeds(progress.buyPack('vanir',{requestId:'solo-pack'}));await assertSucceeds(progress.buyPack('vanir',{requestId:'solo-pack'}));
-      if(progress.profile.forgeDust!==0||progress.profile.troops.rifleman.cards!==5)throw Error('Solo pack purchase duplicated spending or cards.');
+      if(progress.profile.forgeDust!==0||totalCards()!==beforePurchase+15)throw Error('Solo pack purchase duplicated spending or cards.');
+      const rifleCount=progress.profile.troops.rifleman.cards;
       await assertSucceeds(progress.recordSoloRoundWin({id:'solo-rounds',mode:'bot',round:1}));await assertSucceeds(progress.recordSoloRoundWin({id:'solo-rounds',mode:'bot',round:1}));
-      if(progress.profile.troops.rifleman.cards!==8)throw Error('Round win rewards were not idempotent.');
+      if(progress.profile.troops.rifleman.cards!==rifleCount+3)throw Error('Round win rewards were not idempotent.');
     }finally{progress.dispose();}
     await assertFails(updateDoc(doc(owner,'factionForgeSoloProfiles','owner','results','solo-win'),{forgeDust:9000}));
     await assertFails(getDoc(doc(attacker,'factionForgeSoloProfiles','owner','results','solo-win')));

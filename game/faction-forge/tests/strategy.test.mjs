@@ -40,7 +40,7 @@ function place(type, {rank = 1, tier = 1, evolution, ranked = false, ownRelics =
 }
 
 test('every troop has tactical advice and all direct hits agree with live counter rules in both directions', () => {
-  assert.equal(types.length, 32);
+  assert.equal(types.length, 41);
   const placed = Object.fromEntries(types.map(type => [type, place(type)]));
   for (const key of types) {
     const card = inspect(key);

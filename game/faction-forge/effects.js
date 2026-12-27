@@ -6,6 +6,15 @@ import {frameRectangle,drawSpriteFrame} from './assets.js';
 export const EFFECT_LIMITS=Object.freeze({objects:480,high:420,low:130,seenEvents:1024,impactDelayMs:220,labels:5});
 const profile=(attack,ability,death,color)=>Object.freeze({attack,ability,death,color});
 export const UNIT_EFFECTS=Object.freeze({
+  flakgunner:profile('bullet','shield','mechanical','#ffc27b'),
+  breachram:profile('shield-slam','slam','mechanical','#e1ac70'),
+  bunkertrooper:profile('bullet','ward','mechanical','#69edff'),
+  eclipseweaver:profile('orb','temporal','arcane','#b376ff'),
+  soulshepherd:profile('orb','healing','arcane','#71f6ce'),
+  gravitytitan:profile('slam','temporal','arcane','#ae8aff'),
+  huskeater:profile('bite','healing','organic','#fdbb69'),
+  scentstalker:profile('venom','mark','organic','#bddf55'),
+  luremaw:profile('sting','binding','organic','#f1879d'),
   rifleman:profile('bullet','bullet','mechanical','#ffd58c'),
   vrocket:profile('missile','missile','mechanical','#ffb35a'),
   vguard:profile('shield-slam','shield','mechanical','#a8dfff'),

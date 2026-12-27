@@ -21,14 +21,14 @@ test('expert bots select complete counter decks in response to armor or exposed 
  const armor={troops:['vguard','shieldcap','guardian','golem','medic']},ranged={troops:['marksman','vrocket','rifleman','medic','emp']};const antiArmor=campaign.chooseAIDeck('Helions',armor,1,()=>.2),ambush=campaign.chooseAIDeck('Helions',ranged,1,()=>.2);assert.equal(validateDeck(antiArmor).valid,true);assert.equal(validateDeck(ambush).valid,true);assert.ok(antiArmor.troops.includes('spitter'));assert.ok(ambush.troops.includes('viper'));assert.notDeepEqual(antiArmor.troops,ambush.troops);assert.deepEqual(campaign.chooseAIDeck('Helions',armor,1,()=>.2),antiArmor);
 });
 
-test('the actual legacy troop tables expand once to 32 and faction counts remain correct',()=>{
+test('the actual legacy troop tables expand once to 41 and faction counts remain correct',()=>{
   const html=readFileSync(new URL('../../crowncouncil.html',import.meta.url),'utf8');
   const context=vm.createContext({FFUnits:units});
   vm.runInContext(html.slice(html.indexOf('const R ='),html.indexOf('const TROOP_IMAGE_VERSION'))+'\nthis.TROOPS=TROOPS;',context);
   const tables={TROOPS:context.TROOPS,FACTIONS:{Vanir:Object.keys(context.TROOPS).filter(k=>context.TROOPS[k].faction==='Vanir'),Aesir:Object.keys(context.TROOPS).filter(k=>context.TROOPS[k].faction==='Aesir'),Helions:Object.keys(context.TROOPS).filter(k=>context.TROOPS[k].faction==='Helions')},LEGENDARY_ABILITIES:{},TROOP_COUNTERS:{},TROOP_ARCHETYPES:{},TROOP_VISUALS:{}};
   units.installUnits(tables);units.installUnits(tables);
-  assert.equal(Object.keys(tables.TROOPS).length,32);
-  assert.deepEqual(Object.fromEntries(Object.entries(tables.FACTIONS).map(([k,v])=>[k,v.length])),{Vanir:11,Aesir:10,Helions:11});
+  assert.equal(Object.keys(tables.TROOPS).length,41);
+  assert.deepEqual(Object.fromEntries(Object.entries(tables.FACTIONS).map(([k,v])=>[k,v.length])),{Vanir:14,Aesir:13,Helions:14});
   for(const key of units.NEW_UNIT_KEYS){assert.equal(tables.TROOPS[key].unlockable,true);assert.ok(tables.LEGENDARY_ABILITIES[key].desc);assert.ok(tables.TROOP_COUNTERS[key].weakAgainst.length);}
 });
 

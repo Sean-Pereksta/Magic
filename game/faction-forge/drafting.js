@@ -1,5 +1,6 @@
 /** The draft is shared by local games and the authoritative simulator. Account
  * tiers never determine battle rank, evolution eligibility, or combo level. */
+import {draftWeight} from './rarity.js';
 import {COMBOS,comboStatus} from './combos.js';
 import {EVOLUTIONS,RANK_ENHANCEMENTS,evolutionDescription} from './evolutions.js';
 import {starterDeck,validateDeck,deckForState,sanitizeRoster} from './decks.js';
@@ -84,8 +85,8 @@ export function createDraftPack({roster=[],faction,deck=starterDeck(faction),ava
     // Later choices still favor new types while allowing additional copies.
     const newTroops=pool.category==='troop'&&!recruitsSelected?pool.cards.filter(card=>!current(roster,card.key)):[];
     const card=sample(newTroops.length?newTroops:pool.cards,rng,value=>{
-      if(value.type==='troop')return current(roster,value.key)?1:value.comboId?5:4;
-      return 1;
+      const preference=value.type==='troop'&&!current(roster,value.key)?(value.comboId?5:4):1;
+      return preference*draftWeight(value);
     });
     selected.push(card);used.add(identity(card));
     // Show one clear specialization decision for a unit in a pack.

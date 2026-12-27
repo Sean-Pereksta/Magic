@@ -6,8 +6,8 @@
  * All smaller assemblies are flattened onto their parent before batching.
  */
 const PI = Math.PI, sides = [-1, 1];
-const court = new Set(['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden']);
-const rifles = new Set(['rifleman','marksman','vrocket','railbreaker','suppressor']);
+const court = new Set(['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden','eclipseweaver','soulshepherd','gravitytitan']);
+const rifles = new Set(['rifleman','marksman','vrocket','railbreaker','suppressor','flakgunner','bunkertrooper']);
 const finish = (color, surface = 'metal') => ({ color, surface });
 
 function sculpt(T, b) {
@@ -79,17 +79,20 @@ function sculpt(T, b) {
 export function buildSentinel(T,b,type,tier=1) {
   const {mount,aim,shell,rod,box,gem,ring}=sculpt(T,b);
   const blue=court.has(type), rifle=rifles.has(type);
-  const titan=type==='golem', hawk=type==='signalhawk', medic=type==='medic';
+  const titan=type==='golem'||type==='gravitytitan', hawk=type==='signalhawk', medic=type==='medic';
   const captain=type==='shieldcap', shield=type==='vguard'||captain, miner=type==='miner';
-  const knight=type==='guardian', swords=type==='blade', heavy=knight||titan||shield;
+  const knight=type==='guardian', swords=type==='blade', heavy=knight||titan||shield||type==='breachram';
   const mage=blue&&!heavy&&!swords, mirror=type==='miragewarden';
   const storm=type==='storm', clock=type==='chronoweaver', rune=type==='runebinder';
-  const maker=type==='wardmaker', architect=type==='architect', phaser=type==='phaser';
+  const maker=type==='wardmaker'||type==='soulshepherd', architect=type==='architect', phaser=type==='phaser';
   const rail=type==='railbreaker', volley=type==='suppressor', rocket=type==='vrocket', scope=type==='marksman';
-  const emp=type==='emp', hood=rune||scope;
+  const emp=type==='emp', hood=rune||scope||type==='soulshepherd';
   const ceremonial=captain||clock||tier>=3&&!mage&&!titan&&!swords&&!scope;
   // Keep the role's finish, crest and silhouette even under the rank III trim.
   const tint={
+    eclipseweaver:[0x462477,0xc76eff,0x28164d],soulshepherd:[0xc6e9f3,0x68ffcf,0x839acc],
+    gravitytitan:[0x443666,0xcf6dff,0x251848],flakgunner:[0x314769,0xff8e32,0x162945],
+    breachram:[0x4b576e,0xffbf63,0x5e3725],bunkertrooper:[0xc3922b,0x41edfe,0x214b65],
     runebinder:[0x242d85,0xe185ff,0x34218a], storm:[0x173591,0x87ccff,0x142159],
     wardmaker:[0xb5edf8,0x37ffdc,0x105b83], architect:[0x276ec9,0x59caff,0x152758],
     chronoweaver:[0x353578,0xffb33b,0x252556], miragewarden:[0x9f4299,0xff96ce,0x641067],
@@ -413,6 +416,34 @@ export function buildSentinel(T,b,type,tier=1) {
     } else for(let j=-1;j<=1;j++) box(pack,dark,0,j*3.3,7.6,9,1.9,1,-.29);
   }
   const [right,left]=hands;
+  if(type==='flakgunner')for(const s of sides){
+    for(const x of [21,28]){
+      rod(waist,steel,[s*x,23,-10],[s*x,49,12],3.6);
+      rod(waist,edge,[s*x,49,12],[s*x,54,16],4);
+    }
+  }
+  if(type==='breachram'){
+    for(const s of sides)rod(head,edge,[s*8,5,0],[s*19,25,-3],5,1);
+    rod(right,steel,[0,0,-16],[0,0,23],10);
+    box(right,edge,0,0,25,30,23,8);
+    for(const x of [-10,0,10])box(right,dark,x,0,30,4,21,4);
+  }
+  if(type==='bunkertrooper'){
+    box(waist,steel,0,15,-19,38,42,11);
+    for(const y of [2,14,26])box(waist,lumen,0,y,-25,32,4,2);
+    ring(left,lumen,0,0,8,17,2,0,0,0,6);
+  }
+  if(type==='eclipseweaver'||type==='gravitytitan'){
+    const y=titan?14:44,z=titan?22:-8,r=titan?11:17;
+    gem(waist,dark,0,y,z,r,r,r*.55);
+    ring(waist,lumen,0,y,z,r+2,2);
+    ring(waist,gold,0,y,z,r+6,1);
+  }
+  if(type==='soulshepherd'){
+    rod(left,edge,[0,0,0],[0,-13,0],1);
+    gem(left,lumen,0,-20,0,7,10,7);
+    for(const s of sides)rod(left,gold,[s*6,-12,0],[s*6,-28,0],1.5);
+  }
   if(rifle) {
     const tool=mount(right,[0,5,1],0,.31);
     const reach=scope?41:rail?38:rocket?26:30;

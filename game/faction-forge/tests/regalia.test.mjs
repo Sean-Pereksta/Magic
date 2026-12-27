@@ -7,7 +7,7 @@ import {EVOLUTIONS} from '../evolutions.js';
 import {COMBOS} from '../combos.js';
 
 const ids=COMBOS.map(c=>c.id);
-test('all 64 paths have their own labeled enamel independent of Forge tier',()=>{
+test('all 82 paths have their own labeled enamel independent of Forge tier',()=>{
   for(const [type,{a,b}] of Object.entries(EVOLUTIONS)){
     const troop={type,forgeTier:3,lvl:1};
     assert.equal(describeRegalia(troop).path,null);

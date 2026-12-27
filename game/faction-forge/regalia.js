@@ -25,6 +25,7 @@ const jewels=COMBOS.map(({id,name,units},index)=>({id,name,units,index,accent:en
 const shoulders=[.163,.21,-.08,-.09,.4,.436];
 const carapace={
   hellspawn:[.098,.16,-.21,-.17,.32,.36],
+  huskeater:[.162,.215,-.098,-.065,.39,.38],scentstalker:[.12,.17,-.07,-.14,.35,.39],luremaw:[.128,.247,-.079,-.084,.37,.41],
   roach:[.162,.215,-.098,-.065,.39,.38],
   matron:[.157,.2,-.15,-.13,.335,.4],
   blood:[.17,.205,-.124,-.13,.36,.42],
@@ -37,6 +38,9 @@ const carapace={
   carrion:[.089,.205,-.056,.131,.37,.426]
 };
 const pigments={
+  radar:'#ffa348',flak:'#87efff',driver:'#da785e',ram:'#efc55c',concrete:'#8cdfff',wire:'#ffc25e',
+  total:'#d05bff',creep:'#a08aff',restore:'#5cffc2',revenge:'#ff7397',horizon:'#9062ff',collapse:'#ff82fc',
+  plate:'#ffcf89',gorge:'#ff724a',scent:'#c1fa62',feral:'#ff5395',fork:'#ff886e',hook:'#bca3ff',
   burst:'#ffa348',pierce:'#f9eb85','outer-blast':'#ff7846',salvo:'#ffd860',
   sweep:'#ffe38f','shield-pulse':'#55ceff',snare:'#ae90ff','heal-pulse':'#5affac',triage:'#a0ff55',
   'suppression-spread':'#ffb249','range-lock':'#81dcff',counter:'#ff8751',execute:'#ff5577',

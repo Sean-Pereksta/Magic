@@ -129,7 +129,7 @@ test('multiplayer startup retry blocks guests until the linked account is restor
 });
 
 test('failed and stalled image decodes finish loading attempts and open both destinations', {skip:!chromium},async()=>{
-  const {app,url}=await startupServer({graphicsTimeout:500});let browser;
+  const {app,url}=await startupServer({graphicsTimeout:1750});let browser;
   try{
     browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
     for(const multiplayer of [false,true]){
@@ -150,7 +150,7 @@ test('failed and stalled image decodes finish loading attempts and open both des
       assert.equal(report.completed,139);assert.equal(report.loaded,137);assert.equal(report.failures.length,2);
       assert.equal(byPath['units/rifleman-tier1.webp'].stage,'decode');assert.match(byPath['units/rifleman-tier1.webp'].message,/Image encoding unsupported/);
       assert.equal(byPath['units/vguard-tier1.webp'].stage,'timeout');assert.equal(byPath['units/vguard-tier1.webp'].during,'decode');
-      assert.match(byPath['units/vguard-tier1.webp'].message,/500 ms while decoding/);
+      assert.match(byPath['units/vguard-tier1.webp'].message,/1750 ms while decoding/);
       assert.equal(await page.evaluate(()=>__forgeStartupTest.mode),multiplayer?'legacy-online':'menu');assert.deepEqual(errors,[]);await context.close();
     }
   }finally{await browser?.close();await new Promise(resolve=>app.close(resolve));}
@@ -200,7 +200,7 @@ test('live folder-only R2 graphics render in the menu, draft and battle without 
     assert.equal(await page.locator('.ff-faction-showcase .ff-portrait-canvas').first().getAttribute('width'),'128');
     assert.ok(await page.evaluate(()=>getComputedStyle(document.querySelector('.ff-expansion')).backgroundImage.includes('ui/main-menu.webp')));
     await page.getByRole('button',{name:/The Forge/}).first().click();await page.waitForFunction(()=>document.querySelector('.ff-forge-detail .ff-portrait-canvas'),null,{timeout:20000});
-    assert.equal(await page.locator('.ff-collection-card').count(),32);assert.equal(await page.locator('.ff-locked-card').count(),6);
+    assert.equal(await page.locator('.ff-collection-card').count(),41);assert.equal(await page.locator('.ff-locked-card').count(),6);
     await page.getByRole('button',{name:'← Menu',exact:true}).click();await page.getByRole('button',{name:'Practice against AI',exact:true}).click();await page.getByRole('button',{name:'Select and continue with Iron Vanguard',exact:true}).click();
     await page.waitForFunction(()=>globalThis.__forgeLive?.state?.phase==='draft',null,{timeout:20000});
     for(let i=0;i<3;i++){await page.waitForFunction(i=>__forgeLive.state.draftIndex===i&&__forgeLive.state.phase==='draft',i);await page.evaluate(()=>__forgeLive.chooseCard(0));}

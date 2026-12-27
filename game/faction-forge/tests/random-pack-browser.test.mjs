@@ -24,7 +24,7 @@ test('random store pack previews its unlocked pool and reveals the actual transa
   await page.goto('http://127.0.0.1:'+server.address().port);
   const initialize=async keys=>{
    const [{createExpansionUI},{newSoloProfile,createFirebaseProgress}]=await Promise.all([import('/ui.js'),import('/firebase-progress.js')]);
-   const troops=Object.fromEntries(keys.map((key,index)=>[key,{name:key,faction:index<9?'Vanir':index<17?'Aesir':'Helions',unlockable:index>=26}]));
+   const troops=Object.fromEntries(keys.map((key,index)=>[key,{name:key,faction:index<9?'Vanir':index<17?'Aesir':'Helions',unlockable:index>=35}]));
    const initial=newSoloProfile('owner','Commander',troops);initial.forgeDust=25;
    const docs=new Map(JSON.parse(localStorage.getItem('random-pack.docs')||'null')||[['factionForgeSoloProfiles/owner',initial]]);window.docs=docs;let serial=Promise.resolve();
    const api={doc:(_db,...parts)=>parts.join('/'),onSnapshot:()=>()=>{},runTransaction:(_db,fn)=>{
@@ -38,17 +38,17 @@ test('random store pack previews its unlocked pool and reveals the actual transa
   await page.evaluate(initialize,ALL_TROOPS);
   const card=page.locator('[data-pack-id="random-reinforcements"]');
   assert.match(await card.textContent(),/25 Forge Dust · 15 cards/);
-  assert.match(await card.locator('.ff-pack-contents').textContent(),/3 random unlocked troop types × 5 cards/);
-  assert.match(await card.textContent(),/all 26 unlocked troop types across every faction/);
-  assert.match(await card.textContent(),/Contents revealed after opening/);
+  assert.match(await card.locator('.ff-pack-contents').textContent(),/3 random draws × 5 cards/);
+  assert.match(await card.textContent(),/Common 65%/);
+  assert.match(await card.textContent(),/Legendary 2%/);
   assert.equal(await page.locator('.ff-pack-receipt').count(),0);
   await card.getByRole('button',{name:'Buy Random Reinforcements',exact:true}).click();
   await page.waitForFunction(()=>purchases.length===1&&progress.profile.forgeDust===0);
   const receipt=await page.evaluate(()=>purchases[0]);
-  assert.equal(receipt.cards.length,3);assert.equal(new Set(receipt.cards.map(reward=>reward.troopKey)).size,3);
+  assert.equal(receipt.cards.length,3);assert.equal(await page.locator('.ff-loot-card[data-rarity]').count(),new Set(receipt.cards.map(c=>c.troopKey)).size);
   assert.equal(receipt.cards.reduce((total,reward)=>total+reward.quantity,0),15);
   const revealed=await page.locator('.ff-pack-receipt').textContent();
-  for(const reward of receipt.cards)assert.ok(revealed.includes(`5 ${reward.troopKey} cards`));
+  for(const reward of receipt.cards)assert.ok(revealed.includes(`${5*receipt.cards.filter(c=>c.troopKey===reward.troopKey).length} ${reward.troopKey} cards`));
   assert.equal(await card.getByRole('button',{name:'Buy Random Reinforcements',exact:true}).isDisabled(),true);
   assert.equal(await page.evaluate(()=>Object.values(progress.profile.troops).reduce((total,troop)=>total+troop.cards,0)),15);
   assert.ok(await page.evaluate(()=>document.querySelector('.ff-expansion').scrollWidth<=innerWidth));
@@ -75,7 +75,7 @@ test('random store pack previews its unlocked pool and reveals the actual transa
   assert.match(await epic.textContent(),/100 Forge Dust · 80 cards/);
   await epic.getByRole('button',{name:'Buy Epic Reinforcements'}).click();
   await page.waitForFunction(()=>purchases.length===2&&progress.profile.forgeDust===0);
-  assert.equal(await page.locator('.ff-loot-card').count(),16);
+  assert.ok(await page.locator('.ff-loot-card[data-rarity=epic]').count()>=1);
   await page.getByRole('button',{name:'Skip reveal'}).click();
   assert.equal(await page.locator('.ff-opening').count(),0);
   assert.equal(await page.evaluate(()=>purchases.length),2);
@@ -89,7 +89,7 @@ test('random store pack previews its unlocked pool and reveals the actual transa
   await card.getByRole('button',{name:'Buy Random Reinforcements',exact:true}).click();
   await page.waitForFunction(()=>purchases.length===3);
   assert.equal(await page.locator('.ff-opening,.ff-skip').count(),0);
-  assert.equal(await page.locator('.ff-loot-card').count(),3);
+  assert.equal(await page.locator('.ff-loot-card').count(),await page.evaluate(()=>new Set(purchases.at(-1).cards.map(c=>c.troopKey)).size));
   await page.evaluate(()=>{window.active=true;ui.showForge('rifleman','packs');});
   assert.equal(await card.getByRole('button',{name:'Buy Random Reinforcements',exact:true}).isDisabled(),true);
   assert.match(await page.locator('.ff-match-lock').textContent(),/after the match/);assert.deepEqual(errors,[]);

@@ -7,7 +7,9 @@ const describe = (text, unit) => typeof text === 'function' ? text(unit) : text;
 const guide = (role, strength, weakness, tactic) => unit => ({
   role, strength:describe(strength, unit), weakness, tactic:describe(tactic, unit)
 });
+import {RECRUIT_GUIDE} from './reinforcements.js';
 const FIELD_GUIDE = {
+  ...Object.fromEntries(Object.entries(RECRUIT_GUIDE).map(([key,values])=>[key,guide(...values)])),
   rifleman: guide('Line infantry',
     u => u.legendary ? 'Fires faster and deals +1 to previously hit targets.' : 'Picks off light troops from long range.',
     'Armor cuts each shot.', 'Fire from behind a guard. Bring acid against armor.'),
@@ -112,6 +114,21 @@ const FIELD_GUIDE = {
 // Situational matchups for troops without an offensive type modifier. The
 // reason describes the interaction. A zero bonus stays zero in the UI.
 const ADVANTAGES = {
+  flakgunner:[['vrocket'],'Intercepts rockets'],
+  breachram:[['shieldcap','vguard'],'Pushes small defenders out of position'],
+  bunkertrooper:[['rifleman','marksman','vrocket'],'Shares ranged cover'],
+  eclipseweaver:[['marksman','railbreaker'],'Cuts firing range'],
+  soulshepherd:[['marksman','viper'],'Reverses an early kill'],
+  gravitytitan:[['rifleman','roach'],'Pulls shooters into splash range'],
+  huskeater:[['hellspawn','blood'],'Grows while nearby allies fall'],
+  scentstalker:[['medic','wardmaker'],'Tracks healers'],
+  luremaw:[['medic','rifleman','marksman'],'Pulls exposed backliners'],
+  vguard:[['scentstalker','luremaw'],'Screens the back line'],
+  golem:[['breachram','gravitytitan'],'Large body resists displacement'],
+  blade:[['bunkertrooper','eclipseweaver'],'Melee bypasses cover and darkness'],
+  miner:[['soulshepherd','flakgunner'],'Dives past the front line'],
+  storm:[['flakgunner'],'Lightning bypasses flak'],
+  marksman:[['huskeater'],'Pierces armor before it can grow'],
   medic: [['vguard','guardian','shieldcap'], 'Heals through light hits'],
   wardmaker: [['rifleman','suppressor','roach'], 'Wards absorb ranged hits'],
   architect: [['hellspawn','blood','blade'], 'Ward fire covers melee approaches'],

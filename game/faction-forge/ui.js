@@ -1,6 +1,8 @@
 import {animationDefinition,frameRectangle,drawSpriteFrame} from "./assets.js";
 import {draftCardPresentation,relevantComboStates} from "./drafting.js";
-import {FORGE_PACKS,packEligibility,randomPackPool,ROUND_WIN_CARDS} from "./packs.js";
+import {decorateRarity,rarityLabel} from './rarity.js';
+import {PORTRAITS,NEW_PORTRAITS,painting} from './painting.js';
+import {FORGE_PACKS,packEligibility,packTiers,ROUND_WIN_CARDS} from "./packs.js";
 import {mountDeckLibrary,sameDeckOwner} from "./deck-ui.js";
 import {normalizeDecks,FACTION_TROOPS} from "./decks.js";
 import {decorateMenu,openGallery} from "./war-room.js";
@@ -57,9 +59,14 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
   function portrait(key,tier=1,{locked=false,animate=false}={}){
     const node=element("div","ff-portrait"+(locked?" ff-locked-portrait":"")),troop=troops[key]||{};
     node.setAttribute("role","img");node.setAttribute("aria-label",`${troop.name||key}, ${TIER_NAMES[tier]}`);
+    if(NEW_PORTRAITS.includes(key)){
+      node.innerHTML=painting(key);
+      node.appendChild(badge(tier));
+      return node;
+    }
     const fallback=fallbackPath(key);
     if(fallback){const image=element("img","ff-portrait-fallback");image.src=fallback;image.alt="";image.decoding="async";image.onerror=()=>{image.remove();node.prepend(element("span","ff-portrait-symbol",troop.emoji||"◆"));};node.appendChild(image);}else node.appendChild(element("span","ff-portrait-symbol",troop.emoji||"◆"));
-    const index=Object.values(FACTION_TROOPS).flat().indexOf(key);
+    const index=PORTRAITS.indexOf(key);
     if(index>=0){
       const miniature=element('span','ff-painted');
       const row=Math.floor(index/8)+4*(Math.max(1,Math.min(3,tier))-1);
@@ -111,7 +118,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     if(!deck)return;
     const strip=element("section",`ff-menu-deck ff-faction-${deck.faction.toLowerCase()}`),heading=element("div","ff-menu-deck-heading"),portraits=element("div","ff-menu-deck-troops");strip.setAttribute("aria-label","Selected deck");strip.dataset.deckId=deck.id;strip.dataset.signature=signature;
     heading.append(element("span","ff-deck-eyebrow",`${deck.faction} · Selected deck`),element("h2","",deck.name));
-    for(const key of deck.troops){const troop=element("div","ff-menu-deck-troop"),name=troops[key]?.name||key;troop.title=name;troop.dataset.troop=key;troop.append(portrait(key,p.troops?.[key]?.forgeTier||1),element("span","",name));portraits.appendChild(troop);}
+    for(const key of deck.troops){const troop=element("div","ff-menu-deck-troop"),name=troops[key]?.name||key;troop.title=name;troop.dataset.troop=key;decorateRarity(troop,key);troop.append(portrait(key,p.troops?.[key]?.forgeTier||1),element("span","",name));portraits.appendChild(troop);}
     strip.append(heading,portraits,button("Change deck",()=>showDecks(),"ff-button ff-secondary ff-menu-change-deck"));if(previous)previous.replaceWith(strip);else parent.appendChild(strip);
   }
   function showMenu(){
@@ -212,10 +219,11 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     for(const troopKey of keys){
       const troop=troops[troopKey],data=profile().troops?.[troopKey],tier=data?.forgeTier||1,locked=!data?.unlocked;
       const node=button("",()=>showForge(troopKey),"ff-collection-card"+(troopKey===key?" ff-selected":"")+(locked?" ff-locked-card":""));
+      decorateRarity(node,troopKey);
       node.setAttribute("aria-pressed",String(troopKey===key));
       node.classList.add("ff-faction-"+String(troop.faction||"neutral").toLowerCase());
       node.append(portrait(troopKey,tier,{locked}),element("strong","ff-troop-name",troop.name),
-        element("span","ff-troop-role",counters[troopKey]?.roleLabel||troop.roleLabel||troop.role));
+        element("span","ff-troop-role",rarityLabel(troopKey)+" · "+(counters[troopKey]?.roleLabel||troop.roleLabel||troop.role)));
       const state=forgeEligibility(profile(),troopKey,{active:isActiveMatch(),costs});
       const copies=locked?unlockText(troopKey):`${data.cards||0}${state.cost?" / "+state.cost.cards:""} ${!state.cost&&data.cards===1?"card":"cards"}`;
       node.appendChild(element("span","ff-copy-count",copies));
@@ -236,7 +244,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     preview=preview||tier;
     const detail=element("section","ff-forge-detail ff-faction-"+String(troop.faction||"neutral").toLowerCase());
     const title=element("div","ff-smith-title"),name=element("div","");
-    name.append(element("span","ff-eyebrow",troop.faction+" · "+(counters[key]?.roleLabel||troop.roleLabel||troop.role||"Troop")),element("h2","",troop.name));
+    name.append(element("span","ff-eyebrow",rarityLabel(key)+" · "+troop.faction+" · "+(counters[key]?.roleLabel||troop.roleLabel||troop.role||"Troop")),element("h2","",troop.name));
     const crest=element("span","ff-crest");crest.innerHTML=factionCrest(troop.faction);
     title.append(crest,name,button("Inspect in 3D",()=>showGallery(key),"ff-button ff-inspect"));
     const stage=element("div","ff-hearth");
@@ -308,9 +316,11 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     const rewards=element("div","ff-loot");
     for(const [key,quantity] of rewardStacks(cards)){
       const stack=button("",()=>{filter="All";showForge(key,"collection");},"ff-loot-card");
+      decorateRarity(stack,key);
       stack.style.setProperty("--i",rewards.childElementCount);
       stack.append(portrait(key,profile().troops?.[key]?.forgeTier||1),
         element("strong","",`${quantity} ${troops[key]?.name||key} cards`));
+      stack.appendChild(element("small","ff-rarity-name",rarityLabel(key)));
       if(forgeEligibility(profile(),key,{active:isActiveMatch(),costs}).available){
         stack.appendChild(element("span","ff-loot-ready","Ready to forge"));
       }
@@ -340,15 +350,19 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
       card.dataset.packId=item.id;
       const art=element("div","ff-pack-art");
       art.innerHTML=packArt(item.id);
-      card.append(art,element("span","ff-eyebrow",item.random?"Random draw":item.faction?"Faction pack":"Three factions"));
+      card.append(art,element("span","ff-eyebrow",item.faction?item.faction+" only":"All factions"));
       card.append(element("h2","",item.name),element("strong","ff-pack-price",`${item.dust} Forge Dust · ${item.totalCards} cards`));
       const contents=element("ul","ff-pack-contents");
-      if(item.random){
-        contents.appendChild(element("li","",`${item.draws} random unlocked troop types × ${item.cardsPerDraw} cards`));
-        contents.appendChild(element("li","",`Pool: all ${randomPackPool(profile()).length} unlocked troop types across every faction.`));
-        contents.appendChild(element("li","","Contents revealed after opening. Troops only repeat once the pool runs out."));
+      const tiers=packTiers(profile(),item),total=tiers.reduce((sum,t)=>sum+t.weight,0);
+      contents.appendChild(element('li','',item.draws+' random draws × 5 cards. Unlocked troops only. Repeats possible.'));
+      if(item.id==='epic')contents.appendChild(element('li','ff-epic-guarantee','One guaranteed Epic draw plus 15 rolls with a chance at Legendary.'));
+      const odds=element('li','ff-pack-odds');
+      for(const tier of tiers){
+        const label=element('span','',tier.label+' '+Number((100*tier.weight/total).toFixed(1))+'%');
+        label.style.color=tier.color;
+        odds.append(label);
       }
-      else for(const reward of item.cards)contents.appendChild(element("li","",`${reward.quantity} × ${troops[reward.troopKey]?.name||reward.troopKey}`));
+      contents.append(odds);
       card.appendChild(contents);
       if(eligibility.pending)card.appendChild(element("p","ff-upgrade-reason","Your previous purchase is waiting to reveal its cards. Retry the same purchase safely."));
       const buy=button(packBusy?"Opening pack…":eligibility.pending?`Finish opening ${item.name}`:`Buy ${item.name}`,async()=>{
@@ -391,7 +405,7 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
   }
   function showResults({won=false,faction="",opponent="",mmr,mmrChange=0,estimatedMMR=false,receipt=null,rewardsPending=false,stars=0,campaignComplete=false,unlockedTroops=[],saveError="",retrySave=null}={}){
     const {panel,status}=open("results",campaignComplete?"The Forge is Yours":won?"Victory":"Defeat"),resultArt=won?"victory":"defeat";if(faction)illustration(panel,`${resultArt}-${String(faction).toLowerCase()}`,{className:"ff-result-art"}).then(loaded=>{if(!loaded)illustration(panel,resultArt,{className:"ff-result-art"});});else illustration(panel,resultArt,{className:"ff-result-art"});if(opponent)panel.appendChild(element("p","ff-subtitle",`${won?"Triumphed over":"Battle against"} ${opponent}`));if(mmr!==undefined)panel.appendChild(element("p","ff-rating",`${estimatedMMR?"Estimated MMR":"MMR"} ${mmr}${mmrChange?` (${mmrChange>0?"+":""}${mmrChange})`:""}`));if(stars)panel.appendChild(element("p","ff-result-stars","★".repeat(stars)+"☆".repeat(3-stars)));if(rewardsPending)status.textContent="Validating result and saving rewards…";
-    const reward=receipt?.rewards || receipt;if(reward){const area=element("section","ff-rewards");area.appendChild(element("h2","","Spoils of battle"));illustration(area,"reward-chest",{className:"ff-reward-chest"});area.appendChild(element("strong","ff-dust-reward",`+${reward.dust ?? reward.forgeDust ?? 0} Forge Dust`));const cards=reward.cards || reward.troopCards || {};const cardEntries=Array.isArray(cards)?cards.map(c=>[c.troopKey||c.key||c.troop,c.quantity||c.count||1,c.blueprint]):Object.entries(cards);const grid=element("div","ff-reward-cards");for(const [key,quantity,blueprint] of cardEntries){const troop=troops[key];if(!troop)continue;const card=element("div","ff-reward-card");frame(card,troop.faction);card.appendChild(portrait(key,profile().troops?.[key]?.forgeTier||1));card.append(element("strong","",troop.name),element("span","",`+${quantity} ${blueprint?"blueprints":"cards"}`));const eligibility=forgeEligibility(profile(),key,{costs});if(eligibility.cost)card.appendChild(element("small","",`${profile().troops?.[key]?.cards||0}/${eligibility.cost.cards} toward next tier`));grid.appendChild(card);}area.appendChild(grid);panel.appendChild(area);}
+    const reward=receipt?.rewards || receipt;if(reward){const area=element("section","ff-rewards");area.appendChild(element("h2","","Spoils of battle"));illustration(area,"reward-chest",{className:"ff-reward-chest"});area.appendChild(element("strong","ff-dust-reward",`+${reward.dust ?? reward.forgeDust ?? 0} Forge Dust`));const cards=reward.cards || reward.troopCards || {};const cardEntries=Array.isArray(cards)?cards.map(c=>[c.troopKey||c.key||c.troop,c.quantity||c.count||1,c.blueprint]):Object.entries(cards);const grid=element("div","ff-reward-cards");for(const [key,quantity,blueprint] of cardEntries){const troop=troops[key];if(!troop)continue;const card=element("div","ff-reward-card");frame(card,troop.faction);decorateRarity(card,key);card.appendChild(portrait(key,profile().troops?.[key]?.forgeTier||1));card.append(element("strong","",troop.name),element("span","",`+${quantity} ${blueprint?"blueprints":"cards"}`));const eligibility=forgeEligibility(profile(),key,{costs});if(eligibility.cost)card.appendChild(element("small","",`${profile().troops?.[key]?.cards||0}/${eligibility.cost.cards} toward next tier`));grid.appendChild(card);}area.appendChild(grid);panel.appendChild(area);}
     for(const key of unlockedTroops.length?unlockedTroops:(receipt?.unlocks||[])){const notice=element("div","ff-unlocked-notice");notice.append(element("strong","",`Troop unlocked: ${troops[key]?.name||key}`),portrait(key,1));panel.appendChild(notice);}
     if(saveError){status.textContent=saveError;if(retrySave)panel.appendChild(button("Retry Firebase save",async()=>{status.textContent="Saving your result…";await retrySave();}));}
     const actions=element("div","ff-result-actions");actions.append(button("Campaign",()=>showCampaign()),button("The Forge",()=>showForge()),button("Find Online Match",()=>chooseDeck(deck=>invoke(onFindMatch,[deck],shell.querySelector(".ff-status")||status))),button("Main Menu",()=>{onMenu?.();showMenu();}));panel.appendChild(actions);
@@ -405,10 +419,11 @@ export function createExpansionUI({host=globalThis.document?.body,assets,troops=
     ["Two separate progression systems","Battle ranks I–III reset each match and retain their legendary abilities. Permanent Forge tiers Recruit, Veteran and Elite spend matching troop cards and Forge Dust and stay on your profile."],
     ["Campaign and collection",`Every round you win grants ${ROUND_WIN_CARDS} troop cards, including rounds in a match you lose. Match wins grant additional cards and Forge Dust; campaign wins also earn stars and six special troops. Daily reward limits apply. Complete all 30 missions to enter the Endless Crucible.`],
     ["Fair online matches","Ranked PvP keeps permanent statistical advantages normalized while showing your earned artwork. Real human results update your existing MMR. AI opponents show Estimated MMR and never change competitive ratings."],
-    ["The Forge","Open the circular Forge button to inspect your collection, preview tier artwork and confirm an upgrade. The Buy packs tab offers fixed card sets for Forge Dust and shows every card before purchase. Active battles lock upgrades and pack purchases until the result is complete."]]){panel.append(element("h2","",title),element("p","",text));}}
+    ["The Forge","Open the circular Forge button to inspect your collection, preview tier artwork and confirm an upgrade. Buy packs shows rarity odds for random cards. Faction packs draw from one faction. Epic packs always include an Epic and can also roll Legendary cards. Rarity colors are grey, blue, purple and orange. In battle, rarer recruits appear less often and View board expands both armies. Active battles lock upgrades and pack purchases until the result is complete."]]){panel.append(element("h2","",title),element("p","",text));}}
   function decorateDraftCard(node,{key,type="troop",faction,tier=1,recommended="",copies,detail="",card,roster=[],evolutions={},comboEnhancements=[],availableTypes}={}){
     const presentation=card?draftCardPresentation(card,roster,{faction,troops,evolutions,comboEnhancements,availableTypes}):null;
     key=presentation?.key||key;
+    decorateRarity(node,key);
     node.classList.add("ff-draft-card");frame(node,faction||troops[key]?.faction);
     const image=node.querySelector(".icon");if(image){image.replaceChildren();if(troops[key]&&["troop","upgrade","double","evolution","combo"].includes(type)){const art=portrait(key,Math.max(tier,presentation?.resultingRank||1),{animate:true});if(presentation){art.querySelector(".ff-tier-badge")?.remove();const battleBadge=element("span","ff-battle-rank",presentation.currentRank&&presentation.currentRank!==presentation.resultingRank?`${ROMAN[presentation.currentRank]} → ${ROMAN[presentation.resultingRank]}`:ROMAN[presentation.resultingRank]);battleBadge.setAttribute("aria-label",presentation.rankLabel);art.appendChild(battleBadge);}image.appendChild(art);}else{const symbol=element("span","ff-special-fallback",image.textContent||"✦");image.appendChild(symbol);illustration(image,`special-${type}`,{className:"ff-special-card-art"}).then(loaded=>{if(loaded)symbol.remove();});}}
     if(presentation){

@@ -72,7 +72,8 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
   controls.appendChild(zoom);
   const frame=doc.createElement('div');frame.className='ff-world';frame.hidden=true;
   canvas.setAttribute('aria-hidden','true');hud.setAttribute('aria-hidden','true');
-  frame.append(canvas,hud,controls);viewport.prepend(frame);
+  const surface=viewport.querySelector('#boardSurface')||viewport;
+  frame.append(canvas,hud,controls);surface.prepend(frame);
   let arena,signature='',wide=false,cols,rows,w,h,ppu,angle,center,focus=false,follow=false,drag=null,offsetX=0,offsetZ=0,last=0,pixelRatio=1;
   function resetZoom(){
     zoom.setAttribute('aria-pressed',String(focus));zoom.textContent=focus?'Fit board':'Zoom in';
@@ -96,7 +97,7 @@ export function createTabletop(viewport,troops,cell,gap,onFailure){
   const point=(x,y,height=0)=>world((x+gap*.5)/(cell+gap),(y+gap*.5)/(cell+gap),height);
   function fit(field,theme,detail,records,dt){
     const width=field.width||8,height=field.height||width*2;
-    const vw=viewport.clientWidth,vh=viewport.clientHeight;
+    const vw=surface.clientWidth,vh=surface.clientHeight;
     if(!vw||!vh)return false;
     const ratio=Math.max(.55,Math.min(detail?1.8:1,devicePixelRatio||1,Math.sqrt((detail?2650000:1050000)/(vw*vh))));
     if(vw!==w||vh!==h||ratio!==pixelRatio){

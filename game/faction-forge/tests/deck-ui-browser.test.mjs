@@ -39,7 +39,7 @@ test('deck library and builder save, swap, enforce unlocks, and select five troo
       assert.ok(crops.every(c=>c.square&&c.clear&&c.visible),'square portraits stay above readable captions');
       assert.equal(new Set(crops.map(c=>c.url+c.position)).size,count,'distinct crop for each troop');
       for(const url of new Set(crops.map(c=>c.url))){
-        assert.match(url,/portraits-[12]\.webp$/);
+        assert.match(url,/portraits-[123]\.webp$/);
         await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();},url);
       }
     }
@@ -51,7 +51,7 @@ test('deck library and builder save, swap, enforce unlocks, and select five troo
     await page.getByRole('button',{name:'Duplicate Iron Vanguard',exact:true}).click();await page.getByLabel('Deck name',{exact:true}).fill('Precision Wing');
     assert.equal(await page.locator('.ff-deck-slot-filled').count(),5);assert.equal(await page.getByRole('button',{name:'Save deck',exact:true}).isEnabled(),true);assert.match(await page.locator('.ff-deck-builder-combos').textContent(),/Suppression Bombardment/);
     await checkPortraits('.ff-deck-slot-filled',5);
-    await checkPortraits('.ff-deck-troop-card',11);
+    await checkPortraits('.ff-deck-troop-card',14);
     const locked=page.locator('[data-troop="railbreaker"]');assert.equal(await locked.isDisabled(),true);assert.match(await locked.textContent(),/Chapter 1 boss or 15 blueprints/);
     await page.locator('[data-slot="0"] .ff-deck-slot-pick').click();await page.locator('[data-troop="signalhawk"]').click();assert.match(await page.locator('[data-slot="0"]').textContent(),/Signal Hawk/);assert.match(await page.locator('.ff-deck-builder-combos').textContent(),/✓ Guided Barrage/);
     // Dragging an existing member swaps slots, preserving five different types.
@@ -65,10 +65,10 @@ test('deck library and builder save, swap, enforce unlocks, and select five troo
       await page.setViewportSize({width,height:844});await page.evaluate(()=>ui.showDecks());assert.ok(await page.evaluate(()=>document.querySelector('.ff-expansion').scrollWidth<=innerWidth));
       await page.getByRole('button',{name:'Edit Arcane Tempest',exact:true}).click();assert.equal(await page.locator('.ff-deck-slot').count(),5);assert.equal(await page.locator('.ff-title').textContent(),'Deck Builder');assert.equal(await page.locator('.ff-forge-fab').isVisible(),false,'Forge shortcut does not obscure the mobile save button');assert.ok(await page.evaluate(()=>document.querySelector('.ff-expansion').scrollWidth<=innerWidth),'builder fits mobile viewport');
       await checkPortraits('.ff-deck-slot-filled',5);
-      await checkPortraits('.ff-deck-troop-card',10);
+      await checkPortraits('.ff-deck-troop-card',13);
       await page.getByLabel('Deck name',{exact:true}).fill('Mobile Tempest');await page.getByRole('button',{name:'Remove Guardian from deck',exact:true}).click();await page.locator('[data-troop="blade"]').click();assert.match(await page.locator('[data-slot="0"]').textContent(),/blade/);assert.equal(await page.getByRole('button',{name:'Save deck',exact:true}).isEnabled(),true);
       await page.locator('.ff-deck-filters').getByRole('button',{name:/Helions/}).click();assert.equal(await page.locator('.ff-deck-slot-filled').count(),0);assert.equal(await page.getByRole('button',{name:'Save deck',exact:true}).isDisabled(),true);
-      await checkPortraits('.ff-deck-troop-card',11);
+      await checkPortraits('.ff-deck-troop-card',14);
     }
     await page.evaluate(()=>{window.active=true;ui.showDecks();});assert.equal(await page.getByRole('button',{name:'Edit Iron Vanguard',exact:true}).isDisabled(),true);assert.match(await page.locator('.ff-match-lock').textContent(),/locked/);
     await page.evaluate(()=>{window.active=false;ui.showMenu();});assert.equal(await page.locator('.ff-menu-deck h2').textContent(),'Updated on another device');assert.equal(await page.locator('.ff-menu-deck-troop').count(),5);assert.equal(await page.locator('.ff-menu-primary').count(),2);assert.equal(await page.locator('.ff-menu-collection-action').count(),3);assert.equal(await page.locator('.ff-menu-factions').evaluate(node=>node.open),false);assert.ok(await page.evaluate(()=>document.querySelector('.ff-expansion').scrollWidth<=innerWidth),'selected deck and menu controls fit a narrow phone');await page.getByRole('button',{name:'Play Online',exact:false}).click();assert.equal(await page.locator('.ff-deck-card').count(),4);assert.equal(await page.evaluate(()=>online.length),0);await page.getByRole('button',{name:'Select and continue with Blight Swarm',exact:true}).click();await page.waitForFunction(()=>online.length===1);assert.equal(await page.evaluate(()=>online[0].faction),'Helions');

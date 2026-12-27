@@ -9,9 +9,9 @@ import {FACTION_TROOPS} from '../decks.js';
 
 const troops=Object.fromEntries(Object.entries(FACTION_TROOPS).flatMap(([faction,keys])=>keys.map(key=>[key,{faction}])));
 const keys=Object.keys(troops);
-test('all 96 textured miniature variants accept repeated poses without corrupting another instance',()=>{
+test('all 123 textured miniature variants accept repeated poses without corrupting another instance',()=>{
   const scene=new T.Scene(),placement=new T.Object3D(),white=new T.Color(0xffffff);
-  assert.equal(keys.length,32);
+  assert.equal(keys.length,41);
   for(const key of keys)for(const tier of [1,2,3]){
     const army=createArmies(scene,troops);
     for(let index=0;index<4;index++){

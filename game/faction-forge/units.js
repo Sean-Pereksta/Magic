@@ -4,6 +4,9 @@
 import {afterComboAttack,tickCombos,noteComboDamage,noteComboAmbush,comboHit} from './combos.js';
 import {applyEvolution,afterEvolutionAttack,tickEvolutions} from './evolutions.js';
 import {COMBAT_LIMITS,calculateCounterDamage} from './combat-rules.js';
+import {RECRUITS,RECRUIT_GUIDE,ramHit,recruitDeath,tickRecruits,trackHeal} from './reinforcements.js';
+import {CARD_RARITY} from './rarity.js';
+export * from './reinforcements.js';
 export * from './combat-rules.js';
 export {COMBOS,COMBO_BY_ID,COMBO_LIMITS,comboStatus} from './combos.js';
 export {EVOLUTIONS,RANK_ENHANCEMENTS,evolutionFor,evolutionDescription,applySummonEvolution} from './evolutions.js';
@@ -48,6 +51,15 @@ const counters = {
 export const NEW_ARCHETYPES = Object.freeze({railbreaker:['control'],signalhawk:['control'],chronoweaver:['control','sustain'],miragewarden:['control','sustain'],siphonleech:['sustain'],hiveherald:['swarm','control']});
 
 export function installUnits({TROOPS,FACTIONS,LEGENDARY_ABILITIES,TROOP_COUNTERS,TROOP_ARCHETYPES,TROOP_VISUALS}) {
+  for(const [key,t] of Object.entries(RECRUITS)){
+    const [roleLabel,strength,weakness,counterTip,strong,good,bad,partner,name,desc]=RECRUIT_GUIDE[key];
+    TROOPS[key]={...t,base:{...t.base},unlockable:false};
+    if(FACTIONS[t.faction]&&!FACTIONS[t.faction].includes(key))FACTIONS[t.faction].push(key);
+    if(LEGENDARY_ABILITIES)LEGENDARY_ABILITIES[key]={name,desc,notes:strength};
+    if(TROOP_ARCHETYPES)TROOP_ARCHETYPES[key]=[strong];
+    if(TROOP_COUNTERS)TROOP_COUNTERS[key]={roleLabel,archetype:roleLabel,strongAgainst:[good],weakAgainst:[bad],bestWith:[partner],counterTip,dangerTip:weakness,counterArchetype:strong};
+    if(TROOP_VISUALS)TROOP_VISUALS[key]={factionClass:'faction'+t.faction,roleClass:t.role==='front'?'roleBruiser':'roleSupport',idleClass:t.faction==='Aesir'?'idleCasterFloat':'idleMechanicalPulse',actionClass:t.role==='front'?'venomStrike':'phaseCast'};
+  }
   for (const key of NEW_UNIT_KEYS) {
     const t = NEW_UNITS[key];
     TROOPS[key] = {...t,base:{...t.base},unlockable:true};
@@ -64,6 +76,7 @@ export function installUnits({TROOPS,FACTIONS,LEGENDARY_ABILITIES,TROOP_COUNTERS
       idleClass:t.faction==='Helions'?'idleDarkFloat':t.faction==='Aesir'?'idleCasterFloat':'idleMechanicalPulse',
       actionClass:t.role==='front'?'venomStrike':t.faction==='Vanir'?'precisionShot':'phaseCast'};
   }
+  for(const [key,t] of Object.entries(TROOPS))t.rarity=CARD_RARITY[key];
   return TROOPS;
 }
 
@@ -176,6 +189,7 @@ export function canSpawnSummon(st,parent,illusion=false) {
 /** tick once per simulation logic tick, before targets/attacks are processed. */
 export function tickForgeAbilities(st,now,hooks={}) {
   const field=st.field, units=field.units||[];
+  tickRecruits(st,now,hooks);
   tickCombos(st,now,hooks);
   tickEvolutions(st,now,hooks);
   for(let p=0;p<2;p++){
@@ -247,7 +261,7 @@ export function swarmFrenzy(u,units,hooks={}) {
 }
 
 export function attackCooldown(u,now,st,hooks={}) {
-  let haste=1, slow=1;
+  let haste=u.vengeanceUntil>now ? .75 : 1, slow=1;
   for (const f of st.field.temporalFields||[]) {
     const source=st.field.units.find(v=>v.id===f.sourceId);
     if (f.until<=now || !alive(source) || disabled(source,now) || distance(u,f,hooks)>f.radius) continue;
@@ -306,7 +320,7 @@ export function attackForgeUnit(u,t,now,st,hooks={}) {
     raw=hooks.wardDamage ? hooks.wardDamage(u,v,raw,st.field) : raw;
     const aura=hooks.auraReduce ? hooks.auraReduce(v,st.field) : 0;
     const result=calculateCounterDamage({...u,armorPenetration:overload?1:.75},v,raw,{now,auraReduce:aura});
-    hooks.applyDamage?.(v,result.damage,st);emit(hooks,'rail-impact',u,v,now);
+    hooks.applyDamage?.(v,result.damage,st,u);emit(hooks,'rail-impact',u,v,now);
   };
   doHit(t);
   const ux=u.x+((u.size||1)-1)/2,uy=u.y+((u.size||1)-1)/2;
@@ -325,6 +339,7 @@ export function attackForgeUnit(u,t,now,st,hooks={}) {
 
 /** Each hook is invoked exactly once by the shared browser/server attack path. */
 export function afterForgeAttack(u,t,now,st,hooks={}) {
+  ramHit(u,t,st,now,hooks);
   const priorBudget=st.field._secondaryBudget;
   st.field._secondaryBudget={sourceId:u.id,remaining:rankDamageBudget(u)};
   try {
@@ -365,11 +380,12 @@ export function siphonAfterDamage(u,victim,actualDamage,now,st,hooks={}) {
   if (u.legendary && amount>restored) {
     const ally=st.field.units.filter(v=>alive(v)&&v.p===u.p&&v.id!==u.id&&!v.illusion&&v.hp<v.maxhp&&distance(u,v,hooks)<=2&&
       (hooks.factionFor ? hooks.factionFor(v.type)==='Helions' : ['hellspawn','roach','defiler','blood','spitter','matron','viper','carrion','burrower','siphonleech','hiveherald'].includes(v.type))).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];
-    if (ally) {const allyScale=hooks.healScale ? hooks.healScale(ally,now) : ((ally.woundUntil||0)>now?.5:1);ally.hp=Math.min(ally.maxhp,ally.hp+Math.floor(Math.min(1,amount-restored)*allyScale));}
+    if (ally) {const allyScale=hooks.healScale ? hooks.healScale(ally,now) : ((ally.woundUntil||0)>now?.5:1);const old=ally.hp;ally.hp=Math.min(ally.maxhp,ally.hp+Math.floor(Math.min(1,amount-restored)*allyScale));if(ally.hp>old)trackHeal(u,ally,st,now,hooks);}
   }
 }
 
 export function noteForgeDeath(victim,st,now,hooks={}) {
+  recruitDeath(victim,st,now,hooks);
   if (!isSwarm(victim) || victim.illusion || victim._hiveDeathProcessed) return;
   victim._hiveDeathProcessed=true;
   for (const h of st.field.units) if (alive(h)&&h.p===victim.p&&h.type==='hiveherald'&&h.legendary&&!disabled(h,now)&&distance(h,victim,hooks)<=3) {

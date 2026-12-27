@@ -34,9 +34,9 @@ service cloud.firestore {
     }
 
     function forgeDeckAllowed(faction) {
-      return faction == 'Vanir' ? ['rifleman','vrocket','vguard','miner','medic','suppressor','shieldcap','marksman','emp','signalhawk','railbreaker']
-        : faction == 'Aesir' ? ['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden']
-        : faction == 'Helions' ? ['hellspawn','roach','defiler','blood','spitter','matron','viper','carrion','burrower','siphonleech','hiveherald'] : [];
+      return faction == 'Vanir' ? ['rifleman','vrocket','vguard','miner','medic','suppressor','shieldcap','marksman','emp','signalhawk','railbreaker','flakgunner','breachram','bunkertrooper']
+        : faction == 'Aesir' ? ['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden','eclipseweaver','soulshepherd','gravitytitan']
+        : faction == 'Helions' ? ['hellspawn','roach','defiler','blood','spitter','matron','viper','carrion','burrower','siphonleech','hiveherald','huskeater','scentstalker','luremaw'] : [];
     }
     function forgeDeckUnlocked(profile,key) { return profile.troops[key].unlocked == true; }
     function forgeDeckShape(deck) {
@@ -44,7 +44,7 @@ service cloud.firestore {
         && deck.id is string && deck.id.matches('^[A-Za-z0-9_-]{1,80}$')
         && deck.name is string && deck.name.size() >= 1 && deck.name.size() <= 48
         && deck.faction in ['Vanir','Aesir','Helions'] && deck.troops is list && deck.troops.size() == 5
-        && deck.troops.toSet().size() == 5 && deck.troops.toSet().difference(forgeDeckAllowed(deck.faction).toSet()).size() == 0;
+        && deck.troops.toSet().size() == 5 && deck.troops.hasOnly(forgeDeckAllowed(deck.faction));
     }
     function forgeValidDeck(deck,profile) {
       return forgeDeckShape(deck) && forgeDeckCollectionUnlocked(deck,profile);
@@ -548,7 +548,7 @@ service cloud.firestore {
         return ownsSoloSave() && data.uid == uid && data.schemaVersion == 1
           && data.username is string && data.username.size() >= 1 && data.username.size() <= 80
           && data.forgeDust is int && data.forgeDust >= 0
-          && data.troops is map && data.troops.size() == 32
+          && data.troops is map && data.troops.size() in [32,41]
           && data.campaign is map && data.campaign.missions is map && data.campaign.missions.size() <= 30
           && data.campaign.endlessUnlocked is bool && data.campaign.endlessBest is int && data.campaign.endlessBest >= 0
           && data.wins is int && data.wins >= 0 && data.losses is int && data.losses >= 0
@@ -843,7 +843,7 @@ service cloud.firestore {
           let d=request.resource.data;
           return ownsHandle(userId) && saveId == 'profile' && d.schemaVersion == 1
             && d.username == userId && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
-            && d.forgeDust is int && d.forgeDust >= 0 && d.troops is map && d.troops.size() == 32
+            && d.forgeDust is int && d.forgeDust >= 0 && d.troops is map && d.troops.size() in [32,41]
             && d.campaign is map && d.campaign.missions is map && d.campaign.missions.size() <= 30
             && d.campaign.endlessUnlocked is bool && d.campaign.endlessBest is int && d.campaign.endlessBest >= 0
             && d.wins is int && d.wins >= 0 && d.losses is int && d.losses >= 0
@@ -1666,10 +1666,8 @@ service cloud.firestore {
 
       function forgeStaticMember() { return isAuthed() && !turncraftType(ironLobby()) && (!forgeLobbyType(ironLobby()) || ironLobby().get('hostUid','') == '' || request.auth.uid in ironLobby().members); }
       function forgeStaticHost() { return ironLobby().get('hostUid','') == '' || ironLobby().hostUid == request.auth.uid; }
-      function forgeRosterRow(rows,deck,index) {
-        let row=rows.size() > index ? rows[index] : {'type':'','count':0,'lvl':1};
-        let count=row.count;
-        return rows.size() <= index || (row.type in deck.troops && count is int && count >= 1 && row.lvl in [1,2,3]);
+      function forgeRosterRow(row,types) {
+        return row.type in types && row.count is int && row.count >= 1 && row.lvl in [1,2,3];
       }
       function forgeRosterCount(rows) {
         return rows.size() == 0 ? 0 : rows.size() == 1 ? rows[0].count : rows.size() == 2 ? rows[0].count+rows[1].count : rows.size() == 3 ? rows[0].count+rows[1].count+rows[2].count : rows.size() == 4 ? rows[0].count+rows[1].count+rows[2].count+rows[3].count : rows[0].count+rows[1].count+rows[2].count+rows[3].count+rows[4].count;
@@ -1691,7 +1689,7 @@ service cloud.firestore {
             exists(canonical) && forgeDeckCollectionUnlocked(deck,get(canonical).data) || exists(guest) && forgeDeckCollectionUnlocked(deck,get(guest).data));
       }
       function forgeStaticDeckCollection(deck,data,side) {
-        return deck.troops.toSet().intersection(['signalhawk','railbreaker','chronoweaver','miragewarden','siphonleech','hiveherald'].toSet()).size() == 0
+        return !deck.troops.hasAny(['signalhawk','railbreaker','chronoweaver','miragewarden','siphonleech','hiveherald'])
           || side == 'p0' && forgeStaticDeckOwner(deck,data.get('players',ironLobby().players)[0])
           || side == 'p1' && forgeStaticDeckOwner(deck,data.get('players',ironLobby().players)[1]);
       }
@@ -1700,7 +1698,11 @@ service cloud.firestore {
         return rows is list && rows.size() <= 5 && ((deck == null && data.phase in ['waiting','asset-loading','faction-select'] && rows.size() == 0)
           || deck != null && data.factions[side] == deck.faction
             && (resource != null && resource.data.get('decks',{}).get(side,null) == deck || forgeDeckShape(deck) && forgeStaticDeckCollection(deck,data,side))
-            && forgeRosterRow(rows,deck,0) && forgeRosterRow(rows,deck,1) && forgeRosterRow(rows,deck,2) && forgeRosterRow(rows,deck,3) && forgeRosterRow(rows,deck,4));
+            && (rows.size()<1 || forgeRosterRow(rows[0],deck.troops))
+            && (rows.size()<2 || forgeRosterRow(rows[1],deck.troops))
+            && (rows.size()<3 || forgeRosterRow(rows[2],deck.troops))
+            && (rows.size()<4 || forgeRosterRow(rows[3],deck.troops))
+            && (rows.size()<5 || forgeRosterRow(rows[4],deck.troops)));
       }
       function forgeStaticState(data) {
         return !data.keys().hasAny(['decks']) && data.phase in ['waiting','asset-loading','faction-select']

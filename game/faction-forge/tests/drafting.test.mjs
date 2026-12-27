@@ -19,8 +19,8 @@ const rows=(keys,lvl=1)=>keys.map(type=>({type,count:1,lvl}));
 const deckWith=(faction,keys=[])=>({id:'test-'+faction,name:'Test deck',faction,troops:[...new Set([...keys,...starterDeck(faction).troops,...FACTION_TROOPS[faction]])].slice(0,5)});
 const options=(faction,roster=[],deck=deckWith(faction,roster.map(r=>r.type)))=>({troops,faction,deck,roster,availableTypes:deck.troops});
 
-test('all 32 troops can recruit, upgrade and specialize within a valid five-type deck',()=>{
-  assert.equal(Object.keys(troops).length,32);
+test('all 41 troops can recruit, upgrade and specialize within a valid five-type deck',()=>{
+  assert.equal(Object.keys(troops).length,41);
   for(const [key,troop] of Object.entries(troops)){
     const opts=options(troop.faction,rows([key])),seen=new Set();
     for(let seed=0;seed<250;seed++)for(const card of createDraftPack(opts,rng(key+seed)))seen.add(card.type==='special'?'upgrade:'+card.for:card.type+':'+card.key+':'+(card.path||''));

@@ -74,9 +74,9 @@ export function upgradeSolo(profile,troopKey){
 export function buySoloPack(profile,packId,requestId){
   const item=getForgePack(packId);fail(item,'INVALID_PACK','Choose a card pack.');
   fail(!profile.activeSessionId,'MATCH_ACTIVE','Finish your current match before buying packs.');
-  if(item.random)fail(validId(requestId),'INVALID_REQUEST','A retained purchase identifier is required for a random pack.');
+  fail(validId(requestId),'INVALID_REQUEST','A retained purchase identifier is required for a random pack.');
   const cards=forgePackCards(profile,packId,requestId);
-  fail(cards.length>0&&cards.every(card=>profile.troops[card.troopKey]?.unlocked),'TROOP_LOCKED',item.random?'Unlock a troop before buying this pack.':'Unlock the troops in this pack first.');
+  fail(cards.length>0&&cards.every(card=>profile.troops[card.troopKey]?.unlocked),'TROOP_LOCKED',packId==='epic'?'Unlock an Epic troop first.':'Unlock a troop from this pool first.');
   fail(Number.isSafeInteger(profile.forgeDust)&&profile.forgeDust>=item.dust,'INSUFFICIENT_RESOURCES',`This pack requires ${item.dust} Forge Dust.`);
   const next=clone(profile);next.forgeDust-=item.dust;
   for(const card of cards)next.troops[card.troopKey].cards+=card.quantity;

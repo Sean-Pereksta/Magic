@@ -3,16 +3,16 @@
  * mitigation. Neither ranks nor combinations multiply the counter modifier. */
 export const COMBAT_LIMITS = Object.freeze({activePerSide:Infinity,counterBonus:.25,maxCounterMultiplier:1.35,interceptRange:2,interceptCooldown:2200,shieldCapacity:4});
 const groups={
-  defender:['vguard','guardian','shieldcap','golem'],
+  defender:['gravitytitan','huskeater','breachram','vguard','guardian','shieldcap','golem'],
   precision:['marksman','railbreaker'],
   artillery:['vrocket','storm','blood'],
-  assassin:['miner','blade','viper','burrower'],
-  support:['medic','wardmaker','architect','matron','signalhawk','chronoweaver','miragewarden','hiveherald','carrion'],
-  magic:['phaser','storm','runebinder','chronoweaver'],
+  assassin:['scentstalker','miner','blade','viper','burrower'],
+  support:['bunkertrooper','soulshepherd','medic','wardmaker','architect','matron','signalhawk','chronoweaver','miragewarden','hiveherald','carrion'],
+  magic:['eclipseweaver','gravitytitan','soulshepherd','phaser','storm','runebinder','chronoweaver'],
   corrosion:['spitter','defiler','carrion'],
-  control:['suppressor','runebinder','emp','chronoweaver'],
+  control:['luremaw','breachram','gravitytitan','eclipseweaver','suppressor','runebinder','emp','chronoweaver'],
   swarm:['hellspawn','blood'],
-  ranged:['rifleman','vrocket','medic','suppressor','marksman','emp','railbreaker','signalhawk','phaser','storm','wardmaker','architect','runebinder','chronoweaver','miragewarden','roach','spitter','carrion','hiveherald']
+  ranged:['flakgunner','soulshepherd','bunkertrooper','eclipseweaver','luremaw','rifleman','vrocket','medic','suppressor','marksman','emp','railbreaker','signalhawk','phaser','storm','wardmaker','architect','runebinder','chronoweaver','miragewarden','roach','spitter','carrion','hiveherald']
 };
 export const COMBAT_ROLES=Object.freeze(Object.fromEntries(Object.entries(groups).map(([key,types])=>[key,Object.freeze(types)])));
 /** Alternate simultaneous attack priority; array insertion order never grants
@@ -93,9 +93,13 @@ export function interceptTarget(attacker,target,units,now,hooks={}) {
   guard.nextInterceptAt=now+COMBAT_LIMITS.interceptCooldown;
   guard.interceptUntil=now+400;return guard;
 }
+export function attackRange(u,now){
+  const loss=Math.max(u.rangeDebuffUntil>now?1:0,u.darkUntil>now?u.darkPowerTaken:0);
+  return Math.max(1,(u.range||1)-loss);
+}
 export function chooseTacticalTarget(u,units,now,hooks={}) {
   const candidates=units.filter(v=>alive(v)&&v.p!==u.p);
-  const range=(u.rangeDebuffUntil||0)>now?Math.max(1,(u.range||1)-1):(u.range||1);
+  const range=attackRange(u,now);
   const allies=units.filter(v=>alive(v)&&v.p===u.p&&!v.illusion);
   const scores=candidates.map(v=>{
     const d=dist(u,v,hooks),inside=d<=range;
@@ -126,9 +130,10 @@ export function chooseTacticalTarget(u,units,now,hooks={}) {
 }
 export function chooseCombatMove(u,target,units,hooks={}) {
   const candidates=[[u.x,u.y],[u.x+1,u.y],[u.x-1,u.y],[u.x,u.y+1],[u.x,u.y-1]];
-  const ranged=has('ranged',u)&&(u.range||1)>2,flank=has('assassin',u);
+  const reach=attackRange(u,hooks.now||0);
+  const ranged=has('ranged',u)&&reach>2,flank=has('assassin',u);
   const nearest=probe=>Math.min(...units.filter(v=>alive(v)&&v.p!==u.p).map(v=>dist(probe,v,hooks)));
-  const desired=ranged?Math.max(2,Math.min(u.range||3,has('support',u)?3:4)):1;
+  const desired=ranged?Math.max(2,Math.min(reach,has('support',u)?3:4)):1;
   const ranked=candidates.filter(([x,y])=>x===u.x&&y===u.y||hooks.canMoveTo?.(u,units,x,y)).map(([x,y])=>{
     const probe={...u,x,y},d=dist(probe,target,hooks),danger=nearest(probe);
     let score=ranged?Math.abs(d-desired)*2:d*3;
@@ -145,7 +150,7 @@ export function chooseCombatMove(u,target,units,hooks={}) {
   const best=ranked[0];return best&&(best.x!==u.x||best.y!==u.y)?best:null;
 }
 export function keepFiringDistance(u,units,now,hooks={}) {
-  if(!has('ranged',u)||(u.range||1)<=2||u.illusion||disabled(u,now)||now<(u.nextKiteAt||0))return false;
+  if(u.wireUntil>now||!has('ranged',u)||attackRange(u,now)<=2||u.illusion||disabled(u,now)||now<(u.nextKiteAt||0))return false;
   const threat=units.filter(v=>alive(v)&&v.p!==u.p&&dist(u,v,hooks)<=1).sort((a,b)=>dist(u,a,hooks)-dist(u,b,hooks))[0];
   if(!threat)return false;
   const tile=chooseCombatMove(u,threat,units,hooks);u.nextKiteAt=now+1400;

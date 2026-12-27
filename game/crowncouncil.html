@@ -887,6 +887,7 @@
     <div class="row">
       <span class="badge ff-hud-brand">Faction Forge</span>
       <span id="phaseBadge" class="badge phase">—</span>
+      <button id="ffBoardToggle" type="button" class="btn ghost" aria-controls="cardRow boardSurface" aria-pressed="false">View board</button>
       <span id="syncBadge" class="badge phase" style="display:none">syncing…</span>
     </div>
     <div class="row">
@@ -900,10 +901,17 @@
   </div>
 
   <div class="viewport" id="viewport" inert>
-    <div class="canvas" id="canvas">
-      <div id="cells" class="cells" style="--w:8; --cell:64px; --gap:4px"></div>
-      <div id="beams" class="beams"></div>
-      <div id="particles" class="particles"></div>
+    <div id="boardPanel">
+      <div id="army1" class="ff-army"></div>
+      <div id="boardSurface">
+        <div class="canvas" id="canvas">
+          <div id="cells" class="cells" style="--w:8; --cell:64px; --gap:4px"></div>
+          <div id="deployment"></div>
+          <div id="beams" class="beams"></div>
+          <div id="particles" class="particles"></div>
+        </div>
+      </div>
+      <div id="army0" class="ff-army"></div>
     </div>
     <div id="overlay" class="overlay"></div>
     <button id="counterGuideBtn" class="btn ghost guideBtn" style="display:none">Strategy Guide</button>
@@ -951,6 +959,8 @@ import { resolveForgeAccount, selectSoloAccount } from "./faction-forge/solo-acc
 import { createMatchmaking, estimatedOpponent } from "./faction-forge/matchmaking.js";
 import { getMission, createEndlessMission, chooseAIDraft, chooseAIDeck, MISSIONS, playerStartingRoster, prepareBattle, tickCampaignHazards } from "./faction-forge/campaign.js";
 import * as FFUnits from "./faction-forge/units.js";
+import {NEW_PORTRAITS,painting} from './faction-forge/painting.js';
+import {paintDeployment} from "./faction-forge/deployment.js";
 import {renderOffers,clearOffers,closeDossier} from "./faction-forge/offers.js";
 import * as FFDraft from "./faction-forge/drafting.js";
 import * as FFDecks from "./faction-forge/decks.js";
@@ -1045,7 +1055,8 @@ function applyTransform(){
 function fitBoard(){
   // Include the grid's padding, and use the space left by the actual HUD height.
   const boardW = cellsEl.offsetWidth, boardH = cellsEl.offsetHeight;
-  const vw = viewport.clientWidth, vh=viewport.clientHeight;
+  const surface=$("boardSurface");
+  const vw = surface.clientWidth, vh=surface.clientHeight;
   if(!boardW || !boardH || !vw || !vh)return;
   const gutter = Math.min(12, vw/8, vh/8);
   boardScale = Math.min(2.2, (vw-gutter*2)/boardW, (vh-gutter*2)/boardH);
@@ -1054,7 +1065,7 @@ function fitBoard(){
   applyTransform();
 }
 const boardResizeObserver=new ResizeObserver(fitBoard);
-boardResizeObserver.observe(viewport);
+boardResizeObserver.observe($("boardSurface"));
 boardResizeObserver.observe(cellsEl);
 
 let didEnsure = false;
@@ -1811,7 +1822,7 @@ function spawnForgeIllusion(st,parent,now){
   return false;
 }
 function forgeCombatHooks(st){
-  return {width:W,height:H,inside,rectangleFree,roleFor:type=>TROOPS[type]&&TROOPS[type].role,
+  return {trackHeal:(u,v,now)=>FFUnits.trackHeal(u,v,st,now,{distance:rectDistance}),width:W,height:H,inside,rectangleFree,roleFor:type=>TROOPS[type]&&TROOPS[type].role,
     distance:rectDistance,canMoveTo,applyDamage,wardDamage:applyWardShields,auraReduce:auraDamageReduceFor,
     knock:tryKnock,healScale,factionFor:type=>TROOPS[type]&&TROOPS[type].faction,spawnIllusion:spawnForgeIllusion,
     spawnSummon:(state,parent,key)=>spawnAdjacentUnit(state,parent,key),
@@ -1911,6 +1922,7 @@ function rebuildFieldFromRoster(state){
     if(typeof spriteRenderer!=="undefined")spriteRenderer?.paintTerrain?.(cellsEl,viewport,"contested-forge");
   }
   state.field.units = [];
+  state.field.bunkers=[];delete state.field.recruitStart;
   state.field.comboCooldowns={};state.field.comboFields=[];state.field.artilleryCharge={p0:0,p1:0};state.field.comboFieldSerial=0;state.field.temporalFields=[];state.field.syncedFx=[];
   if (!state.field.poison) state.field.poison = [];
   if (!state.field.toxic)  state.field.toxic  = [];
@@ -1971,10 +1983,12 @@ function applyTroopVisualClasses(el, type, lvl, isActing, id){
   if (isActing && visual.actionClass) el.classList.add(visual.actionClass);
 }
 function troopBodyClass(type){
-  if (["storm","wardmaker","architect","runebinder","medic","carrion","chronoweaver","miragewarden","hiveherald","signalhawk"].includes(type)) return "caster";
+  if (["storm","wardmaker","architect","runebinder","medic","carrion","chronoweaver","miragewarden","hiveherald","signalhawk","eclipseweaver","soulshepherd"].includes(type)) return "caster";
   return "fighter";
 }
-function troopArt(type,u){const hpPct=Math.max(0,Math.min(1,(u.hp||1)/Math.max(1,u.maxhp||1))),hpGlow=hpPct<.35?"drop-shadow(0 0 6px rgba(248,113,113,.85))":"drop-shadow(0 0 0 transparent)",src=troopImagePath(type),name=TROOPS[type]?.name||type||"Troop",image=src?'<img class="troop-image" src="'+escapeHtml(src)+'" alt="'+escapeHtml(name)+'" draggable="false" decoding="async">':'<span>'+escapeHtml(unitEmoji(type))+'</span>';return '<div class="troop-art" style="--hp-filter:'+hpGlow+'">'+image+'</div>'}
+function troopArt(type,u){
+  if(NEW_PORTRAITS.includes(type))return '<div class="troop-art">'+painting(type)+'</div>';
+  const hpPct=Math.max(0,Math.min(1,(u.hp||1)/Math.max(1,u.maxhp||1))),hpGlow=hpPct<.35?"drop-shadow(0 0 6px rgba(248,113,113,.85))":"drop-shadow(0 0 0 transparent)",src=troopImagePath(type),name=TROOPS[type]?.name||type||"Troop",image=src?'<img class="troop-image" src="'+escapeHtml(src)+'" alt="'+escapeHtml(name)+'" draggable="false" decoding="async">':'<span>'+escapeHtml(unitEmoji(type))+'</span>';return '<div class="troop-art" style="--hp-filter:'+hpGlow+'">'+image+'</div>'}
 function unitActionClass(u, now){
   if ((u.animUntil||0) <= now) return "";
   return u.animType === "cast" ? "casting" : "attacking";
@@ -2316,7 +2330,7 @@ function healScale(v, now){
   return (v.woundUntil && v.woundUntil > now) ? 0.5 : 1;
 }
 function isSupportUnit(v){
-  return !!(v.heal || v.ward || v.wardShooter || ["signalhawk","chronoweaver","miragewarden","hiveherald"].includes(v.type));
+  return !!(v.heal || v.ward || v.wardShooter || ["signalhawk","chronoweaver","miragewarden","hiveherald","bunkertrooper","soulshepherd"].includes(v.type));
 }
 function applyShockDebuff(st, target, now, dur){
   const d = dur || 1500;
@@ -2412,6 +2426,11 @@ function paint(units, field){
 
 function getStatusIcons(u, now, field){
   const icons = [];
+  if(u.inBunker)icons.push("🧱");
+  if(u.darkUntil>now)icons.push("🌘");
+  if(u.wireUntil>now)icons.push("🪤");
+  if(u.huntUntil>now)icons.push("🐾");
+  if(u.soul)icons.push("🏮");
   if (u.slowUntil && u.slowUntil > now) icons.push("🐢");
   if (u.statusPoisonUntil && u.statusPoisonUntil > now) icons.push("☠");
   if (u.statusAcidUntil && u.statusAcidUntil > now) icons.push("🧪");
@@ -2588,6 +2607,10 @@ function chooseBalancedEnemy(u, units, field, preferRanged){
 }
 function pickTarget(u, units, field){
   const now=Date.now();
+  if(u.huntUntil>now){
+    const prey=units.find(v=>v.id===u.prey&&v.hp>0);
+    if(prey){u.targetId=prey.id;return prey;}
+  }
   const focus=(u.type==="hellspawn"||u.type==="blood"&&u.summoned)&&FFUnits.chooseForgeTarget(u,units,now,{distance:rectDistance});
   const chosen=focus||FFUnits.chooseTacticalTarget(u,units,now,{distance:rectDistance});
   if(chosen){u.targetId=chosen.id;return chosen;}
@@ -2625,7 +2648,7 @@ function nearbyCrowdPenalty(u, units, nx, ny){
   return penalty;
 }
 function stepToward(u,t,units){
-  const hooks={distance:rectDistance,canMoveTo,width:W};
+  const hooks={distance:rectDistance,canMoveTo,width:W,now:Date.now()};
   const tile=FFUnits.chooseCombatMove(u,t,units,hooks);
   if(!tile)return false;
   const frenzy=FFUnits.swarmFrenzy(u,units,hooks);
@@ -2643,9 +2666,9 @@ function stepToward(u,t,units){
   return true;
 }
 function canStepNow(u, now){
-  if(u.illusion||(u.bindUntil||0)>now||(u.statusShockUntil||0)>now)return false;
+  if(u.wireUntil>now||u.illusion||(u.bindUntil||0)>now||(u.statusShockUntil||0)>now)return false;
   if (!u.nextStep || now>=u.nextStep){
-    const mobility=Math.max(.6,1/(1+.18*Math.max(0,(u.spd||1)-1)));
+    const mobility=Math.max(.6,1/(1+.18*Math.max(0,(u.spd||1)+(u.huntUntil>now?u.huntSpeed:0)-1)));
     const slowed=(u.slowUntil||0)>now?1.45:1;
     u.nextStep=now+Math.round(MOVE_MS*mobility*slowed);return true;
   }
@@ -2735,7 +2758,7 @@ function placeWard(state, x, y, hp, dur, opts){
     hAmt:    (opts && "hAmt"   in opts) ? (opts.hAmt|0)   : 2,
     hRange:  (opts && "hRange" in opts) ? (opts.hRange|0) : 3,
     hCd:     (opts && "hCd"    in opts) ? (opts.hCd|0)    : 1500,
-    nextHeal:0
+    ownerId:opts?.ownerId||null,nextHeal:0
   };
   state.field.wards.push(w);
   return true;
@@ -2821,6 +2844,7 @@ function wardsHeal(st, now){
     const raw = Math.max(1, w.hAmt|0);
     const amt = Math.min(tgt.maxhp-tgt.hp,Math.max(1, Math.round(raw * healScale(tgt, now))));
     tgt.hp = Math.min(tgt.maxhp, tgt.hp + amt);
+    FFUnits.trackHeal(st.field.units.find(v=>v.id===w.ownerId),tgt,st,now,{distance:rectDistance});
     tgt.nextWardHealing=now+2500;
     forgeCombatHooks(st).event({kind:"heal",unitType:"wardmaker",x:w.x,y:w.y,targetX:tgt.x,targetY:tgt.y,targetId:tgt.id,at:now,amount:amt});
 
@@ -2854,7 +2878,7 @@ function wardsShoot(st, now){
 
       const raw = w.wDmg || 1;
       const dmg = reduceDamageForTarget(raw, tgt, st.field, {attacker:{type:"architect",range:w.wRange},now});
-      const amount=applyDamage(tgt, dmg, st);
+      const amount=applyDamage(tgt, dmg, st,{range:w.wRange});
       forgeCombatHooks(st).event({kind:"ward-shot",unitType:"architect",x:w.x,y:w.y,targetX:tgt.x,targetY:tgt.y,targetId:tgt.id,at:now,amount});
     }
     w.next = now + (w.wCd || 1400);
@@ -2881,6 +2905,7 @@ function healAction(u, st, now){
   u.arcaneBatteryReady=false;
   const amt = Math.max(1, Math.round(raw * healScale(target, now)));
   target.hp = Math.min(target.maxhp, target.hp + amt);
+  FFUnits.trackHeal(u,target,st,now,{distance:rectDistance});
   u.animType="cast";u.animUntil=now+320;forgeCombatHooks(st).event({kind:"heal",unitType:u.type,sourceId:u.id,targetId:target.id,x:u.x,y:u.y,targetX:target.x,targetY:target.y,at:now});
   if (u.legendary && u.type==="medic" && u.reviveReady){
     const critical = allies.find(a=>a.hp>0 && a.hp <= Math.max(2, Math.floor(a.maxhp*0.2)));
@@ -2920,6 +2945,7 @@ function wardAction(u, st, now){
           hCd:(u.wardHealCd||1500)
         };
 
+    opts.ownerId=u.id;
     const wardHp = (u.firstWardBoost ? (u.wardHp||2)+2 : (u.wardHp||2))+(u.arcaneBatteryReady?2:0);
     if (placeWard(st, tx, ty, wardHp, u.wardDur||6000, opts)){
       u.animType="cast";u.animUntil=now+360;
@@ -2937,7 +2963,7 @@ function wardAction(u, st, now){
   return false;
 }
 
-function applyDamage(victim, dmg, st){
+function applyDamage(victim, dmg, st, attacker){
   dmg=Math.max(0,Number(dmg)||0);
   const now=Date.now(),beforeHp=Math.max(0,victim.hp);
   if((victim.phaseUntil||0)>now)return 0;
@@ -2948,6 +2974,7 @@ function applyDamage(victim, dmg, st){
   dmg=FFUnits.absorbForgeShield(victim,dmg,now);
   const afterShield=((victim.startShieldUntil||0)>now?victim.startShield||0:0)+((victim.comboShieldUntil||0)>now?victim.comboShield||0:0);
   if(beforeShield>afterShield)forgeCombatHooks(st).event({kind:"shield-hit",unitType:victim.type,sourceId:victim.id,targetId:victim.id,x:victim.x,y:victim.y,targetX:victim.x,targetY:victim.y,amount:beforeShield-afterShield,at:now});
+  dmg=FFUnits.bunkerDamage(st.field,victim,dmg,attacker);
   if(dmg>0)victim.lastDamagedAt = now;
   if (victim.legendary && victim.type==="defiler" && victim.plagueReady && victim.hp > 0 && (victim.hp-dmg) <= Math.floor(victim.maxhp*0.35)){
     addToxicSplash(st, victim.x, victim.y, 4500, victim.p);
@@ -2972,7 +2999,7 @@ function splash(units, field, x,y,dmg,srcP,kn,strong,opts){
         const marked=attacker?FFUnits.markedDamageBonus(attacker,hit,(opts&&opts.now)||Date.now(),{field:field},{distance:rectDistance}):0;
         const armorRound=attacker&&attacker.antiArmorRounds&&armorTypeFor(hit.type,hit)==="armored"?1:0;
         const rd = reduceDamageForTarget(dmg+marked, hit, field, {...opts,attacker,secondary:true});
-        applyDamage(hit, rd, {field:field});
+        applyDamage(hit, rd, {field:field},attacker);
         if(kn) tryKnock(x,y,hit,units,strong);
       }
     }
@@ -2996,7 +3023,7 @@ function chainLightning(units, field, startTarget, srcP, hops, dmg, opts){
     const marked=attacker?FFUnits.markedDamageBonus(attacker,cur,now,{field},{distance:rectDistance}):0;
     let raw=dmg+marked+(attacker?FFUnits.consumeRuneCharge(attacker,cur,now):0);
     if(attacker&&cur===startTarget)raw=applyWardShields(attacker,cur,raw,field);
-    applyDamage(cur, reduceDamageForTarget(raw, cur, field, {...opts,attacker}), {field:field});
+    applyDamage(cur, reduceDamageForTarget(raw, cur, field, {...opts,attacker}), {field:field},attacker);
     hit.add(cur.id);
     let cand=null,bd=1e9;
     for(let i=0;i<units.length;i++){
@@ -3017,11 +3044,16 @@ function attack(u, t, now, st){
   // the actual exit and prey even when tactical targeting preferred a guard.
   const ambush=u.burrow&&attemptBurrow(u,st.field.units,st,now);
   if(ambush)t=ambush;
-  const effRange = (u.rangeDebuffUntil && u.rangeDebuffUntil > now) ? Math.max(1,(u.range||1)-1) : (u.range||1);
+  const effRange = FFUnits.attackRange(u,now);
   const inRange = rectDistance(u,t) <= effRange;
   if (!inRange) return false;
   if (u.ward && !u.dmg) return true; // A support ward is the cast, not a second empty shot.
   if (now < (u.nextAtk||0)) return true;
+  if(u.type==='vrocket'&&FFUnits.interceptRocket(u,t,now,st,forgeCombatHooks(st))){
+    u.nextAtk=now+FFUnits.attackCooldown(u,now,st,{distance:rectDistance});
+    u.lastAttackDamage=0;
+    return true;
+  }
   const forgeAttack=FFUnits.attackForgeUnit(u,t,now,st,forgeCombatHooks(st));
   if (forgeAttack!==null) return forgeAttack;
 
@@ -3040,11 +3072,12 @@ function attack(u, t, now, st){
     }
     if(victim!==protectedTarget)forgeCombatHooks(st).event({kind:"shield",unitType:victim.type,sourceId:victim.id,targetId:protectedTarget.id,x:victim.x,y:victim.y,targetX:protectedTarget.x,targetY:protectedTarget.y,at:now});
     let dmg=(raw|0)+firstSpellBoost+FFUnits.markedDamageBonus(u,victim,now,st,{distance:rectDistance})+FFUnits.consumeRuneCharge(u,victim,now);
+    if(u.huntUntil>now&&victim.id===u.prey&&u.biteBonus){dmg+=u.biteBonus;u.biteBonus=0;}
     if(u.legendary&&u.type==="rifleman"&&victim.lastDamagedAt)dmg+=1;
     if(u.legendary&&u.type==="miner"&&!u.minerProc&&(victim.range>1||isSupportUnit(victim))){dmg+=1;victim.bindUntil=Math.max(victim.bindUntil||0,now+450);u.minerProc=true;}
     if(isRanged)dmg=applyWardShields(u,victim,dmg,st.field);
     const result=FFUnits.calculateCounterDamage(u,victim,dmg,{now,auraReduce:auraDamageReduceFor(victim,st.field),ignoreArmor:!!u.trueDamage});
-    const actualDamage=applyDamage(victim,result.damage,st);
+    const actualDamage=applyDamage(victim,result.damage,st,u);
     if(result.penetration>0&&(victim.armor||0)>0)forgeCombatHooks(st).event({kind:"precision-hit",unitType:u.type,sourceId:u.id,targetId:victim.id,x:u.x,y:u.y,targetX:victim.x,targetY:victim.y,amount:actualDamage,at:now});
     if(u.acid&&victim.hp>0){victim.corrosionUntil=Math.max(victim.corrosionUntil||0,now+3500);victim.woundUntil=Math.max(victim.woundUntil||0,now+2200);}
     FFUnits.siphonAfterDamage(u,victim,actualDamage,now,st,forgeCombatHooks(st));
@@ -3107,10 +3140,10 @@ function attack(u, t, now, st){
 
   if (u.antiSupport && t.hp > 0 && isSupportUnit(t)){
     const bonus = Math.max(1, u.supportBonus||3);
-    applyDamage(t, bonus, st);
+    applyDamage(t, bonus, st,u);
   }
   if (u.executePct && t.hp > 0 && t.hp <= Math.floor(t.maxhp * u.executePct)){
-    applyDamage(t, Math.min(t.hp,u.legendary?3:2), st);
+    applyDamage(t, Math.min(t.hp,u.legendary?3:2), st,u);
   }
   if (u.empShock && t.hp > 0){
     applyShockDebuff(st, t, now, u.shockDur || 1500);
@@ -3793,12 +3826,12 @@ async function runBattle(initialField){
             if (!t2) break;
             if (u.viperLeap && isBacklineUnit(t2) && rectDistance(u,t2)>1){
               if (attemptViperLeap(u,units,st)){
-                if (rectDistance(u,t2)<=(u.range||1)) attack(u,t2,now,st);
+                if (rectDistance(u,t2)<=FFUnits.attackRange(u,now)) attack(u,t2,now,st);
                 continue;
               }
             }
             stepToward(u,t2,units);
-            if (rectDistance(u,t2)<=(u.range||1)){
+            if (rectDistance(u,t2)<=FFUnits.attackRange(u,now)){
               attack(u,t2,now,st);
               break;
             }
@@ -3809,7 +3842,7 @@ async function runBattle(initialField){
       if (doLogic){
         const dead=st.field.units.filter(u=>u.hp<=0);
         for (const u of dead){
-          FFUnits.noteForgeDeath(u,st,now,{distance:rectDistance});
+          FFUnits.noteForgeDeath(u,st,now,forgeCombatHooks(st));
           if (u.paints){
             paintPoison(st,u.x,u.y,7000,u.p);
             pushSyncedFx(st.field,fxBurst(u.x,u.y),now);
@@ -3963,6 +3996,7 @@ function render(){
     const ghost=deepClone(S);
     rebuildFieldFromRoster(ghost);
     paint(ghost.field.units, ghost.field);
+    paintDeployment(ghost.field,TROOPS,meIndex,CELL,GAP);
   }else{
     const boardField = ((phase==="battle") ? B : null) || ((S && S.field) || fieldEmpty());
     const paintUnits = (phase==="battle") ? [] : ((boardField && boardField.units) || []);

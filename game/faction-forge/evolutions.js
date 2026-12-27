@@ -2,10 +2,19 @@ import {combatEvent,comboHit,COMBO_LIMITS} from './combos.js';
 
 const path = (id,name,description,tradeoff,mods,signature) => Object.freeze({id,name,description,tradeoff,mods:Object.freeze(mods),signature});
 const pair = (a,b) => Object.freeze({a:path('a',...a),b:path('b',...b)});
-/** Two deliberately short, mutually exclusive specializations for all 32 units.
+/** Two deliberately short, mutually exclusive specializations for all units.
  * Rank II uses the first path until a choice is drafted. Forge tiers never pick
  * paths or ranks and ranked normalization therefore remains independent. */
 export const EVOLUTIONS = Object.freeze({
+  flakgunner:pair(['Radar','Intercept rockets within 5 tiles.','6s recharge.',{flakRadius:5,flakCd:6000},'radar'],['Rapid Flak','Intercept every 2.5s.','Only within 2 tiles.',{flakRadius:2,flakCd:2500},'flak']),
+  breachram:pair(['Pile Driver','Collisions deal 5 damage.','Push only one tile.',{collision:5,pushTiles:1},'driver'],['Long Stroke','Push 3 tiles.','No collision damage.',{longStroke:true,pushTiles:3},'ram']),
+  bunkertrooper:pair(['Reinforced Concrete','18 shared barrier HP.','Only two shooters.',{wallHp:18,wallCount:2},'concrete'],['Perimeter Defense','Tripwire roots the first intruder for 1s.','Barrier has 10 HP.',{wire:true,wallHp:10},'wire']),
+  eclipseweaver:pair(['Total Eclipse','Cut range by 3.','Lasts 2s.',{darkPower:3,darkMs:2000},'total'],['Creeping Darkness','Radius 3 for 4s.','Cut range by 1.',{darkPower:1,darkMs:4000,shadowRadius:3},'creep']),
+  soulshepherd:pair(['Restoration','Revive at 50% health.','Slower basic attacks.',{returnHp:.5,cd:1.15},'restore'],['Vengeful Spirit','Revived ally attacks faster for 4s.','Only 25% health.',{returnHp:.25,vengeful:true},'revenge']),
+  gravitytitan:pair(['Event Horizon','Pull up to two tiles.','No vortex damage.',{horizon:true},'horizon'],['Collapse','Vortex deals 3 damage.','Slower melee attacks.',{collapse:true,cd:1.2},'collapse']),
+  huskeater:pair(['Bone Plate','Gain 1 armor per meal, up to 2.','No HP gain.',{bonePlate:true},'plate'],['Gorge','Gain 8 HP or 3 from summons.','Two meals only.',{gorge:true},'gorge']),
+  scentstalker:pair(['Long Scent','Track healers at 9 tiles.','No speed bonus.',{scentRadius:9},'scent'],['Feral Scent','First bite gains 7 damage.','Only 2s to chase.',{feral:true},'feral']),
+  luremaw:pair(['Forked Tongue','Try a second line if blocked.','Pull 1 tile.',{forked:true},'fork'],['Deep Hook','Pull up to 3 tiles.','8s cooldown.',{deepHook:true},'hook']),
   rifleman:pair(['Sustained Fire','Faster bursts build a third-shot follow-up.','Lighter individual rounds.',{cd:.86,dmg:.9},'burst'],['Penetrator Rounds','Shots bypass two armor; reload takes longer.','Slower sustained fire.',{cd:1.15,armorPierce:2},'pierce']),
   vrocket:pair(['Heavy Missiles','Heavy rockets add an outer blast ring.','Longer reload.',{cd:1.2,dmg:1.12,blastRadius:2},'outer-blast'],['Coordinated Salvo','Every third launch fires a smaller real missile.','Smaller primary blast.',{cd:.84,dmg:.88},'salvo']),
   vguard:pair(['Siegebreaker','Mobile shield slams disrupt adjacent attackers.','Less durability and slower swings.',{cd:1.12,spdAdd:1,maxhp:.92},'sweep'],['Bulwark','Periodic shield pulses protect nearby allies.','Lighter strikes.',{dmg:.75},'shield-pulse']),
@@ -110,7 +119,7 @@ export function tickEvolutions(st,now,hooks={}) {
     }else if(s==='heal-pulse'||s==='triage'){
       const targets=st.field.units.filter(v=>alive(v)&&v.p===u.p&&v.hp<v.maxhp&&dist(u,v,hooks)<=3).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp).slice(0,s==='triage'?1:2);
       if(!targets.length)continue;
-      const hits=[];for(const v of targets){const amount=Math.min(v.maxhp-v.hp,Math.floor((s==='triage'?3:rank(u)>=3?2:1)*(hooks.healScale?.(v,now)??((v.woundUntil||0)>now?.5:1))));v.hp+=amount;if(amount)hits.push({id:v.id,x:v.x,y:v.y,amount});}
+      const hits=[];for(const v of targets){const amount=Math.min(v.maxhp-v.hp,Math.floor((s==='triage'?3:rank(u)>=3?2:1)*(hooks.healScale?.(v,now)??((v.woundUntil||0)>now?.5:1))));v.hp+=amount;if(amount)hooks.trackHeal?.(u,v,now);if(amount)hits.push({id:v.id,x:v.x,y:v.y,amount});}
       emit(hooks,'healing',u,targets[0],now,{targets:hits,radius:3,duration:900});u.nextEvolutionPulse=now+5000;
     }else if(s==='illusion'){
       if(hooks.spawnIllusion?.(st,u,now)){emit(hooks,'mirage',u,u,now,{duration:1000});u.nextEvolutionPulse=now+7000;}else u.nextEvolutionPulse=now+800;

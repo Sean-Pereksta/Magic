@@ -18,9 +18,9 @@ export function createAIDeck(faction,{roster=[],name=''}={}){
   return {id:'ai-'+faction.toLowerCase(),name:name||starter.name,faction,troops};
 }
 export const AI_DECK_ARCHETYPES=Object.freeze({
- Vanir:[['Iron Vanguard',['vguard','marksman','suppressor','vrocket','medic']],['Precision Execution',['vguard','marksman','railbreaker','signalhawk','medic']],['Mobile Disruption',['miner','rifleman','marksman','emp','medic']],['Barrage Line',['vguard','vrocket','suppressor','rifleman','medic']]],
- Aesir:[['Arcane Tempest',['guardian','phaser','storm','runebinder','wardmaker']],['Temporal Control',['guardian','chronoweaver','phaser','runebinder','wardmaker']],['Mirror Ambush',['blade','storm','phaser','miragewarden','wardmaker']],['Crystal Siege',['golem','architect','storm','phaser','runebinder']]],
- Helions:[['Blight Swarm',['hellspawn','roach','defiler','spitter','blood']],['Buried Ambush',['roach','viper','burrower','defiler','carrion']],['Corrosive Execution',['roach','defiler','spitter','blood','siphonleech']],['Brood Detonation',['hellspawn','matron','hiveherald','defiler','blood']]]
+ Vanir:[['Iron Vanguard',['vguard','marksman','suppressor','vrocket','medic']],['Precision Execution',['vguard','marksman','railbreaker','signalhawk','medic']],['Mobile Disruption',['miner','rifleman','marksman','emp','medic']],['Barrage Line',['vguard','vrocket','suppressor','rifleman','medic']],['Siege Engineers',['breachram','bunkertrooper','flakgunner','rifleman','vrocket']]],
+ Aesir:[['Arcane Tempest',['guardian','phaser','storm','runebinder','wardmaker']],['Temporal Control',['guardian','chronoweaver','phaser','runebinder','wardmaker']],['Mirror Ambush',['blade','storm','phaser','miragewarden','wardmaker']],['Crystal Siege',['golem','architect','storm','phaser','runebinder']],['Black Sun',['gravitytitan','eclipseweaver','soulshepherd','blade','storm']]],
+ Helions:[['Blight Swarm',['hellspawn','roach','defiler','spitter','blood']],['Buried Ambush',['roach','viper','burrower','defiler','carrion']],['Corrosive Execution',['roach','defiler','spitter','blood','siphonleech']],['Brood Detonation',['hellspawn','matron','hiveherald','defiler','blood']],['Feeding Frenzy',['huskeater','scentstalker','luremaw','hellspawn','spitter']]]
 });
 /** Higher skill chooses complete counter compositions, with seeded tie breaks. */
 export function chooseAIDeck(faction,enemyDeck,difficulty=.65,rng=Math.random){
@@ -170,11 +170,11 @@ export function tickCampaignHazards(st,now) {
   pressure.nextAt=now+pressure.intervalMs;
 }
 
-const fronts=new Set(['vguard','miner','shieldcap','blade','guardian','golem','hellspawn','defiler','blood','viper','burrower','siphonleech']);
-const support=new Set(['medic','wardmaker','architect','matron','carrion','signalhawk','chronoweaver','miragewarden','hiveherald']);
+const fronts=new Set(['gravitytitan','breachram','huskeater','scentstalker','luremaw','vguard','miner','shieldcap','blade','guardian','golem','hellspawn','defiler','blood','viper','burrower','siphonleech']);
+const support=new Set(['bunkertrooper','soulshepherd','medic','wardmaker','architect','matron','carrion','signalhawk','chronoweaver','miragewarden','hiveherald']);
 const splash=new Set(['vrocket','storm','defiler','blood']);
-const assassins=new Set(['miner','blade','viper','burrower']);
-const tanks=new Set(['vguard','guardian','golem','shieldcap','defiler']);
+const assassins=new Set(['scentstalker','miner','blade','viper','burrower']);
+const tanks=new Set(['gravitytitan','breachram','huskeater','vguard','guardian','golem','shieldcap','defiler']);
 const swarm=new Set(['hellspawn','matron','hiveherald']);
 const countMatching=(roster,keys)=>(roster||[]).reduce((sum,r)=>sum+(keys.has(r.type)?Math.max(1,Number(r.count)||1):0),0);
 const skillFor = value => typeof value==='number' ? Math.max(0,Math.min(1,value)) : ({easy:.4,normal:.65,medium:.65,hard:.9,expert:.98}[value]??.65);
@@ -213,6 +213,12 @@ export function scoreAIDraft(card,context={},hooks={}) {
     if (card.key==='miragewarden') score+=enemyAssassins*1.5+mineSupports*.5-enemySplash;
     if (card.key==='siphonleech') score+=(enemyFront>0?1.5:0)-(enemy.some(r=>r.type==='carrion')?2:0);
     if (card.key==='hiveherald') score+=mineSwarm>=2?3.5:-2;
+    if (card.key==='scentstalker'&&enemy.some(r=>r.type==='medic'||r.type==='wardmaker'))score+=4;
+    if (card.key==='flakgunner'&&enemy.some(r=>r.type==='vrocket'))score+=4;
+    if (card.key==='bunkertrooper')score+=mine.some(r=>COMBAT_ROLES.ranged.includes(r.type))?2:-2;
+    if (card.key==='huskeater'&&mineSwarm)score+=2;
+    if (card.key==='soulshepherd')score+=mineFront>0?2:-2;
+    if (card.key==='eclipseweaver'&&enemy.some(r=>COMBAT_ROLES.ranged.includes(r.type)))score+=2;
     if (support.has(card.key)&&mineSupports>=2) score-=3;
     if (tanks.has(card.key)&&countMatching(mine,tanks)>=2)score-=5;
     score+=.15; // prefer a useful body over unrelated special cards

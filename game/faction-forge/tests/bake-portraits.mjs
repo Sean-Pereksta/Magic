@@ -19,7 +19,7 @@ try{
     const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-.7,.7,.7,-.7,.1,15);
     const troops=Object.fromEntries(Object.entries(FACTION_TROOPS).flatMap(([faction,list])=>list.map(k=>[k,{faction}])));
-    const keys=Object.keys(troops),n=164;
+    const {PORTRAITS:keys}=await import('/painting.js'),n=164;
     if(keys.length!==32)throw Error('Update the sheet grid for the new roster.');
     const canvas=document.createElement('canvas');canvas.width=8*n;canvas.height=12*n;
     const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';

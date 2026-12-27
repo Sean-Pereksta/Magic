@@ -76,7 +76,7 @@ export function comboHit(st,u,v,raw,now,hooks={},ignoreArmor=false) {
   if(budget){if(budget.remaining<=0)return 0;amount=Math.min(amount,budget.remaining);}
   amount=calculateCounterDamage(u,v,amount,{now,ignoreArmor,secondary:true,auraReduce:hooks.auraReduce?.(v,st.field)||0}).damage;
   if((u.range||1)>1&&hooks.wardDamage)amount=hooks.wardDamage(u,v,amount,st.field);
-  const before=v.hp;hooks.applyDamage?hooks.applyDamage(v,amount,st):v.hp-=amount;
+  const before=v.hp;hooks.applyDamage?hooks.applyDamage(v,amount,st,u):v.hp-=amount;
   const actual=Math.max(0,Math.min(before,before-v.hp));
   if(budget)budget.remaining-=actual;
   return actual;
@@ -147,7 +147,7 @@ export function afterComboAttack(u,t,now,st,hooks={}) {
   if(u.type==='viper'&&u.lastAttackDamage!==0&&((t.woundUntil||0)>now||t.hp<=t.maxhp*.5))activate(st,u,t,'predators-feast',now,hooks,(level,members)=>{
     const leech=members.find(v=>v.type==='siphonleech');if(!alive(leech)||dist(u,leech,hooks)>3||leech.hp>=leech.maxhp)return false;
     const amount=Math.min(leech.maxhp-leech.hp,Math.floor(Math.min(3,level+1)*(hooks.healScale?.(leech,now)??((leech.woundUntil||0)>now?.5:1))));
-    if(!amount)return false;leech.hp+=amount;return {targets:[{id:leech.id,x:leech.x,y:leech.y,amount}],healing:true,radius:0};
+    if(!amount)return false;leech.hp+=amount;hooks.trackHeal?.(u,leech,now);return {targets:[{id:leech.id,x:leech.x,y:leech.y,amount}],healing:true,radius:0};
   });
   if(u.type==='vrocket'){
     // Explosive artillery is the practical counter to layered magical wards.

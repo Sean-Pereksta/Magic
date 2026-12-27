@@ -21,7 +21,7 @@ const {loadModules}=require('../../../server/faction-forge/simulator.cjs');
   const transactions=await Promise.all(calls);assert(transactions.every(t=>t.transaction.toTier===2));
   profile=await service.profile(who);assert.equal(profile.forgeDust,900);assert.equal(profile.troops.rifleman.cards,40);
   const packs=await Promise.all(Array.from({length:4},()=>service.buyPack(who,{packId:'vanir',requestId:'parallel-pack'})));
-  assert(packs.every(p=>p.transaction.dustSpent===50));profile=await service.profile(who);assert.equal(profile.forgeDust,850);assert.equal(profile.troops.rifleman.cards,45);
+  assert(packs.every(p=>p.transaction.dustSpent===50));profile=await service.profile(who);assert.equal(profile.forgeDust,850);assert.equal(Object.values(profile.troops).reduce((n,t)=>n+t.cards,0),55);
   await assert.rejects(service.buyPack(who,{packId:'aesir',requestId:'parallel-pack'}),{code:'REQUEST_CONFLICT'});
   // A fresh service instance represents another device/API instance using same UID.
   const device2=createForgeService({db,auth,now:()=>stamp,modules});assert.deepEqual(await device2.profile(who),profile);
@@ -48,5 +48,5 @@ const {loadModules}=require('../../../server/faction-forge/simulator.cjs');
   assert.equal(epic.profile.forgeDust,beforeRandom.forgeDust-125);
   assert.equal(epic.transaction.cards.reduce((n,c)=>n+c.quantity,0),80);
   assert.deepEqual((await device2.buyPack(who,{packId:'epic',requestId:'epic-pack'})).transaction,epic.transaction);
-  await app.delete();console.log('Faction Forge emulator service: ownership, upgrade/pack races and retries, cross-instance recovery, real 32-unit replay persistence and protected MMR passed.');
+  await app.delete();console.log('Faction Forge emulator service: ownership, upgrade/pack races and retries, cross-instance recovery, real 41-unit replay persistence and protected MMR passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

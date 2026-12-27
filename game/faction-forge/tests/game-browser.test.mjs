@@ -54,22 +54,23 @@ test('Sean reclaims the legacy Commander save without losing dust and other hub 
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:/The Forge/}).first().click();
   await page.getByRole('tab',{name:'Buy packs',exact:true}).click();
+  const totalCards=()=>page.evaluate(()=>Object.values(__forgeAccount.profile.troops).reduce((sum,t)=>sum+t.cards,0));
+  const beforePack=await totalCards();
   await page.getByRole('button',{name:'Buy Vanir Reinforcements',exact:true}).click();
   await page.waitForFunction(()=>__forgeAccount.profile.forgeDust===890);
-  assert.equal(await page.evaluate(()=>__forgeAccount.profile.troops.rifleman.cards),80);
-  assert.equal(await page.evaluate(()=>__forgeAccount.profile.troops.vguard.cards),5);
-  assert.equal(await page.evaluate(()=>__forgeAccount.profile.troops.medic.cards),5);
+  assert.equal(await totalCards(),beforePack+15);
+  const afterPack=await page.evaluate(()=>__forgeAccount.profile.troops.rifleman.cards);
   await page.reload();await page.waitForFunction(()=>__forgeAccount.profile?.uid&&__forgeAccount.profile.forgeDust===890);
   await page.evaluate(()=>__forgeAccount.ui.showForge('rifleman'));await page.getByRole('button',{name:'Favor this troop in rewards',exact:true}).click();
   await page.waitForFunction(()=>__forgeAccount.profile.rewardTarget==='rifleman');await page.evaluate(()=>__forgeAccount.ui.showMenu());
   await page.getByRole('button',{name:'Practice against AI',exact:true}).click();await page.getByRole('button',{name:'Select and continue with Iron Vanguard',exact:true}).click();
   for(let index=0;index<3;index++){await page.waitForFunction(index=>__forgeAccount.state?.phase==='draft'&&__forgeAccount.state.draftIndex===index,index);await page.evaluate(()=>__forgeAccount.chooseCard(0));}
   await page.waitForFunction(()=>__forgeAccount.state.phase==='battle');await page.evaluate(()=>__forgeAccount.finishRound());
-  await page.waitForFunction(()=>__forgeAccount.profile.troops.rifleman.cards===83);
+  await page.waitForFunction(n=>__forgeAccount.profile.troops.rifleman.cards===n+3,afterPack);
   assert.equal(await page.evaluate(()=>__forgeAccount.state.lives[1]),3);
   await page.evaluate(()=>localStorage.setItem('gh.username','Other'));await page.reload();
   await page.waitForFunction(()=>__forgeAccount.profile?.uid==='owner-uid' && __forgeAccount.profile.username==='Sean');
-  assert.deepEqual(await page.evaluate(()=>({dust:__forgeAccount.profile.forgeDust,cards:__forgeAccount.profile.troops.rifleman.cards,tier:__forgeAccount.profile.troops.rifleman.forgeTier,stars:__forgeAccount.profile.campaign.missions['forge-01'].stars})),{dust:890,cards:83,tier:2,stars:3});
+  assert.deepEqual(await page.evaluate(()=>({dust:__forgeAccount.profile.forgeDust,cards:__forgeAccount.profile.troops.rifleman.cards,tier:__forgeAccount.profile.troops.rifleman.forgeTier,stars:__forgeAccount.profile.campaign.missions['forge-01'].stars})),{dust:890,cards:afterPack+3,tier:2,stars:3});
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('__forgeMockDocs')).some(([path])=>path.startsWith('lobbies/'))),false);
   await page.evaluate(()=>{const docs=JSON.parse(localStorage.getItem('__forgeMockDocs'));docs.push(['users/Guest',{username:'Guest'}],['users/Guest/factionForge/profile',{...__forgeAccount.profile,username:'Guest',forgeDust:999}]);localStorage.setItem('__forgeMockDocs',JSON.stringify(docs));localStorage.setItem('__forgeAuthUid','new-guest');localStorage.removeItem('gh.username');dispatchEvent(new Event('focus'));});
   await page.waitForFunction(()=>globalThis.__forgeAccount?.profile?.username==='Guest');
@@ -147,7 +148,7 @@ test('full game opens solo menu, drafts against AI, and moves on the original gr
   const before=await page.evaluate(()=>__forgeTest.battle.units.map(u=>({id:u.id,x:u.x,y:u.y})));
   await page.waitForFunction(previous=>__forgeTest.battle.units.some(u=>previous.find(p=>p.id===u.id&&(p.x!==u.x||p.y!==u.y))),before,{timeout:10000});
   assert.ok(await page.locator('.vu').count()>0);assert.equal(await page.evaluate(()=>globalThis.__fireWrites||0),0);assert.deepEqual(errors,[]);
-  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:/The Forge/}).first().click();assert.equal(await page.locator('.ff-collection-card').count(),32);assert.equal(await page.locator('.ff-locked-card').count(),6);
+  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:/The Forge/}).first().click();assert.equal(await page.locator('.ff-collection-card').count(),41);assert.equal(await page.locator('.ff-locked-card').count(),6);
  }finally{await browser.close();await new Promise(r=>app.close(r));}
 });
 
@@ -335,14 +336,46 @@ test('painted draft separates artwork and text, compares real opponents and comm
       testDraft.stopHostLoops();
       const state=testDraft.state;
       state.roster.p0=['storm','guardian'].map(type=>({type,lvl:1,count:1}));
+      state.decks.p1={id:'healing-hunt',name:'Hunting Party',faction:'Helions',troops:['viper','hellspawn','huskeater','scentstalker','luremaw']};
+      state.factions.p1='Helions';
       state.roster.p1=[{type:'viper',lvl:2,count:1}];
       state.currentPacks.p0=[{type:'combo',key:'thunderclap',for:'storm'},{type:'troop',key:'wardmaker'},{type:'troop',key:'runebinder'}];
       testDraft.render();
     });
+    const original=await page.evaluate(()=>structuredClone(testDraft.state));
+    await page.evaluate(()=>{
+      const s=testDraft.state;
+      s.decks.p0={id:'black-sun',name:'Black Sun',faction:'Aesir',troops:['eclipseweaver','soulshepherd','gravitytitan','blade','storm']};
+      s.roster.p0=[{type:'blade',lvl:1,count:3},{type:'storm',lvl:2,count:2}];
+      s.roster.p1=[{type:'viper',lvl:2,count:2},{type:'huskeater',lvl:1,count:1},{type:'luremaw',lvl:1,count:2}];
+      s.currentPacks.p0=s.decks.p0.troops.slice(0,3).map(key=>({type:'troop',key}));
+      testDraft.render();
+    });
+    assert.equal(await page.locator('#deployment .ff-deployed').count(),10);
+    assert.equal(await page.locator('.ff-offer[data-rarity=legendary]').count(),2);
+    assert.equal(await page.locator('.ff-offer[data-rarity=epic]').count(),1);
+    if(process.env.FF_PREVIEW){
+      await page.setViewportSize({width:1440,height:900});
+      await page.waitForTimeout(550);
+      await page.screenshot({path:'../reinforcements.png'});
+    }
+    await page.evaluate(s=>{Object.assign(testDraft.state,s);testDraft.render();},original);
     assert.equal(await page.locator('.ff-offer .ff-painting').count(),4);
     assert.match(await page.locator('.ff-offer').last().innerText(),/Unlocks Static Tempest/);
     for(const [width,height] of [[1360,800],[844,390],[320,640],[390,844]]){
       await page.setViewportSize({width,height});
+      const surface=page.locator('#boardSurface'),row=page.locator('#cardRow');
+      const box=await surface.boundingBox(),panel=await row.boundingBox();
+      assert.ok(box.width>0&&box.height>0&&(box.x+box.width<=panel.x+1||box.y+box.height<=panel.y+1));
+      assert.ok(await row.locator('[data-rarity]').count()>=2);
+      assert.equal(await page.locator('#deployment .ff-deployed').count(),3);
+      assert.ok(await page.locator('#deployment .ff-deployed').first().isVisible());
+      if(process.env.FF_PREVIEW)await page.screenshot({path:'../preview-'+width+'.png'});
+      await page.locator('#ffBoardToggle').click();
+      assert.equal(await row.isVisible(),false);
+      assert.equal(await page.locator('#overlay').isVisible(),false);
+      await page.keyboard.press('Escape');
+      assert.equal(await row.isVisible(),true);
       assert.ok(await page.locator('.ff-offer').evaluateAll(cards=>cards.length===3&&cards.every(card=>{
         const art=card.querySelector('.ff-window').getBoundingClientRect();
         const text=card.querySelector('.ff-brief').getBoundingClientRect();

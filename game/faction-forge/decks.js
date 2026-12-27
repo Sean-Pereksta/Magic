@@ -6,9 +6,9 @@ export const DECK_SIZE=5;
 export const MAX_ACTIVE_UNITS=Infinity;
 export const MAX_CUSTOM_DECKS=9;
 export const FACTION_TROOPS=Object.freeze({
-  Vanir:Object.freeze(['rifleman','vrocket','vguard','miner','medic','suppressor','shieldcap','marksman','emp','railbreaker','signalhawk']),
-  Aesir:Object.freeze(['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden']),
-  Helions:Object.freeze(['hellspawn','roach','defiler','blood','spitter','matron','viper','carrion','burrower','siphonleech','hiveherald'])
+  Vanir:Object.freeze(['rifleman','vrocket','vguard','miner','medic','suppressor','shieldcap','marksman','emp','railbreaker','signalhawk','flakgunner','breachram','bunkertrooper']),
+  Aesir:Object.freeze(['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden','eclipseweaver','soulshepherd','gravitytitan']),
+  Helions:Object.freeze(['hellspawn','roach','defiler','blood','spitter','matron','viper','carrion','burrower','siphonleech','hiveherald','huskeater','scentstalker','luremaw'])
 });
 export const STARTER_DECKS=Object.freeze([
   {id:'starter-vanir',name:'Iron Vanguard',faction:'Vanir',troops:['vguard','marksman','suppressor','vrocket','medic'],playstyle:'Protect a precision firing line. Suppress approaching enemies and break heavy armor.',strengths:['Armor penetration','Ranged burst','Healing and suppression'],weaknesses:['Flanking assassins','Exposed support','Close-range pressure']},
@@ -96,7 +96,7 @@ export function decodeBattleUnits(payload={},state){
 }
 export function deckAnalysis(deck,{troops={}}={}){
   const keys=Array.isArray(deck?.troops)?deck.troops:[],preset=STARTER_DECKS.find(value=>value.id===deck?.id),has=group=>keys.filter(key=>group.includes(key)).length;
-  const ratings={antiArmor:has(['marksman','railbreaker','emp','spitter','defiler','storm','phaser']),antiSwarm:has(['vrocket','suppressor','storm','blood','defiler']),frontline:has(['vguard','shieldcap','guardian','golem','roach','defiler']),ranged:keys.filter(key=>troops[key]?.role==='back'||['marksman','vrocket','phaser','storm','spitter','rifleman','railbreaker'].includes(key)).length,support:has(['medic','wardmaker','signalhawk','chronoweaver','miragewarden','carrion','hiveherald','architect']),mobility:has(['hellspawn','miner','blade','viper','burrower','phaser','siphonleech'])};
+  const ratings={antiArmor:has(['marksman','railbreaker','emp','spitter','defiler','storm','phaser']),antiSwarm:has(['gravitytitan','vrocket','suppressor','storm','blood','defiler']),frontline:has(['gravitytitan','breachram','huskeater','vguard','shieldcap','guardian','golem','roach','defiler']),ranged:keys.filter(key=>troops[key]?.role==='back'||['marksman','vrocket','phaser','storm','spitter','rifleman','railbreaker'].includes(key)).length,support:has(['eclipseweaver','soulshepherd','bunkertrooper','flakgunner','medic','wardmaker','signalhawk','chronoweaver','miragewarden','carrion','hiveherald','architect']),mobility:has(['scentstalker','luremaw','hellspawn','miner','blade','viper','burrower','phaser','siphonleech'])};
   const combos=COMBOS.filter(combo=>combo.faction===deck?.faction&&combo.units.every(key=>keys.includes(key))).map(combo=>({...combo,upgradeTip:'Rank II partners strengthen this combo; Rank III with an upgraded partner unlocks its legendary effect.'}));
   const labels={antiArmor:'Armor penetration',antiSwarm:'Area damage',frontline:'Frontline protection',ranged:'Ranged damage',support:'Support',mobility:'Mobility'};
   return {ratings,combos,playstyle:preset?.playstyle||'Recruit your five roles, then invest in battle ranks, specializations and combinations.',strengths:preset?.strengths||Object.keys(ratings).filter(key=>ratings[key]>=2).map(key=>labels[key]),weaknesses:preset?.weaknesses||Object.keys(ratings).filter(key=>ratings[key]===0).map(key=>'Limited '+labels[key].toLowerCase())};

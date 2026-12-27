@@ -2,11 +2,12 @@
 const test=require('node:test');const assert=require('node:assert/strict');
 const {loadModules,createCombatAdapter}=require('../../../server/faction-forge/simulator.cjs');
 const D=require('../../../server/faction-forge/domain.cjs');
-const factionTypes={Vanir:['vguard','marksman','suppressor','vrocket','medic','rifleman','miner','shieldcap','emp','railbreaker','signalhawk'],Aesir:['guardian','phaser','storm','runebinder','wardmaker','blade','architect','golem','chronoweaver','miragewarden'],Helions:['hellspawn','roach','defiler','spitter','blood','matron','viper','carrion','burrower','siphonleech','hiveherald']};
+const {FACTION_TROOPS,STARTER_DECKS}=require('../decks.js');
+const factionTypes=Object.fromEntries(STARTER_DECKS.map(deck=>[deck.faction,[...new Set([...deck.troops,...FACTION_TROOPS[deck.faction]])]]));
 const state=(p0,p1)=>{const keys={p0,p1},factions={},decks={};for(const side of ['p0','p1']){const faction=Object.keys(factionTypes).find(f=>factionTypes[f].includes(keys[side][0]))||(side==='p0'?'Vanir':'Helions');factions[side]=faction;decks[side]={id:'test-'+side,name:'Replay test '+side,faction,troops:[...new Set([...keys[side],...factionTypes[faction]])].slice(0,5)};}return {decks,roster:{p0:p0.map(type=>({type,count:1,lvl:1})),p1:p1.map(type=>({type,count:1,lvl:1}))},factions,relics:{p0:[],p1:[]},tactics:{p0:[],p1:[]},formations:{p0:'balanced',p1:'balanced'}};};
 
-test('authoritative replay executes all 32 actual troop definitions and keeps locked troops out of issued player packs',async()=>{
-  const modules=await loadModules();const a=createCombatAdapter({seed:'catalog',modules});assert.equal(Object.keys(a.troops).length,32);
+test('authoritative replay executes all 41 actual troop definitions and keeps locked troops out of issued player packs',async()=>{
+  const modules=await loadModules();const a=createCombatAdapter({seed:'catalog',modules});assert.equal(Object.keys(a.troops).length,41);
   const s=state([],[]);
   for(let seed=0;seed<20;seed++){const pack=createCombatAdapter({seed:'locked-'+seed,modules}).pack(s,'p0',D.BASE_TROOPS);assert(pack.every(c=>c.type!=='troop'||!D.NEW_TROOPS.includes(c.key)));}
   for(const key of D.ALL_TROOPS){const battle=createCombatAdapter({seed:'unit-'+key,modules}).battle(state([key],['vguard']),{forgeProfiles:{0:D.newProfile('u','U'),1:D.newProfile('v','V')}});assert([0,1].includes(battle.winnerSide),key);assert(battle.frames[0].units.some(u=>u.type===key),key);assert(battle.durationMs>0&&battle.durationMs<200000,key);}

@@ -1,5 +1,6 @@
 import {STARTER_DECKS,normalizeDecks,validateDeck,deckAnalysis,DECK_SIZE} from './decks.js';
 import {COMBOS} from './combos.js';
+import {decorateRarity,rarityLabel} from './rarity.js';
 import {painting} from './painting.js';
 
 const FACTIONS=['Vanir','Aesir','Helions'];
@@ -72,7 +73,7 @@ export function mountDeckLibrary({container,profile={},getProfile, troops={},cou
   function availableCombos(deck){return COMBOS.filter(combo=>combo.faction===deck.faction&&combo.units.every(key=>deck.troops.includes(key)));}
   function miniTroops(deck){
     const row=element('div','ff-deck-portraits');row.setAttribute('aria-label',`${deck.name}: five troops`);
-    for(const key of deck.troops){const tile=element('div','ff-deck-mini-troop');tile.dataset.troop=key;tile.append(troopPortrait(key),element('strong','',troops[key]?.name||key),element('span','ff-deck-mini-role',`${roleIcon(key)} ${role(key)}`));tile.title=`${troops[key]?.name||key} · ${role(key)} · Forge Tier ${player().troops?.[key]?.forgeTier||1}`;row.appendChild(tile);}return row;
+    for(const key of deck.troops){const tile=element('div','ff-deck-mini-troop');tile.dataset.troop=key;decorateRarity(tile,key);tile.append(troopPortrait(key),element('strong','',troops[key]?.name||key),element('span','ff-deck-mini-role',`${roleIcon(key)} ${role(key)}`));tile.title=`${troops[key]?.name||key} · ${role(key)} · Forge Tier ${player().troops?.[key]?.forgeTier||1}`;row.appendChild(tile);}return row;
   }
   function counterList(title,items,kind){const row=element('div',`ff-deck-counter-list ff-deck-${kind}`);row.appendChild(element('strong','',title));const list=element('div','');for(const text of items.slice(0,3))list.appendChild(element('span','',text));row.appendChild(list);return row;}
   function comboChips(deck){const row=element('div','ff-deck-combo-chips'),combos=availableCombos(deck);row.appendChild(element('span','ff-deck-combo-label',`${combos.length} combo${combos.length===1?'':'s'}`));for(const combo of combos){const chip=element('span','ff-deck-combo-chip',combo.name);chip.title=combo.description;row.appendChild(chip);}if(!combos.length)row.appendChild(element('span','ff-deck-combo-empty','Swap troops to build a combination'));return row;}
@@ -119,7 +120,7 @@ export function mountDeckLibrary({container,profile={},getProfile, troops={},cou
     const slots=element('div','ff-deck-slots');slots.setAttribute('aria-label','Your five troop slots');
     for(let i=0;i<DECK_SIZE;i++){
       const key=draft.troops[i],slot=element('div','ff-deck-slot'+(key?' ff-deck-slot-filled':'')+(selectedSlot===i?' ff-deck-slot-target':'')),pick=button('',()=>{selectedSlot=selectedSlot===i?null:i;message=selectedSlot===null?'':`Choose a troop for slot ${i+1}.`;renderBuilder();},'ff-deck-slot-pick');
-      slot.dataset.slot=String(i);pick.disabled=busy||isLocked();pick.setAttribute('aria-label',`Slot ${i+1}: ${key?troops[key]?.name||key:'empty'}. Select to swap.`);pick.setAttribute('aria-pressed',String(selectedSlot===i));
+      slot.dataset.slot=String(i);if(key)decorateRarity(slot,key);pick.disabled=busy||isLocked();pick.setAttribute('aria-label',`Slot ${i+1}: ${key?troops[key]?.name||key:'empty'}. Select to swap.`);pick.setAttribute('aria-pressed',String(selectedSlot===i));
       pick.appendChild(element('span','ff-deck-slot-number',String(i+1)));
       if(key){pick.append(troopPortrait(key),element('strong','',troops[key]?.name||key),element('small','',`${roleIcon(key)} ${role(key)}`));dragSource(pick,key);}else pick.append(element('span','ff-deck-slot-plus','+'),element('strong','','Add troop'));
       slot.appendChild(pick);
@@ -144,7 +145,8 @@ export function mountDeckLibrary({container,profile={},getProfile, troops={},cou
       for(const [key,troop] of Object.entries(troops).filter(([,troop])=>troop.faction===draft.faction)){
         if(text&&!`${troop.name} ${role(key)} ${counters[key]?.archetype||''}`.toLowerCase().includes(text))continue;
         const locked=!unlocked(key),selected=draft.troops.includes(key),card=button('',()=>addTroop(key),'ff-deck-troop-card'+(locked?' ff-deck-troop-locked':'')+(selected?' ff-deck-troop-added':''));card.dataset.troop=key;card.disabled=busy||isLocked()||locked;card.setAttribute('aria-label',`${troop.name}, ${role(key)}${locked?', locked':selected?', in deck. Tap to remove or swap':'. Add to deck'}`);card.setAttribute('aria-pressed',String(selected));
-        card.append(troopPortrait(key,{locked,selected}),element('strong','',troop.name),element('span','ff-deck-troop-role',role(key)));
+        decorateRarity(card,key);
+        card.append(troopPortrait(key,{locked,selected}),element('strong','',troop.name),element('span','ff-deck-troop-role',rarityLabel(key)+' · '+role(key)));
         if(locked){
           card.title=unlockText(key);
           card.appendChild(element('small','ff-deck-unlock',card.title));

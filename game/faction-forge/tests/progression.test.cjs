@@ -37,8 +37,8 @@ test('multiplayer rejects changing any troop or deck metadata after a seat has l
  const f=fixture({adapterFactory:fakeAdapter});f.db.docs.set('lobbies/deck-lock',{gameType:'crowncouncil',host:who.username,hostUid:who.uid,members:{[who.uid]:who.username},players:[who.username],visibility:'public',status:'waiting'});const p=await f.service.profile(who),deck=p.decks[0];const first=await f.service.joinPvp(who,{lobbyId:'deck-lock',deck});assert.deepEqual(first.session.decks.p0,deck);await assert.rejects(f.service.joinPvp(who,{lobbyId:'deck-lock',deck:{...deck,name:'Changed'}}),{code:'DECK_LOCKED'});await assert.rejects(f.service.joinPvp(who,{lobbyId:'deck-lock',deck:{...deck,troops:['vguard','marksman','vrocket','rifleman','medic']}}),{code:'DECK_LOCKED'});
 });
 
-test('all 26 original troops start owned; six blueprints start locked and ranks remain independent',()=>{
-  const p=D.newProfile('u','Name',1789);assert.equal(p.crowncouncilElo,1789);assert.equal(Object.keys(p.troops).length,32);assert.equal(Object.values(p.troops).filter(u=>u.unlocked).length,26);assert(D.NEW_TROOPS.every(k=>!p.troops[k].unlocked));
+test('all 35 base troops start owned; six blueprints start locked and ranks remain independent',()=>{
+  const p=D.newProfile('u','Name',1789);assert.equal(p.crowncouncilElo,1789);assert.equal(Object.keys(p.troops).length,41);assert.equal(Object.values(p.troops).filter(u=>u.unlocked).length,35);assert(D.NEW_TROOPS.every(k=>!p.troops[k].unlocked));
 });
 test('upgrade consumes exact configurable costs once, rejects active-match/locked/max tier/insufficient resources',()=>{
   const p=D.newProfile('u','Name');p.troops.rifleman.cards=45;p.forgeDust=500;
@@ -148,26 +148,26 @@ test('lobby-owned casual/ranked setting cannot be overridden by a participant in
   const casual=await f.service.joinPvp(who,{lobbyId:'casual-room',faction:'Vanir',ranked:true});assert.equal(casual.session.ranked,false);
 });
 
-test('browser and server use identical pack definitions, fixed contents, prices and boosted reward amounts',async()=>{
+test('browser and server use identical pack definitions, random contents, prices and boosted reward amounts',async()=>{
   const browser=await import('../packs.js');assert.deepEqual(D.FORGE_PACKS,browser.FORGE_PACKS);assert.deepEqual(D.REWARDS,browser.WIN_REWARDS);assert.equal(D.ROUND_WIN_CARDS,browser.ROUND_WIN_CARDS);assert.equal(D.ROUND_WIN_DAILY_CAP,browser.ROUND_WIN_DAILY_CAP);
   const p=D.newProfile('owner','Commander');p.forgeDust=50;
-  for(const id of ['vanir','aesir','helions'])assert.deepEqual(D.buyPack(p,id,123).transaction.cards,browser.forgePackCards(p,id));
+  for(const id of ['vanir','aesir','helions'])assert.deepEqual(D.buyPack(p,id,123,'seed').transaction.cards,browser.forgePackCards(p,id,'seed'));
   const random=D.buyPack(p,'random-reinforcements',123,'internal-entropy').transaction.cards;
-  assert.equal(random.length,3);assert.equal(new Set(random.map(card=>card.troopKey)).size,3);assert.ok(random.every(card=>p.troops[card.troopKey].unlocked&&card.quantity===5));
+  assert.equal(random.length,3);assert.ok(random.every(card=>p.troops[card.troopKey].unlocked&&card.quantity===5));
   assert.deepEqual(D.buyPack(p,'random-reinforcements',123,'internal-entropy').transaction.cards,random);
 });
 
 test('authoritative random purchases keep one retained request outcome and reject a supplied random seed',async()=>{
   const f=fixture(),p=await f.service.profile(who);p.forgeDust=25;f.db.docs.set('factionForgeProfiles/'+who.uid,p);
   const [a,b]=await Promise.all([f.service.buyPack(who,{packId:'random-reinforcements',requestId:'server-random'}),f.service.buyPack(who,{packId:'random-reinforcements',requestId:'server-random'})]);
-  assert.deepEqual(a.transaction,b.transaction);assert.equal(a.profile.forgeDust,0);assert.equal(a.transaction.cards.length,3);assert.equal(new Set(a.transaction.cards.map(card=>card.troopKey)).size,3);
+  assert.deepEqual(a.transaction,b.transaction);assert.equal(a.profile.forgeDust,0);assert.equal(a.transaction.cards.length,3);
   assert.ok(a.transaction.cards.every(card=>p.troops[card.troopKey].unlocked&&card.quantity===5));assert.equal(Object.values(a.profile.troops).reduce((n,t)=>n+t.cards,0),15);
   await assert.rejects(f.service.buyPack(who,{packId:'random-reinforcements',requestId:'client-seed',seed:1}),{code:'INVALID_ARGUMENT'});
 });
 test('server pack purchases are atomic and idempotent; inputs cannot override costs or ownership',async()=>{
   const f=fixture(),p=await f.service.profile(who);p.forgeDust=50;f.db.docs.set('factionForgeProfiles/'+who.uid,p);
   const [a,b]=await Promise.all([f.service.buyPack(who,{packId:'vanir',requestId:'pack-race'}),f.service.buyPack(who,{packId:'vanir',requestId:'pack-race'})]);
-  assert.deepEqual(a.transaction,b.transaction);assert.equal(b.profile.forgeDust,0);assert.equal(b.profile.troops.rifleman.cards,5);assert.equal(b.transaction.cards.reduce((n,card)=>n+card.quantity,0),15);
+  assert.deepEqual(a.transaction,b.transaction);assert.equal(b.profile.forgeDust,0);assert.ok(b.transaction.cards.every(c=>b.profile.troops[c.troopKey].cards>=5));assert.equal(b.transaction.cards.reduce((n,card)=>n+card.quantity,0),15);
   await assert.rejects(f.service.buyPack(who,{packId:'aesir',requestId:'pack-race'}),{code:'REQUEST_CONFLICT'});await assert.rejects(f.service.buyPack(who,{packId:'aesir',requestId:'overspend'}),{code:'INSUFFICIENT_RESOURCES'});
   await assert.rejects(f.service.buyPack(who,{packId:'vanir',requestId:'injected',dustSpent:0}),{code:'INVALID_ARGUMENT'});assert.throws(()=>D.buyPack({...p,activeSessionId:'battle'},'vanir'),{code:'MATCH_ACTIVE'});assert.throws(()=>D.buyPack(p,'invented'),{code:'INVALID_PACK'});
 });
@@ -186,7 +186,8 @@ test('Epic purchases spend 100 Dust once and grant 80 unlocked cards',async()=>{
   assert.deepEqual(a.transaction,b.transaction);
   assert.equal(a.transaction.dustSpent,100);
   assert.equal(a.profile.forgeDust,0);
-  assert.equal(new Set(a.transaction.cards.map(c=>c.troopKey)).size,16);
+  assert.equal(a.transaction.cards.length,16);
+  const {CARD_RARITY}=await import('../rarity.js');assert.ok(a.transaction.cards.some(c=>CARD_RARITY[c.troopKey]==='epic'));
   assert.ok(a.transaction.cards.every(c=>p.troops[c.troopKey].unlocked&&c.quantity===5));
   assert.equal(Object.values(a.profile.troops).reduce((n,t)=>n+t.cards,0),80);
 });

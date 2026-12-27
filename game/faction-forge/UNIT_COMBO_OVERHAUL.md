@@ -1,6 +1,6 @@
 # Unit development and battle effects
 
-Faction Forge now drafts around **recruit → upgrade → specialize → combine**. This expands the existing game; campaign, Endless Crucible, the 32-unit collection, Firebase saves, ranked MMR, lobby entry, and permanent Forge costs use their existing systems.
+Faction Forge now drafts around **recruit → upgrade → specialize → combine**. This expands the existing game; campaign, Endless Crucible, the 41-unit collection, Firebase saves, ranked MMR, lobby entry, and permanent Forge costs use their existing systems.
 
 ## Draft and progression
 

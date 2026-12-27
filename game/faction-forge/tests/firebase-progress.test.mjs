@@ -4,7 +4,7 @@ import {newSoloProfile,settleSolo,soloMission,upgradeSolo,buySoloPack,settleSolo
 import {FORGE_PACKS,ROUND_WIN_CARDS,ROUND_WIN_DAILY_CAP,packEligibility,forgePackCards} from '../packs.js';
 import {selectSoloAccount} from '../solo-account.js';
 import {FACTION_TROOPS,STARTER_DECKS} from '../decks.js';
-const troops={...Object.fromEntries(FORGE_PACKS.flatMap(pack=>pack.cards.map(card=>[card.troopKey,{}]))),signalhawk:{unlockable:true},chronoweaver:{unlockable:true},siphonleech:{unlockable:true},railbreaker:{unlockable:true},miragewarden:{unlockable:true},hiveherald:{unlockable:true}};
+const troops={...Object.fromEntries(Object.values(FACTION_TROOPS).flat().map(key=>[key,{}])),signalhawk:{unlockable:true},chronoweaver:{unlockable:true},siphonleech:{unlockable:true},railbreaker:{unlockable:true},miragewarden:{unlockable:true},hiveherald:{unlockable:true}};
 const storage=()=>{const map=new Map();return {getItem:key=>map.get(key)||null,setItem:(key,value)=>map.set(key,value),removeItem:key=>map.delete(key)};};
 function firebase(){
  const docs=new Map();let serial=Promise.resolve(),failAfterCommit=false;
@@ -30,7 +30,7 @@ test('full deck libraries reject another deck before normalization and still all
  const allTroops=Object.fromEntries(Object.values(FACTION_TROOPS).flat().map(key=>[key,{}])),store=firebase(),one=service(store,{troops:allTroops});await one.loadProfile();const base={name:'Library Deck',faction:'Vanir',troops:['vguard','marksman','vrocket','rifleman','medic']};for(let i=0;i<9;i++)await one.saveDeck({...base,id:'library-'+i});assert.equal(one.profile.decks.length,12);await assert.rejects(one.saveDeck({...base,id:'overflow'}),{code:'DECK_LIMIT'});assert.equal(one.profile.selectedDeckId,'library-8');await one.saveDeck({...base,id:'library-0',name:'Edited Existing'});assert.equal(one.profile.decks.length,12);assert.equal(one.profile.decks[3].name,'Edited Existing');
 });
 test('old partial collections gain missing troop defaults while keeping existing cards and upgrades',async()=>{
- const allTroops=Object.fromEntries(Object.values(FACTION_TROOPS).flat().map(key=>[key,{unlockable:key==='railbreaker'}])),store=firebase(),old=newSoloProfile('owner','Commander',allTroops);old.troops={marksman:{forgeTier:3,cards:91,unlocked:true}};delete old.decks;store.docs.set('factionForgeSoloProfiles/owner',old);const one=service(store,{troops:allTroops});const profile=await one.loadProfile();assert.equal(Object.keys(profile.troops).length,32);assert.equal(profile.troops.marksman.cards,91);assert.equal(profile.troops.marksman.forgeTier,3);assert.equal(profile.troops.vguard.unlocked,true);assert.equal(profile.troops.railbreaker.unlocked,false);
+ const allTroops=Object.fromEntries(Object.values(FACTION_TROOPS).flat().map(key=>[key,{unlockable:key==='railbreaker'}])),store=firebase(),old=newSoloProfile('owner','Commander',allTroops);old.troops={marksman:{forgeTier:3,cards:91,unlocked:true}};delete old.decks;store.docs.set('factionForgeSoloProfiles/owner',old);const one=service(store,{troops:allTroops});const profile=await one.loadProfile();assert.equal(Object.keys(profile.troops).length,41);assert.equal(profile.troops.marksman.cards,91);assert.equal(profile.troops.marksman.forgeTier,3);assert.equal(profile.troops.vguard.unlocked,true);assert.equal(profile.troops.railbreaker.unlocked,false);
 });
 
 test('Firebase alone creates and reloads the same UID profile without any HTTP endpoint',async()=>{
@@ -94,11 +94,11 @@ test('permission errors accurately describe the required Firebase rules update',
  const one=service({api:{doc:()=>'',runTransaction:async()=>{throw Object.assign(Error('Denied'),{code:'permission-denied'});}}});await assert.rejects(one.loadProfile(),{code:'permission-denied'});assert.equal(one.connectionStatus,'Firebase save permissions need updating');assert.equal(one.profile,null);
 });
 
-test('fixed packs show exact contents and spend their Dust once under concurrent retries',async()=>{
+test('faction packs roll from the chosen faction and spend their Dust once under concurrent retries',async()=>{
  const store=firebase(),one=service(store);await one.loadProfile();store.docs.get('factionForgeSoloProfiles/owner').forgeDust=50;
  const [first,again]=await Promise.all([one.buyPack('vanir',{requestId:'pack-1'}),one.buyPack('vanir',{requestId:'pack-1'})]);
- assert.deepEqual(first.transaction,again.transaction);assert.deepEqual(first.transaction.cards,FORGE_PACKS[0].cards);assert.equal(one.profile.forgeDust,0);
- for(const card of FORGE_PACKS[0].cards)assert.equal(one.profile.troops[card.troopKey].cards,5);
+ assert.deepEqual(first.transaction,again.transaction);assert.deepEqual(first.transaction.cards,forgePackCards(one.profile,'vanir','pack-1'));assert.equal(one.profile.forgeDust,0);
+ for(const card of first.transaction.cards)assert.ok(FACTION_TROOPS.Vanir.includes(card.troopKey));
  await assert.rejects(one.buyPack('aesir',{requestId:'pack-1'}),{code:'REQUEST_CONFLICT'});
  await assert.rejects(one.buyPack('vanir',{requestId:'pack-2'}),{code:'INSUFFICIENT_RESOURCES'});
  assert.equal(store.docs.has('factionForgeSoloProfiles/owner/purchases/pack-2'),false);
@@ -112,20 +112,20 @@ test('an uncertain pack response retains its receipt across reload without dupli
  const store=firebase(),cache=storage(),one=service(store,{storage:cache});await one.loadProfile();store.docs.get('factionForgeSoloProfiles/owner').forgeDust=100;
  store.uncertain();await assert.rejects(one.buyPack('vanir',{requestId:'persisted-pack'}),{code:'unavailable'});one.dispose();
  const two=service(store,{storage:cache});await two.loadProfile();const recovered=await two.buyPack('vanir',{requestId:'new-dialog'});
- assert.equal(recovered.transaction.requestId,'persisted-pack');assert.equal(two.profile.forgeDust,50);assert.equal(two.profile.troops.rifleman.cards,5);assert.equal(cache.getItem('factionForge.solo.pending.owner.pack.vanir'),null);
+ assert.equal(recovered.transaction.requestId,'persisted-pack');assert.equal(two.profile.forgeDust,50);assert.equal(Object.values(two.profile.troops).reduce((n,t)=>n+t.cards,0),15);assert.equal(cache.getItem('factionForge.solo.pending.owner.pack.vanir'),null);
 });
 test('pack eligibility and transactions reject active matches, invalid packs, locked troops and insufficient Dust',async()=>{
  const p=newSoloProfile('owner','Commander',troops);p.forgeDust=90;
- assert.equal(packEligibility(p,'war-chest').available,true);assert.equal(buySoloPack(p,'war-chest').profile.forgeDust,0);assert.equal(p.forgeDust,90);
+ assert.equal(packEligibility(p,'war-chest').available,true);assert.equal(buySoloPack(p,'war-chest','chest').profile.forgeDust,0);assert.equal(p.forgeDust,90);
  assert.throws(()=>buySoloPack({...p,activeSessionId:'battle'},'vanir'),{code:'MATCH_ACTIVE'});assert.throws(()=>buySoloPack(p,'fake'),{code:'INVALID_PACK'});
- p.troops.medic.unlocked=false;assert.equal(packEligibility(p,'vanir').available,false);assert.throws(()=>buySoloPack(p,'vanir'),{code:'TROOP_LOCKED'});
+ for(const key of FACTION_TROOPS.Vanir)p.troops[key].unlocked=false;assert.equal(packEligibility(p,'vanir').available,false);assert.throws(()=>buySoloPack(p,'vanir','locked'),{code:'TROOP_LOCKED'});
  const store=firebase(),one=service(store,{isActiveMatch:()=>true});await one.loadProfile();await assert.rejects(one.buyPack('vanir'),{code:'MATCH_ACTIVE'});
 });
 
 test('random reinforcements use every unlocked faction, retain seed across Auth changes, and never include locked troops',()=>{
  const p=newSoloProfile('owner','Commander',troops);p.forgeDust=50;
  const cards=forgePackCards(p,'random-reinforcements','stable-roll');
- assert.equal(cards.length,3);assert.equal(new Set(cards.map(card=>card.troopKey)).size,3);assert.equal(cards.reduce((n,card)=>n+card.quantity,0),15);
+ assert.equal(cards.length,3);assert.equal(cards.reduce((n,card)=>n+card.quantity,0),15);
  assert.ok(cards.every(card=>p.troops[card.troopKey].unlocked));
  assert.deepEqual(forgePackCards({...p,uid:'replacement-uid'},'random-reinforcements','stable-roll'),cards);
  const encountered=new Set(Array.from({length:200},(_,i)=>forgePackCards(p,'random-reinforcements','roll-'+i)).flat().map(card=>card.troopKey));
@@ -179,7 +179,7 @@ test('a save connection closed after purchase commit retains its retry receipt',
  const store=firebase(),cache=storage(),one=service(store,{storage:cache});await one.loadProfile();store.docs.get('factionForgeSoloProfiles/owner').forgeDust=50;
  const run=store.api.runTransaction;store.api.runTransaction=async(db,fn)=>{const response=await run(db,fn);one.dispose();return response;};
  await assert.rejects(one.buyPack('vanir',{requestId:'closed-after-commit'}),{code:'DISPOSED'});assert.equal(cache.getItem('factionForge.solo.pending.owner.pack.vanir'),'closed-after-commit');
- store.api.runTransaction=run;const two=service(store,{storage:cache});await two.loadProfile();await two.buyPack('vanir',{requestId:'new-dialog'});assert.equal(two.profile.forgeDust,0);assert.equal(two.profile.troops.rifleman.cards,5);
+ store.api.runTransaction=run;const two=service(store,{storage:cache});await two.loadProfile();await two.buyPack('vanir',{requestId:'new-dialog'});assert.equal(two.profile.forgeDust,0);assert.equal(Object.values(two.profile.troops).reduce((sum,t)=>sum+t.cards,0),15);
 });
 
 test('hub profile reopens with campaign, collection, packs and receipts after a new anonymous sign-in',async()=>{
@@ -189,11 +189,11 @@ test('hub profile reopens with campaign, collection, packs and receipts after a 
  const one=service(store,{auth,storage:cache,...selection});await one.loadProfile();await one.setRewardTarget('rifleman');
  await one.recordSoloRoundWin({id:'saved-match',mode:'campaign',missionId:'forge-01',round:1});await one.recordSoloResult(result('saved-match'));
  store.docs.get('users/Sean/factionForge/profile').forgeDust=150;store.docs.get('users/Sean/factionForge/profile').troops.rifleman.cards=20;
- await one.upgradeTroop('rifleman',{requestId:'saved-upgrade'});await one.buyPack('vanir',{requestId:'saved-pack'});one.dispose();
+ await one.upgradeTroop('rifleman',{requestId:'saved-upgrade'});const saved=await one.buyPack('vanir',{requestId:'saved-pack'});one.dispose();
  auth.currentUser={uid:'second-browser'};
  const selected=await selectSoloAccount({auth,db:{},api:store.api,username:'Sean',troops});
  const two=service(store,{auth,storage:cache,...selected});await two.loadProfile();
- assert.equal(two.profile.uid,'second-browser');assert.equal(two.profile.forgeDust,0);assert.equal(two.profile.troops.rifleman.forgeTier,2);assert.equal(two.profile.troops.rifleman.cards,15);
+ assert.equal(two.profile.uid,'second-browser');assert.equal(two.profile.forgeDust,0);assert.equal(two.profile.troops.rifleman.forgeTier,2);assert.deepEqual(two.profile.troops,saved.profile.troops);
  assert.equal(two.profile.campaign.missions['forge-01'].stars,3);assert.equal(two.profile.rewardTarget,'rifleman');assert.equal(two.profile.wins,1);
  await two.recordSoloResult(result('saved-match'));await two.upgradeTroop('rifleman',{requestId:'saved-upgrade'});await two.buyPack('vanir',{requestId:'saved-pack'});
  assert.equal(two.profile.forgeDust,0);assert.equal(two.profile.wins,1);assert.equal(two.profile.troops.rifleman.forgeTier,2);
@@ -240,16 +240,18 @@ test('older rules denying scoped saves, round and pack receipts do not prevent c
 });
 
 
-test('Epic costs 100 Dust for sixteen five-card draws, cycling small unlocked pools',async()=>{
+test('Epic costs 100 Dust for sixteen five-card draws, requiring an eligible Epic',async()=>{
  const p=newSoloProfile('owner','Commander',troops);
  p.forgeDust=99;
  assert.throws(()=>buySoloPack(p,'epic','poor'),{code:'INSUFFICIENT_RESOURCES'});
  p.forgeDust=100;
  for(const troop of Object.values(p.troops))troop.unlocked=false;
  p.troops.rifleman.unlocked=true;
+ assert.throws(()=>buySoloPack(p,'epic','no-epics'),{code:'TROOP_LOCKED'});
+ p.troops.storm.unlocked=true;
  const result=buySoloPack(p,'epic','small-pool');
  assert.equal(result.profile.forgeDust,0);
- assert.equal(result.profile.troops.rifleman.cards,80);
+ assert.ok(result.profile.troops.storm.cards>=5);assert.equal(result.profile.troops.storm.cards+result.profile.troops.rifleman.cards,80);
  assert.equal(result.transaction.cards.length,16);
  assert.deepEqual(result.transaction.cards,forgePackCards(p,'epic','small-pool'));
  assert.equal(p.troops.rifleman.cards,0);

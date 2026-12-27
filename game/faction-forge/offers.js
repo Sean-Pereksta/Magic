@@ -2,6 +2,7 @@ import {draftCardPresentation} from './drafting.js';
 import {COMBO_BY_ID,comboStatus} from './combos.js';
 import {evolutionFor} from './evolutions.js';
 import {draftStrategy} from './strategy.js';
+import {decorateRarity,rarityLabel} from './rarity.js';
 import {painting} from './painting.js';
 
 const roman=['','I','II','III'];
@@ -128,9 +129,25 @@ function cardMarkup(o,index){
 }
 
 let current,dialog;
+function inspectBoard(open){
+  document.getElementById('viewport')?.classList.toggle('ff-board-only',open);
+  const toggle=document.getElementById('ffBoardToggle');
+  if(toggle){
+    toggle.textContent=open?'Back to cards':'View board';
+    toggle.setAttribute('aria-pressed',String(open));
+  }
+}
+function returnToDraft(e){
+  if(e.key==='Escape'&&document.getElementById('viewport')?.classList.contains('ff-board-only')){
+    inspectBoard(false);
+    document.getElementById('ffBoardToggle')?.focus();
+  }
+}
 export function clearOffers(row){
   if(!current)return;
   closeDossier(false);
+  inspectBoard(false);
+  document.removeEventListener('keydown',returnToDraft);
   current=null;
   row.onclick=null;
   row.classList.remove('ff-drafting');
@@ -155,6 +172,18 @@ export function renderOffers(row,ctx){
     </header>
     <section class="ff-offers" aria-label="Draft choices">${offers.map(cardMarkup).join('')}</section>
   </div>`;
+  row.querySelectorAll('.ff-offer').forEach((node,i)=>{
+    const offer=offers[i];
+    const key=offer.key||offer.card.key;
+    if(!rarityLabel(key))return;
+    decorateRarity(node,key);
+    const tag=document.createElement('span');
+    tag.className='ff-rarity-chip';tag.textContent=rarityLabel(key);
+    node.querySelector('.ff-window').append(tag);
+  });
+  const toggle=document.getElementById('ffBoardToggle');
+  if(toggle)toggle.onclick=()=>inspectBoard(toggle.getAttribute('aria-pressed')!=='true');
+  document.addEventListener('keydown',returnToDraft);
   row.scrollTop=0;
   const pick=async index=>{
     if(current!==draft||draft.busy)return;

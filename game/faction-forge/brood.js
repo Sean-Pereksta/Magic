@@ -4,6 +4,9 @@
 const SIDES = [-1, 1], PI = Math.PI;
 const palettes = {
   //             shell     ridge     luminous tissue
+  huskeater:    [0x873022,0xffe5b0,0xff611e],
+  scentstalker: [0x5b1b47,0xe84e4d,0xbbff48],
+  luremaw:      [0x862123,0xff8257,0xffd3c1],
   hellspawn:    [0xc42e14, 0xff8632, 0xffde64],
   roach:        [0x913629, 0xdc7536, 0xbcff47],
   defiler:      [0x9e2314, 0xfc6724, 0x80e931],
@@ -92,13 +95,20 @@ export function buildBrood(T,b,type,tier=1){
       P(-.43,1.22,.12,.08),P(0,1.31,.085,.07),P(.55,.92,0,0)],6);
   }
 
-  const scorpion=type==='defiler', beetle=type==='roach', spider=type==='matron';
+  const scorpion=type==='defiler', beetle=type==='roach'||type==='huskeater', spider=type==='matron';
   const volatile=type==='blood', wasp=type==='hiveherald', priest=type==='carrion';
-  const cobra=type==='viper', worm=type==='burrower', leech=type==='siphonleech';
-  const spitter=type==='spitter', ant=type==='hellspawn';
+  const cobra=type==='viper', worm=type==='burrower'||type==='luremaw', leech=type==='siphonleech';
+  const spitter=type==='spitter', ant=type==='hellspawn'||type==='scentstalker';
   const height=spider ? 0.37:wasp ? 0.47:priest ? 0.42:volatile ? 0.275:scorpion ? 0.295:.31;
   const body=b.joint(b.root,0,height,0);
   const legs=[],arms=[],wings=[],feelers=[];
+  if(type==='huskeater')for(const s of SIDES){
+    spike(body,trim,[s*.13,.06,.08],[s*.27,.15,.23],[s*.18,.33,.31],.078);
+  }
+  if(type==='scentstalker')for(const s of SIDES){
+    spike(body,trim,[s*.094,.1,.09],[s*.14,.2,.03],[s*.21,.27,-.09],.052);
+  }
+  if(type==='luremaw')sweep(body,trim,[[0,.05,.19,.045],[0,.13,.39,.032],[.09,.08,.52,.018],[.15,.13,.55,.002]],8);
   let tail,hinge,head,orb,headY=ant ? 0.073:spider ? 0.022:scorpion ? 0.065:.012,headZ=scorpion ? 0.162:.209;
 
   // Three-segment legs with dorsal spurs, armored shins and hooked tarsi.
