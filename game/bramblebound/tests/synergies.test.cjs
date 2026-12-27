@@ -50,6 +50,7 @@ test('Bramble Circuit rewards poison preparation and recharges Leaf while spread
   assert.equal(S.hitMultiplier(r,storm,enemies[0]),1);enemies[0].poison=100;
   assert.equal(S.hitMultiplier(r,storm,enemies[0]),1.2);assert.equal(S.hitMultiplier(r,leaf,enemies[0]),1);
   S.onActivation(r,enemies[0],storm,100,ev);assert.equal(enemies[1].poison,40);assert.equal(r.active[0].cd,.7);
+  assert.deepEqual(Array.from(ev[0].spreadUids),enemies.slice(1).map(e=>e.uid));
   assert.equal(ev.length,1);S.onActivation(r,enemies[0],storm,100,ev);assert.equal(r.active[0].cd,.7);
   equip(g,['leaf','leaf','storm']);S.tick(r,1.5);enemies[0].poison=100000;
   assert.equal(S.hitMultiplier(r,storm,enemies[0]),1.35);S.onActivation(r,enemies[0],storm,100,ev);

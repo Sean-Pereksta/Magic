@@ -61,6 +61,7 @@
   let effects=[],defeated=null,sceneClock=0, demoDistance=0,previousTime=null,hudTimer=0,saveTimer=0,structure='',toastTimer,pendingImport=null,encounterAge=1;
   let packPage=0,packQuery='',packTier='all',packCombinable=false,packSort='slots',displayedDraft='',packPages=1,campArea='heartwood',campGroveView='masteries';
   let selectedUid=null,partnerView=null,debriefedRun=null;
+  let selectionScroll=null;
   const partners=new Map();
   const compactPack=window.matchMedia('(orientation:portrait), (max-height:680px)');
   const pageSize=()=>compactPack.matches?8:12;
@@ -168,7 +169,7 @@
     else{manualPause=false;navigate('expedition');}
     $('run-btn').focus({preventScroll:true});
   }
-  function runCommand(name,...args){const owner=['equip','stow','swap','combine','discard'].includes(name)?equipmentProfile():profile;const res=E.act(owner,name,...args);if(!res.ok){notify(res.message);return false;}if(owner===starter)campChanged=true;save();structure='';return true;}
+  function runCommand(name,...args){const owner=['equip','stow','drop','swap','combine','discard'].includes(name)?equipmentProfile():profile;const res=E.act(owner,name,...args);if(!res.ok){notify(res.message);return false;}if(owner===starter)campChanged=true;save();structure='';return true;}
   function combineGear(uid,other){
     const owner=equipmentProfile(),result=E.act(owner,'combine',uid,other);
     if(!result.ok){notify(result.message);return false;}
@@ -200,13 +201,19 @@
     resetPack();displayedDraft='';manualPause=false;effects=[];defeated=null;lastHeld=null;heldFor=0;encounterAge=1;structure='';closeDialog();save();sound('start');navigate('expedition');
   }
   function onRunButton(){if(!profile.run)return start();if(profile.run.phase==='dead')return showDialog('debrief');if(profile.run.draft.length)return showDialog('draft');manualPause=!manualPause;structure='';update(true);save();}
+  function applyFilters({page=0,query='',tier='all',element='all',effect='all',combinable=false,sort='slots'}={}){
+    packPage=page;packQuery=query;packTier=tier;packCombinable=combinable;packSort=sort;
+    $('pack-search').value=query;$('pack-tier').value=tier;$('pack-sort').value=sort;
+    $('pack-element').value=element;$('pack-effect').value=effect;
+    $('pack-combinable').setAttribute('aria-pressed',String(combinable));
+  }
   function exitPartnerView(){
     if(!partnerView)return;
-    packQuery=partnerView.query;packPage=partnerView.page;packTier=partnerView.tier;$('pack-search').value=packQuery;$('pack-tier').value=packTier;partnerView=null;
+    applyFilters(partnerView);partnerView=null;
   }
   function clearSelection(){
     clearGearHold();
-    exitPartnerView();selectedUid=null;partners.clear();
+    exitPartnerView();selectedUid=null;selectionScroll=null;partners.clear();
   }
   function refreshSelection(r){
     partners.clear();
@@ -224,7 +231,8 @@
     if(!source)return;
     $('sel-icon').innerHTML=tile(source.id,29);$('sel-name').textContent=C.items[source.id].name+(C.items[source.id].rarity==='common'?'':' · '+C.rarities[C.items[source.id].rarity].name)+' · Lv '+lv(source.level);
     const button=strip.querySelector('[data-selection="partners"]'),count=partners.size;
-    button.textContent=partnerView?'Show all':count===1?'1 match':count+' matches';
+    button.textContent=partnerView?'Show all':'Matches · '+count;
+    strip.querySelector('.selected-name span').textContent=partnerView?'Choose a match':r.active.includes(source)?'Pick a pack relic':'Pick a slot';
     button.setAttribute('aria-pressed',String(!!partnerView));button.disabled=!count&&!partnerView;
     button.title=partnerView?'Show every pack slot':'Show compatible items across your backpack and equipment';
   }
@@ -274,15 +282,83 @@
     const content='<div class="comparison-title"><span aria-hidden="true">'+A.svg(source.id,19)+'</span><b id="comparison-name">'+esc(d.name)+' · Lv '+lv(source.level)+'</b></div><div class="comparison-grid">'+targets+'</div><div id="comparison-effects" aria-label="Selected relic effects">'+effects+'</div>';
     if(box.dataset.signature!==content){box.innerHTML=content;box.dataset.signature=content;}
   }
+  // Project a slot replacement without touching the running build or its timers.
+  function exchangePreview(r,source,slot){
+    const target=E.slotAt(r,'active',slot),p=equipmentProfile();
+    const active=[...r.active.filter(it=>it!==target),{...source,slot}];
+    const before=target?E.itemComparison(p,target):{};
+    const after=E.itemComparison({...p,run:{...r,active}},source);
+    const labels={damage:'Damage',lifesteal:'Lifesteal',heal:'Healing',shield:'Shield',stun:'Stun',freeze:'Freeze',chill:'Chill',cooldown:'Cooldown'};
+    function display(key,value){
+      const percentage=key==='lifesteal',timed=['cooldown','stun','freeze','chill'].includes(key);
+      return Number((value*(percentage?100:1)).toFixed(3)).toLocaleString('en-US')+(percentage?'%':timed?'s':'');
+    }
+    const changes=comparisonStats.map(([key,glyph])=>{
+      const a=before[key]||0,b=after[key]||0;
+      if(Math.abs(a-b)<.0001)return '';
+      const gain=!target||((key==='cooldown')?b<a:b>a);
+      const mark=key==='cooldown'?(gain?' faster':' slower'):(gain?' ↑':' ↓');
+      return '<div class="change"><span>'+icon(glyph)+labels[key]+'</span><span>'+(target?display(key,a):'—')+'</span><b class="'+(gain?'better':'worse')+'">'+display(key,b)+(target?mark:'')+'</b></div>';
+    }).join('');
+    const current=Synergies.describe(r),next=Synergies.describe({active});
+    const rank=t=>t===3?'III':t===2?'II':'Off';
+    const sets=next.map((s,i)=>{
+      const prev=current[i].tier;
+      if(!s.tier&&!prev)return '';
+      return '<div class="outcome">'+setIcons(s.elements)+esc(s.name)+'<b class="'+(s.tier===prev?'':s.tier>prev?'better':'worse')+'">'+(s.tier===prev?'Keep '+rank(prev):rank(prev)+' → '+rank(s.tier))+'</b></div>';
+    }).join('');
+    function card(it,label){
+      if(!it)return '<div><small>'+label+'</small><b>Empty slot</b></div>';
+      const d=C.items[it.id];
+      return '<div style="--el:'+C.elements[d.element].color+'"><small>'+label+' · Lv '+lv(it.level)+'</small>'+A.svg(it.id,58)+'<b>'+esc(d.name)+'</b><span>'+elName(d.element)+' · '+esc(J.styleLabel(d.style))+'</span></div>';
+    }
+    const pair=target&&E.previewPair(source,target);
+    const alternative=pair?.ok?'<button class="outline" data-preview-fusion>'+icon('merge')+(target.id===source.id?'Upgrade':'Fuse')+' → '+esc(C.items[pair.id].name)+' · Lv '+lv(pair.level)+'</button>':'';
+    const explain=[target,source].filter(Boolean).map(it=>{
+      const d=C.items[it.id];
+      return '<p><b>'+esc(d.name)+'</b> · '+esc([C.effects[d.style],d.specialDescription,d.counterDescription,d.ancientPower].filter(Boolean).join(' '))+'</p>';
+    }).join('');
+    return '<h2 class="dialog-title">'+(target?'Swap relics?':'Equip relic?')+'</h2>'+
+      '<div class="exchange-pair">'+card(target,'Current')+card(source,'Proposed')+'</div>'+
+      '<div class="exchange-sets">'+(sets||'No active sets before or after')+'</div>'+
+      '<div class="exchange-stats">'+(changes?'<div class="change column-labels"><span>Per activation</span><span>Current</span><span>Proposed</span></div>'+changes:'Same activation stats')+'</div>'+
+      '<details class="exchange-info"><summary>Effects &amp; conditions</summary>Neutral target, per activation. Arrows indicate improvements or losses. Enemy defenses, conditional hits and damage over time vary. Healing and shield show potential gains before caps.'+explain+'</details>'+
+      '<div class="exchange-actions">'+alternative+'<button class="primary" data-commit-exchange>'+(target?'Swap':'Equip')+' in slot '+(slot+1)+'</button></div>';
+  }
+  function commitExchange(d){
+    const r=displayRun(),source=r.pack.find(it=>it.uid===d.uid),target=E.slotAt(r,'active',d.slot);
+    if(!source||target?.uid!==d.other||r.phase==='dead')return closeDialog();
+    const packSlot=source.slot,scroll=selectionScroll??kit.querySelector('.kit-content').scrollTop;
+    const result=target?runCommand('swap',source.uid,target.uid):runCommand('drop',source.uid,'active',d.slot);
+    if(!result)return;
+    closeDialog();clearSelection();sound('equip');update(true);
+    kit.querySelector('.kit-content').scrollTop=scroll;
+    const next=$('equipped').querySelector('[data-uid="'+source.uid+'"]');
+    next?.focus({preventScroll:true});
+    const returned=target&&$('pack').querySelector('[data-uid="'+target.uid+'"]');
+    returned?.classList.add('returned');
+    notify(C.items[source.id].name+' equipped'+(target?' · '+C.items[target.id].name+' → P'+pad(packSlot+1)+(returned?'':' (outside view)'):''));
+  }
+  function openExchange(source,slot){
+    const target=E.slotAt(displayRun(),'active',slot);
+    showDialog('exchange',{uid:source.uid,slot,other:target?.uid});
+    preDialogFocus=$('pack').querySelector('[data-uid="'+source.uid+'"]')||preDialogFocus;
+  }
   function selectGear(uid){
     clearGearHold();
     const r=displayRun(),item=byUid(r,uid);if(!item)return;
     if(r.phase==='dead')return showDialog('item',{uid});
+    const previous=byUid(r,selectedUid);
+    if(previous&&!partnerView&&r.active.includes(previous)!==r.active.includes(item)){
+      return r.pack.includes(item)?openExchange(item,previous.slot):openExchange(previous,item.slot);
+    }
     if(selectedUid!==null&&uid!==selectedUid&&(!r.pack.includes(item)||partnerView)&&E.previewCombine(equipmentProfile(),selectedUid,uid).ok){
       showDialog('confirm-pair',{uid:selectedUid,other:uid,fromGrid:true});return;
     }
     exitPartnerView();
     selectedUid=uid===selectedUid?null:uid;
+    if(selectedUid===null)selectionScroll=null;
+    else if(!previous||!r.pack.includes(previous))selectionScroll=kit.querySelector('.kit-content').scrollTop;
     renderGear(r);
     if(!$('gear-comparison').hidden)$('gear-comparison').scrollIntoView({block:'nearest'});
     const slot=document.querySelector('.gear-slot[data-uid="'+uid+'"]');
@@ -297,7 +373,11 @@
     }
     if(action==='partners'){
       if(partnerView)exitPartnerView();
-      else{partnerView={page:packPage,query:packQuery,tier:packTier};packPage=0;packQuery='';packTier='all';$('pack-tier').value='all';$('pack-search').value='';}
+      else{
+        partnerView={page:packPage,query:packQuery,tier:packTier,element:$('pack-element').value,
+          effect:$('pack-effect').value,combinable:packCombinable,sort:packSort};
+        applyFilters();
+      }
       renderGear(r);
     }
   }
@@ -305,6 +385,8 @@
     const it=E.slotAt(r,zone,index),equipped=zone==='active',place=equipped?'equipped':'pack';
     const attrs='data-zone="'+zone+'" data-index="'+index+'"';
     const num='<span aria-hidden="true" class="slot-num">'+(equipped?'E':'P')+pad(index+1)+'</span>';
+    if(!it&&equipped&&r.pack.some(it=>it.uid===selectedUid))
+      return '<button class="gear-slot empty ready" '+attrs+' data-equip-here="'+index+'" aria-label="Equip in slot '+(index+1)+'">'+num+'<span>+ Equip</span></button>';
     if(!it)return '<div class="gear-slot empty" '+attrs+' aria-label="Empty '+place+' slot '+(index+1)+'">'+num+'<span class="empty-mark">+</span></div>';
     const d=C.items[it.id],name=esc(d.name),level=lv(it.level);
     const selected=it.uid===selectedUid,result=partners.get(it.uid);
@@ -314,9 +396,9 @@
     const tier=C.rarities[d.rarity].name;
     const stamp=tier?'<span class="gear-tier">'+tier+'</span>':num;
     const marker=result?'<span class="match-badge" aria-hidden="true">'+(verb==='Upgrade'?'+1':'✦')+'</span>':'';
-    return '<button class="gear-slot'+state+'" '+attrs+' data-uid="'+it.uid+'" data-rarity="'+d.rarity+'" aria-pressed="'+selected+'" style="--el:'+C.elements[d.element].color+'" aria-label="'+name+(tier?', '+tier:'')+', level '+level+', '+place+' slot '+(index+1)+esc(hint)+'" title="'+name+(tier?' · '+tier:'')+' · Lv '+level+esc(hint)+'">'+stamp+marker+'<span class="level-tag">Lv '+level+'</span><span class="relic-picture">'+A.svg(it.id,58)+'</span><span class="slot-name">'+name+'</span>'+(equipped?'<span class="cd-text" data-clock="'+it.uid+'"></span><span class="cd-fill" data-fill="'+it.uid+'"></span>':'<span class="slot-type">'+elName(d.element)+' · '+J.styleLabel(d.style)+'</span>')+'</button>';
+    return '<button class="gear-slot'+state+'" '+attrs+' data-uid="'+it.uid+'" data-rarity="'+d.rarity+'" aria-pressed="'+selected+'" style="--el:'+C.elements[d.element].color+'" aria-label="'+name+(tier?', '+tier:'')+', level '+level+', '+place+' slot '+(index+1)+esc(hint)+'" title="'+name+(tier?' · '+tier:'')+' · Lv '+level+esc(hint)+'">'+stamp+marker+'<span class="affinity" aria-hidden="true">'+icon(elementGlyph[d.element])+'</span>'+'<span class="level-tag">Lv '+level+'</span><span class="relic-picture">'+A.svg(it.id,58)+'</span><span class="slot-name">'+name+'</span>'+(equipped?'<span class="cd-text" data-clock="'+it.uid+'"></span><span class="cd-fill" data-fill="'+it.uid+'"></span>':'<span class="slot-type">'+elName(d.element)+' · '+J.styleLabel(d.style)+'</span>')+'</button>';
   }
-  function resetPack(){clearSelection();packPage=0;packQuery='';packTier='all';packCombinable=false;packSort='slots';$('pack-tier').value='all';$('pack-search').value='';$('pack-sort').value='slots';$('pack-combinable').setAttribute('aria-pressed','false');}
+  function resetPack(){clearSelection();applyFilters();}
   let combinableKey='',combinableUids=new Set();
   function combinables(r){
     const items=allItems(r),key=items.map(it=>[it.uid,it.id,it.level].join('/')).join('|');
@@ -338,7 +420,12 @@
     const size=pageSize(),{terms,stages}=J.parseRelicSearch(packQuery.replace(/\b(?:level|lv)\s*(\d+(?:\.\d+)?)/gi,'lv$1'));
     const possible=packCombinable?combinables(r):null;
     const scores=packSort==='strongest'?new Map(r.pack.map(it=>[it.uid,strength(it)])):null;
-    const matches=(terms.length||stages.size||partnerView||packCombinable||packSort!=='slots'||packTier!=='all')?r.pack.filter(it=>{
+    const element=$('pack-element').value,effect=$('pack-effect').value;
+    const filtered=element!=='all'||effect!=='all'||packTier!=='all'||packCombinable||packQuery!=='';
+    $('clear-filters').hidden=!filtered;
+    const matches=(terms.length||stages.size||partnerView||filtered||packSort!=='slots'||packTier!=='all')?r.pack.filter(it=>{
+      if(element!=='all'&&C.items[it.id].element!==element)return false;
+      if(effect!=='all'&&C.items[it.id].style!==effect)return false;
       if(packTier!=='all'&&C.items[it.id].rarity!==packTier)return false;
       if(!J.matchesFusionStage(C.items[it.id],stages))return false;
       if(partnerView&&!partners.has(it.uid))return false;
@@ -351,7 +438,7 @@
     const from=packPage*size,to=Math.min(total,from+size);
     const indices=matches?matches.slice(from,to).map(it=>it.slot):Array.from({length:to-from},(_,i)=>from+i);
     const grid=$('pack');grid.style.setProperty('--pack-rows',size/4);
-    grid.innerHTML=indices.length?indices.map(i=>gearSlot(r,'pack',i)).join(''):'<p class="pack-miss">'+(partnerView&&!terms.length&&!stages.size&&packTier==='all'&&partners.size?'All matches are in your equipped slots above.':'No matching relics in your backpack.')+'</p>';
+    grid.innerHTML=indices.length?indices.map(i=>gearSlot(r,'pack',i)).join(''):'<p class="pack-miss">'+(partnerView&&!filtered&&!terms.length&&!stages.size&&packTier==='all'&&partners.size?'All matches are in your equipped slots above.':'No matching relics in your backpack.')+'</p>';
     const pageHits=new Array(packPages).fill(0);
     if(selectedUid!==null)(matches||r.pack).forEach((it,i)=>{
       if(partners.has(it.uid))pageHits[Math.floor((matches?i:it.slot)/size)]++;
@@ -507,7 +594,13 @@
     if(!modal.open)preDialogFocus=document.activeElement;
     dialogState={type,...data};let html='',kicker='FIELD NOTES',portrait=null;
     const r=displayRun(),live=r.phase!=='dead';
-    if(type==='cloud'){
+    modal.classList.toggle('exchange-dialog',type==='exchange');
+    if(type==='exchange'){
+      const source=r.pack.find(it=>it.uid===data.uid);
+      if(!source||!live)return closeDialog();
+      kicker='EQUIPPED SLOT '+pad(data.slot+1);
+      html=exchangePreview(r,source,data.slot);
+    }else if(type==='cloud'){
       const mode=data.mode||'save';kicker='FIREBASE CLOUD JOURNEY';
       html='<h2 class="dialog-title">'+(mode==='load'?'Reopen a cloud journey':'Save to Firebase')+'</h2><p class="body-copy">Use a save name and password on any device, just like Arcane Wilds. Your complete profile, current expedition, starting kit and settings travel together.</p><div class="cloud-modes"><button class="outline compact" data-cloud-mode="save" aria-pressed="'+(mode==='save')+'">Save journey</button><button class="outline compact" data-cloud-mode="load" aria-pressed="'+(mode==='load')+'">Reopen journey</button></div><form id="cloud-form"><label>Save name<input id="cloud-name" name="saveName" maxlength="48" minlength="2" required autocomplete="username" value="'+esc(data.name??cloudName)+'" placeholder="My Bramblebound journey"></label><label>Save password<input id="cloud-password" name="savePassword" type="password" minlength="4" required autocomplete="'+(mode==='load'?'current-password':'new-password')+'" placeholder="At least 4 characters"></label><p class="cloud-status" data-cloud-status role="status" aria-live="polite"></p><button id="cloud-submit" class="primary" type="submit">'+(mode==='load'?'Reopen from Firebase':'Save to Firebase')+'</button></form><p class="mini-note">The journey is encrypted before upload. Keep the password to reopen it; Bramblebound remembers only the save name on this device. Once connected, cloud autosaves run about every 30 seconds. Local autosaves continue.</p><p class="mini-note">To resume an existing cloud slot, reopen it first. Use a new name to keep this device’s journey separately.</p>';
     }else if(type==='cloud-confirm'&&pendingCloud){
@@ -591,11 +684,11 @@
         ['Elements with a purpose','Leaf poisons and roots; Fire burns and ignites poison; Frost chills and freezes; Storm disrupts and chains; Stone fractures defenses; Spirit marks foes and returns protective energy. The field guide explains the timings and cross-element reactions.'],
         ['Three elemental sets','Equip both elements of Fire/Frost, Leaf/Storm, or Stone/Spirit to awaken Emberglass, Bramble Circuit, or Soulstone. A third relic from that pair improves the reaction. Split four slots into two pairs for two active sets. Open Element sets below your equipment to see exact requirements and bonuses.'],
         ['Supplies at the right moment','Open Trail pouch below the scene to pause and choose a supply. Moss Tonic heals and cleanses, Bark Ward shields, Ember Bomb hits the group, Frost Bell freezes it, and Quicksilver recharges relics and abilities. Using one returns to the road. Supplies have their own pouch and a shared 1.25-second recovery that advances while the run moves. Gather more after battles; upgrade Provision Pockets and Field Alchemy at the Wayfinder’s Lodge for more and better starting supplies.'],
-        ['Quick pack controls','Combinable shows relics with a valid partner anywhere in your kit. Strongest first ranks sustained damage or utility and keeps your saved slots intact. Combine either control with search and rarity. Swipe left or right across unselected or empty pack slots to change pages. Select a relic, then drag it immediately to equip, swap or fuse. You can also hold an unselected relic briefly before dragging. Hold a glowing partner to combine it with your selected relic.'],
+        ['Quick pack controls','Combinable shows relics with a valid partner anywhere in your kit. Strongest first ranks sustained damage or utility and keeps your saved slots intact. Filter by rarity, element or effect alongside search. Choose Matches to find fusion partners across every page. Swipe left or right across unselected or empty pack slots to change pages. Select a relic, then drag it immediately to equip, swap or fuse. You can also hold an unselected relic briefly before dragging. Hold a glowing partner to combine it with your selected relic.'],
         ['Support and control','Healing-only relics restore HP, shield-only relics build protection, stun-only relics interrupt a foe, and freeze-only relics encase a foe in ice. Stun and freeze stop enemy attack charge for their listed duration. These roles deal zero damage and do not trigger elemental hit effects. Pair them with an offensive relic to finish the fight.'],
         ['Pack a counter','New backpacks include a Dewglass Vial. Equip it to cleanse ailments whenever it activates. Other relics counter venom, static, frostbite, entanglement, hexes, corrosion, explosive death bursts and wards. Inspect a foe to see its effect and recommended counter relics.'],
         ['Signature relics','The expanded road adds twelve special weapon effects, including ricochets, executions, ailment ruptures, poison blooms and delayed aftershocks. Overload stores charge on its own relic and bursts every third activation. Search the field guide by signature or counter name.'],
-        ['Pack for the next fight','Four equipped relics activate on independent cooldowns. Your backpack holds 400 more. Select a backpack relic to compare its damage, lifesteal and effects with every equipped relic; green numbers improve that stat and red numbers reduce it. Hover or focus an icon for details. Search by name, element, or effect, or jump to a page by slot number. Drag an item to an empty slot to move it. Drop onto a matching recipe to fuse, or onto an unrelated item to swap. Select a relic to light up every valid partner. Hold a glowing partner to combine immediately. Choose Matches, then tap a glowing partner to preview a fusion, or choose Details to equip or discard.'],
+        ['Pack for the next fight','Four equipped relics activate on independent cooldowns. Your backpack holds 400 more. Select a backpack relic to compare its damage, lifesteal and effects with every equipped relic. Green numbers improve that stat and red numbers reduce it. Choose a pack relic and an equipped slot in either order to preview the swap. Check which sets change and confirm, or close to leave the kit untouched. Tap an empty equipped slot to fill it. Search by name, element, or effect, or jump to a page by slot number. Drag an item to an empty slot to move it. Drop onto a matching recipe to fuse, or onto an unrelated item to swap. Select a relic to light up every valid partner. Hold a glowing partner to combine immediately. Choose Matches, then tap a glowing partner to preview a fusion, or choose Details to equip or discard.'],
         ['Trail finds','Every defeated enemy can drop a relic into your backpack during the fight. The chance of at least one drop across a full wave is 24%, or 48% in a guardian wave. When the pack is full, a matching copy at the same level upgrades automatically. Other finds stay on the road.'],
         ['Leveling up','Time on the trail and defeated enemies earn XP. At each level, choose one of three random upgrades. Passive bonuses stack, and learned abilities cast automatically on separate cooldowns. Expedition ranks reset when you start another run.'],
         ['Group encounters','Enemies approach together and charge their attacks independently. A green bar shows health, a gold bar shows windup, and a red warning marks an imminent strike. Area attacks can hit multiple foes.'],
@@ -652,7 +745,8 @@
     if(name==='fresh'){pauseCloud();damagedSave=null;profile=E.freshProfile();starter=freshKit();campChanged=false;prefs=defaultPrefs();closeDialog();save();navigate('expedition');return;}
   }
   let dragging=null,blockDragClick=false,packTouch=null,gearHold=null;
-  const dragNote='Select, then drag · Hold a glowing match to combine · Swipe pages.';
+  const dragNote='Pick a relic and a slot to compare · Hold a match to fuse';
+  $('drag-note').textContent=dragNote;
   const kit=document.querySelector('.kit-col');
   function hitSlot(x,y){return document.elementFromPoint(x,y)?.closest('.gear-slot,#discard-zone')||null;}
   function dragIntent(target){
@@ -771,13 +865,21 @@
     g.lastX=e.clientX;g.lastY=e.clientY;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     if(Math.hypot(dx,dy)>9)clearTimeout(g.hold);
-    if(!g.swiping&&Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){clearPackTouch();return;}
+    // Occupied slots reserve native touch for hold-to-drag. Scroll them manually
+    // only when the finger moves vertically before the hold has fired.
+    if(!g.swiping&&(g.scrolling||Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx))){
+      if(!g.hold){clearPackTouch();return;}
+      const pane=kit.querySelector('.kit-content');
+      if(!g.scrolling){g.scrolling=true;g.top=pane.scrollTop;}
+      pane.scrollTop=g.top-dy;return;
+    }
     if(Math.abs(dx)>16&&Math.abs(dx)>Math.abs(dy)*1.35){g.swiping=true;e.preventDefault();}
   },{passive:false});
   document.addEventListener('pointerup',e=>{
     const g=packTouch;if(!g||g.pid!==e.pointerId)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     clearPackTouch();
+    if(g.scrolling){blockDragClick=true;e.preventDefault();return;}
     if(g.swiping){
       blockDragClick=true;e.preventDefault();
       if(Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.35){advancePage(dx<0?1:-1);}
@@ -827,6 +929,14 @@
     const el=event.target.closest('button,a[data-nav],a[data-title]');if(!el||el.disabled)return;
     if(prefs.audio)S?.setEnabled(true,true);
     const ds=el.dataset,d=dialogState||{};
+    if(el.id==='clear-filters'){applyFilters({sort:packSort});renderPack(displayRun());$('pack-search').focus();return;}
+    if('equipHere' in ds){
+      const source=displayRun().pack.find(it=>it.uid===selectedUid);
+      if(source)openExchange(source,Number(ds.equipHere));
+      return;
+    }
+    if('commitExchange' in ds&&d.type==='exchange')return commitExchange(d);
+    if('previewFusion' in ds&&d.type==='exchange')return showDialog('confirm-pair',{uid:d.uid,other:d.other,fromGrid:true});
     if(ds.useConsumable){
       const result=E.act(profile,'useConsumable',ds.useConsumable);
       if(!result.ok){notify(result.message);showDialog('provisions');return;}
@@ -877,7 +987,11 @@
       return;
     }
     if('pairWith' in ds){showDialog('confirm-pair',{uid:d.uid,other:Number(ds.pairWith)});return;}
-    if('swapWith' in ds){if(runCommand('swap',d.uid,Number(ds.swapWith))){closeDialog();sound('equip');update(true);}return;}
+    if('swapWith' in ds){
+      const r=displayRun(),a=byUid(r,d.uid),b=byUid(r,Number(ds.swapWith));
+      if(a&&b)r.pack.includes(a)?openExchange(a,b.slot):openExchange(b,a.slot);
+      return;
+    }
     if(ds.buy){
       const inDebrief=d.type==='debrief';
       if(runCommand('buy',ds.buy)){
@@ -896,6 +1010,14 @@
     if(el.id==='recipe-btn'){guideTab='recipes';guideTier='all';query='';navigate('guide');}
     if(el.id==='close-btn')closeDialog();
   });
+  function installFilter(id,label,values,name){
+    const select=$(id);
+    select.add(new Option(label,'all'));
+    for(const value of values)select.add(new Option(name(value),value));
+    select.addEventListener('change',()=>{packPage=0;renderPack(displayRun());});
+  }
+  installFilter('pack-element','Element',Object.keys(C.elements),elName);
+  installFilter('pack-effect','Effect',[...new Set(Object.values(C.items).map(d=>d.style))].sort(),J.styleLabel);
   $('pack-tier').addEventListener('change',e=>{packTier=e.target.value;packPage=0;renderPack(displayRun());});
   $('pack-sort').addEventListener('change',e=>{packSort=e.target.value;packPage=0;renderPack(displayRun());});
   modal.addEventListener('submit',event=>{if(event.target.id==='cloud-form')void submitCloud(event);});

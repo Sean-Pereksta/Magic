@@ -52,7 +52,7 @@ async function main(){
     const firebase=fixtureSource.match(/const firebase=String.raw`([\s\S]*?)`;/)[1];
     for(const width of [1440,390]){
       const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[];
-      await context.addInitScript(()=>{globalThis.__fixture={data:{'users/Tester':{username:'Tester',displayName:'Tester',password:'fixture-password',favoriteGames:[],recentlyPlayed:[],gamePlayCounts:{},avatar:'🐭'}},calls:[],listeners:[],sequence:0};localStorage.setItem('gh.username','Tester');localStorage.setItem('gh.lastTab','discover');localStorage.setItem('gh.profilePromptSeen','1');});
+      await context.addInitScript(()=>{globalThis.__fixture={user:'Tester',data:{'factionForgeAccounts/fixture-user':{username:'Tester',uid:'fixture-user',verified:true},'users/Tester':{chatAuthUid:'fixture-user',username:'Tester',displayName:'Tester',favoriteGames:[],recentlyPlayed:[],gamePlayCounts:{},avatar:'🐭'}},calls:[],listeners:[],sequence:0};localStorage.setItem('gh.username','Tester');localStorage.setItem('gh.lastTab','discover');localStorage.setItem('gh.profilePromptSeen','1');});
       await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.hostname==='www.gstatic.com'&&url.pathname.includes('/firebasejs/'))return route.fulfill({status:200,contentType:'text/javascript',body:firebase});if(!url.href.startsWith(origin))return route.abort();return route.continue();});
       page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/lobby/lobby.html');
       const pick=page.locator('#cnmBuiltOutGrid [data-game-key="bramblebound"]');await pick.waitFor({state:'attached'});
