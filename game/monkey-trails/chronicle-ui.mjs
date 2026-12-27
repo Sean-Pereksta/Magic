@@ -31,6 +31,45 @@ export function prologue(){
   </article>`;
 }
 
+function postArt(post,body=''){
+  return `<span class="pt-postcard" role="img" aria-label="${escape(post.place)} in ${escape(post.region)}" style='--street:url("${paintURL(post.sheet)}");--tile:${post.tile%2*100}% ${Math.floor(post.tile/2)*100}%'>${body}</span>`;
+}
+export function mailLink(p,mode='board'){
+  if(!p||mode==='walk'&&(!p.delivered||p.read))return '';
+  const label=p.delivered?(p.read?'Letter from ':'New letter from ')+p.sender:p.feet.toLocaleString('en-US')+' ft to a letter';
+  if(mode==='walk'){
+    const envelope=`<svg width="37" height="33" viewBox="0 0 44 38" aria-hidden="true">
+      <path d="M3 13 21 2q1-1 2 0l18 11v19H3Z" fill="#cc812c" stroke="#ffdc79" stroke-width="2"/>
+      <path d="M9 7h26v23H9Z" fill="#fff1bd" stroke="#d09b5e"/><path d="M14 12h16m-16 4h11" stroke="#9b5832" stroke-width="2"/>
+      <path d="M3 13 22 25 41 13v19H3Z" fill="#f3a93c" stroke="#ffe693" stroke-width="1.5"/>
+      <path d="m4 32 18-13 18 13Z" fill="#ffde82" stroke="#a2622b"/>
+      <circle cx="22" cy="23" r="6" fill="#b23422" stroke="#ffab57"/>
+      <path d="M19 24q0-4 6-4-1 6-6 4" fill="#ffda78"/></svg>`;
+    return btn('post',p.index,envelope+'<strong>Letter</strong>',`class="pt-quest-entry pt-letter-entry" aria-label="${escape(label)}"`);
+  }
+  const inner=`${postArt(p)}<span><small>${escape(label)}</small><strong>${escape(p.place)}</strong></span>`;
+  return p.delivered?btn('post',p.index,inner+'<b aria-hidden="true">›</b>','class="pt-post-strip"'):
+    `<div class="pt-post-strip pt-post-soon">${inner}</div>`;
+}
+export function letter(post){
+  return `<article class="pt-book pt-saga pt-saga-reader">
+    <div class="pt-saga-art pt-saga-street">
+      ${postArt(post)}
+      <div class="pt-saga-caption"><span>${escape(post.region)} · Letter from home</span>
+        <h2 tabindex="-1">${escape(post.place)}</h2></div>
+    </div>
+    <div class="pt-saga-page">
+      <div class="pt-saga-chapter"><strong>From ${escape(post.sender)}</strong></div>
+      <div class="pt-saga-prose">${post.paragraphs.map(t=>`<p>${escape(t)}</p>`).join('')}</div>
+      <aside class="pt-saga-answer"><small>Your decision</small><strong>${escape(Book.chapters[post.index].decision[post.choice][0])}</strong></aside>
+      <div class="pt-saga-row">
+        ${btn('book','','Story journal','class="pt-saga-text"')}
+        ${btn('later','','Done',gold)}
+      </div>
+    </div>
+  </article>`;
+}
+
 export function bookLink(s,id,{album=false}={}){
   const j=Book.journal(s),entry=j.entries[Book.indexOf(id)]||j.entries[0];
   const key=album?j.resume:entry.next??(!j.intro?Book.INTRO:null);
@@ -44,14 +83,14 @@ export function bookLink(s,id,{album=false}={}){
   return `<div class="pt-saga-link ${album?'is-album':''}">
     ${btn(key===null||album?'book':'open',key??'',`<span class="pt-saga-mini" style='${picture}'></span><span><small>${escape(subtitle)}</small><strong>${escape(title)}</strong></span>`,back)}
     ${album?'':btn('book','','Journal',back)}
-  </div>`;
+  </div>${album?'':mailLink(entry.post)}`;
 }
 
 function decisions(p,confirm){
   if(!p.options)return '';
   const end=p.key===Book.FINALE;
   if(p.choice!==null)return end?'':`<aside class="pt-saga-answer" role="status"><small>Your decision</small>
-    <strong>${escape(p.options[p.choice][0])}</strong><p>${escape(p.reply)}</p></aside>`;
+    <strong>${escape(p.options[p.choice][0])}</strong><p>${escape(p.reply)}</p></aside>${mailLink(p.post)}`;
   if(Number.isInteger(confirm)&&p.options[confirm]){
     const label=p.options[confirm][0];
     return `<div class="pt-saga-answer" tabindex="-1"><small>${end?'Your ending':'Your choice'} will be saved</small>
@@ -101,12 +140,14 @@ function chapterRow(e){
    ${e.open?`<p>${escape(e.hook)}</p>`:''}
    ${e.pages.map(page=>btn('open',page.key,`<b>${number(page.key%7+1)}</b><span>${escape(page.title)}</span><small>${page.choice&&e.waiting?'Decide':page.read?'Reread':'Read'}</small>`)).join('')}
    ${e.choice!==null?`<p class="pt-saga-memory">Your decision · ${escape(book.decision[e.choice][0])}</p>`:''}
+   ${mailLink(e.post)}
    ${e.count<7?btn('tasks',e.id,e.open?'View quests':'View region','class="pt-link"'):`<small>${read} / 7 read</small>`}
  </details>`;
 }
 export function library(s){
  const j=Book.journal(s);
  const key=j.resume,complete=j.ending!==null;
+ const letters=j.entries.filter(e=>e.post?.delivered),waiting=letters.filter(e=>!e.post.read);
  return `<section class="pt-book pt-saga pt-saga-library" aria-label="Story journal">
   ${plate(0,0,Book.opening.alt,`<div class="pt-saga-caption"><span>Story journal</span><h2 tabindex="-1">${Book.BOOK}</h2></div>`)}
   <div class="pt-saga-page">
@@ -115,6 +156,9 @@ export function library(s){
       ${key===Book.INTRO?btn('tasks',s.world.activeLand,'View quests',gold):key!==null?btn('open',key,key===Book.FINALE?(complete?'Your ending':'The first morning'):'Keep reading',gold):btn('tasks',s.world.activeLand,'View quests',gold)}
     </div>
     ${btn('quiet','',`<span>Show scenes after claims</span><b>${j.quiet?'Off':'On'}</b>`,`aria-pressed="${!j.quiet}" class="pt-saga-quiet"`)}
+    ${letters.length?`<details class="pt-mailbag"><summary>Letters from home · ${letters.length} / 13${waiting.length?' · '+waiting.length+' new':''}</summary>
+      ${[...waiting,...letters.filter(e=>e.post.read)].map(e=>mailLink(e.post)).join('')}
+    </details>`:''}
     <details class="pt-saga-cast"><summary>Who’s who</summary>${Book.cast.map((c,i)=>`<article>${plate(0,i,c.name)}<div><strong>${c.name}</strong><small>${escape(c.job)}</small><p>${escape(c.text)}</p></div></article>`).join('')}</details>
     ${j.entries.map(chapterRow).join('')}
     ${j.unlocked?btn('open',Book.FINALE,complete?'Your ending · '+Book.endings[j.ending].title:'Choose the city’s future',gold+' style="width:100%"'):'<p>All thirteen districts get a say. Finish each chapter and make its decision to unlock the last bell.</p>'}

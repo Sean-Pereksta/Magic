@@ -66,7 +66,13 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
   const run=async(name,options,test)=>{const {page,context,errors}=await setup(browser,options);try{await test(page);await checkClean(page,errors);report.push({scenario:name,errors:0});}finally{await context.close();}};
   try{
     await run('menus retain walking, discoveries fade, pending encounters wait, and actual combat pauses',{},async page=>{
-      await page.clock.install();await openGPS(page);await page.locator('#tracking-button').click();
+      // Keep the eight-second GPS cadence independent from the time Chrome
+      // takes to render a team screen on busy CI machines. Real gaps over
+      // 15 seconds must still trigger the production reacquisition filter.
+      const now=Date.now();
+      await page.clock.install({time:new Date(now)});
+      await page.clock.pauseAt(new Date(now+60_000));
+      await openGPS(page);await page.locator('#tracking-button').click();
       let step=0;
       const walk=async(count=1)=>{let found=false;for(let i=0;i<count;i++){
         await page.clock.fastForward(8000);

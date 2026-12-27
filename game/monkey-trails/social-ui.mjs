@@ -129,11 +129,21 @@ function fighter(p,label,turns=0){
  const maxHp=p.maxHp||p.combatStats?.hp||stats(p).hp,maxEnergy=p.maxEnergy||p.combatStats?.maxEnergy||stats(p).maxEnergy;
  return `<article class="social-fighter"><div class="pt-battler">${duo(p,p.rider,{state:p.hp<=0?'knockout':'idle'})}</div><div class="pt-scorebox"><small>${esc(label)}</small><strong>${esc(displayName(p))}</strong><span>Lv ${count(p.level)} · ${(p.types||[]).map(t=>esc(ELEMENTS[t]?.name||t)).join(' + ')||'Adaptable'}</span>${healthMeter(p.hp,maxHp,`${displayName(p)} health`)}<small>${count(p.energy)} / ${count(maxEnergy)} energy${Object.keys(p.status||{}).length?` · ${Object.keys(p.status).map(id=>`${esc(id)}${p.effectUntil?.[id]?` (${Math.max(1,p.effectUntil[id]-turns)} turns)`:''}`).join(', ')}`:''}</small></div>${p.charging?`<p class="social-charge-intent" role="status"><strong>Charging ${esc(MOVES[p.charging.id]?.name||'heavy technique')}</strong><small>Resolves ${p.charging.resolveTurn>turns?'on a later own turn':'on the next chosen release'} · Guard, interrupt or drain energy.</small></p>`:''}</article>`;
 }
-function moveButtons(p,turns,members,kind,disabled,sequence,target,version=2,battleState){
+function moveButtons(p,turns,members,kind,disabled,sequence,target,version=2,battleState,practice=false){
  if(!p)return '';
  const available=availableMoves(p,turns,members,battleState);
- const healingTarget=version>=5&&available.some(row=>MOVES[row.id]?.healTarget)?`<label class="social-heal-target">Healing target<select data-social-heal-target="${kind}">${members.map((ally,index)=>`<option value="${index}" ${ally.id===p.id?'selected':''} ${ally.hp<=0?'disabled':''}>${esc(displayName(ally))} · ${count(ally.hp)} / ${count(ally.maxHp)} HP</option>`).join('')}</select></label>`:'';
- const rider=p.rider?`<label>${esc(displayName(p.rider))} · sidekick ability<select data-social-rider="${kind}">${availableMoves(p.rider,turns,members,battleState).map(m=>`<option value="${m.id}" ${m.available?'':'disabled'}>${esc(MOVES[m.id].name)} · ${m.cost} energy</option>`).join('')}</select></label><label>Sidekick ally target<select data-social-rider-target="${kind}">${members.map((q,i)=>`<option value="${i}" ${q.hp<=0?'disabled':''}>${esc(displayName(q))}</option>`).join('')}</select></label>`:'';
+ const healingTarget=!(practice&&p.rider)&&version>=5&&available.some(row=>MOVES[row.id]?.healTarget)?`<label class="social-heal-target">Healing target<select data-social-heal-target="${kind}">${members.map((ally,index)=>`<option value="${index}" ${ally.id===p.id?'selected':''} ${ally.hp<=0?'disabled':''}>${esc(displayName(ally))} · ${count(ally.hp)} / ${count(ally.maxHp)} HP</option>`).join('')}</select></label>`:'';
+ const actions=p.rider?availableMoves(p.rider,turns,members,battleState):[];
+ const selected=actions.find(m=>m.available&&m.releasing)||actions.find(m=>m.available);
+ const rider=p.rider&&practice?`<div class="pt-sidekick-invite">${portrait(p.rider)}<span>Choose your move, then ${esc(displayName(p.rider))}’s.</span></div>`:p.rider?`<div class="pt-social-sidekick">
+   <label><span>${portrait(p.rider)}<span>${esc(displayName(p.rider))} · ${count(p.rider.energy)} EN<small>Sidekick move</small></span></span>
+     <select data-social-rider="${kind}" ${disabled?'disabled':''}>
+      ${actions.map(m=>`<option value="${m.id}" ${m===selected?'selected':''} ${m.available?'':'disabled'}>${esc(MOVES[m.id].name)} · ${m.available?m.cost+' EN':esc(m.reason)}</option>`).join('')}
+     </select>
+   </label>
+   ${actions.some(m=>MOVES[m.id].healTarget)&&members.length>1?`<label>Sidekick ally
+     <select data-social-rider-target="${kind}">${members.map((q,i)=>`<option value="${i}" ${q.id===p.id?'selected':''} ${q.hp<=0?'disabled':''}>${esc(displayName(q))}</option>`).join('')}</select></label>`:''}
+  </div>`:'';
  const cards=available.map((info,slot)=>{
    const m=MOVES[info.id],match=m.power&&target?effectInfo(socialMoveEffect(m,target.types,version)):null;
    const guide=abilityGuide(null,info.id,{actor:p,target,members,round:turns,socialVersion:version,battle:battleState,ignoreReady:true});
@@ -152,33 +162,39 @@ function hitFeedback(battle){
  return `<div class="social-hit-feedback is-${match.kind}" role="status" aria-live="polite" data-effectiveness="${match.kind}"><span>Last hit · ${esc(displayName(actor))}</span><strong>${esc(match.label)} <small>×${match.multiplier}</small></strong><p>${esc(MOVES[hit.moveId]?.name||'Attack')} · <b>${count(hit.damage)}</b> damage${hit.critical?' · Critical hit':''}</p></div>`;
 }
 function combatLog(log){return `<details class="social-disclosure social-combat-log"><summary>Battle log</summary><ol>${list(log).slice(-8).map(line=>`<li>${esc(typeof line==='string'?line:line.text||line.message||'')}</li>`).join('')}</ol></details>`;}
+function practiceResult(title,body){
+ return `<div role="status" class="pt-hall-results"><strong>${esc(title)}</strong><p>${esc(body)}</p>
+   <div class="pt-again"><button data-hall="again" class="pt-gold">Play again</button>
+     <button data-social-action="return">Training hall</button></div></div>`;
+}
 function duelView(model){
  const wrapper=model.duel,d=wrapper.state||wrapper.duel||wrapper,my=meId(model),side=d.players?.indexOf(my),mine=side<0?0:side,opponent=1-mine,members=d.teams?.[mine]||[],their=d.teams?.[opponent]||[],a=d.active?.[mine]||0,b=d.active?.[opponent]||0,finished=d.status==='finished'||wrapper.status==='finished',myTurn=d.turn===mine&&side>=0&&!finished,waiting=!!model.pendingAction;
  const title=finished?(d.winner===my?'A friendly victory':d.winner?'A good match':'An even match'):myTurn?'Your turn':'Waiting for your rival';
- return `<section class="panel social-panel social-battle"><div class="social-section-head"><div><span class="eyebrow">FRIENDLY MONKEY BATTLE</span><h2>${title}</h2></div><span class="social-tag">Turn ${count((d.sequence||0)+1)}</span></div><div class="social-matchup-power"><span>Your crew <strong>${count(teamPower(members))}</strong></span><span>POWER</span><span>Rival crew <strong>${count(teamPower(their))}</strong></span></div><p class="social-battle-assurance">Your expedition and original monkey health are safe.</p><div class="social-battlefield">${fighter(members[a],d.names?.[mine]||'Your team')}${fighter(their[b],d.names?.[opponent]||'Rival team')}</div>${finished?'':moveButtons(members[a],d.turnCounts?.[mine]||0,members,'duel',!myTurn||waiting,d.sequence,their[b],d.version??1,d)}${hitFeedback(d)}${finished?`<div class="social-result"><strong>${d.winner===my?'You won this round of the rivalry.':d.winner?'There is always the next friendly match.':'Both teams held their ground.'}</strong><p>Both players gain XP. Fruit is settled from the agreed stake; your expedition health, energy and supplies are unchanged.</p>${action('return','Return to the trail',{cls:'primary wide'})}<small>You become available for new challenges after returning.</small></div>`:`<p class="social-turn-state" role="status">${waiting?'Sending your action…':myTurn?'Choose one action. Your rival acts next.':'Your rival is choosing an action. The match stays synced.'}</p>${teamSwitches(members,a,'duel',!myTurn||waiting||number(members[a]?.effectUntil?.root)>number(d.turnCounts?.[mine]),d.sequence)}<div class="social-battle-actions">${action('surrender','Concede friendly match',{disabled:waiting,cls:'social-subtle'})}${model.canClaimTimeout?action('duel-timeout','Claim disconnected match',{cls:'small'}):''}</div>`}${combatLog(d.log)}</section>`;
+ return `<section class="panel social-panel social-battle"><div class="social-section-head"><div><span class="eyebrow">${model.local?'PRACTICE · MIRROR DUEL':'FRIENDLY MONKEY BATTLE'}</span><h2>${title}</h2></div><span class="social-tag">Turn ${count((d.sequence||0)+1)}</span></div><div class="social-matchup-power"><span>Your crew <strong>${count(teamPower(members))}</strong></span><span>POWER</span><span>Rival crew <strong>${count(teamPower(their))}</strong></span></div><p class="social-battle-assurance">Your expedition and original monkey health are safe.</p><div class="social-battlefield">${fighter(members[a],d.names?.[mine]||'Your team',d.turnCounts?.[mine])}${fighter(their[b],d.names?.[opponent]||'Rival team',d.turnCounts?.[opponent])}</div>${finished?'':moveButtons(members[a],d.turnCounts?.[mine]||0,members,'duel',!myTurn||waiting,d.sequence,their[b],d.version??1,d,model.local)}${hitFeedback(d)}${finished?model.local?practiceResult(d.winner===my?'You beat the mirror!':d.winner?'The mirror won this time.':'A draw!','Your crew returns with the same health and supplies.'):`<div class="social-result"><strong>${d.winner===my?'You won this round of the rivalry.':d.winner?'There is always the next friendly match.':'Both teams held their ground.'}</strong><p>Both players gain XP. Fruit is settled from the agreed stake; your expedition health, energy and supplies are unchanged.</p>${action('return','Return to the trail',{cls:'primary wide'})}<small>You become available for new challenges after returning.</small></div>`:`<p class="social-turn-state" role="status">${model.local?(myTurn?'Choose an action. The mirror reads your stance.':'The mirror is moving…'):waiting?'Sending your action…':myTurn?'Choose one action. Your rival acts next.':'Your rival is choosing an action. The match stays synced.'}</p>${teamSwitches(members,a,'duel',!myTurn||waiting||number(members[a]?.effectUntil?.root)>number(d.turnCounts?.[mine]),d.sequence)}<div class="social-battle-actions">${action('surrender',model.local?'End duel':'Concede friendly match',{disabled:waiting,cls:'social-subtle'})}${model.canClaimTimeout?action('duel-timeout','Claim disconnected match',{cls:'small'}):''}</div>`}${combatLog(d.log)}</section>`;
 }
 function raidView(model){
  const wrapper=model.raid,r=wrapper.state||wrapper.attempt||wrapper,members=r.team||[],active=r.active||0;
  const finished=r.status==='finished'||r.status==='complete'||!!r.submitted||number(r.turns)>=RAID_TURNS;
  const used=Math.min(RAID_TURNS,Math.floor(number(r.turns))),remaining=finished?0:RAID_TURNS-used;
  const intent=raidIntent(r);
- const results=r.submitted?`<div class="social-result"><strong>${r.result?.defeated?'Your tribe defeated the boss!':r.result?.damageApplied===0?'Your tribe already defeated that boss.':'Your damage is on the board.'}</strong><p>${count(r.result?.damageApplied??r.totalDamage)} damage added to the shared boss.${r.result?.defeated?' Rewards are waiting in every member’s tribe pouch.':''}</p>${action('return','Return to the trail',{cls:'primary wide'})}</div>`:
+ const results=model.local?practiceResult(count(r.totalDamage)+' practice damage',
+   r.totalDamage>model.best?'New best this session! Try again with a different opening move.':'Session best · '+count(model.best)+' damage. Try a different opener.'):r.submitted?`<div class="social-result"><strong>${r.result?.defeated?'Your tribe defeated the boss!':r.result?.damageApplied===0?'Your tribe already defeated that boss.':'Your damage is on the board.'}</strong><p>${count(r.result?.damageApplied??r.totalDamage)} damage added to the shared boss.${r.result?.defeated?' Rewards are waiting in every member’s tribe pouch.':''}</p>${action('return','Return to the trail',{cls:'primary wide'})}</div>`:
    action('submit-raid',model.pendingAction?'Adding your damage…':'Add damage to the tribe boss',{disabled:!!model.pendingAction,cls:'primary wide'});
- const controls=finished?results:moveButtons(members[active],r.turns,members,'raid',!!model.pendingAction,r.sequence,r.boss,r.version??1,r);
+ const controls=finished?results:moveButtons(members[active],r.turns,members,'raid',!!model.pendingAction,r.sequence,r.boss,r.version??1,r,model.local);
  return `<section class="panel social-panel social-battle pt-raid">
-   <div class="social-section-head"><div><span class="eyebrow">TRIBE BOSS</span><h2>${finished?'Damage ready for your tribe':'Guardian raid'}</h2></div>
-     <div class="social-raid-score"><strong>${count(r.totalDamage)}</strong><span>tribe damage</span></div></div>
+   <div class="social-section-head"><div><span class="eyebrow">${model.local?'PRACTICE · TEN ACTIONS':'TRIBE BOSS'}</span><h2>${finished?(model.local?'Final score':'Damage ready for your tribe'):'Guardian raid'}</h2></div>
+     <div class="social-raid-score"><strong>${count(r.totalDamage)}</strong><span>${model.local?'damage':'tribe damage'}</span></div></div>
    <div class="social-raid-remaining" role="status" aria-live="polite" data-raid-remaining="${remaining}">
      <strong>${remaining} ${remaining===1?'attack':'attacks'} left</strong><span>${finished?'Attempt complete':r.guardianPattern?esc(intent.label):'One action per move'}</span>
    </div>
    <div class="social-attempt-progress" role="progressbar" aria-label="${used} / ${RAID_TURNS} actions used" aria-valuemin="0" aria-valuemax="${RAID_TURNS}" aria-valuenow="${used}" aria-valuetext="${used} of ${RAID_TURNS} actions used, ${remaining} remaining">${Array.from({length:RAID_TURNS},(_,i)=>`<span class="${i<used?'is-complete':''}" aria-hidden="true">${i+1}</span>`).join('')}</div>
-   <div class="social-battlefield social-raid-arena">${eventScenery()}${fighter(members[active],'Your champion')}${fighter(r.boss,'Tribe boss')}</div>
+   <div class="social-battlefield social-raid-arena">${eventScenery()}${fighter(members[active],'Your champion',r.turns)}${fighter(r.boss,model.local?'Clockwork guardian':'Tribe boss',r.turns)}</div>
    ${controls}
    ${hitFeedback(r)}
    ${!finished?`${teamSwitches(members,active,'raid',!!model.pendingAction,r.sequence)}
    <details class="social-disclosure pt-raid-guide"><summary>How the raid works</summary>
      <p>Each attack, ability, or switch uses one action. Your companions return with their original health and energy.</p>
-     <p>${esc(intent.detail)}</p>
+     <p>${model.local&&!r.guardianPattern?'Use ten actions to beat your best score. The guardian never attacks.':esc(intent.detail)}</p>
    </details>
    ${action('return','End attempt & return',{disabled:!!model.pendingAction,cls:'social-subtle'})}`:''}
    ${combatLog(r.log)}

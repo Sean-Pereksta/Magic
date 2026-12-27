@@ -39,9 +39,10 @@ function picture(t, kind){
   return `<svg class="pt-cel pt-${kind}" x="${120-w*scale/2}" y="${226-h*scale}" width="${w*scale}" height="${h*scale}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden" preserveAspectRatio="xMidYMax meet"><image href="${paintURL(t.key)}" width="${t.width}" height="${t.height}"/></svg>`;
 }
 
-function warm(name){
+function warm(name,priority='auto'){
   if(!loaded.has(name)){
     const img = new Image();
+    img.fetchPriority=priority;
     const ready = new Promise(resolve=>{
       img.onload=()=>resolve(true);
       img.onerror=()=>{loaded.delete(name);resolve(false)};
@@ -50,6 +51,19 @@ function warm(name){
     img.src=paintURL(name);
   }
   return loaded.get(name);
+}
+
+// A change of sensor can take several seconds. Use that time for the
+// selected scene, but never delay a tracker or a button on an image.
+const sceneryRetry=new Map();
+export function warmScenery(name){
+  const network=globalThis.navigator?.connection;
+  if(!name||typeof Image==='undefined'||globalThis.navigator?.onLine===false||network?.saveData||['slow-2g','2g'].includes(network?.effectiveType))return;
+  // Several motion fixes can render the same leg in one second. Only back
+  // off speculative loads here. Visible art still requests its URL directly.
+  if(loaded.has(name)||(sceneryRetry.get(name)??0)>Date.now())return;
+  sceneryRetry.delete(name);
+  void warm(name,'low').then(ok=>{if(!ok)sceneryRetry.set(name,Date.now()+30000)});
 }
 
 function attach(svg){

@@ -1,6 +1,8 @@
 // Story availability is derived from existing regional receipts. Reading,
 // skipping, saving or replaying a page never changes a reward or the RNG.
 import {LANDS} from './lands.mjs';
+import {firstReturn,districtPost} from './district-post.mjs';
+export {districtPost} from './district-post.mjs';
 import {chapters,opening,endings,cast,BOOK} from './chronicle-stories.mjs';
 
 export {chapters,opening,endings,cast,BOOK};
@@ -25,16 +27,23 @@ function progress(s,i){
 const picked=(v,count)=>Number.isInteger(v)&&v>=0&&v<count;
 function ledger(s){
   const source=s.meta?.chronicle||{};
-  const decisions={},read={};
+  const decisions={},read={},routes={};
+  let postRead=0;
   for(const [i,{id}] of LANDS.entries()){
     const count=progress(s,i);
     const bits=source.read?.[id];
     if(Number.isSafeInteger(bits)&&bits>0&&count)read[id]=bits&((1<<count)-1);
     const choice=source.decisions?.[id];
-    if(count>CHOICE&&picked(choice,2))decisions[id]=choice;
+    if(count>CHOICE&&picked(choice,2)){
+      decisions[id]=choice;
+      const round=source.routes?.[id],next=firstReturn(s,id);
+      routes[id]=Number.isSafeInteger(round)&&round>=0&&round<=next?round:next;
+      if(Number.isSafeInteger(source.postRead)&&source.postRead>=0&&(source.postRead&(1<<i))&&districtPost(s,i)?.delivered)postRead|=1<<i;
+    }
   }
   const ending=picked(source.ending,endings.length)&&canEnd(s,decisions)?source.ending:null;
-  return {version:1,intro:source.intro===true,quiet:source.quiet===true,read,decisions,ending};
+  return {version:1,intro:source.intro===true,quiet:source.quiet===true,read,decisions,ending,
+    ...(Object.keys(routes).length?{routes,postRead}:{})};
 }
 const canEnd=(s,decisions)=>LANDS.every(({id},i)=>progress(s,i)===PAGES&&picked(decisions[id],2));
 export function normalizeChronicle(s){
@@ -51,7 +60,8 @@ export function journal(s){
     const unread=pages.filter(p=>!p.read).length;
     const choice=saved.decisions[id]??null,waiting=count>CHOICE&&choice===null;
     const next=pages.find(p=>!p.read)?.key??(waiting?pageKey(i,CHOICE):pages.at(-1)?.key??null);
-    return {i,id,name,title:book?.title||name,hook:book?.hook||'',count,pages,unread,choice,waiting,next,open:s.world?.unlocked?.includes(id)};
+    return {i,id,name,title:book?.title||name,hook:book?.hook||'',count,pages,unread,choice,waiting,next,open:s.world?.unlocked?.includes(id),
+      post:choice===null?null:districtPost(s,i)};
   });
   const sum=key=>entries.reduce((a,e)=>a+e[key],0);
   const complete=entries.filter(e=>e.count===PAGES).length;
@@ -77,6 +87,13 @@ export function markRead(s,key){
   }
   s.meta.chronicle=data;
 }
+export function readLetter(s,index){
+  const data=ledger(s),letter=districtPost(s,index);
+  if(!Number.isInteger(index)||!letter?.delivered||data.decisions[letter.id]!==letter.choice)throw Error('Walk through the changed district first.');
+  data.postRead|=1<<index;
+  s.meta.chronicle=data;
+  return letter;
+}
 export function setQuiet(s,quiet){
   s.meta.chronicle={...ledger(s),quiet:!!quiet};
 }
@@ -93,6 +110,8 @@ export function decide(s,key,value){
     const id=LANDS[Math.floor(key/PAGES)].id;
     if(data.decisions[id]!==undefined)throw Error('Your decision is already recorded.');
     data.decisions[id]=value;
+    (data.routes??={})[id]=firstReturn(s,id);
+    data.postRead??=0;
     data.read[id]=(data.read[id]||0)|(1<<CHOICE);
   }
   s.meta.chronicle=data;
@@ -125,5 +144,6 @@ export function scene(s,key){
   return {key,i,n,id:land.id,region:land.name,chapter:book.title,title,sheet:i+1,art,alt:book.art[art],
     text:body.split('\n'),read:!!(data.read[land.id]&(1<<n)),
     options:n===CHOICE?book.decision:null,choice,reply:n===CHOICE?reply?.[1]:null,
+    post:n===CHOICE&&reply?districtPost(s,i):null,
     echo:n===6&&reply?reply[2]:echo,available:progress(s,i),last:n===PAGES-1};
 }

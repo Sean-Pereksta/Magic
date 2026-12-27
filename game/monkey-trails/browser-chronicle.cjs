@@ -45,6 +45,7 @@ const root = path.resolve(__dirname, '../..');
 
       const R=await import('./monkey-trails/regional-adventures.mjs');
       s.world.totalDistance=310000;
+      s.run.nextEncounter=1600;
       C.landProgress(s);
       const a=R.normalizeAdventures(s);
       for(const [i,region] of R.REGION_ADVENTURES.entries()){
@@ -94,7 +95,36 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await dialog.locator('[data-action=story-quiet]').getAttribute('aria-pressed'),'false');
     await page.waitForTimeout(300);
     await page.reload();await page.click('#practice-button');await pick('quest-board');
-    await pick('story-book');await volume(0).locator('summary').click();
+    await pick('close-dialog');
+    await pick('practice-view');
+    for(let steps=0;steps<11;steps++){
+      await pick('map-step','N');
+      if(steps===5)assert.match(await page.locator('.pt-post').innerText(),/curtain house/);
+      if(steps<10)assert.equal(await page.locator('#view .pt-letter-entry').count(),0);
+    }
+    const mail=page.locator('#view .pt-letter-entry');
+    await mail.waitFor();
+    await page.setViewportSize({width:320,height:650});
+    assert.ok(await mail.evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return r.width>=44&&r.left>=0&&r.right<=innerWidth&&r.bottom<innerHeight
+        &&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b;
+    }));
+    await mail.click();
+    await dialog.locator('.pt-saga-street').waitFor();
+    assert.match(await dialog.innerText(),/two old men/);
+    await phone();
+    await pick('story-later');
+    assert.equal(await mail.count(),0);
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForTimeout(260);
+    await page.reload();await page.click('#practice-button');
+    await pick('quest-board');
+    await pick('story-book');
+    assert.match(await dialog.locator('.pt-mailbag summary').innerText(),/1 \/ 13/);
+    await dialog.locator('.pt-mailbag summary').click();
+    assert.equal(await dialog.locator('.pt-mailbag small').innerText(),'Letter from Nera');
+    await volume(0).locator('summary').click();
     assert.match(await volume(0).innerText(),/private reunions/);
     assert.equal(await dialog.locator('[data-action=story-quiet]').getAttribute('aria-pressed'),'false');
     await volume(2).locator('summary').click();await pick('story-tasks','crystal-caverns');
@@ -111,6 +141,6 @@ const root = path.resolve(__dirname, '../..');
     await dialog.locator('.pt-saga-library').waitFor();await phone();
     await pick('close-dialog');
     assert.deepEqual(errors,[]);
-    console.log('Story popups, deliberate choices, later echoes, skip, quiet claims and persistent journal passed.');
+    console.log('Story popups, deliberate choices, later echoes, new streets and letters, skip, quiet claims and persistent journal passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1});

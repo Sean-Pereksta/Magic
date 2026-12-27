@@ -153,6 +153,61 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   await no(f.updateDoc(saleRef,{fingerprint:'d'.repeat(64)}),'sale receipt cannot be rewritten');await no(f.deleteDoc(saleRef),'sale receipt cannot be deleted');
   await no(f.updateDoc(saveRef,{saleIds:[],revision:3}),'stale checkpoint cannot erase sale ids');
   await yes(f.updateDoc(saveRef,{cipher:'next encrypted revision',revision:3}),'ordinary encrypted checkpoint preserves sale ids');
-  console.log(JSON.stringify({checks,ownership:true,tribeCap:true,atomicTrading:true,duelTurns:true,nearby:true,cooldown:true},null,2));
+  // Start from a real paired save. Version 5 hosts fight alone without
+  // losing their rider at home. Version 6 also round-trips the rider's
+  // move through the duel and through a completed ten-turn raid.
+  const {attach,rider}=await import(pathToFileURL(path.join(__dirname,'deep-journal.mjs')));
+  const tide=await make('tide'),shore=await make('shore');
+  const local=C.newSave('Player tide','macaque','gps',225);
+  const sidekick=local.run.monkey;
+  const carrier={...structuredClone(sidekick),id:'reef',species:'nacreon',
+    types:C.SPECIES.nacreon.types,loadout:['strike','KingTide','brace','breathe']};
+  carrier.hp=C.stats(carrier).hp;
+  carrier.energy=C.stats(carrier).maxEnergy;
+  local.collection[carrier.id]=carrier;
+  C.setParty(local,[carrier.id]);
+  attach(local,carrier.id,sidekick.id);
+  const pairTeam=A.snapshotTeam(local,combatVersion);
+  await yes(tide.register({saveId:'save-tide',name:local.name,team:pairTeam}),'sync the paired roster');
+  const syncedTeam=(await tide.getPlayer()).team;
+  assert.equal(syncedTeam[0].species,'nacreon');
+  assert.equal(syncedTeam[0].rider?.species,combatVersion>=6?'macaque':undefined);
+  assert.equal(rider(local,carrier)?.species,'macaque');
+  checks+=3;
+  const coast=await yes(tide.createTribe({name:'Bellreef Convoy'}),'coastal crew');
+  await yes(shore.joinTribe(coast.id),'join coastal crew');
+  for(const [user,label] of [[tide,'tide'],[shore,'shore']]){
+    await yes(user.deposit('fruit',40,'deposit-'+label),'crew stake');
+    await yes(user.heartbeat(),'crew present');
+  }
+  const invitation=await yes(tide.challenge('shore'),'paired invitation');
+  const match=await yes(shore.acceptChallenge(invitation.id),'accept paired invitation');
+  const command={type:'move',id:'strike',...(combatVersion>=6?{riderId:'strike'}:{})};
+  assert.equal(match.state.teams[0][0].rider?.species,syncedTeam[0].rider?.species);
+  checks++;
+  // Defend so both participants can be returned even after a critical hit
+  // would otherwise end the duel immediately.
+  const defense={type:'move',id:'brace',...(combatVersion>=6?{riderId:'brace'}:{})};
+  await yes(tide.act(match.id,defense,0),'confirmed paired turn');
+  const recorded=await shore.adapter.get('duels/'+match.id);
+  assert.equal(recorded.state.teams[0][0].rider?.uses.brace,combatVersion>=6?1:undefined);
+  checks++;
+  await yes(shore.surrender(match.id,1),'settle paired duel');
+  await yes(tide.returnToTrail(),'pair returns to the trail');
+  await yes(shore.returnToTrail(),'challenger returns to the trail');
+  await yes(tide.heartbeat(),'pair ready to raid');
+  const ticket=await yes(tide.startRaid(),'paired raid opens');
+  const replay=await tide.getRaid(ticket.id);
+  const preview=A.newRaidAttempt(replay.team,replay.bossLevel,replay.seed,replay.version,replay.patternVersion);
+  const ten=Array.from({length:10},()=>({...command}));
+  for(const move of ten)A.raidAction(preview,move);
+  await yes(tide.submitRaid(ticket.id,ten),'submit paired raid');
+  const settled=await tide.getRaid(ticket.id);
+  assert.equal(settled.damage,preview.totalDamage);
+  assert.equal(settled.actions.length,10);
+  assert.equal(settled.actions[9].riderId,command.riderId);
+  assert.equal(rider(local,carrier)?.species,'macaque');
+  checks+=4;
+  console.log(JSON.stringify({checks,pairedRoster:true,ownership:true,tribeCap:true,atomicTrading:true,duelTurns:true,nearby:true,cooldown:true},null,2));
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

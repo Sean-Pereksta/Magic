@@ -122,17 +122,24 @@ export function turn(s,move,technique='',preferred='',targets={}){
     const note=Pair.bonus(m,ability),wait=Math.max(0,(r.cooldowns[id]||0)-b.round);
     return {id,ability,cost,usable,note,wait};
   });
+  return pairedControls({h,r,m,move,list,round:b.round,technique,preferred,
+    help:(actor,ability,key)=>target(s,actor,r,ability,key,targets[key])});
+}
+
+// Both the live expedition and the clockwork hall preview the same choices.
+// The caller owns the available moves, target roster and commit operation.
+export function pairedControls({h,r,m,move,list,round,technique='',preferred='',help,practice=false}){
   const active=list.find(row=>row.usable&&row.id===preferred)||list.find(row=>row.usable&&row.note)||list.find(row=>row.usable);
   const cards=list.map(row=>{
     const {id,ability:a,cost,usable,note,wait}=row;
     const label=!usable?wait?'Ready in '+wait:r.energy<cost?'Needs '+cost+' energy':'Unavailable':note||a.type&&C.ELEMENTS[a.type]?.name||'Basic';
-    return `<button type="button" data-action="pair-move" data-id="${esc(id)}" aria-pressed="${row===active}" ${usable?'':'disabled'}>
+    return `<button type="button" data-action="${practice?'practice-pair-move':'pair-move'}" data-id="${esc(id)}" aria-pressed="${row===active}" ${usable?'':'disabled'}>
       <span>${enamel(a.guard||a.shield?'shield':a.heal||a.healTarget?'tonic':a.signature?'sun':'punch')}<b>${esc(a.name)}</b></span>
       <small>${esc(label)}${usable?' · '+cost+' EN':''}</small>
     </button>`;
   }).join('');
   return `<section class="pt-book pt-pair-turn" data-host-move="${esc(move)}" data-technique="${esc(technique)}">
-    <span class="eyebrow">ROUND ${b.round} · PAIRED TURN</span>
+    <span class="eyebrow">ROUND ${round} · PAIRED TURN</span>
     <h2>One turn, two moves</h2>
     <div class="pt-pair-overlook">
       ${showcase(h,r,'idle')}
@@ -141,12 +148,12 @@ export function turn(s,move,technique='',preferred='',targets={}){
         <span>2 · ${title(r)}</span><strong>${active?esc(active.ability.name):'Rest'}</strong>
       </div>
     </div>
-    ${target(s,h,r,m,'host',targets.host)}
+    ${help(h,m,'host')}
     <h3>${title(r)} <small>${r.energy} energy</small></h3>
     <input type="hidden" id="rider-move" value="${esc(active?.id||'')}">
     <div class="pt-pair-abilities">${cards}</div>
-    ${target(s,r,r,active?.ability,'rider',targets.rider)}
+    ${help(r,active?.ability,'rider')}
     <p class="pt-pair-tip" aria-live="polite">${enamel(active?.note?'sun':'album')}<span>${active?`${active.note?`<b>${active.note}</b> · `:''}${esc(active.ability.desc||active.ability.name)}`:'No sidekick move is available. Switch companions or use an item.'}</span></p>
-    <button type="button" class="pt-gold pt-pair-go" data-action="${technique?'deep-technique':'deep-turn'}" data-id="${esc(technique||move)}" ${!active?'disabled':''}>Confirm both abilities</button>
+    <button type="button" class="pt-gold pt-pair-go" data-action="${practice?'practice-pair-send':technique?'deep-technique':'deep-turn'}" data-id="${esc(technique||move)}" ${!active?'disabled':''}>Confirm both abilities</button>
   </section>`;
 }

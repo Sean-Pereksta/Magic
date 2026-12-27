@@ -1,10 +1,11 @@
 import {LANDS} from './lands.mjs';
 import {recordTrail,workshopYield} from './trail-ledger.mjs';
 import {PAINTINGS,passage} from './path-art.mjs';
+import {districtPost,passStreet,STAGE,JOURNEY} from './district-post.mjs';
 
 // One stage uses the same 250 feet as a standard discovery interval.
 // Route selection never consumes the battle or forage random stream.
-export const STAGE=76.2, JOURNEY=STAGE*3;
+export {STAGE,JOURNEY};
 export const destinationNames=[
   ['Canopy Temple','Sunleaf pin','Sunfruit','Welcome the healer','Bring back the lost seed','Rebuild the vine swing'],
   ['Sun Court','Sun disc','Amber','Restore the sundial','Open a buried cache','Summon the rain'],
@@ -77,6 +78,19 @@ export function itinerary(index,round){
   return {variant,entrance,crossing,arrival,light,task,gate,stamp:3*gate+task};
 }
 
+function stopFor(route,stage,mail,round){
+  if(stage===1&&passStreet(mail,round))return 7+mail.choice;
+  if(stage===0)return Math.floor(route.entrance/2);
+  if(stage===1)return 2+(Math.floor(route.crossing/2)+1)%3;
+  return 6-Math.floor(route.arrival/2);
+}
+// Resolve only the adjacent painting. There is no advance, random draw,
+// encounter or saved receipt associated with looking ahead.
+export function nextPainting({index,round,stage,route,mail}){
+  const next=(stage+1)%3,visit=next===0?round+1:round;
+  return passage(index,stopFor(next===0?itinerary(index,visit):route,next,mail,visit));
+}
+
 export function journeyView(state,id=state.world?.activeLand||idFor(0)){
   const row=journeyBook(state)[landIndex(id)];
   if(!row)throw Error('Unknown destination.');
@@ -86,11 +100,12 @@ export function journeyView(state,id=state.world?.activeLand||idFor(0)){
   const progress=atGoal?1:Math.min(1,remaining/JOURNEY);
   const steps=progress*3,stage=Math.min(2,Math.floor(steps+1e-8)),within=Math.max(0,steps-stage);
   const route=itinerary(row.index,round),value=[route.entrance,route.crossing,route.arrival][stage];
-  const index=row.index,part=Math.floor(value/2),stop=[part,2+(part+1)%3,6-part][stage];
+  const index=row.index,mail=districtPost(state,index);
+  const stop=stopFor(route,stage,mail,round),changed=stop>=7;
   const painting=passage(index,stop)??PAINTINGS[index];
-  const goal=row.gates[route.gate],mirrored=!!(value%2),where=stage===2?goal:acts[index][stop];
+  const goal=row.gates[route.gate],mirrored=!!(value%2),where=stage===2?goal:changed?mail.place:acts[index][stop];
   const task=row.tasks[route.stamp],next=row.waiting?itinerary(index,row.claimed):null;
-  return {...row,goal,stage,stop,round,progress,within,where,route,task,taskIndex:route.stamp,atGoal,
+  return {...row,goal,stage,stop,round,progress,within,where,route,task,taskIndex:route.stamp,atGoal,changed,mail,
     pending:next===null?null:{name:row.tasks[next.stamp],task:next.stamp,round:row.claimed,
       gate:next.gate,goal:row.gates[next.gate]},
     left:Math.ceil((1-progress)*750-1e-6),stageLeft:Math.ceil((1-within)*250-1e-6),

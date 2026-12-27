@@ -1,0 +1,44 @@
+/* Local Practice edition. Keep network-only actions out of the playtest. */
+#save-form,#import-button,.welcome-choices,.welcome-location-help,#remembered-account,
+[data-action=gps-setup],[data-action=sync],[data-action=export],[data-action=records],[data-action=save-recovery],
+body:not(.in-game) .topbar .back-link{display:none!important}
+body:not(.in-game) .topbar::before{content:'OFFLINE PLAYTEST';font:800 11px var(--pt-body);letter-spacing:.11em;color:#f0d788}
+body:not(.in-game) .topbar{min-height:42px;justify-content:center}
+body:not(.in-game) .topbar .tag{display:none}
+body.in-game .topbar button.back-link{padding:6px;display:grid;place-items:center}
+#orchard-invitation{margin:0}
+#login-message:empty{display:none}
+.offline-launch{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#open-showcase,.offline-launch #practice-button{margin:0;min-height:56px;line-height:1.16;font:800 clamp(14px,4vw,18px)/1.13 var(--pt-body);padding:8px 5px;border-radius:14px}
+#open-showcase{color:#ffebbd;background:linear-gradient(140deg,#386353,#105044);border:1px solid #abcb9a}
+#welcome .offline-launch #practice-button{background:linear-gradient(#fff4b5,#ffbb45);color:#54330c;border:1px solid #ffe192;box-shadow:inset 0 -3px #ca802a}
+#choose-first{display:block;width:100%;text-align:center;color:#ffdf94;background:none;box-shadow:none;border:0;margin:7px auto 0;font:750 14px/1.2 var(--pt-body)}
+#choose-first[aria-pressed=true]{display:none}
+#starter-tip{font:550 12px/1.35 var(--pt-body);text-align:center;margin-bottom:10px;color:#c8e4c5}
+#welcome .login-panel .offline-note{margin:9px 0 0;text-align:center;font:550 12px/1.4 var(--pt-body);color:#d6e9cc}
+#inspect-dialog.offline-picker{padding:10px 11px 14px;max-height:94dvh}
+#inspect-dialog.offline-picker .dialog-close{position:sticky;display:grid;place-items:center;margin:0 0 -44px auto;top:0;z-index:5;float:none}
+#inspect-dialog.offline-picker .offline-scenes>.pt-vignette{width:100%;aspect-ratio:auto;padding:15px 10px 10px;min-height:86px;height:clamp(86px,14vh,126px);margin:0}
+#inspect-dialog.offline-picker .offline-scenes>p{font-size:14px;margin:9px 4px;line-height:1.4;color:#dae9d0}
+.scene-options{display:grid;gap:7px}
+#inspect-dialog .scene-options button{
+  width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 14px;align-items:center;
+  justify-content:start;gap:10px;text-align:left;padding:9px 11px;border-radius:15px;
+  background:linear-gradient(125deg,#205b45,#103d34)!important;color:#ffefc4!important;
+  border:1px solid #90bc83a6!important;line-height:1.16;
+}
+#inspect-dialog .scene-options button:is(:focus-visible,:hover){border-color:#ffdf88!important;background:#316044!important}
+#inspect-dialog .scene-options button .pt-icon{margin:0;width:44px;height:44px}
+#inspect-dialog .scene-options b{display:block;font:800 17px/1.12 var(--pt-display);color:#ffefc4}
+#inspect-dialog .scene-options small{display:block;margin:3px 0 0;font:550 13px/1.24 var(--pt-body);color:#cef0cf}
+#inspect-dialog .scene-options em{color:#ffda75;font:800 24px/1 var(--pt-body)}
+@media(min-width:740px){
+ #inspect-dialog.offline-picker{width:min(95vw,760px)}
+ .scene-options{grid-template-columns:1fr 1fr}
+}
+@media(max-width:350px){
+ #inspect-dialog .scene-options button{grid-template-columns:36px minmax(0,1fr) 14px;gap:6px;padding:8px 6px}
+ #inspect-dialog .scene-options button .pt-icon{width:36px;height:36px}
+ #inspect-dialog .scene-options b{font-size:15px}
+ .offline-launch{grid-template-columns:1fr 1fr}
+}

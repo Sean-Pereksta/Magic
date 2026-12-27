@@ -155,11 +155,12 @@ export function socialImpact(model){
   const mine=duel?state.players?.indexOf(model.me?.uid||model.me?.id||model.uid):0;
   if(mine!==0&&mine!==1)return null;
   const units=duel?state.teams?.map((team,i)=>team[state.active?.[i]||0]):[state.team?.[state.active],state.boss];
-  const actor=units?.[hit.side],target=units?.[1-hit.side];
+  const host=units?.[hit.side],rider=!!host?.rider&&host.rider.id===hit.actorId;
+  const actor=rider?host.rider:host,target=units?.[1-hit.side];
   if(!actor||!target||actor.id!==hit.actorId||target.id!==hit.targetId)return null;
   const {element,mode}=cue({actor,id:hit.moveId,hit});
   return {id:JSON.stringify([duel?'duel':'raid',wrapper.id||model.me?.activeDuel||model.me?.activeRaid||'',state.sequence,hit.side,hit.actorId,hit.targetId,hit.moveId]),
-    side:mine===hit.side?0:1,damage:hit.damage,critical:!!hit.critical,blocked:!!hit.blocked,
+    ...(rider?{rider:true}:{}),side:mine===hit.side?0:1,damage:hit.damage,critical:!!hit.critical,blocked:!!hit.blocked,
     element:Object.hasOwn(ELEMENTS,element)?element:'neutral',mode};
 }
 const socialPlaybacks=new WeakMap();
@@ -183,11 +184,12 @@ export function paintSocialImpact(root,model,{reducedMotion=false}={}){
   field.dataset.impact=String(effect.side);
   if(age<485){
     actor.dataset.cue=effect.mode;
+    if(effect.rider)actor.dataset.riderCue=effect.mode;
     const comet=document.createElement('span');
     comet.className='pt-impact pt-comet pt-attack-'+effect.element;
     comet.setAttribute('aria-hidden','true');
     source.append(comet);
-    setTimeout(()=>{delete actor.dataset.cue;comet.remove();},485-age);
+    setTimeout(()=>{delete actor.dataset.cue;delete actor.dataset.riderCue;comet.remove();},485-age);
   }
   setTimeout(()=>{
     if(!field.isConnected||document.hidden)return;

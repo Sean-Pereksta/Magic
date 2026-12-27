@@ -51,6 +51,9 @@ const root = path.resolve(__dirname, '../..');
         s.collection[id] = p;
       }
       C.setParty(s, ['nacreon','bridgeback','orrakai']);
+      // Use the same opponent each time. A knockout on the lead hit ends
+      // the round before a rider can brace.
+      s.rng = 765;
       s.run.nextEncounter = 1;
       await v.checkpoint(s, true);
       await v.sync();
@@ -106,7 +109,25 @@ const root = path.resolve(__dirname, '../..');
     assert.match(await page.locator('.pt-pair-abilities').innerText(),/Echo hit/);
     await click('pair-move','brace');assert.equal(await page.inputValue('#rider-move'),'brace');
     await page.setViewportSize({width:320,height:620});await fit();
-    await click('deep-turn');await page.waitForSelector('[data-rider-cue="guard"]');await fit();
+    // The guard pose is shorter than a polling interval on a slow machine.
+    // Observe the actual visible fighter from before the tap until its cue.
+    await page.evaluate(()=>{
+      window.pairCueSeen=false;
+      const observer=new MutationObserver(entries=>{
+        for(const {target} of entries){
+          if(target.dataset.riderCue!=='guard')continue;
+          const passenger=target.querySelector('.pt-passenger');
+          if(passenger?.getBoundingClientRect().width>0&&getComputedStyle(target).visibility==='visible'){
+            window.pairCueSeen=true;
+            observer.disconnect();
+          }
+        }
+      });
+      observer.observe(document.querySelector('#view'),{subtree:true,attributes:true,attributeFilter:['data-rider-cue']});
+    });
+    await click('deep-turn');
+    await page.waitForFunction(()=>window.pairCueSeen);
+    await fit();
     assert.deepEqual(errors,[]);
     console.log('Sidekick preview, live swap, transfer, walk, and paired action passed on mobile.');
   } finally { await browser.close(); }

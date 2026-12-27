@@ -3,8 +3,9 @@
 import {LANDS} from './lands.mjs';
 import {objects} from './object-rects.mjs';
 const palettes=Object.fromEntries(LANDS.map(({id},index)=>[id,index?'grove'+String(index).padStart(2,'0'):'props']));
+export const mapTexture=id=>palettes[id]||'props';
 function sprite(id,cell,size,foot){
-  const key=palettes[id]||'props';
+  const key=mapTexture(id);
   const [w,h,...frames]=objects[key];
   const [x,y,tw,th]=frames[cell];
   return `<svg x="${-size/2}" y="${foot-size}" width="${size}" height="${size}" viewBox="${x+1} ${y+1} ${tw-2} ${th-2}" overflow="hidden" preserveAspectRatio="xMidYMax meet"><image href="${new URL('./paint/'+key+'.webp',import.meta.url)}" width="${w}" height="${h}"/></svg>`;

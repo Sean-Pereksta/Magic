@@ -13,7 +13,7 @@ import * as Events from './local-events.mjs';
 import * as Workshop from './workshop.mjs';
 import * as WorkshopUI from './workshop-ui.mjs';
 import {playRound,turnSummary,paintSocialImpact} from './paint-battle.mjs';
-import {journeyView,claimDestination} from './journeys.mjs';
+import {journeyView,claimDestination,nextPainting} from './journeys.mjs';
 import {headingSide,atmosphere,pathScene,goalStrip,visitSheet,stampBook,previousScene,followScene} from './paint-walk.mjs';
 import * as AdventureUI from './adventure-ui.mjs';
 import * as AdventureLife from './adventure-life.mjs';
@@ -50,6 +50,8 @@ import {renderAbilityCards,renderAbilityGuide,battleActionHints} from './battle-
 import {monkeyPower,teamPower,rankMonkeys,POWER_EXPLANATION} from './power.mjs';
 import {SocialController} from './social-controller.mjs';
 import {renderSocialView,renderSocialBanner,renderRewardNotices} from './social-ui.mjs';
+import * as Hall from './training-hall.mjs';
+import {trainingHall,trainingPair,pairFor} from './training-hall-ui.mjs';
 import {suggestions,fillEmptySlots} from './quick-equip.mjs';
 import {WalkingSource} from './walking-source.mjs';
 import {TrailGPS} from './gps.mjs';
@@ -61,11 +63,12 @@ import {RememberedAccount} from './remembered-account.mjs';
 import {portrait,battlefield,pickupIcon,hydrateHostedPortraits as hostedPortraits} from './art.mjs';
 import {vignette} from './vignettes.mjs';
 import {mantle,crest} from './crests.mjs';
-import {enamel,paintPortraits} from './paint.mjs';
+import {enamel,paintPortraits,warmScenery} from './paint.mjs';
+import {mapTexture} from './map-art.mjs';
 function hydrateHostedPortraits(el,opts){
   hostedPortraits(el,opts);
   paintPortraits(el);
-  if(el.id==='view'&&el.querySelector('.social-battlefield'))paintSocialImpact(el,social.model,opts);
+  if(el.id==='view'&&el.querySelector('.social-battlefield'))paintSocialImpact(el,inHall()?training.match:social.model,opts);
 }
 import {EncounterRadar} from './radar.mjs';
 import {LANDS,landProgress,selectLand} from './lands.mjs';
@@ -85,6 +88,12 @@ let menuLeaving=false;
 let treadmillSteps=0;
 let gpsInfo={reason:'Paused · choose Start walking when ready.',mph:null,accuracy:null};
 let collectionSearch='',collectionElement='all',collectionRarity='all',collectionSort='number',selectedSpecies=null,abilityEditor=null,modalReturnFocus=null;
+let training=Hall.hall();
+const inHall=()=>state?.mode==='practice'&&social.model.status==='practice';
+function socialPage(){
+  if(!inHall())return renderSocialView(social.model);
+  return training.match?renderSocialView(training.match):trainingHall(state,training);
+}
 let practicePath=false;
 const onPath=()=>state?.mode==='practice'?practicePath:isTreadmill();
 let mapZoom=1,practiceMotionTimer=null,menuProgressPending=false,landPreviewId=null;
@@ -129,7 +138,7 @@ function updateSocialSurfaces(){
     const focused=document.activeElement,fields=[...$('view').querySelectorAll('[data-social-form] input,[data-social-form] select')].map(el=>({form:el.closest('form').dataset.socialForm,name:el.name,value:el.value,focused:el===focused,start:el.selectionStart,end:el.selectionEnd}));
     const disclosureKey=d=>d.querySelector('[data-social-form]')?.dataset.socialForm||d.querySelector('summary')?.textContent||'';
     const open=new Map([...$('view').querySelectorAll('details')].map(d=>[disclosureKey(d),d.open]));
-    $('view').innerHTML=renderSocialView(social.model);
+    $('view').innerHTML=socialPage();
     [...$('view').querySelectorAll('details')].forEach(d=>{if(open.has(disclosureKey(d)))d.open=open.get(disclosureKey(d));});
     for(const f of fields){const el=[...$('view').querySelectorAll('[data-social-form] input,[data-social-form] select')].find(el=>el.name===f.name&&el.closest('form').dataset.socialForm===f.form);if(el){el.value=f.value;if(f.focused){el.focus({preventScroll:true});if(f.start!==null&&['text','search','tel','url','password'].includes(el.type))el.setSelectionRange(f.start,f.end);}}}
     hydrateHostedPortraits($('view'),{reducedMotion:prefs.reducedMotion||prefs.battery});
@@ -238,6 +247,9 @@ function changeWalkingSource(useSteps){
   locationAccess.cancel();
   if(!trackingActive()){setWalkingSource(source);return;}
   void walking.request(source);
+  if(walking.pending?.source===source&&!prefs.battery){
+    warmScenery(useSteps?journeyView(state).painting[0]:mapTexture(state.world.activeLand));
+  }
   renderGPS();
 }
 function sourceStatus(){
@@ -267,6 +279,7 @@ function renderLocation(){
   }
 }
 $('welcome-location').innerHTML=locationPanel();renderLocation();void locationAccess.refresh();
+function clearToast(){clearTimeout(toastTimer);$('toast').hidden=true;}
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4800);}
 function notifyDiscovery(found){
   lastDiscovery=Date.now();feedback();
@@ -336,7 +349,7 @@ async function rememberOpenedAccount(nextVault,remember){
   catch{toast(remember?'This browser could not remember the account. Use your save name and password next time.':'Quick access could not be removed. Use Forget account from the starting menu.');}
 }
 function clearNotifications(){clearTimeout(discoveryTimer);discoveryTimer=null;discoveryQueue.clear();const popup=$('discovery-popup');if(popup.matches(':popover-open'))popup.hidePopover();popup.hidden=true;}
-async function showGame(next,nextVault){walking.stop();treadmillSteps=0;gpsInfo={reason:prefs.treadmillMode?'Treadmill mode · tap Start walking to count your steps.':'Paused · choose Start walking when ready.',mph:null,accuracy:null};clearNotifications();locationAccess.cancel();vault=nextVault;state=next;treadmillSteps=Math.max(0,Math.floor(Number(state.meta.walkSessions?.active?.treadmillSteps)||0));companionDetailOpen=false;detailReturn=null;forgeMix={};forgeBusy=false;forgeUnsaved=false;merchantPayment={};merchantBusy=false;merchantUnsaved=false;merchantLocation=null;gearPicker=null;equipRoster=null;forgeResultHidden=null;legacyBusy=false;tab=['walk','team','sanctuary','pack','social'].includes(next.meta.interface?.tab)?next.meta.interface.tab:'walk';if(['battle','replacement','befriend','camp','dead'].includes(next.run.phase))tab='walk';selectedId=next.collection[next.meta.interface?.selectedId]?.id||active().id;await radar.bind(vault);$('creature-password').value='';$('welcome').hidden=true;$('game').hidden=false;$('login-message').textContent='';$('mode-label').textContent=state.mode==='practice'?'PRACTICE · UNRANKED':'GPS · FOREGROUND ONLY';if(state.run.battle)state.run.battle.ready=false;render();const reveal=P.pendingReveal(state);if(reveal)showSavedReveal(reveal);void social.start();window.scrollTo(0,0);}
+async function showGame(next,nextVault){clearToast();training=Hall.hall();walking.stop();treadmillSteps=0;gpsInfo={reason:prefs.treadmillMode?'Treadmill mode · tap Start walking to count your steps.':'Paused · choose Start walking when ready.',mph:null,accuracy:null};clearNotifications();locationAccess.cancel();vault=nextVault;state=next;treadmillSteps=Math.max(0,Math.floor(Number(state.meta.walkSessions?.active?.treadmillSteps)||0));companionDetailOpen=false;detailReturn=null;forgeMix={};forgeBusy=false;forgeUnsaved=false;merchantPayment={};merchantBusy=false;merchantUnsaved=false;merchantLocation=null;gearPicker=null;equipRoster=null;forgeResultHidden=null;legacyBusy=false;tab=['walk','team','sanctuary','pack','social'].includes(next.meta.interface?.tab)?next.meta.interface.tab:'walk';if(['battle','replacement','befriend','camp','dead'].includes(next.run.phase))tab='walk';selectedId=next.collection[next.meta.interface?.selectedId]?.id||active().id;await radar.bind(vault);$('creature-password').value='';$('welcome').hidden=true;$('game').hidden=false;$('login-message').textContent='';$('mode-label').textContent=state.mode==='practice'?'PRACTICE · UNRANKED':'GPS · FOREGROUND ONLY';if(state.run.battle)state.run.battle.ready=false;render();const reveal=P.pendingReveal(state);if(reveal)showSavedReveal(reveal);void social.start();window.scrollTo(0,0);}
 async function enter(name,password,options){loginBusy(true);const remember=$('remember-account').checked;$('login-message').textContent='Opening your encrypted sanctuary…';const nextVault=new Vault(msg=>saveStatus(msg,nextVault.mode));try{const next=await nextVault.open(name,password,options);await rememberOpenedAccount(nextVault,remember);await showGame(next,nextVault);}catch(error){$('login-message').textContent=error.message;}finally{loginBusy(false);}}
 $('reopen-account').addEventListener('click',async()=>{
   if(busy)return;loginBusy(true);$('login-message').textContent='Reopening your remembered sanctuary…';
@@ -361,7 +374,6 @@ function chip(type){const e=C.ELEMENTS[type];return e?`<span class="type-chip" s
 function chips(p){return p.types?.length?p.types.map(chip).join(''):'<span class="type-chip adaptable">◇ Adaptable</span>';}
 function bar(value,max,label,kind=''){const n=Math.max(0,Number(value)||0),m=Math.max(1,Number(max)||1);return `<div class="meter-label"><span>${esc(label)}</span><span>${Math.round(n)} / ${Math.round(m)}</span></div><div class="meter ${kind}" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${Math.round(n)}" aria-valuemin="0" aria-valuemax="${Math.round(m)}"><i style="width:${C.clamp(n/m*100,0,100)}%"></i></div>`;}
 function miniHealth(p){return `<div class="mini-health"><i style="width:${C.clamp(p.hp/pstats(p).hp*100,0,100)}%"></i></div>`;}
-function resources(){const r=state.run;return `<div class="fruit-row"><span>${pickupIcon('fruit')} ${r.fruit} fruit</span><span>${r.items.bondCharm??0} Bond Charms</span></div><div class="resources">${Object.entries(C.ELEMENTS).map(([id,e])=>`<div class="resource" style="--element:${e.color}"><span>${crest(type,'pt-type-mark')} ${esc(e.name)}</span><b>${r.essence[id]??0}</b></div>`).join('')}</div>`;}
 function journal(){return `<button type="button" class="wide adventure-journal-open" data-action="adventure-journal">Open adventure journal</button><details class="panel journal"><summary>Trail journal <span>${state.log.length} recent moments</span></summary><ol class="log">${[...state.log].reverse().map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>`;}
 function uiIcon(id){const paths={leaf:'<path d="M4 20Q1 4 21 3Q22 20 4 20ZM4 20 16 8M10 14V9m0 5h5"/>',rival:'<path d="m5 3 16 18M19 3 3 19M3 15l6 6m6-18 6 6M3 3l5 1-4 4-1-5Zm18 18-5-1 4-4 1 5Z"/>',camp:'<path d="m3 18 9-15 9 15H3ZM12 3v15m-4 3 8-3m-8 0 8 3"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',play:'<path d="m9 5 10 7-10 7V5Z"/>',pack:'<path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M5 7h14l1 14H4L5 7ZM5 8v4l7 3 7-3V8"/>'};return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]||paths.leaf}</svg>`;}
 function practiceControls(){
@@ -451,6 +463,10 @@ function landscape(afterMap=''){
   const p=landProgress(state),land=p.active,heading=p.heading||0,percent=p.next?C.clamp(p.totalDistance/p.next.unlock*100,0,100):100;
   const pose=trackingActive()||state.mode==='practice'?animation:'idle';
   const journey=journeyView(state,land.id),path=onPath();
+  if(path&&journey.within>=.72&&!prefs.battery&&!document.hidden){
+    const next=nextPainting(journey);
+    if(next[0]!==journey.painting[0])warmScenery(next[0]);
+  }
   const hero=C.activeExplorer(state)||active(),facing=path?'north':headingSide(heading);
   const avatar=`<div class="land-traveler" data-monkey-id="${esc(hero.id)}" data-facing="${facing}" data-pose="${pose}">${PairUI.traveling(state,hero,{state:pose})}<span class="traveler-shadow"></span></div>`;
   return `<section class="landscape terrain-exploration pt-field" data-field="${path?'path':'map'}" aria-label="${esc(land.name)} ${path?'painted path':'exploration map'}">
@@ -463,7 +479,7 @@ function landscape(afterMap=''){
       <div class="map-zoom"><button type="button" data-action="map-zoom" data-id="in" aria-label="Zoom in on terrain" ${mapZoom>=1.5?'disabled':''}>+</button><button type="button" data-action="map-zoom" data-id="out" aria-label="Zoom out on terrain" ${mapZoom<=.75?'disabled':''}>−</button></div>
       <span class="map-location" aria-label="Virtual map position">${Math.round(Math.abs(p.position.east))} m ${p.position.east<0?'W':'E'} · ${Math.round(Math.abs(p.position.north))} m ${p.position.north<0?'S':'N'}</span>`}
     </div>
-    <div class="pt-quest-dock">${goalStrip(journey)}${QuestUI.quickBoard(state)}</div>${afterMap}${WorkshopUI.pinnedStrip(state)}${ExplorationUI.activeMonkeySummary(state,{portrait})}
+    <div class="pt-quest-dock">${goalStrip(journey)}${StoryUI.mailLink(journey.mail,'walk')}${QuestUI.quickBoard(state)}</div>${afterMap}${WorkshopUI.pinnedStrip(state)}${ExplorationUI.activeMonkeySummary(state,{portrait})}
     <div class="map-progress"><span>${p.next?`<b>${landDistance(p.remaining)}</b> to ${esc(p.next.name)}`:'<b>All lands unlocked</b>'}</span><small>${landDistance(p.totalDistance)} ${state.mode==='practice'?'practice':'total'}</small><div class="land-progress" role="progressbar" aria-label="${p.next?`Progress toward ${esc(p.next.name)}`:'All lands unlocked'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(percent)}"><i style="width:${percent}%"></i></div></div>
   </section>`;
 }
@@ -546,6 +562,18 @@ function afterChapterClaim(grants){
 async function storyAction(b,a,id){
   const dialog=$('inspect-dialog');
   const active=dialog.open&&dialog.classList.contains('pt-chronicle-dialog');
+  if(a==='story-post'){
+    const i=Number(id),letter=Chronicle.readLetter(state,i);
+    const board=dialog.open&&dialog.classList.contains('pt-board-dialog')&&boardView;
+    storyView={key:Chronicle.pageKey(i,Chronicle.CHOICE),fromBook:active&&(storyView?.key===null||storyView?.fromBook),
+      back:board?{...board}:active?storyView?.back:null};
+    modal(StoryUI.letter(letter),'Letter from '+letter.sender,'pt-chronicle-dialog');
+    dialog.scrollTop=0;
+    dialog.querySelector('h2')?.focus({preventScroll:true});
+    $('view').querySelector('.pt-letter-entry[data-id="'+i+'"]')?.remove();
+    await checkpoint(true);
+    return;
+  }
   if(a==='story-book'){
     const back=active&&storyView?.key>=0?Math.floor(storyView.key/7):null;
     displayStory(null,{volume:back});return;
@@ -681,7 +709,12 @@ function pendingEncounterCard(){
   const p=state.run.pendingEncounter;if(!p)return '';const origin=LANDS.find(l=>l.id===p.originLandId),enemies=p.enemies||[];
   return `<section class="pending-encounter" aria-label="Encounter ready"><span class="eyebrow">ENCOUNTER READY</span><h3>${enemies.length===1?esc(C.SPECIES[enemies[0].species]?.name)+' is waiting':'A rival crew is waiting'}</h3><div class="pending-preview"><div class="pt-rivals" style="--count:${enemies.length}">${enemies.map(e=>habitatCard(e)).join('')}</div><p><small>${esc(origin?.name||'Trail')} · ${esc(p.habitat?.name||({trail:'Open trail',riverbank:'Riverbank',grove:'Grove',cave:'Cave formations',ruins:'Ancient ruins',landmark:'Landmark clearing'})[p.habitat]||'Open trail')} · ${esc(p.difficulty||state.difficulty)}</small></p></div><p class="fine">Keep walking or stop to battle. This crew will wait for you.</p><div class="button-row"><button class="primary" data-action="pending-begin">Stop safely · Battle</button><button data-action="pending-pass">Pass encounter</button></div><small>Passing grants no battle XP, loot or recruitment.</small></section>`;
 }
-function socialRiderChoice(kind){const choice=document.querySelector(`[data-social-rider="${kind}"]`);return choice?{riderId:choice.value,riderTarget:Number(document.querySelector(`[data-social-rider-target="${kind}"]`).value)}:{};}
+function socialRiderChoice(kind){
+  const move=document.querySelector(`[data-social-rider="${kind}"]`);
+  if(!move)return {};
+  const target=document.querySelector(`[data-social-rider-target="${kind}"]`);
+  return {riderId:move.value,...(target?{riderTarget:Number(target.value)}:{})};
+}
 function walkRecap(row){
   if(!row)return '<h2>Walk finished</h2><p>No accepted walking has been recorded for this session yet.</p><p>Your expedition is ready to continue.</p>';
   return `<span class="eyebrow">WALK SESSION COMPLETE</span><h2>A little farther together.</h2><div class="recap-stats">${[[feet(row.distance),'accepted feet'],...(row.treadmillSteps?[[row.treadmillSteps,'treadmill steps']]:[]),[row.discoveries,'discoveries'],[row.recruited,'monkeys befriended'],[row.trainingXp,'training XP'],[row.friendship,'friendship gained'],[row.victories,'victories']].map(([value,label])=>`<span><b>${value}</b>${label}</span>`).join('')}</div>${(row.deepRecap||[]).map(line=>`<p>${esc(line)}</p>`).join('')}<h3>Regional exploration</h3><p>${Object.entries(row.regions||{}).map(([id,d])=>`${esc(LANDS.find(l=>l.id===id)?.name||id)}: ${feet(d)} ft${row.regionalGoals?.[id]?` · ${row.regionalGoals[id].discoveries||0} discoveries · ${row.regionalGoals[id].victories||0} victories`:''}`).join(' · ')||'Your next regional adventure is waiting.'}</p><div class="notice">Your expedition, supplies, injuries, and waiting encounter stay saved. Start walking whenever you are ready to continue.</div><div data-recap-goal></div><button class="primary wide" data-action="close-dialog">Back to the adventure</button>`;
@@ -1062,7 +1095,7 @@ function render(){
   if(!state)return;observeMilestones();menuProgressPending=false;document.body.classList.add('in-game');document.body.classList.toggle('is-walk',tab==='walk');document.body.dataset.trailTab=tab;document.body.dataset.trailPhase=state.run.phase;document.body.classList.toggle('is-forge',tab==='pack'&&packSection==='forge');$('creature-label').textContent=`${state.name} · ${state.mode==='practice'?'Practice sanctuary':'Expedition '+state.meta.runs}`;document.querySelectorAll('[data-action="tab"]').forEach(b=>b.setAttribute('aria-current',b.dataset.id===tab?'page':'false'));
   const walkingControls=isTreadmill()?$('view').querySelector('.tracking-controls[data-walking-source="treadmill"]'):null;
   const walkingFocus=walkingControls?.contains(document.activeElement)?document.activeElement:null;
-  $('view').innerHTML=tab==='walk'?walk():tab==='team'?teamView():tab==='sanctuary'?sanctuaryView():tab==='social'?renderSocialView(social.model):pack();
+  $('view').innerHTML=tab==='walk'?walk():tab==='team'?teamView():tab==='sanctuary'?sanctuaryView():tab==='social'?socialPage():pack();
   for(const pane of $('view').querySelectorAll('[data-fold]'))pane.open=openedFolds.includes(pane.dataset.fold);
   const nextControls=$('view').querySelector('.tracking-controls');if(walkingControls&&nextControls)nextControls.replaceWith(walkingControls);
   if(walkingFocus?.isConnected)walkingFocus.focus({preventScroll:true});
@@ -1240,6 +1273,20 @@ document.addEventListener('click',async e=>{
     }
     if(a==='pair-select'){
       showPairs(Pair.changePair(state,pairSelection,b.dataset.field,id),b);return;
+    }
+    if(inHall()&&(a==='practice-pair-move'||a==='practice-pair-send')){
+      const sheet=b.closest('[data-practice-sequence]');
+      if(!sheet||!training.match)return;
+      const move=sheet.querySelector('[data-host-move]').dataset.hostMove;
+      const sequence=Number(sheet.dataset.practiceSequence);
+      if(sequence!==pairFor(training.match).fight.sequence)throw Error('This practice turn has ended.');
+      if(a==='practice-pair-move'){presentTrainingPair(move,id);return;}
+      const targets=practiceTargets(),riderId=$('rider-move').value;
+      closeModal();
+      applyPracticeAction({type:'move',id:move,riderId,expectedSequence:sequence,
+        ...(targets.host!=null?{targetIndex:Number(targets.host)}:{}),
+        ...(targets.rider!=null?{riderTarget:Number(targets.rider)}:{})});
+      return;
     }
     if(a==='pair-move'){
       const controls=b.closest('.pt-pair-turn').dataset;
@@ -1527,7 +1574,7 @@ document.addEventListener('click',async e=>{
     if(a==='collection-detail-close'){selectedSpecies=null;render();return;}
     if(a==='collection-individual'){openCompanionActions(id);return;}
     if(a==='tab'||['team','pack'].includes(a)){const next=a==='tab'?id:a;if(tab==='sanctuary')sanctuaryScroll=window.scrollY;tab=next;if(next==='team')companionDetailOpen=false;if(next==='pack'){packSection='supplies';}closeModal();render();window.scrollTo(0,next==='sanctuary'?sanctuaryScroll:0);await checkpoint(true);return;}
-    if(a==='gps-setup'||a==='start-menu'){const leavingVault=vault;menuLeaving=true;$('game').inert=true;$('inspect-dialog').inert=true;$('game').setAttribute('aria-busy','true');toast('Saving your adventure before returning to the menu…');try{clearNotifications();await social.stop();if(vault!==leavingVault)return;pause();locationAccess.cancel();closeModal();if(!await checkpoint(true))throw Error('Your latest progress could not be saved. Keep this adventure open and retry saving before returning to the menu.');if(vault!==leavingVault)return;const wasGps=state.mode==='gps',cloudSynced=wasGps?await leavingVault.flushCloud():false;if(vault!==leavingVault)return;if(!cloudSynced){if(!leavingVault.localOK||leavingVault.encryptedSeq!==leavingVault.seq)throw Error('Your latest progress could not be saved on this browser. Keep this adventure open and retry saving before returning to the menu.');}leavingVault.retire();$('login-message').textContent=wasGps&&!cloudSynced?'Progress is saved on this browser. Cloud sync is unfinished; reopen here and use Sync now before switching browsers or incognito.':'';state=null;vault=null;document.body.classList.remove('in-game','is-walk','is-forge');$('game').hidden=true;$('welcome').hidden=false;$('welcome-setup').hidden=true;$('creature-password').value='';void refreshRememberedAccount();$('mode-label').textContent='WALK · COLLECT · ADVENTURE';$('creature-label').textContent='WILD COMPANIONS';renderLocation();void locationAccess.refresh();window.scrollTo(0,0);return;}finally{menuLeaving=false;$('game').inert=false;$('inspect-dialog').inert=false;$('game').removeAttribute('aria-busy');}}
+    if(a==='gps-setup'||a==='start-menu'){const leavingVault=vault;menuLeaving=true;$('game').inert=true;$('inspect-dialog').inert=true;$('game').setAttribute('aria-busy','true');toast('Saving your adventure before returning to the menu…');try{clearNotifications();await social.stop();if(vault!==leavingVault)return;pause();locationAccess.cancel();closeModal();if(!await checkpoint(true))throw Error('Your latest progress could not be saved. Keep this adventure open and retry saving before returning to the menu.');if(vault!==leavingVault)return;const wasGps=state.mode==='gps',cloudSynced=wasGps?await leavingVault.flushCloud():false;if(vault!==leavingVault)return;if(!cloudSynced){if(!leavingVault.localOK||leavingVault.encryptedSeq!==leavingVault.seq)throw Error('Your latest progress could not be saved on this browser. Keep this adventure open and retry saving before returning to the menu.');}leavingVault.retire();clearToast();$('login-message').textContent=wasGps&&!cloudSynced?'Progress is saved on this browser. Cloud sync is unfinished; reopen here and use Sync now before switching browsers or incognito.':'';state=null;vault=null;document.body.classList.remove('in-game','is-walk','is-forge');$('game').hidden=true;$('welcome').hidden=false;$('welcome-setup').hidden=true;$('creature-password').value='';void refreshRememberedAccount();$('mode-label').textContent='WALK · COLLECT · ADVENTURE';$('creature-label').textContent='WILD COMPANIONS';renderLocation();void locationAccess.refresh();window.scrollTo(0,0);return;}finally{menuLeaving=false;$('game').inert=false;$('inspect-dialog').inert=false;$('game').removeAttribute('aria-busy');}}
     if(a==='battle-lead'){C.selectBattleLead(state,id);render();const picker=$('dialog-content').querySelector('.battle-lead-picker');if(picker)picker.outerHTML=battleLeadChoices();const chosen=document.querySelector(`#${$('inspect-dialog').open?'dialog-content':'view'} [data-action="battle-lead"][data-id="${CSS.escape(id)}"]`);chosen?.focus({preventScroll:true});await checkpoint(true);return;}
     if(a==='pending-begin'){pause('Battle · tracking paused.');C.beginPendingEncounter(state);closeModal();tab='walk';render();await checkpoint(true);return;}
     if(a==='pending-pass'){C.passPendingEncounter(state);render();await checkpoint(true);toast('Encounter passed. Your next rival is scheduled from this point.');return;}
@@ -1628,6 +1675,56 @@ setInterval(()=>{if(vault&&state?.mode==='gps'&&vault.dirty&&!document.hidden)vo
 
 
 
+const practiceTargets=()=>({host:$('practice-host-ally')?.value,rider:$('practice-rider-ally')?.value});
+function presentTrainingPair(move,preferred=''){
+  const m=training.match,sequence=pairFor(m).fight.sequence;
+  const dialog=$('inspect-dialog'),scroll=preferred?dialog.scrollTop:0;
+  modal(`<div data-practice-sequence="${sequence}">${trainingPair(m,move,preferred,practiceTargets())}</div>`,'Paired turn','pt-pair-dialog');
+  dialog.scrollTop=scroll;
+  if(preferred)dialog.querySelector('[data-action="practice-pair-move"][aria-pressed=true]')?.focus({preventScroll:true});
+}
+function practiceTurn(b,a,id){
+  const h=training;
+  if(a==='return'){h.match=null;render();window.scrollTo(0,0);return;}
+  const kind=h.match?.kind;
+  if(!kind)return;
+  const heal=document.querySelector(`[data-social-heal-target="${kind}"]`);
+  let action;
+  if(a==='surrender')action={type:'surrender'};
+  else if(a===kind+'-switch')action={type:'switch',index:Number(b.dataset.index)};
+  else if(a===kind+'-move'&&pairFor(h.match).r){
+    if(Number(b.dataset.sequence)===h.match[kind].sequence)presentTrainingPair(id);
+    return;
+  }
+  else if(a===kind+'-move')action={type:'move',id,...(heal?{targetIndex:Number(heal.value)}:{})};
+  else return;
+  applyPracticeAction({...action,expectedSequence:Number(b.dataset.sequence??h.match[kind].sequence)});
+}
+function applyPracticeAction(action){
+  const h=training,match=h.match;
+  const pending=Hall.move(h,match.kind,action);
+  render();feedback();
+  if(pending)setTimeout(()=>{
+    // Never let an old animation act on a replacement match or another save.
+    if(h!==training||match!==h.match||!inHall())return;
+    try{
+      Hall.opponent(h);
+      if(tab==='social')render();
+    }catch(error){h.match=null;if(tab==='social'){render();toast(error.message);}}
+  },prefs.reducedMotion||prefs.battery?150:795);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-hall]');
+  if(!b||b.disabled||!inHall()||tab!=='social')return;
+  const a=b.dataset.hall;
+  try{
+    if(a==='crew')training.crew=Number(b.dataset.index);
+    else if(a==='next'||a==='prev')training.boss=(training.boss+(a==='next'?1:-1)+Hall.bossCount)%Hall.bossCount;
+    else{Hall.start(training,state,a==='again'?training.match.kind:a);render();window.scrollTo(0,0);return;}
+    render();
+    $('view').querySelector(`[data-hall="${a}"]${a==='crew'?'[aria-pressed=true]':''}`)?.focus({preventScroll:true});
+  }catch(error){toast(error.message);}
+});
 function socialFailure(error){social.model.error=error.message;social.emit();toast(error.message);}
 document.addEventListener('submit',async e=>{
  const form=e.target.closest('[data-social-form]');if(!form||!state)return;e.preventDefault();const values=Object.fromEntries(new FormData(form)),kind=form.dataset.socialForm;
@@ -1651,6 +1748,7 @@ document.addEventListener('click',async e=>{
    if(details)modal(details.innerHTML,'Ability details');
    return;
  }
+ if(inHall()){try{practiceTurn(b,a,id);}catch(error){toast(error.message);}return;}
  if(a==='open-social'){tab='social';closeModal();render();window.scrollTo(0,0);return;}
  try{
   if(a==='leave-tribe'&&b.dataset.leaveConfirmed!=='true'){modal('<h2>Leave this tribe?</h2><p>Your shared tribe progress stays with the tribe. Pending trades and battles must be resolved first. Weekly participation rules continue to apply after joining another tribe.</p><button class="primary wide" data-social-action="leave-tribe" data-leave-confirmed="true">Confirm leave tribe</button><button class="wide" data-action="close-dialog">Stay with my tribe</button>','Leave tribe');return;}

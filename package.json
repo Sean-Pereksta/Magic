@@ -118,6 +118,7 @@
     "test:monkey-trails:adventures-browser": "node game/monkey-trails/browser-adventures.cjs",
     "test:monkey-trails:forge-browser": "node game/monkey-trails/browser-forge.cjs",
     "test:monkey-trails:living-browser": "node game/monkey-trails/browser-living-expansion.cjs && node game/monkey-trails/browser-living-combat.cjs && node game/monkey-trails/browser-tactics.cjs",
+    "test:monkey-trails:orchard": "node game/monkey-trails/browser-quest-board.cjs && node game/monkey-trails/browser-chronicle.cjs && node game/monkey-trails/browser-activities.cjs && node game/monkey-trails/browser-sidekicks.cjs && node game/monkey-trails/browser-training-hall.cjs",
     "test:monkey-trails:legacy-browser": "node game/monkey-trails/browser-legacy.cjs",
     "test:monkey-trails:forge-layout": "node game/monkey-trails/browser-forge-layout.cjs",
     "test:mtg": "node --test game/mtg-deck/tests/*.test.mjs",

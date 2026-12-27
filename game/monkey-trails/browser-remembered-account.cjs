@@ -40,8 +40,14 @@ async function bindContext(context){
     let body=fs.readFileSync(file);
     if(url.pathname==='/game/monkey-trails/app.mjs'){
       let source=body.toString();
-      assert.ok(source.includes('new Vault(saveStatus)'));assert.ok(source.includes('new SocialController({'));
-      source=source.replaceAll('new Vault(saveStatus)','new Vault(saveStatus,localStorage,globalThis.__rememberTestCloud)');
+      assert.ok(source.includes("import {Vault,importBackup} from './storage.mjs';"));
+      assert.ok(source.includes('new SocialController({'));
+      source=source.replace("import {Vault,importBackup} from './storage.mjs';",`
+        import {Vault as BaseVault,importBackup} from './storage.mjs';
+        class Vault extends BaseVault {
+          constructor(status){super(status,localStorage,globalThis.__rememberTestCloud);}
+        }
+      `);
       source=source.replace('new SocialController({',"new SocialController({connect:async()=>{throw Error('Offline browser fixture');},");
       source+='\nglobalThis.__rememberDebug={get state(){return state;},get vault(){return vault;},get busy(){return busy;},get remembered(){return rememberedAccount;},deviceAccount,refreshRememberedAccount};\n';body=source;
     }

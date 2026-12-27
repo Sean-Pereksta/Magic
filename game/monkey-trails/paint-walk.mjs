@@ -22,21 +22,43 @@ export function atmosphere(p){
   return `<div class="pt-weather pt-${kind}" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i style="--l:${(i*37+5)%100}%;--d:${i%5+5}s;--t:-${(i*7.6)%11}s;--k:${3+i%4}px"></i>`).join('')}</div>`;
 }
 
+// Under the WebP, keep a lightweight drawn route on the same ground.
+// A lost connection must never leave a traveler walking on a blank field.
+const underlays=new WeakMap();
+export function trailUnderlay(points){
+  if(underlays.has(points))return underlays.get(points);
+  const road=Array.from({length:97},(_,i)=>{
+    const {x,y}=pathPoint(points,i/96);
+    return fmt(x)+','+fmt(1.5*y);
+  });
+  const route=`M${points[0][0]},160 L`+road.join(' ');
+  const art=`<svg class="pt-road-ink" aria-hidden="true" viewBox="0 0 100 150" preserveAspectRatio="none">
+    <path d="M-5 32Q22 3 45 30T104 30V152H-5Z" fill="#073c34" opacity=".38"/>
+    <path d="M-3 52Q10 36 35 43T75 37T105 52V151H-3Z" fill="#123c2f" opacity=".58"/>
+    <path d="${route}" fill="none" stroke="#132f24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${route}" fill="none" stroke="#dab06b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${route}" fill="none" stroke="#fff0b4" stroke-width="1.2" stroke-dasharray="1.8 3.8" stroke-linecap="round"/>
+  </svg>`;
+  underlays.set(points,art);
+  return art;
+}
+
 export function pathScene(state,p,progress,avatar){
   const {pose,mirrored,painting,stage,within}=p;
   const {lens,ground}=cameraFrame(pose,within);
   const destination=painting[2].at(-1);
-  const uid=[p.id,p.round,stage].join('-');
+  const uid=[p.id,p.round,stage,p.stop].join('-');
   const {east,north}=progress.position;
   return `<div class="pt-journey pt-light-${p.route.light}" data-journey="${uid}" data-within="${within}" data-plate="${p.index}" data-part="${p.stop}" data-mirrored="${mirrored}" aria-label="${p.where} · ${p.stageLeft} feet left on this stretch">
     <div class="terrain-map" data-land="${p.id}" data-map-east="${east}" data-map-north="${north}" data-map-scale="0" hidden></div>
     <div class="pt-lens" style="left:${lens.left};top:${lens.top};width:${lens.width};height:${lens.height}">
+      ${trailUnderlay(painting[2])}
       <div class="pt-painting" style='${scenery(painting)};--flip:${mirrored?-1:1}'></div>
       <i class="pt-beacon" aria-hidden="true" style="left:${mirrored?100-destination[0]:destination[0]}%;top:${destination[1]}%"></i>
       <div class="pt-ground" style="left:${ground.left};top:${ground.top};width:${ground.width}">${avatar}</div>
     </div>
     ${atmosphere(p)}
-    <div class="pt-post"><span>${['Approach','Crossing','Destination'][stage]} · ${stage+1}/3</span><strong>${p.where}</strong></div>
+    <div class="pt-post"><span>${['Approach',p.changed?'Homecoming':'Crossing','Destination'][stage]} · ${stage+1}/3</span><strong>${p.where}</strong></div>
   </div>`;
 }
 

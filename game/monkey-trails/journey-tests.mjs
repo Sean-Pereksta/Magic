@@ -87,7 +87,7 @@ test('movement samples every bend and stays inside the Frostpeak parapets in eit
   const error=Math.min(...ground.map(([u,v])=>Math.hypot(u-x,v-y)));
   assert.ok(error<9,'Footfall near '+x+','+y+' was off by '+error);
  }
- for(let region=0;region<13;region++)for(let part=0;part<7;part++){
+ for(let region=0;region<13;region++)for(let part=0;part<9;part++){
   const route=passage(region,part)[2];
   const forward=passageFrames(route,.21,.62),back=passageFrames(route,.21,.62,true);
   assert.ok(forward.length>40);
@@ -134,4 +134,53 @@ test('older saved gates have the right task, actual gift and bonus preview witho
     assert.ok(awarded>24);
     assert.equal(journeyView(s,land.id).pending,null);
   }
+});
+
+test('the art preview predicts the exact following stage without advancing any game state',async()=>{
+  const {nextPainting,STAGE}=await import('./journeys.mjs');
+  const {trailUnderlay}=await import('./paint-walk.mjs');
+  const s=newSave('View','howler','practice',55);
+  for(const {id} of LANDS){
+    recordJourney(s,id,STAGE*.75);
+    for(let i=0;i<18;i++){
+      const view=journeyView(s,id),before=JSON.stringify(s),next=nextPainting(view);
+      assert.equal(JSON.stringify(s),before);
+      const backup=trailUnderlay(view.painting[2]);
+      assert.ok(backup.includes('pt-road-ink')&&!backup.includes('NaN'));
+      recordJourney(s,id,STAGE);
+      assert.deepEqual(next,journeyView(s,id).painting);
+    }
+  }
+});
+
+test('paint prefetch respects data saver and backs off broken images between walking fixes',async t=>{
+  const {warmScenery}=await import('./paint.mjs');
+  const oldImage=Object.getOwnPropertyDescriptor(globalThis,'Image');
+  const oldNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  t.after(()=>{
+    if(oldImage)Object.defineProperty(globalThis,'Image',oldImage);
+    else delete globalThis.Image;
+    if(oldNavigator)Object.defineProperty(globalThis,'navigator',oldNavigator);
+    else delete globalThis.navigator;
+  });
+  const device={onLine:false,connection:{saveData:false,effectiveType:'4g'}},requests=[];
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:device});
+  let now=100000;
+  t.mock.method(Date,'now',()=>now);
+  globalThis.Image=class{
+    set src(url){
+      requests.push([url.split('/').pop(),this.fetchPriority]);
+      queueMicrotask(()=>requests.length===1?this.onerror():this.onload());
+    }
+  };
+  const show=async()=>{warmScenery('test-journey');await new Promise(resolve=>setImmediate(resolve))};
+  await show();
+  device.onLine=true;device.connection.saveData=true;await show();
+  device.connection.saveData=false;device.connection.effectiveType='2g';await show();
+  assert.deepEqual(requests,[]);
+  device.connection.effectiveType='4g';
+  await show();now+=12000;await show();
+  assert.deepEqual(requests,[['test-journey.webp','low']]);
+  now+=19000;await show();now+=50000;await show();
+  assert.equal(requests.length,2);
 });

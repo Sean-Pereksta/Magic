@@ -1,8 +1,12 @@
 /* Quest access stays alongside the journey in both movement modes. */
-#view .pt-quest-dock{order:-8;display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:7px;min-width:0;width:100%;margin:0}
+#view .pt-quest-dock{order:-8;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:68px;gap:7px;min-width:0;width:100%;margin:0}
 #game #view .pt-quest-dock button.pt-goal{min-width:0;gap:6px;padding:6px 9px}
 #game .pt-quest-dock .pt-goal>span{min-width:0}
 #game .pt-quest-dock .pt-goal .pt-icon{width:37px;height:37px;flex:none}
+@media(max-width:450px){
+ #game #view .pt-quest-dock:has(.pt-letter-entry){grid-auto-columns:57px;gap:5px}
+ #game #view .pt-quest-dock:has(.pt-letter-entry) .pt-goal .pt-icon{display:none}
+}
 #game .pt-quest-dock .pt-goal strong{font-size:clamp(14px,4vw,17px)}
 #game .pt-quest-dock .pt-goal small{font-size:clamp(9px,2.4vw,10.5px);letter-spacing:.025em}
 #game .pt-quest-dock .pt-goal b{font-size:14px}
@@ -86,7 +90,7 @@
 #inspect-dialog .pt-q-story .eyebrow{padding:0;margin:0 0 4px}
 #inspect-dialog .pt-q-land .land-preview-art{position:relative;aspect-ratio:2;width:100%;overflow:hidden}
 @media(max-width:360px){
- #view .pt-quest-dock{grid-template-columns:minmax(0,1fr) 58px;gap:4px}
+ #view .pt-quest-dock{grid-auto-columns:58px;gap:4px}
  #game .pt-quest-dock .pt-goal .pt-icon{width:28px;height:28px}
  #game #view .pt-quest-dock button.pt-goal{gap:5px;padding:5px 7px}
  #game #view .pt-quest-dock .pt-goal b{font-size:13px}

@@ -33,16 +33,16 @@
 /* Keep the other actor seated during a carrier's move. A sidekick springs
    separately from the saddle, then returns before the next action. */
 #view :is(.battlefield,.social-battlefield) :is(.fighter,.social-fighter)[data-cue]:not([data-rider-cue]) .pt-passenger .pt-cels :is(.pt-cast,.pt-strike,.pt-react){display:none}
-#view .battlefield .fighter[data-rider-cue] .pt-carrier .pt-cels .pt-cel{display:none}
-#view .battlefield .fighter[data-rider-cue] .pt-carrier .pt-cels .pt-ready{display:block}
-#view .battlefield .fighter[data-rider-cue] .pt-battler{animation:none}
-#view .battlefield .fighter[data-rider-cue] .pt-battler .pt-passenger{animation:pt-rider-leap .465s ease-out both;transform-origin:center 85%}
-#view .battlefield .fighter[data-rider-cue=cast] .pt-battler .pt-passenger{animation-duration:.60s}
-#view .battlefield .fighter[data-rider-cue=strike] .pt-passenger [data-poses~="strike"] .pt-ride,
-#view .battlefield .fighter[data-rider-cue=cast] .pt-passenger [data-poses~="cast"] .pt-ride,
-#view .battlefield .fighter[data-rider-cue=guard] .pt-passenger [data-poses~="react"] .pt-ride,
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue] .pt-carrier .pt-cels .pt-cel{display:none}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue] .pt-carrier .pt-cels .pt-ready{display:block}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue] .pt-battler{animation:none}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue] .pt-battler .pt-passenger{animation:pt-rider-leap .465s ease-out both;transform-origin:center 85%}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue=cast] .pt-battler .pt-passenger{animation-duration:.60s}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue=strike] .pt-passenger [data-poses~="strike"] .pt-ride,
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue=cast] .pt-passenger [data-poses~="cast"] .pt-ride,
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue=guard] .pt-passenger [data-poses~="react"] .pt-ride,
 #view :is(.battlefield,.social-battlefield) [data-contact] .pt-passenger [data-poses~="react"] .pt-ride{display:none}
-#view .battlefield .fighter[data-rider-cue] .pt-comet{top:29%}
+#view :is(.battlefield .fighter,.social-battlefield .social-fighter)[data-rider-cue] .pt-comet{top:29%}
 #view .pt-team .pt-pair-open{display:flex;gap:8px;align-items:center;width:100%;min-height:45px;border-radius:14px;margin:9px 0 4px;padding:5px 11px;background:linear-gradient(125deg,#164e41,#154036)!important;border:1px solid #cda85a!important;box-shadow:inset 0 1px #ffeba63d,0 3px #0c2b22;color:#fff3cd!important}
 #view .pt-team .pt-pair-open .pt-icon{width:29px;height:29px;margin:0}
 #view .pt-team .pt-pair-open b{font:800 16px/1 var(--pt-display)}

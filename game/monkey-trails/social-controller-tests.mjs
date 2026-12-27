@@ -144,3 +144,27 @@ test('nearby sharing omits coarse fixes that exceed the allowed accuracy without
  assert.equal((await f.adapter.get('presence/alice')).location,null);
 });
 
+
+test('temporary Firebase unavailability retries identity reads only and stops with the session',async()=>{
+ const delays=[];
+ let calls=0,save='mine';
+ const fail=code=>Object.assign(Error(code),{code});
+ const c=new SocialController({getVault:()=>({id:save}),connect:async id=>{
+   if(++calls<3)throw fail('unavailable');
+   return {uid:id};
+ }});
+ const immediate=async ms=>delays.push(ms);
+ assert.deepEqual(await c.openSession('mine',c.generation,immediate),{uid:'mine'});
+ assert.equal(calls,3);
+ assert.deepEqual(delays,[1200,3600]);
+ c.connect=async()=>{calls++;throw fail('permission-denied');};
+ await assert.rejects(c.openSession('mine',c.generation,immediate),/permission-denied/);
+ assert.equal(calls,4);
+ c.connect=async()=>{calls++;throw fail('deadline-exceeded');};
+ await assert.rejects(c.openSession('mine',c.generation,immediate),/deadline-exceeded/);
+ assert.equal(calls,7);
+ assert.equal(await c.openSession('mine',c.generation,()=>c.stop()),null);
+ assert.equal(calls,8);
+ assert.equal(await c.openSession('mine',c.generation,async()=>{save='other';}),null);
+ assert.equal(calls,9);
+});

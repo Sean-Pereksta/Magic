@@ -146,6 +146,8 @@ async function main(){
   const receipts=Board.collectBoard(first,station,keys);
   assert.deepEqual(receipts.map(t=>t.key),keys);
   Book.decide(first,Book.FINALE,1);
+  J.recordJourney(first,station,J.STAGE*2+.1);
+  assert.equal(Book.readLetter(first,0).sender,'Nera');
   const pin=Board.questBoard(first,station).tasks.find(t=>t.kind==='challenge'&&!t.claimed&&!t.ready);
   assert.ok(pin);
   Board.trackOnBoard(first,station,pin.key);
@@ -176,6 +178,7 @@ async function main(){
   assert.equal(Book.journal(second).ending,1);
   assert.equal(Book.journal(second).total,91);
   assert.equal(Book.journal(second).made,13);
+  assert.ok(Book.journal(second).entries[0].post.read);
   assert.ok(Board.questBoard(second,station).tasks.some(t=>t.key===pin.key&&t.tracked));
   assert.throws(()=>Board.collectBoard(second,station,keys),/reward changed/);
   assert.throws(()=>Book.decide(second,Book.FINALE,2),/already/);
@@ -255,6 +258,7 @@ async function main(){
   assert.equal(newExpedition.run.distance,0);
   assert.deepEqual(newExpedition.meta.chronicle,first.meta.chronicle);
   assert.equal(Book.journal(newExpedition).ending,1);
+  assert.equal(Book.journal(newExpedition).entries[0].post.read,true);
   assert.ok(E.localEvents(newExpedition).every(r=>r.won===63));
   assert.equal(D.rider(newExpedition,newExpedition.run.monkey).id,partner);
   assert.ok(T.career(newExpedition).roots.every(root=>root.active===10));

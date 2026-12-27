@@ -138,3 +138,24 @@
 #orchard-invitation b{font:600 27px/1 var(--pt-body);color:#ffe093}
 #orchard-invitation button:hover{border-color:#ffe093;filter:brightness(1.08)}
 @media(max-width:360px){#orchard-invitation .pt-saga-invite{gap:6px;margin-bottom:9px}}
+
+/* The same painting serves the walk and the player's letter collection.
+   Here the crop looks up the road at the neighborhood, above the traveler. */
+.pt-postcard{display:block;position:relative;overflow:hidden;isolation:isolate}
+.pt-postcard::before{content:"";position:absolute;inset:-1px -1px auto;aspect-ratio:2/3;background:var(--street) var(--tile)/200% 200% no-repeat}
+.pt-saga-street .pt-postcard{position:absolute;inset:0;z-index:-2}
+#inspect-dialog .pt-volume>button.pt-post-strip,#inspect-dialog .pt-post-strip{
+  display:grid;grid-template-columns:72px minmax(0,1fr) 16px;gap:10px;
+  margin:8px 0;padding:6px;align-items:center;order:-6;border-radius:15px;
+  width:100%;text-align:left;border:1px solid #b59b56!important;
+  background:linear-gradient(120deg,#275c49,#0e3933)!important;color:#ffefbd!important;
+}
+#game .pt-letter-entry{background:linear-gradient(#9d5530,#602819)!important}
+#game .pt-letter-entry svg{filter:drop-shadow(0 2px 1px #3c130acc);transform:rotate(-7deg)}
+#inspect-dialog .pt-post-strip.pt-post-soon{grid-template-columns:72px minmax(0,1fr);border-color:#99c39091!important}
+.pt-post-strip .pt-postcard{width:100%;aspect-ratio:1.34;border-radius:10px;border:1px solid #c4a66e}
+#inspect-dialog .pt-post-strip small{display:block;text-transform:none;color:#d2eec5!important;margin:0 0 3px;font:700 12px/1.16 var(--pt-body)}
+#inspect-dialog .pt-post-strip strong{display:block;color:#ffdd8d!important;font:800 16px/1.12 var(--pt-display)}
+#inspect-dialog .pt-post-strip>b{font-size:24px;color:#ffda86}
+.pt-mailbag{margin-top:12px;border-radius:14px;border:1px solid #cdb57475;padding:0 8px;background:#0b332c}
+.pt-mailbag summary{padding:13px 4px;cursor:pointer;color:#ffe5a0;font:750 14px/1.3 var(--pt-body)}
