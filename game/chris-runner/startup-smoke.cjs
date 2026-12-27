@@ -138,7 +138,7 @@ async function ready(page) {
     })));
     throw error;
   }
-  await page.waitForFunction(() => document.querySelectorAll('.characterCard[data-menu-styled="true"]').length === 5, null, { timeout });
+  await page.waitForFunction(() => document.querySelectorAll('.characterCard[data-menu-styled="true"]').length === 8, null, { timeout });
   await frames(page);
   const status = await bootState(page);
   assert.equal(status.graphics.phase, 'ready');
@@ -151,8 +151,8 @@ async function ready(page) {
 }
 
 async function verifyMenu(page) {
-  assert.equal(await page.locator('.characterCard').count(), 5);
-  assert.equal(await page.locator('.runnerCardTopline').count(), 5);
+  assert.equal(await page.locator('.characterCard').count(), 8);
+  assert.equal(await page.locator('.runnerCardTopline').count(), 8);
   assert.equal(await page.getByRole('button', { name: 'Run solo, one player', exact: true }).isEnabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Local versus, two players on one keyboard', exact: true }).isEnabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Load a saved replay' }).isEnabled(), true);
@@ -281,7 +281,7 @@ async function failedStartup(browser) {
     assert.equal(test.requests(), 265, 'Retry must download only the missing model');
     for (const [file, count] of before) if (file !== failedPath) assert.equal(test.counts.get(file), count, `Retry downloaded an already loaded asset: ${file}`);
     assert.equal(test.manifestRequests(), 1, 'Retry must keep the already verified manifest');
-    assert.equal(await test.page.locator('.runnerCardTopline').count(), 5);
+    assert.equal(await test.page.locator('.runnerCardTopline').count(), 8);
     assert.deepEqual(test.errors, []);
     assert.equal(test.startupErrors.length, 1, 'Only the deliberately missing model should produce a startup error');
     results.push({ test: test.name, passed: true, initialAttempts: 3, retryRequests: 1, graphicsRequests: test.requests() });

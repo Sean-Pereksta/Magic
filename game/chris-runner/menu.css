@@ -310,3 +310,87 @@
 @media (prefers-reduced-motion: reduce) {
   #menuOverlay *, #runnerLoadOverlay * { animation: none !important; transition: none !important; }
 }
+
+/* Prism season */
+#menuOverlay .characterCard[data-character="tyler"] { --runner-accent: #ff9ad6; }
+#menuOverlay .characterCard[data-character="justin"] { --runner-accent: #ffc276; }
+#menuOverlay .characterCard[data-character="severing"] { --runner-accent: #52fca7; }
+#menuOverlay .characterCard {
+  background: linear-gradient(152deg, color-mix(in srgb,var(--runner-accent) 10%,#091225),#0b1426 74%);
+  border-top: 2px solid color-mix(in srgb,var(--runner-accent) 60%,#101928);
+}
+#menuOverlay .characterCard.selected { background: linear-gradient(140deg,color-mix(in srgb,var(--runner-accent) 24%,#101928),#112338); }
+#menuCard { overflow-y: auto; }
+#characterPreviewCanvas {
+  background: radial-gradient(ellipse at 50% 90%,#50ffef55 0%,transparent 33%),repeating-radial-gradient(circle at 50% 46%,transparent 0 42px,#7ce4ff16 43px 44px),linear-gradient(160deg,#152e4d,#261643);
+}
+@media(min-width:1100px) {
+  #characterGrid {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #menuOverlay .characterCard {padding:12px 10px}
+  #menuOverlay .runnerCardRole {letter-spacing:.3px}
+}
+
+@media(max-width:760px) {
+  #roundToast {top:124px;width:max-content;max-width:85vw;padding:6px 12px;font-size:12px;text-align:center}
+  #hud.twoPlayerHud ~ #roundToast {top:240px}
+}
+
+/* The ring reports ability recharge. The center remains usable for sprint. */
+#mobileSprint {
+  --ready:360deg;
+  --signal:#63ffea;
+  width:clamp(116px,31vw,134px);
+  height:auto;
+  aspect-ratio:1;
+  right:max(16px,env(safe-area-inset-right));
+  bottom:max(28px,env(safe-area-inset-bottom));
+  padding:4px;
+  box-sizing:border-box;
+  border:2px solid #071325;
+  background:conic-gradient(var(--signal) var(--ready),#375471 var(--ready));
+  color:white;
+  box-shadow:0 5px 0 #09182b,0 8px 18px #04122675,0 0 14px #67ffe93d;
+  font-family:Arial,sans-serif;
+  text-shadow:none;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .09s;
+}
+#mobileSprint .sprintFace {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:100%;
+  border-radius:50%;
+  box-sizing:border-box;
+  border:3px solid #102541;
+  background:radial-gradient(ellipse at 50% 0%,#23658c,#102846 62%,#0b152d);
+  box-shadow:inset 0 2px 1px #b9eeff63;
+  pointer-events:none;
+}
+#mobileSprint svg {color:#7effef;width:35px;height:24px;margin-bottom:2px}
+#mobileSprint .sprintVerb {font:800 9px/1.2 Arial,sans-serif;letter-spacing:1.5px;color:#cce3f7}
+#mobileSprint .sprintTitle {font:italic 1000 18px/1.08 Arial,sans-serif;letter-spacing:-.6px}
+#mobileSpecial {
+  margin-top:5px;
+  background:#ffe471;
+  color:#161e37;
+  padding:4px 7px;
+  border-radius:12px;
+  text-transform:uppercase;
+  font:900 10px/1 Arial,sans-serif;
+  white-space:nowrap;
+  letter-spacing:-.12px;
+}
+#mobileSprint[data-special="cooling"] #mobileSpecial {color:#dcf8ff;background:#304f71}
+#mobileSprint[data-special="charge"] {--signal:#ff9864}
+#mobileSprint[data-special="charge"] #mobileSpecial {background:#ffb782}
+#mobileSprint:active,#mobileSprint[data-sprinting="true"] {transform:translateY(3px) scale(.96)}
+#mobileSprint[data-sprinting="true"] .sprintFace {background:linear-gradient(#087f98,#11497c);box-shadow:inset 0 0 15px #66fff583}
+#mobileSprint:focus-visible {outline:3px solid white;outline-offset:4px}
+@media(max-width:355px) {
+  #mobileSprint {right:10px;width:112px}
+  #mobileSpecial {font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){#mobileSprint{transition:none}}

@@ -26,6 +26,7 @@ const server = http.createServer((req, res) => {
       const context = await browser.newContext(mobile ? {viewport: {width: 430, height: 860}, isMobile: true, hasTouch: true, deviceScaleFactor: 1} : {viewport: {width: 1280, height: 800}});
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message=>{if(message.text().includes('Shader Error')) errors.push(message.text());});
       await page.route('https://**/*', route => {
         if (route.request().url().includes('three@0.160.0')) return route.fulfill({path: process.env.THREE_SOURCE, contentType: 'text/javascript'});
         if (route.request().url().startsWith('https://pub-b0a47452b499401bb0642836b2fe3501.r2.dev/')) {
@@ -39,22 +40,41 @@ const server = http.createServer((req, res) => {
       });
       await page.goto(`http://127.0.0.1:${server.address().port}/game/chrisrunner.html`, {waitUntil: 'load'});
       await page.waitForFunction(()=>window.RunnerGraphics?.ready && document.getElementById('runnerLoadOverlay').hidden,{timeout:90000});
+      // The shared runner asset must keep its hair for other characters.
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const looks = await page.evaluate(() => {
+        function inspect(key) {
+          selectCharacter(key);
+          renderCharacterPreview();
+          let hair = 0;
+          characterPreviewModel.traverseVisible(mesh=>{if(mesh.material?.name==='hair') hair++;});
+          return {hair,width:characterPreviewModel.scale.x,depth:characterPreviewModel.scale.z};
+        }
+        const original=inspect('dawit'), bald=inspect('severing');
+        return {original,bald};
+      });
+      assert.ok(looks.original.hair>0 && looks.bald.hair===0);
+      assert.ok(looks.bald.width>1 && looks.bald.depth>1);
+      if(output && !mobile) await page.locator('#characterPreviewWrap').screenshot({path:path.join(output,'Severing-portrait.png')});
+      await page.evaluate(()=>selectCharacter('chris'));
+      await page.emulateMedia({reducedMotion:'no-preference'});
       await page.evaluate(() => {startGame(2); gameStarted = false;});
       assert.equal(await page.evaluate(() => players.length), 2);
-      for (const realm of process.env.RUNNER_TEST_REALMS ? process.env.RUNNER_TEST_REALMS.split(',') : process.env.RUNNER_TEST_ROOT ? ['forest', 'dream'] : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork']) {
+      for (const realm of process.env.RUNNER_TEST_REALMS ? process.env.RUNNER_TEST_REALMS.split(',') : process.env.RUNNER_TEST_ROOT ? ['forest', 'dream'] : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork','aurora','reef','solar','sakura']) {
         const metrics = await page.evaluate(realm => {
           for (const objects of [enemies, dogs, spiritDogs, policeOfficers, desertStalkers]) for (const actor of objects) disposeRunnerObject(actor.rig);
           for (const c of worldChunks) disposeRunnerObject(c);
           worldChunks = []; walls = []; pickups = []; grassPatches = []; enemies = []; dogs = []; spiritDogs = []; policeOfficers = []; desertStalkers = []; dreamHazards = []; fallingStars = [];
           if (typeof resetRunnerEvolution === 'function') resetRunnerEvolution(271);
           setReplaySeed(271);
-          const route = typeof runnerRealmForIndex === 'function' ? Array.from({length:16}, (_, i) => runnerRealmForIndex(i)) : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream'];
+          const route = typeof runnerRealmForIndex === 'function' ? Array.from({length:20}, (_, i) => runnerRealmForIndex(i)) : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream'];
           const start = route.indexOf(realm) * CHUNK_LENGTH * 6;
-          distance = start; player.rig.position.set(0, 0, start); players[1].rig.position.set(2.6, 0, start);
+          distance = start+26; player.rig.position.set(0, 0, distance); players[1].rig.position.set(2.6, 0, distance);
           for (let i = 0; i < 9; i++) generateChunk(start + i * CHUNK_LENGTH);
           if (realm === 'dream') {const dog = createSpiritDog(-3, start + 12); dog.heading = Math.PI; dog.rig.rotation.y = Math.PI; spiritDogs.push(dog);}
           if (typeof updateRunnerWorld === 'function') updateRunnerWorld(.016);
           for (const actor of enemies) animateRunner(actor, .016, false, true);
+          if (typeof runnerFinishes!=='undefined' && !runnerFinishes.size) throw Error("Missing surface textures");
           snapCameraToPlayers(); updateEnvironmentSky(2); updateHUD();
           renderer.render(scene, camera);
           const timings = [];
@@ -98,8 +118,48 @@ const server = http.createServer((req, res) => {
           await page.evaluate(() => {renderer.render = window.runnerCaptureRender; disposeRunnerObject(window.runnerCaptureStage); for (const id of ['hud','twoPlayerScoreboard','roundToast','mobileControls']) document.getElementById(id).style.visibility = '';});
         }
       }
-      // Exercise real key events, live animation, resize, and five abilities.
-      for (const key of ['chris', 'dawit', 'jay', 'anthony', 'kevon']) {
+      for (const key of ['tyler','justin','severing']) {
+        const result=await page.evaluate(key=>{
+          selectedCharacterKey=key;startGame(1);gameStarted=false;
+          player.rig.position.z=24; distance=24;
+          if(key==='tyler') enemies.push(createEnemy(0,27));
+          const ok=useRunnerAbility(player,player,new THREE.Vector3(0,0,1));
+          if(key==='justin') for(let f=0;f<40;f++) updatePlayerActor(player,1/60,{});
+          updateTempEffects(.32);
+          for(let i=0;i<12;i++) {frameCount++; updateRunnerWorld(.016);}
+          updateEnvironmentSky(2);
+          snapCameraToPlayers();updateHUD();renderer.render(scene,camera);
+          return {ok,cooldown:player.abilityCooldown,ride:!!player.parts.scooter?.visible};
+        },key);
+        assert.ok(result.ok && result.cooldown>0);
+        if(key==='justin') assert.ok(result.ride);
+        if(mobile){
+          const state=await page.locator('#mobileSprint').evaluate(btn=>({
+            cooldown:btn.dataset.special, width:btn.offsetWidth, height:btn.offsetHeight,
+            fits:btn.scrollWidth<=btn.clientWidth+1 && btn.scrollHeight<=btn.clientHeight+1
+          }));
+          assert.equal(state.cooldown,'cooling');
+          assert.ok(state.width>=110 && state.height>=110 && state.fits,JSON.stringify(state));
+        }
+        if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+key+'.png')});
+        if(key==='severing'){
+          const returned=await page.evaluate(()=>{
+            updateTempEffects(.3);
+            animateRunner(player,.016,false,false);
+            renderer.render(scene,camera);
+            let scalp=false,hair=false;
+            player.rig.traverseVisible(node=>{
+              if(node.name==='head_skin') scalp=true;
+              if(node.material?.name==='hair') hair=true;
+            });
+            return {scalp,hair};
+          });
+          assert.deepEqual(returned,{scalp:true,hair:false});
+          if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+'rematerialized.png')});
+        }
+      }
+      // Exercise real key events, live animation, resize, and eight abilities.
+      for (const key of ['chris', 'dawit', 'jay', 'anthony', 'kevon','tyler','justin','severing']) {
         await page.evaluate(key => {selectedCharacterKey = key; startGame(1);}, key);
         await page.keyboard.down('w'); await page.keyboard.down('Shift');
         await page.waitForTimeout(120); await page.keyboard.press('Space');

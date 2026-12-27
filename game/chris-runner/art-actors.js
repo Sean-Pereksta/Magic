@@ -18,7 +18,9 @@
     });
   }
   function character(profile, jerseyColor) {
-    const made = actor('characters/'+profile.id+'.glb');
+    const custom = ['tyler','justin','severing'].includes(profile.id);
+    const made = actor('characters/'+(custom?'dawit':profile.id)+'.glb');
+    if(custom) styleNewRunner(made,profile);
     made.rig.scale.fromArray(profile.modelScale);
     made.rig.userData.characterKey = profile.id;
     // Keep each runner's signature palette; orange marks the second player.
@@ -69,3 +71,59 @@
   }
   global.RunnerActorArt=Object.freeze({actor,character,enemy,canine,prop,pickup});
 })(window);
+
+function styleNewRunner({model,parts,rig},profile) {
+  const id=profile.id;
+  const colors={tyler:[0xe72d75,0xffee89],justin:[0xff883d,0x77eeff],severing:[0x101623,0x43ff9a]}[id];
+  const palette={jersey:colors[0],trim:colors[1],skin:profile.skin,hair:id==='justin'?0x45251c:0x201a29};
+  model.traverse(node=>{
+    if(node.name==='headband') node.visible=false;
+    const m=node.material;
+    if(profile.bald && m?.name==='hair') node.visible=false;
+    if(m && palette[m.name]!==undefined) m.color.setHex(palette[m.name]);
+  });
+  const {head,torso}=parts;
+  const attach=(parent,geometry,color,x,y,z)=>{
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color}));
+    mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  };
+  if(id==='justin'){
+    const curls=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.225),new THREE.MeshStandardMaterial({color:0x45251c}),18);
+    for(let i=0;i<18;i++){
+      const r=i<11?.49:.26;
+      curls.setMatrixAt(i,new THREE.Matrix4().makeTranslation(Math.cos(i*2.3)*r,i<11?.41:.61,Math.sin(i*2.3)*r));
+    }
+    head.add(curls);
+    for(const side of [-1,1]) attach(head,new THREE.TorusGeometry(.202,.038,5,16),0x16162c,side*.245,.025,.56);
+    runnerBox(head,[.14,.06,.06],[0,.03,.57],0x16162c);
+    runnerBox(torso,[1.16,1.35,.58],[0,.94,-.51],0x18305a);
+    runnerBox(torso,[.92,.6,.2],[0,.8,-.87],0x18dbe6);
+    const ride=parts.scooter=new THREE.Group();ride.visible=false;rig.add(ride);
+    runnerBox(ride,[.68,.17,2.9],[0,.29,0],0x17faff,true);
+    runnerBox(ride,[.12,2.6,.12],[0,1.6,1.22],0x132338);
+    runnerBox(ride,[1.74,.15,.18],[0,2.85,1.22],0xff7431,true);
+    for(const side of [-1,1]){
+      attach(ride,new THREE.TorusGeometry(.24,.11,6,16),0x111527,0,.31,side*1.32).rotation.y=Math.PI/2;
+      runnerBox(ride,[.05,.05,5],[side*.31,.27,-3],0x72fff9,true);
+    }
+  } else if(id==='tyler'){
+    head.scale.x*=1.3;
+    for(const sign of [-1,1]){
+      const shape=new THREE.Shape();
+      shape.moveTo(0,-.36);shape.bezierCurveTo(-1,.36,-.19,.55,0,.23);shape.bezierCurveTo(.19,.55,1,.36,0,-.36);
+      attach(torso,new THREE.ShapeGeometry(shape),0xfff4d0,0,1.14,sign*.48).rotation.y=sign<0?Math.PI:0;
+    }
+  } else {
+    // Keep the face close to its original size on the stockier rig.
+    head.scale.multiply(new THREE.Vector3(.94,1,.95));
+    head.getObjectByName('head_eye-white').visible=false;
+    head.getObjectByName('head_dark').visible=false;
+    const visor=attach(head,new THREE.CylinderGeometry(.57,.57,.26,24,1,true,-1.50,3),0x081622,0,.065,.015);
+    visor.material.metalness=.45;
+    visor.material.roughness=.24;
+    const lens=attach(head,new THREE.CylinderGeometry(.58,.58,.092,24,1,true,-1.29,2.58),0x38ff9c,0,.085,.015);
+    lens.material.emissive.setHex(0x1cff85);
+    runnerBox(torso,[1.02,1.39,.14],[0,.99,-.53],0x08111a);
+    for(let i=-1;i<=1;i++) runnerBox(torso,[.08,1.04-.42*Math.abs(i),.05],[i*.24,.99,-.61],0x43ff9a,true);
+  }
+}

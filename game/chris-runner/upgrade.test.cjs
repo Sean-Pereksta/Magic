@@ -52,7 +52,7 @@ test('realm selection is seeded, weighted, query-order independent and avoids re
   const run = code => vm.runInContext(code, ctx);
   const sequence = seed => run(`resetRunnerEvolution(${seed}); Array.from({length: 500}, (_, i) => runnerRealmForIndex(i))`);
   const a = sequence(271), b = sequence(272);
-  assert.equal(new Set(a).size, 16); assert.equal(a[4], 'dream'); assert.notDeepEqual(a, b);
+  assert.equal(new Set(a).size, 20); assert.equal(a[4], 'dream'); assert.notDeepEqual(a, b);
   assert.deepEqual(a, sequence(271));
   for (let i = 1; i < a.length; i++) assert.notEqual(a[i], a[i - 1]);
   run('resetRunnerEvolution(271); runnerRealmForIndex(499);');
@@ -166,7 +166,7 @@ integration('enemy roles have distinct behavior and survive repeated updates', (
     }`);
 });
 
-integration('sixteen environments generate and resources stay bounded across a long run', () => {
+integration('twenty environments generate and resources stay bounded across a long run', () => {
   const {run} = runtime();
   run(`const seen=new Set();let peak=0;
     for(let i=0;i<300;i++){
@@ -177,7 +177,7 @@ integration('sixteen environments generate and resources stay bounded across a l
       enemies=enemies.filter(canEnemyDamage);dogs=dogs.filter(canEnemyDamage);policeOfficers=policeOfficers.filter(canEnemyDamage);
       assert.ok(walls.every(w=>Number.isFinite(w.position.z)));
     }
-    assert.equal(seen.size,16);assert.ok(peak<=13);assert.ok(tempEffects.length<=45);assert.ok(runnerRealmSituations.length<=13);
+    assert.equal(seen.size,20);assert.ok(peak<=13);assert.ok(tempEffects.length<=45);assert.ok(runnerRealmSituations.length<=13);
     const geometry=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshBasicMaterial();let freed=0;
     geometry.addEventListener('dispose',()=>freed++);const group=new THREE.Group();group.add(new THREE.Mesh(geometry,material));scene.add(group);
     disposeRunnerObject(group);disposeRunnerObject(group);assert.equal(freed,1);assert.equal(group.parent,null);`);
@@ -291,4 +291,110 @@ integration('two-player chase conversion, movement, tag swapping and cleanup rem
     swapChaserAndRunner(p2,p1);assert.equal(p2.isChaser,false);assert.equal(p1.isChaser,true);
     assert.equal(oldRig.parent,null);assert.ok(freed>0);
     startNextTwoPlayerRound();assert.ok(players.every(p=>!p.isChaser&&p.rig.visible));assert.equal(players.length,2);`);
+});
+
+integration('gold advances physically, avoids a closing gate and fire, clears hostiles and protects the landing',()=>{
+  runtime().run(`
+    generateChunk(0);
+    const wall=createRunnerObstacle('city',false); wall.position.set(0,0,25);
+    registerObstacle(wall);wall.userData.runnerOpen=true;
+    fireZones.push({group:{position:new THREE.Vector3(-5,0,25)},radius:3});
+    enemies=[createEnemy(5,25)];dogs=[createDog(6,25)];
+    assert.ok(applyPickupEffect(player,player,{userData:{pickupType:'gold'}}));
+    const pos=player.rig.position;
+    assert.equal(pos.z,25);assert.equal(distance,25);assert.ok(runnerClearGround(pos));
+    assert.equal(getThreatActors().length,2);
+    for(const e of getThreatActors()){assert.ok(flatDistance(pos,e.rig.position)>=15);assert.ok(e.runnerStun>0);}
+    handlePlayerCaught(player,'test');assert.ok(!gameOver);
+    assert.ok(player.warpGuard>0);
+  `);
+});
+
+integration('Severing blinks backwards and sideways, restores the model and refuses invalid landings',()=>{
+  runtime().run(`
+    generateChunk(0);manageWorld();player.characterKey='severing';player.rig.position.z=35;distance=35;
+    player.targetHeading=Math.PI;
+    const still=new THREE.Vector3();
+    assert.ok(useRunnerAbility(player,player,still));
+    assert.equal(player.rig.position.z,10);assert.equal(player.abilityCooldown,10);
+    assert.ok(!player.rig.children[0].visible);updateTempEffects(.56);
+    assert.ok(player.rig.children[0].visible);
+    assert.ok(!useRunnerAbility(player,player,still));
+    player.abilityCooldown=0;player.targetHeading=Math.PI/2;
+    assert.ok(useRunnerAbility(player,player,still));assert.ok(player.rig.position.x>10);
+    player.abilityCooldown=0;assert.ok(!useRunnerAbility(player,player,still));assert.equal(player.abilityCooldown,0);
+  `);
+});
+
+integration('Love keeps animals hostile, recruits one human, shoves another and cleans up',()=>{
+  runtime().run(`
+    generateChunk(0);manageWorld();player.characterKey='tyler';enemies=[];dogs=[createDog(1,1)];
+    const forward=new THREE.Vector3(0,0,1);
+    assert.ok(!useRunnerAbility(player,player,forward));assert.equal(player.abilityCooldown||0,0);
+    const friend=createEnemy(0,3), rival=createEnemy(0,9);enemies.push(friend,rival);
+    assert.ok(useRunnerAbility(player,player,forward));
+    assert.ok(!canEnemyDamage(friend));assert.ok(canEnemyDamage(dogs[0]));assert.equal(enemies.length,1);
+    updateTempEffects(.3);assert.ok(friend.rig.position.z<1);
+    updateTempEffects(.65);assert.ok(rival.runnerStun>0);
+    updateTempEffects(3.95);assert.ok(friend.rig.rotation.x>1);
+    updateTempEffects(.2);assert.ok(!friend.rig.parent);
+  `);
+});
+
+integration('Justin rides for five seconds along generated curves and has a 20 second cooldown',()=>{
+  runtime().run(`
+    generateChunk(0);manageWorld();player.characterKey='justin';
+    assert.ok(useRunnerAbility(player,player,new THREE.Vector3()));assert.equal(player.abilityCooldown,20);
+    for(let i=0;i<250;i++){updatePlayerActor(player,.02,{});manageWorld();}
+    assert.ok(Math.abs(player.rig.position.z-230)<.001);assert.equal(player.rideTime,0);
+    assert.ok(Math.abs(player.abilityCooldown-15)<.001);assert.ok(!getCollidingWall(player.rig.position,PLAYER_RADIUS));
+  `);
+});
+
+integration('particle bursts recycle one bounded buffer and reset between rounds',()=>{
+  runtime().run(`
+    window.matchMedia=()=>({matches:false});renderer={domElement:{height:720}};
+    for(const mobile of [false,true]){
+      isMobileDevice=mobile;initPrismFX();
+      const cloud=scene.children.at(-1);
+      const state=cloud.geometry.getAttribute('spark');
+      const count=scene.children.length;
+      for(let i=0;i<500;i++) prismFX.burst(player.rig.position,0xff4433,true);
+      prismFX.tick(.02);
+      assert.equal(cloud.material.uniforms.pixels.value,720*.77);
+      assert.equal(scene.children.length,count);
+      assert.equal(state.count,mobile?288:640);
+      assert.ok(state.array.every(Number.isFinite));
+      assert.ok(state.array.some(v=>v>0));
+      resetRunnerEvolution();assert.ok(state.array.every(v=>v===0));
+    }
+  `);
+});
+
+integration('Dream telegraphs stay visible until the burst and return after cooldown',()=>{
+  runtime().run(`
+    setReplaySeed(813);
+    for(let i=24;i<30;i++) generateChunk(i*CHUNK_LENGTH);
+    const h=dreamHazards[0]; assert.ok(h);
+    assert.equal(h.crackGroup.count,5);
+    assert.equal(h.warningOrbs.count,12);
+    const previous=h.warningOrbs.instanceMatrix.version;
+    updateDreamHazards(.1);
+    assert.ok(h.warningOrbs.instanceMatrix.version>previous);
+    assert.ok(h.warningOrbs.visible && h.crackGroup.visible);
+    assert.ok(h.burstSpikes.every(s=>!s.visible));
+    updateDreamHazards(2.4);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'burst');
+    assert.ok(h.burstSpikes.every(s=>s.visible));
+    updateDreamHazards(.7);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'cooldown');
+    assert.ok(!h.warningOrbs.visible && !h.crackGroup.visible && !h.beam.visible);
+    assert.ok(h.burstSpikes.every(s=>!s.visible));
+    updateDreamHazards(3);
+    updateDreamHazards(.1);
+    assert.equal(h.phase,'warning');
+    assert.ok(h.warningOrbs.visible && h.crackGroup.visible && h.beam.visible);
+  `);
 });

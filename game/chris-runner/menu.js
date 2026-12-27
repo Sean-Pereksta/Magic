@@ -3,7 +3,7 @@
   'use strict';
   const runnerRoles = {
     chris: 'All-rounder', dawit: 'Speedster', jay: 'Dodge master',
-    anthony: 'Parkour pro', kevon: 'Powerhouse'
+    anthony: 'Parkour pro', kevon: 'Powerhouse', tyler: 'Peacemaker', justin: 'Scooter ace', severing: 'Code shifter'
   };
   const arrow = '<span class="runnerButtonArrow" aria-hidden="true">↗</span>';
 
@@ -55,7 +55,7 @@
       abilityLabel.replaceChildren();
       const keycap = document.createElement('kbd');
       keycap.textContent = 'SPACE';
-      abilityLabel.append(keycap, document.createTextNode(` ${ability.name} · ${ability.cost} energy`));
+      abilityLabel.append(keycap, document.createTextNode(` ${ability.name} · ${ability.cost ? ability.cost+' energy' : ability.cooldown+'s cooldown'}`));
     }
   }
 
@@ -77,7 +77,7 @@
     if (subtitle) subtitle.textContent = 'Pick your runner. Find your edge. Keep the chase alive.';
     const kicker = document.createElement('div');
     kicker.className = 'runnerMenuKicker';
-    kicker.innerHTML = '<span class="runnerKickerLabel">THE CHASE IS ON</span><span class="runnerWorldBadge">16 WORLDS · 5 RUNNERS</span>';
+    kicker.innerHTML = '<span class="runnerKickerLabel">THE CHASE IS ON</span><span class="runnerWorldBadge">20 WORLDS · 8 RUNNERS</span>';
     card.prepend(kicker);
 
     const buttons = [...document.querySelectorAll('#menuButtons button')];

@@ -1,5 +1,8 @@
 /* Chris Runner section planner and gameplay extension; cartoon assets load before startup. */
 const RUNNER_ABILITIES = Object.freeze({
+  tyler: {name:'Love',cost:0,cooldown:12,description:'Hug a human within 12 yards to clear a path',strength:'Recruit a bodyguard',weakness:'Needs a human nearby'},
+  justin: {name:'Scooter',cost:0,cooldown:20,description:'Ride the open route at high speed for 5s',strength:'Protected boost',weakness:'Auto-steers during ride'},
+  severing: {name:'Matrix',cost:0,cooldown:10,description:'Teleport in the direction you face',strength:'Cross solid walls',weakness:'Needs clear ground'},
   chris: { name: 'Repulse', cost: 30, cooldown: 2.5, description: 'Push nearby pursuers away', strength: 'Efficient endurance', weakness: 'Short ability reach' },
   dawit: { name: 'Dash', cost: 30, cooldown: 1.8, description: 'Burst in your movement direction', strength: 'Fastest runner', weakness: 'High sprint drain' },
   jay: { name: 'Sidestep', cost: 20, cooldown: 1, description: 'Quick dodge with a brief shield', strength: 'Excellent lateral control', weakness: 'Slower forward pace' },
@@ -31,11 +34,12 @@ function runnerRouteClear(plan, x, z, radiusX = 2.2, radiusZ = .7) {
 
 function planRunnerSection(index, random, previous = null, biome = '') {
   const entry = previous?.exit || 0;
+  const pressure = Math.min(1, Math.max(0, (index - 2) / 48));
   const recovery = index < 2 || index % 7 === 0;
-  const emphasis = {crystal: 'narrow', clockwork: 'gates', neon: 'gates', carnival: 'encounter', harbor: 'slalom', volcanic: 'gauntlet'}[biome];
-  const available = [...RUNNER_SECTION_KINDS, ...(emphasis ? [emphasis, emphasis] : [])].filter(k => k !== previous?.kind && (index > 12 || k !== 'gauntlet'));
+  const emphasis = {aurora:'s-curve',reef:'slalom',solar:'gauntlet',sakura:'split',crystal: 'narrow', clockwork: 'gates', neon: 'gates', carnival: 'encounter', harbor: 'slalom', volcanic: 'gauntlet'}[biome];
+  const available = [...RUNNER_SECTION_KINDS, ...(emphasis ? [emphasis, emphasis] : [])].filter(k => k !== previous?.kind && (index > 12 || k !== 'gauntlet') && (index >= 6 || !['narrow','zigzag','gates','encounter'].includes(k)));
   const kind = recovery ? 'recovery' : available[Math.floor(random() * available.length)];
-  const centerChallenge = !recovery && kind !== 'sprint' && random() < .52;
+  const centerChallenge = !recovery && kind !== 'sprint' && random() < .24 + .34 * pressure;
   const side = random() < .5 ? -6 : 6;
   const step = x => x === 0 ? side : 0;
   let centers = [entry, step(entry), step(step(entry))];
@@ -49,9 +53,9 @@ function planRunnerSection(index, random, previous = null, biome = '') {
     const blocks = [];
     for (const x of [-13.5, -9, -4.5, 0, 4.5, 9, 13.5]) {
       if ((x === 0 && !centerChallenge) || !runnerRouteClear(plan, x, point.z)) continue;
-      const gapChance = .32 - Math.min(1, index / 160) * .24;
+      const gapChance = .56 - pressure * .51;
       if (recovery || kind === 'sprint' || (x !== 0 && !['narrow', 'gauntlet', 'gates'].includes(kind) && random() < gapChance)) continue;
-      blocks.push({x, z: point.z, breakable: ['shortcut', 'parkour', 'split'].includes(kind) || random() < .35,
+      blocks.push({x, z: point.z, breakable: ['shortcut', 'parkour', 'split'].includes(kind) || random() < .52 - pressure * .32,
         shape: (r + Math.floor(random() * 4)) % 4});
     }
     return {...point, low: point.center - plan.halfWidth, high: point.center + plan.halfWidth, blocks};
@@ -62,7 +66,15 @@ function planRunnerSection(index, random, previous = null, biome = '') {
   return plan;
 }
 
+function prismRealm(label,skyColor,fogColor,accent,groundColor,enemies,event) {
+  return {label,skyColor,fogColor,accent,groundColor,roadColor:groundColor,shoulderColor:fogColor,
+    hemiSky:accent,hemiGround:groundColor,sunColor:0xfff1de,sunIntensity:1.75,obstacle:fogColor,enemies,event};
+}
 const RUNNER_NEW_REALMS = Object.freeze({
+  aurora: prismRealm('Aurora Pass',0x0c1445,0x485e98,0x60ffca,0x313875,['jumper','fast'],'ICE GATES · Slip through on green'),
+  solar: prismRealm('Solar Foundry',0x9c3548,0xff9961,0xffe286,0x823d48,['heavy','elite'],'SOLAR FLARES · Avoid red vents'),
+  sakura: prismRealm('Petal Shrine',0x805792,0xf29aba,0xffdbdc,0x643e65,['ambusher','jumper'],'SHRINE BELLS · Watch the swings'),
+  reef: prismRealm('Sunken Reef',0x032644,0x087d92,0x79fff6,0x104359,['fast','blocker'],'TIDAL GATES · Follow the green pulse'),
   carnival: {label: 'Haunted Carnival', groundColor: 0x292437, roadColor: 0x30232f, shoulderColor: 0x584058, skyColor: 0x150e28, fogColor: 0x382842, hemiSky: 0xd7a9e9, hemiGround: 0x342334, sunColor: 0xffb18e, sunIntensity: 1.1, obstacle: 0xa84466, accent: 0xffc568, event: 'SWINGING BARRIERS · Follow the cyan corridor', enemies: ['ambusher', 'jumper', 'elite']},
   volcanic: {label: 'Volcanic Rift', groundColor: 0x332624, roadColor: 0x252325, shoulderColor: 0x552d25, skyColor: 0x3d1419, fogColor: 0x673329, hemiSky: 0xffac76, hemiGround: 0x382426, sunColor: 0xff7a45, sunIntensity: 1.5, obstacle: 0x584445, accent: 0xff7135, event: 'ERUPTION VENTS · Leave the amber warning rings', enemies: ['heavy', 'ranged']},
   crystal: {label: 'Crystal Caverns', groundColor: 0x18334b, roadColor: 0x203747, shoulderColor: 0x325c6e, skyColor: 0x0a1d34, fogColor: 0x22465a, hemiSky: 0xa1f2ff, hemiGround: 0x242449, sunColor: 0xb5d6ff, sunIntensity: 1.3, obstacle: 0x74c7dd, accent: 0xb0faff, event: 'CRYSTAL COLLAPSE · Watch for falling shards', enemies: ['jumper', 'ambusher']},
@@ -75,6 +87,7 @@ const RUNNER_INTRO_REALMS = RUNNER_REALMS.slice(0, 5);
 let runnerRealmSeed = 1, runnerRealmRoute = RUNNER_INTRO_REALMS.slice(), runnerRealmSituations = [], runnerWorldTime = 0, runnerNoticeChunk = -1, runnerUpcomingNotice = -1;
 
 function resetRunnerEvolution(seed = runnerRealmSeed) {
+  prismFX?.clear();
   runnerRealmSeed = seed >>> 0;
   runnerRealmRoute = RUNNER_INTRO_REALMS.slice();
   runnerSectionState = null;
@@ -104,6 +117,7 @@ function runnerRealmForIndex(index) {
 }
 
 function addRunnerRealmScenery(chunk, zStart, biome) {
+
   if (window.RunnerGraphics?.ready) return window.RunnerWorldArt.realmScenery(chunk,zStart,biome);
   const cfg = RUNNER_NEW_REALMS[biome];
   if (!cfg) return;
@@ -184,12 +198,13 @@ function addRunnerRealmSituation(chunk, zStart, biome, plan) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.15, 16), new THREE.MeshBasicMaterial({color: 0xffc361, side: THREE.DoubleSide, depthWrite: false}));
   ring.rotation.x = -Math.PI / 2; ring.scale.y = .65; ring.position.y = .14; obstacle.add(ring);
   if (biome === 'crystal' && !window.RunnerGraphics?.ready) {const shard = new THREE.Mesh(new THREE.ConeGeometry(.75, 2.7, 5), moving.material); moving.add(shard);}
-  runnerRealmSituations.push({owner: chunk, obstacle, moving, cargo: visual.userData.cargo, ring, biome, phase: (Math.floor(zStart / 42) % 5) * .7, baseY: 3.7});
+  runnerRealmSituations.push({owner: chunk, obstacle, moving, cargo: visual.userData.cargo, ring, biome: ({aurora:'neon',solar:'volcanic',sakura:'carnival',reef:'clockwork'}[biome] || biome), phase: (Math.floor(zStart / 42) % 5) * .7, baseY: 3.7});
   chunk.userData.notice = cfg.event;
 }
 
 function updateRunnerWorld(dt) {
   runnerWorldTime += dt;
+  prismFX?.tick(dt);
   const anchor = getLeaderRunner() || player;
   if (!anchor?.rig) return;
   const z = anchor.rig.position.z;
@@ -234,10 +249,24 @@ function updateRunnerWorld(dt) {
       if (Math.abs(p.rig.position.x - s.obstacle.position.x) < 2.2 && Math.abs(p.rig.position.z - s.obstacle.position.z) < 1.4) p.energy = Math.max(0, p.energy - dt * 18);
     }
   }
+  if (window.RunnerGraphics?.ready) {
+    // Keep the outer rig active for collision, AI and scoring.
+    for (const threat of getThreatActors()) {
+      const model=threat.rig.children[0];
+      if (model?.userData.runnerAsset) model.visible=threat.rig.position.z-z < (isMobileDevice?65:94);
+    }
+  }
   for (const c of worldChunks) {
     // Fully fogged distant terrain does not need to submit geometry. Collision
     // and encounters remain generated and active regardless of render detail.
-    c.visible = c.userData.zStart <= z + (isMobileDevice ? 195 : 240);
+    c.visible = c.userData.zStart <= z + (isMobileDevice ? 92 : 132);
+    if(c.visible && c.userData.distantWalls) {
+      const far=c.userData.zStart-z>(isMobileDevice ? 40 : 66);
+      c.userData.distantWalls.visible=far;
+      for(const item of c.children) if(item.userData.type==='wall') item.visible=!far;
+    }
+    const motes=c.userData.motes;
+    if(motes && c.visible) motes.material.uniforms.time.value=runnerWorldTime;
     const scenery = c.userData.realmScenery;
     if (!scenery || Math.abs(c.userData.zStart - z) > (isMobileDevice ? 100 : 150)) continue;
     for (const mesh of scenery.children) {
@@ -310,6 +339,7 @@ function addRunnerSection(chunk, zStart, biome) {
   runnerSectionState = {exit: plan.exit, kind: plan.kind};
   chunk.userData.section = plan.kind;
   chunk.userData.plan = plan;
+  if (window.RunnerGraphics?.ready) addPrismLandscape(chunk,zStart,biome);
   for (const row of plan.rows) {
     for (const block of row.blocks) {
       const wall = createRunnerObstacle(biome, block.breakable, block.shape);
@@ -323,11 +353,24 @@ function addRunnerSection(chunk, zStart, biome) {
       registerObstacle(wall, biome);
     }
     // Small illuminated guide marks lead into the always-open route.
-    runnerBox(chunk, [.32, .035, 1.8], [row.center, .13, zStart + row.z], 0x8de4de, true);
+    if (!window.RunnerGraphics?.ready) runnerBox(chunk, [.32, .035, 1.8], [row.center, .13, zStart + row.z], 0x8de4de, true);
   }
   if (plan.rewardX !== undefined) {
     const x = plan.rewardX;
     for (const z of [7, 35]) runnerBox(chunk, [2, .04, .25], [x, .14, zStart + z], 0xffbd59, true);
+  }
+  if(window.RunnerGraphics?.ready){
+    const solids=chunk.children.filter(o=>o.userData.type==='wall');
+    if(solids.length){
+      const proxy=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),solids.length);
+      solids.forEach((wall,i)=>{
+        const h=wall.userData.height||3;
+        proxy.setMatrixAt(i,new THREE.Matrix4().makeScale(4.4,h,1.4).setPosition(wall.position.x,h/2,wall.position.z));
+        proxy.setColorAt(i,new THREE.Color(wall.userData.breakable?0xf1ac56:0x56607c));
+      });
+      proxy.visible=false;
+      chunk.add(proxy);chunk.userData.distantWalls=proxy;
+    }
   }
   addRunnerRealmSituation(chunk, zStart, biome, plan);
   return plan;
@@ -400,6 +443,7 @@ function batchRunnerArchitecture(group) {
 }
 
 function runnerImpact(position, color = 0xffc063) {
+  prismFX?.burst(position,color);
   if (tempEffects.length > 45) return;
   const group = new THREE.Group(); group.position.copy(position); group.position.y = 1.2;
   const material = new THREE.MeshStandardMaterial({ color, transparent: true });
@@ -454,6 +498,19 @@ function sweepRunnerMove(actor, direction, length, ignored = null) {
 function useRunnerAbility(p, actor, movement) {
   const info = RUNNER_ABILITIES[p.characterKey] || RUNNER_ABILITIES.chris;
   if ((p.abilityCooldown || 0) > 0 || p.energy < info.cost || p.traversal) return false;
+  if (['justin','tyler','severing'].includes(p.characterKey)) {
+    if (p.isChaser) return false;
+    if (p.characterKey === 'tyler' && !runnerLove(p)) return false;
+    if (p.characterKey === 'justin') p.rideTime = 5;
+    if (p.characterKey === 'severing') {
+      const yaw = actor.targetHeading ?? actor.rig.rotation.y;
+      const facing = movement.lengthSq() ? movement.clone().normalize() : new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+      if (!runnerWarp(p,actor,facing,true)) {showRoundToast('No clear landing in that direction');return false;}
+    }
+    p.abilityCooldown = info.cooldown;
+    recordReplayEvent('ability', {player:p.id, character:p.characterKey});
+    return true;
+  }
   const direction = movement.clone(); direction.y = 0;
   if (direction.lengthSq() < .01) direction.z = 1;
   direction.normalize();
@@ -815,4 +872,483 @@ function makeRunnerSpiritDog(x, z) {
   const trailGeometry = new THREE.SphereGeometry(.5, 6, 4);
   for (let i = 0; i < 3; i++) {const trail = new THREE.Mesh(trailGeometry, trailMaterial); trail.position.set(0, 1, -2.1 - i * .65); dog.rig.add(trail); dog.trails.push(trail);}
   return dog;
+}
+
+// Reserve landing space even while a gate is temporarily open.
+function runnerClearGround(pos, pad = .65) {
+  if (Math.abs(pos.x) > WORLD_WIDTH/2 - 2 || pos.z < Math.max(START_Z-4, distance-HARD_BACK_LIMIT)) return false;
+  if (!worldChunks.some(c => pos.z >= c.userData.zStart && pos.z < c.userData.zStart + CHUNK_LENGTH)) return false;
+  if (walls.some(w => Math.abs(pos.z-w.position.z) < (w.userData.radiusZ || 1.6)+PLAYER_RADIUS+pad &&
+                     Math.abs(pos.x-w.position.x) < (w.userData.radiusX || 1.6)+PLAYER_RADIUS+pad)) return false;
+  return ![...fireZones,...dreamHazards].some(h => flatDistance(pos,h.group.position) < h.radius+PLAYER_RADIUS+1);
+}
+
+function runnerPushAside(center, radius, stun, except) {
+  for (const enemy of getThreatActors()) {
+    const at = enemy.rig.position;
+    if (enemy === except || flatDistance(at,center) >= radius) continue;
+    const side = at.x < center.x ? -1 : 1;
+    // Search behind first, then around the sides if the back limit is close.
+    let found = false;
+    for (let r=radius+1; r<=radius+15 && !found; r+=2) {
+      for (let i=0; i<32; i++) {
+        const angle = (i%2 ? 1 : -1)*Math.ceil(i/2)*Math.PI/16;
+        const spot = new THREE.Vector3(center.x+side*Math.sin(angle)*r,0,center.z-Math.cos(angle)*r);
+        if (!runnerClearGround(spot,0) || getActiveRunners().some(p=>flatDistance(spot,p.rig.position)<4)) continue;
+        at.copy(spot); found=true; break;
+      }
+    }
+    enemy.velocity?.set(0,0,0);
+    enemy.hop=null; enemy.path=[]; enemy.pathTimer=0; enemy.dashTime=enemy.dashWindup=0;
+    if (enemy.warningMesh) enemy.warningMesh.material.opacity=0;
+    enemy.runnerStun=Math.max(enemy.runnerStun||0,stun);
+  }
+}
+
+function runnerWarp(p, actor, dir, matrix) {
+  const origin=actor.rig.position.clone();
+  let end;
+  const rivals=players.filter(q=>q!==p).map(getPlayerDisplayRig).filter(Boolean);
+  for (let n=0;n<=22 && !end;n++) {
+    const length=matrix ? 25-n : 25+(n%2 ? 1 : -1)*Math.ceil(n/2);
+    for (let i=0;i<=Math.min(38,length*1.2);i++) {
+      const lateral=(i%2 ? 1 : -1)*Math.ceil(i/2);
+      const pos=new THREE.Vector3(origin.x+dir.x*length+dir.z*lateral,0,origin.z+dir.z*length-dir.x*lateral);
+      if (!runnerClearGround(pos) || rivals.some(r=>flatDistance(r.position,pos)<5)) continue;
+      end=pos; break;
+    }
+  }
+  if (!end) return false;
+  p.traversal=null;
+  actor.velocity.set(0,0,0);
+  actor.rig.position.copy(end);
+  if (!p.isChaser) distance=Math.max(distance,end.z);
+  p.warpGuard=2;
+  runnerPushAside(end,15,2,actor);
+  if (matrix) {
+    const body=actor.rig.children[0];
+    if (body) body.visible=false;
+    runnerDigits(origin,false);
+    runnerDigits(end,true,body);
+  } else {
+    runnerImpact(origin,0xffcf39); runnerImpact(end,0xffea78);
+  }
+  prismFX?.burst(end,matrix?0x2cff72:0xffb512);
+  snapCameraToPlayers();
+  return true;
+}
+
+// Seven-segment glyphs in one draw call per cloud, no texture allocations.
+function runnerDigits(pos, assemble, body) {
+  const vertices=[], segments=[[0,2,1,2],[1,2,1,1],[1,1,1,0],[0,0,1,0],[0,1,0,0],[0,2,0,1],[0,1,1,1]];
+  const masks=[63,6,91,79,102,109,125,7,127,111];
+  for(let i=0;i<70;i++){
+    const x=Math.sin(i*13)*1.15, y=(i%10)*.52, z=Math.cos(i*13)*.8;
+    segments.forEach(([a,b,c,d],j)=>{
+      if(masks[(i*7+Math.floor(i/10))%10] & (1<<j)) vertices.push(x+a*.18,y+b*.2,z,x+c*.18,y+d*.2,z);
+    });
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  const cloud=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x45ff83,transparent:true,toneMapped:false}));
+  cloud.position.copy(pos);scene.add(cloud);
+  addTempEffect(cloud,.55,e=>{
+    const t=clamp(e.life/.55,0,1), scatter=assemble?t:1-t;
+    cloud.scale.set(1+scatter*2,1+scatter,1+scatter);
+    cloud.position.y=scatter*2;
+    cloud.material.opacity=Math.min(1,t*3);
+    if(body && t<.38) body.visible=true;
+  });
+}
+
+function runnerLove(p) {
+  const origin=p.rig.position;
+  const human=enemies.filter(canEnemyDamage).sort((a,b)=>flatDistance(a.rig.position,origin)-flatDistance(b.rig.position,origin))[0];
+  if(!human || flatDistance(human.rig.position,origin)>12){showRoundToast('Love needs a human chaser within 12 yards');return false;}
+  enemies.splice(enemies.indexOf(human),1);
+  human.canDamage=false;
+  human.hop=null;
+  if(human.handTorch) human.handTorch.visible=false;
+  if(human.roleRing) human.roleRing.material.color.setHex(0xff64ae);
+  p.abilityShield=1.1;
+  prismFX?.burst(origin,0xff58a9,true);
+  const start=human.rig.position.clone();
+  const rainbow=new THREE.Group();scene.add(rainbow);
+  for(let i=0;i<7;i++){
+    const mat=new THREE.MeshBasicMaterial({color:[0xff3666,0xff9234,0xffef63,0x60ff93,0x4ceaff,0x5161ff,0xe576ff][i],transparent:true});
+    const arc=new THREE.Mesh(new THREE.TorusGeometry(2+i*.23,.125,5,36,Math.PI),mat);
+    rainbow.add(arc);
+    for(let j=0;j<5;j++){
+      const bit=new THREE.Mesh(new THREE.OctahedronGeometry(.17),mat);
+      bit.userData.angle=(i*5+j)*2.4; rainbow.add(bit);
+    }
+  }
+  addTempEffect(rainbow,1.4,e=>{
+    const t=1-e.life/1.4;
+    rainbow.position.copy(origin);
+    for(const bit of rainbow.children){
+      bit.material.opacity=Math.min(1,e.life*2);
+      const a=bit.userData.angle;
+      if(a===undefined) bit.scale.setScalar(.6+t*1.8);
+      else bit.position.set(Math.sin(a)*t*10,2+Math.sin(t*Math.PI)*5,Math.cos(a)*t*10);
+    }
+  });
+  const at=human.rig.position;
+  const recruitZ=origin.z;
+  addTempEffect(human.rig,5,(e,dt)=>{
+    const t=5-e.life;
+    if(t<.65){
+      const yaw=p.targetHeading??p.rig.rotation.y;
+      at.copy(start).lerp(origin,Math.min(1,t*5));
+      at.x+=Math.sin(yaw)*.9; at.z+=Math.cos(yaw)*.9;
+      human.rig.rotation.y=yaw+Math.PI;
+      for(const parts of [p.parts,human.parts]) for(const arm of ['leftArm','rightArm']) {
+        if(parts[arm]) parts[arm].rotation.x=-1.45;
+        if(parts[arm+'Lower']) parts[arm+'Lower'].rotation.y=arm==='leftArm'?-.7:.7;
+      }
+    } else if(e.life>.6) {
+      if(t-dt<.65) for(const parts of [p.parts,human.parts]) for(const arm of ['leftArmLower','rightArmLower']){
+        if(parts[arm]) parts[arm].rotation.y=0;
+      }
+      const z=Math.max(recruitZ+(t-.65)*16,origin.z+Math.min(9,(t-.65)*18));
+      const chunk=runnerChunkAt(z);
+      at.set(chunk ? runnerRouteX(chunk.userData.plan,z-chunk.userData.zStart) : origin.x,0,z);
+      runnerTurn(human,0);animateRunner(human,dt,true,false);
+      runnerPushAside(at,6,1.4);
+    } else human.rig.rotation.x=Math.min(1.52,(.6-e.life)*4);
+  });
+  return true;
+}
+
+function runnerChunkAt(z){
+  return worldChunks.find(c=>z>=c.userData.zStart && z<c.userData.zStart+CHUNK_LENGTH);
+}
+
+function rideRunnerScooter(p,actor,dt){
+  const step=Math.min(dt,p.rideTime);
+  p.rideTime=Math.max(0,p.rideTime-step);
+  const at=actor.rig.position, z=at.z+step*46, chunk=runnerChunkAt(z);
+  const x=chunk ? runnerRouteX(chunk.userData.plan,z-chunk.userData.zStart) : at.x;
+  if(p.rideTime<1e-8) p.rideTime=0;
+  const age=5-p.rideTime;
+  if(age<=step+.00001) prismFX?.burst(at,0x42eaff);
+  const dx=clamp(x-at.x,-step*55,step*55);
+  at.set(at.x+dx,Math.sin(Math.min(1,age/.5)*Math.PI)*4,z);
+  if(getCollidingWall(at,PLAYER_RADIUS)) at.x=x;
+  actor.velocity.set(dx/Math.max(step,.001),0,46);
+  runnerTurn(actor,Math.atan2(dx,46*step));
+  distance=Math.max(distance,z);
+  animateRunner(actor,dt,true,false);
+  const scooter=actor.parts.scooter;
+  if(scooter){
+    scooter.visible=p.rideTime>0;
+    const deploy=Math.min(1,age*4,p.rideTime*4);
+    scooter.position.set(0,(1-deploy)*2.7,-(1-deploy)*.9);
+    scooter.scale.setScalar(.15+.85*deploy);
+    scooter.rotation.x=(1-deploy)*-1.4;
+    for(const side of ['left','right']){
+      actor.parts[side+'Arm'].rotation.x=-.95;
+      actor.parts[side+'Leg'].rotation.x=side==='left'?-.2:.35;
+    }
+  }
+  if(!p.rideTime){
+    actor.velocity.set(0,0,0);at.y=0;p.warpGuard=1;
+    runnerPushAside(at,10,1);
+  }
+}
+
+
+// One instanced draw for the luminous route, edge strips and realm silhouettes.
+function addPrismLandscape(chunk,z,biome){
+  const plan=chunk.userData.plan;
+  addRunnerVerges(chunk,z,biome);
+  addRunnerSkyline(chunk,z,biome);
+  const accent=RUNNER_NEW_REALMS[biome]?.accent || 0x81fff1;
+  const pieces=[], transform=new THREE.Object3D();
+  function block(x,y,d,w,h,l,color,roll=0,yaw=0){
+    transform.position.set(x,y,d);transform.scale.set(w,h,l);
+    transform.rotation.set(0,yaw,roll);transform.updateMatrix();
+    pieces.push([transform.matrix.clone(),new THREE.Color(color)]);
+  }
+  for(let d=3;d<42;d+=6){
+    const x=runnerRouteX(plan,d);
+    const angle=Math.atan2(runnerRouteX(plan,d+2)-runnerRouteX(plan,d-2),4);
+    for(const side of [-1,1]){
+      block(x+side*.39,.175,d,.19,.04,1.15,0x83fff6,0,angle-side*.83);
+      block(side*19.7,.22,d,.16,.18,4.9,accent);
+    }
+  }
+  for(const side of [-1,1]){
+    const x=side*24;
+    for(const d of [6,27]){
+      block(side*20.8,1.25,d,.42,2.5,.48,0x1b2138);
+      block(side*20.8,2.5,d,.48,.4,.52,accent);
+      if(biome==='solar'){
+        for(let i=0;i<20;i++){
+          const a=i*Math.PI/10;
+          block(x+Math.cos(a)*7,11+Math.sin(a)*7,d,.85,2.3,1.3,i%5?0xffce54:0xff6138,a);
+        }
+      }
+    }
+    if(z%252===0 && z>0){
+      block(side*19,8,3,.85,16,.85,0x19263d);
+      block(side*19,8,2.5,.24,15,.15,accent);
+      block(side*13,15,3,13,.8,1,accent,-side*.17);
+    }
+  }
+  const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial({emissive:0x181325}),pieces.length);
+  pieces.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color);});
+  batch.position.z=z;chunk.add(batch);
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  addRunnerDrift(chunk,z,biome,accent);
+}
+
+let runnerFrameSeconds=0, runnerSampleCount=0;
+function tuneRunnerResolution(dt){
+  if(dt<=0 || dt>.2 || !renderer?.getPixelRatio) return;
+  runnerFrameSeconds+=dt;
+  if(++runnerSampleCount<90) return;
+  const avg=runnerFrameSeconds/runnerSampleCount;
+  runnerFrameSeconds=runnerSampleCount=0;
+  const current=renderer.getPixelRatio();
+  const ceiling=Math.min(window.devicePixelRatio||1,isMobileDevice?1.15:1.5);
+  const next=clamp(current+(avg>.028?-.15:avg<.018?.08:0),Math.min(.75,ceiling),ceiling);
+  if(Math.abs(current-next)>.01) renderer.setPixelRatio(next);
+}
+
+// One cached texture packs cloud opacity, starlight and distant ridges into
+// separate channels. The horizon blends continuously as the runner changes worlds.
+let runnerSkyUniforms;
+function runnerHorizon(){
+  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=512;
+  const ctx=canvas.getContext('2d'), random=landscapeRandom(703);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,1536,512);
+  for(let i=0;i<30;i++){
+    const x=random()*1536,y=170+random()*197,w=36+random()*115;
+    ctx.fillStyle=i%2?'#a00000':'#e60000';
+    for(let j=0;j<12;j++){
+      const r=w*(.13+random()*.25);
+      ctx.beginPath();ctx.ellipse(x+(j-5)*w/7,y-r*.36,r,r*.55,0,0,Math.PI*2);ctx.fill();
+    }
+    ctx.fillStyle='#780000';ctx.fillRect(x-w*.77,y,w*1.65,3);
+  }
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<1250;i++){
+    const x=random()*1536,y=random()*394,r=.5+random()*1.15;
+    ctx.fillStyle=i%3?'#008000':'#00ff00';ctx.fillRect(x,y,r,r);
+  }
+  // Layered ridges slope down toward the vanishing point.
+  for(let k=0;k<3;k++){
+    ctx.fillStyle=['#000038','#000048','#000075'][k];
+    ctx.beginPath();ctx.moveTo(0,512);
+    for(let x=0;x<=1540;x+=4){
+      const rise=Math.min(1,Math.abs(x-768)/280);
+      const ridge=44+Math.sin(x*.025+k*2)*18+Math.sin(x*.061+k)*7+random()*4;
+      ctx.lineTo(x,382+24*k-rise*ridge);
+    }
+    ctx.lineTo(1536,512);ctx.fill();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function updatePrismSky(biome,blend){
+  if(!runnerSkyUniforms) return;
+  const u=runnerSkyUniforms;
+  const night=['city','dream','neon','clockwork','carnival','aurora'].includes(biome);
+  u.night.value+=((night?1:0)-u.night.value)*blend;
+  u.aurora.value+=((biome==='aurora'?1:0)-u.aurora.value)*blend;
+  u.reef.value+=((biome==='reef'?1:0)-u.reef.value)*blend;
+  if(!u.still.value) u.time.value=runnerWorldTime;
+}
+
+function createPrismSky(){
+  runnerSkyUniforms={
+    zenith:{value:scene.background},haze:{value:scene.fog.color},atlas:{value:runnerHorizon()},
+    night:{value:0},aurora:{value:0},reef:{value:0},time:{value:0},
+    still:{value:window.matchMedia('(prefers-reduced-motion: reduce)').matches}
+  };
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(460,32,16),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,uniforms:runnerSkyUniforms,
+    vertexShader:`varying vec3 ray;
+      void main(){
+        ray=position;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+      }`,
+    fragmentShader:`uniform vec3 zenith,haze;
+      uniform sampler2D atlas;
+      uniform float night,aurora,reef,time;
+      varying vec3 ray;
+      void main(){
+        vec3 n=normalize(ray);
+        float h=n.y;
+        vec3 mask=texture2D(atlas,vec2(.5+.5*n.x,.22+h*1.65)).rgb;
+        vec3 sky=mix(haze,zenith*.62,smoothstep(-.035,.24,h));
+        float r=distance(n,normalize(vec3(.245,.091,1.)));
+        vec3 sun=mix(vec3(1.,.82,.53),vec3(.77,.95,1.),night);
+        sky+=sun*(.44-.27*night)*exp(-r*9.);
+        sky=mix(sky,sun,(1.-smoothstep(.045,.047,r))*(1.-reef));
+        sky+=mask.g*night*.83;
+        sky=mix(sky,mix(vec3(1.,.96,.90),haze,night),mask.r*(.66-.53*night)*(1.-reef));
+        if(aurora>.001){
+          float u=n.x*8.+time*.16;
+          float v=h-.073-.054*sin(u)-.024*cos(u*2.3);
+          float veil=smoothstep(-.012,.014,v)*exp(-max(0.,v)*12.);
+          sky+=aurora*veil*(.68+.18*sin(42.*u)+.14*sin(63.*u))*mix(vec3(.06,1.,.65),vec3(.62,.22,1.),smoothstep(.0,.16,v));
+        }
+        if(reef>.001){
+          float band=(n.x-.32*h)*25.+time*.24;
+          sky+=reef*vec3(.05,.32,.35)*smoothstep(-.1,.24,h)*(.65+.25*sin(band)+.1*cos(band*4.1));
+        }
+        sky=mix(sky,haze*.25+zenith*.18,mask.b*.87);
+        sky=mix(haze,sky,smoothstep(-.16,-.02,h));
+        gl_FragColor=vec4(sky,1.);
+        #include <colorspace_fragment>
+      }`
+  }));
+  sky.frustumCulled=false;sky.renderOrder=1000;scene.add(sky);
+}
+
+// All contact sparks, pickup coronas, speed wakes and power bursts share one
+// point buffer. Expired slots are recycled without allocating per-frame meshes.
+let prismFX=null;
+const prismSpectrum=[0xff376b,0xff9433,0xffed42,0x49ff85,0x37dbff,0x925bff,0xff55cf];
+const prismOrbColors={green:0x53ff8c,blue:0x51cbff,gold:0xffc320,red:0xff452b,black:0xc56bff};
+function initPrismFX(){
+  const capacity=isMobileDevice?288:640;
+  const geometry=new THREE.BufferGeometry();
+  const positions=new Float32Array(capacity*3), colors=new Float32Array(capacity*3);
+  const params=new Float32Array(capacity*3), motion=new Float32Array(capacity*6);
+  for(const [key,data] of Object.entries({position:positions,tint:colors,spark:params})){
+    geometry.setAttribute(key,new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage));
+  }
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    uniforms:{pixels:{value:500}},
+    vertexShader:`attribute vec3 tint,spark;
+      varying vec3 vTint; varying vec2 vState; uniform float pixels;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(pixels*spark.x/max(1.,-p.z),1.,118.);
+        vTint=tint;vState=spark.yz;
+        if(spark.y<=0.) gl_Position=vec4(2.,2.,2.,1.);
+      }`,
+    fragmentShader:`varying vec3 vTint; varying vec2 vState;
+      void main(){
+        vec2 q=abs(gl_PointCoord*2.-1.);
+        float r=length(q);
+        float glow=pow(max(0.,1.-r),2.);
+        float shape=glow;
+        if(vState.y<.5) shape+=max(0.,1.-r*3.);
+        else if(vState.y<1.5) shape+=max(0.,1.-q.x*q.y*65.-r);
+        else if(vState.y<2.5) shape=1.-smoothstep(.025,.09,abs(r-.83));
+        else shape=max(0.,1.-q.x*6.-q.y);
+        gl_FragColor=vec4(vTint+vec3(.4)*glow,shape*vState.x);
+      }`
+  });
+  const points=new THREE.Points(geometry,material);points.frustumCulled=false;points.renderOrder=8;
+  scene.add(points);
+  let cursor=0;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function emit(x,y,z,hex,size,life,style,vx=0,vy=0,vz=0){
+    const i=cursor*3,j=cursor*6;
+    cursor=(cursor+1)%capacity;
+    positions[i]=x;positions[i+1]=y;positions[i+2]=z;
+    colors[i]=(hex>>16)/255;colors[i+1]=(hex>>8&255)/255;colors[i+2]=(hex&255)/255;
+    params[i]=size;params[i+1]=1;params[i+2]=style;
+    motion[j]=vx;motion[j+1]=vy;motion[j+2]=vz;
+    motion[j+3]=motion[j+4]=life;motion[j+5]=size;
+  }
+  function burst(at,color,rainbow=false){
+    if(reduced) return;
+    emit(at.x,at.y+1.7,at.z,color,2,.45,2);
+    emit(at.x,at.y+1.7,at.z,color,5,.38,0);
+    const count=isMobileDevice?24:48;
+    for(let i=0;i<count;i++){
+      const a=i*2.4, speed=3+i%11;
+      emit(at.x,at.y+1.3,at.z,rainbow?prismSpectrum[i%7]:color,.7+i%5*.34,.48+i%8*.06,i%2,
+        Math.cos(a)*speed,2+i%9,Math.sin(a)*speed);
+    }
+  }
+  function tick(dt){
+    if(reduced) return;
+    material.uniforms.pixels.value=renderer.domElement.height*.77;
+    for(let i=0,j=0;i<params.length;i+=3,j+=6){
+      if(params[i+1]<=0) continue;
+      const t=Math.max(0,(motion[j+3]-=dt)/motion[j+4]);
+      params[i+1]=t;
+      if(!t) continue;
+      positions[i]+=motion[j]*dt;positions[i+1]+=motion[j+1]*dt;positions[i+2]+=motion[j+2]*dt;
+      if(motion[j+4]>.3) motion[j+1]-=dt*13;
+      params[i]=motion[j+5]*(params[i+2]===2?1+4*(1-t):.55+.45*t);
+    }
+    for(const p of players){
+      if(p.isChaser || p.eliminated) continue;
+      const pos=p.rig.position, t=runnerWorldTime;
+      const ride=p.rideTime>0;
+      if(ride || (p.isSprinting && p.velocity.lengthSq()>5)){
+        for(const side of [-1,1]){
+          const x=pos.x+side*(ride?.51:.36), z=pos.z-.45;
+          emit(x,pos.y+.43,z,ride?0x36efff:0xffcd64,ride?1.65:.75,.22,0,side*.45,.5,-3);
+          if(frameCount%2===0) emit(x,.61,z,ride?0x65faff:0xffe099,1.3,.38,1,side*2,2,-5);
+          if(ride) emit(pos.x+side*(3+Math.cos(t*14)),1.7+Math.sin(t*17),pos.z+6,0x93edff,3,.19,3,side*3,0,-19);
+        }
+      }
+      if(p.warpGuard>0){
+        for(let i=0;i<3;i++){
+          const a=t*7+i*2.094;
+          emit(pos.x+Math.sin(a)*1.7,1.5+Math.cos(a*2),pos.z+Math.cos(a)*1.7,
+            p.characterKey==='severing'?0x33ff84:0xffcc32,1,.22,1,0,3,0);
+        }
+      }
+    }
+    const focus=(getLeaderRunner()||player).rig.position;
+    if(frameCount%4===0) for(const pickup of pickups){
+      const a=pickup.position;
+      if(a.z<focus.z-5 || a.z>focus.z+52) continue;
+      const color=prismOrbColors[pickup.userData.pickupType]||0x44ff88;
+      emit(a.x,a.y,a.z-.4,color,3.9,.12,0);
+      const angle=runnerWorldTime*4+a.z;
+      emit(a.x+Math.cos(angle),a.y+.6,a.z+Math.sin(angle),color,1.25,.32,1,0,2,0);
+    }
+    for(const attribute of Object.values(geometry.attributes)) attribute.needsUpdate=true;
+  }
+  prismFX={burst,tick,clear(){params.fill(0);geometry.attributes.spark.needsUpdate=true;}};
+}
+
+// Decorative randomness never advances the replay stream. All props below sit
+// outside the playable road and are released with the owning 42-yard section.
+function landscapeRandom(seed) {
+  let state=(seed^0x5cd018f3)>>>0;
+  return ()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+}
+
+// Build the entire hiding patch as a single colored mesh, including the bent
+// blade tips. Keep the original six RNG draws per tuft for replay compatibility.
+function runnerGrassMesh(width,depth,biome){
+  const positions=[],colors=[],desert=biome==='desert',snow=biome==='snow';
+  const bottom=new THREE.Color(snow?0x8199bb:desert?0x865d26:0x104836);
+  const tip=new THREE.Color(snow?0xf0ffff:desert?0xffd978:0xa6eb63);
+  const random=landscapeRandom(Math.floor(width*1000));
+  function vertex(x,y,z,t){
+    positions.push(x,y,z);
+    colors.push(bottom.r+(tip.r-bottom.r)*t,bottom.g+(tip.g-bottom.g)*t,bottom.b+(tip.b-bottom.b)*t);
+  }
+  for(let i=0;i<(desert?10:18);i++){
+    const height=rand(2.5,4.2),radius=rand(.52,1.15),x=rand(-width/2,width/2),z=rand(-depth/2,depth/2);
+    const swayX=rand(-.5,.5),swayZ=rand(-.5,.5);
+    for(let j=0;j<11;j++){
+      const a=j*2.4,dx=Math.cos(a),dz=Math.sin(a),offset=random()*radius;
+      const bx=x+dx*offset,bz=z+dz*offset,h=height*(1-offset*.52)*(.67+random()*.35);
+      const mx=bx+dx*.22+swayX*.4,mz=bz+dz*.22+swayZ*.4;
+      const shade=.55+random()*.45;
+      vertex(bx-dz*.18,.11,bz+dx*.18,0);vertex(bx+dz*.18,.11,bz-dx*.18,0);vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);
+      vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);vertex(bx+dz*.18,.11,bz-dx*.18,0);vertex(mx+dz*.11,h*.58,mz-dx*.11,.33*shade);
+      vertex(mx-dz*.11,h*.58,mz+dx*.11,.33*shade);vertex(mx+dz*.11,h*.58,mz-dx*.11,.33*shade);vertex(bx+dx*.89+swayX,h,bz+dz*.89+swayZ,shade);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
 }
