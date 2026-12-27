@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Arcane Open</title>
+  <link rel="preload" href="/lobby/assets/game-heroes/arcane-open.webp" as="image">
+  <link rel="stylesheet" href="./arcane-online/course.css">
+</head>
+<body>
+  <main id="rooms" hidden>
+    <nav><a href="/lobby/lobby.html">‹ Game library</a><a href="./arcane-open.html">Play solo ›</a></nav>
+    <header><span class="kicker">The</span><h1>Arcane Open</h1><span class="kicker">Online matches</span></header>
+    <div class="folio">
+      <section class="setup">
+        <h2>Play a hole</h2>
+        <p>Two golfers take turns. Fewest strokes wins.</p>
+        <label for="name">Your display name</label>
+        <input id="name" maxlength="18" autocomplete="off" required>
+        <label for="course">Choose a hole to host</label>
+        <select id="course"></select>
+        <button id="create" class="gold" disabled>Create lobby</button>
+        <p class="note">Both players use the Dwarf and the same 15-card Classic deck, shuffle and wind. Human opponents only.</p>
+      </section>
+      <section class="directory">
+        <div class="row"><h2>Open lobbies</h2><span id="count">—</span></div>
+        <p id="notice" role="status"></p>
+        <div id="list"></div>
+        <form id="join" class="row">
+          <input id="code" aria-label="Lobby code" placeholder="Lobby code" maxlength="8" autocomplete="off" required>
+          <button type="submit" disabled>Join by code</button>
+        </form>
+      </section>
+    </div>
+  </main>
+  <section id="waiting" class="center" hidden>
+    <div class="paper">
+      <span class="kicker">Your lobby</span><h2 id="place"></h2>
+      <p id="waitText" role="status">Waiting for a second golfer…</p>
+      <strong id="roomCode"></strong><button id="copy" class="gold">Copy invite link</button>
+      <button id="cancel">Close lobby</button>
+    </div>
+  </section>
+  <div id="match" hidden>
+    <div id="bar">
+      <button id="leave">Leave</button>
+      <span id="a"></span><strong id="turn" role="status"></strong><span id="b"></span>
+      <button id="replay" disabled>Replay</button>
+    </div>
+    <iframe id="courseView" allow="fullscreen; gamepad" title="Arcane Open golf course"></iframe>
+    <div id="report" aria-live="polite"></div>
+    <div id="result" class="center" hidden>
+      <div class="paper">
+        <span class="kicker">Arcane Open</span><h2 id="outcome"></h2><p id="scores"></p>
+        <button class="gold" id="again">Back to lobbies</button>
+        <button id="last">Watch last shot</button>
+      </div>
+    </div>
+  </div>
+  <section id="loading" class="center">
+    <div class="crest">
+      <span class="kicker">The</span><h1>Arcane Open</h1>
+      <div class="flight" aria-hidden="true"><i></i><b></b></div>
+      <div id="status" role="status">Opening the clubhouse…</div>
+      <progress aria-label="Loading the course" id="progress" max="100"></progress>
+      <div id="recovery" hidden>
+        <button class="gold" id="retry">Try again</button>
+        <a href="./arcane-open/index.html">Open solo directly</a>
+        <a id="return" href="/lobby/lobby.html">Game library</a>
+      </div>
+    </div>
+  </section>
+  <dialog id="confirm">
+    <h2>Leave the match?</h2><p>This concedes the hole to your opponent.</p>
+    <form method="dialog" class="row"><button value="stay">Keep playing</button><button value="leave">Concede</button></form>
+  </dialog>
+  <script type="module" src="./arcane-online/launch.mjs"></script>
+</body>
+</html>

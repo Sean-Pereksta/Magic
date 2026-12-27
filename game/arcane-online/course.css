@@ -1,0 +1,83 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:light;--ink:#39220e;--sea:#103d39;--brass:#d29440;--paper:#ffedc0;--light:#fff3d3}
+body{margin:0;color:var(--light);font:16px/1.42 "Trebuchet MS",system-ui,sans-serif;background:#102b2a}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#0c25252b,#12222614 44%,#071d21a6),url(/lobby/assets/game-heroes/arcane-open.webp) 65% center/cover}
+a{color:inherit;font-weight:bold;text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,p{margin:0}
+h1,h2,button,#roomCode,#bar,.kicker{font-family:Georgia,serif}
+h1{font-size:clamp(2.4rem,7.5vw,5.6rem);font-weight:900;line-height:1;color:var(--light);letter-spacing:-.05em;text-shadow:0 3px #421f17,0 5px #241521,0 6px 16px #100c0a}
+h2{font-size:clamp(1.4rem,3vw,1.95rem);line-height:1.1}
+.kicker{display:block;font-weight:bold;letter-spacing:.16em;font-size:.84rem;text-transform:uppercase}
+header .kicker,.crest .kicker{text-shadow:0 2px 4px #13101d,0 1px 8px #13101d;font-size:1rem}
+header .kicker:first-child,.crest .kicker:first-child{letter-spacing:.03em;font-size:1.5rem;font-style:italic;text-transform:none}
+.kicker:before,.kicker:after{content:"";display:inline-block;width:38px;height:1px;margin:0 12px;vertical-align:middle;background:currentColor}
+button,input,select{font:inherit;font-weight:bold;border-radius:8px;padding:.66rem .9rem;min-height:44px;min-width:0}
+button,nav a{font:bold 1rem Georgia,serif;background:linear-gradient(#1d5450,#092d30);color:var(--light);border:2px solid #875426;box-shadow:inset 0 0 0 1px #ffdc88,0 2px 0 #462619;cursor:pointer}
+button.gold{background:linear-gradient(#fff0b8,#f3be61);color:#381c12;box-shadow:inset 0 0 0 1px #ffffc8,0 2px 0 #502d1b}
+button:disabled{opacity:.55;cursor:default}
+button:not(:disabled):hover{filter:brightness(1.14)}
+button:not(:disabled):active{transform:translateY(1px)}
+:focus-visible{outline:3px solid #249aca;outline-offset:3px}
+input,select{display:block;background:#fff6da;color:var(--ink);border:1px solid #a97b3b;width:100%}
+#rooms{max-width:1000px;margin:auto;padding:16px clamp(12px,3vw,32px) 40px}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav a{padding:10px 16px;border-radius:24px}
+header{text-align:center;margin:clamp(14px,4vh,50px) 0 clamp(18px,5vh,55px)}
+header .kicker:last-child{margin-top:12px}
+.folio,.paper,dialog{background:radial-gradient(ellipse at 52% 40%,#fff8dd,#fbe4b2 90%,#e3b061);color:var(--ink);border:5px double #8b5327;outline:3px solid #35201a;box-shadow:0 0 0 5px #dda851,0 14px 50px #091215bc,inset 0 0 24px #a7742533;border-radius:16px}
+.folio{display:grid;grid-template-columns:43% 57%;padding:8px}
+.folio section,.paper,dialog{padding:clamp(18px,3.2vw,32px)}
+.setup{border-right:1px solid #b47f3c88}
+.setup p,.paper p,dialog p{margin:.65rem 0}
+.setup button,.paper button{width:100%;margin-top:14px}
+.setup .note{margin:18px 0 0;color:#664422;font-size:.87rem}
+label{display:block;font-size:.88rem;font-weight:bold;margin:12px 0 4px}
+.directory{display:flex;flex-direction:column;min-width:0}
+#count{background:var(--sea);border-radius:22px;color:#fff3cb;font-weight:bold;padding:4px 13px}
+#list{max-height:274px;overflow:auto;flex:1;min-height:130px}
+#list .row{border-top:1px solid #bd945d;padding:14px 3px}
+#list strong,#list small{display:block;overflow-wrap:anywhere}
+#list small{color:#734310;margin-top:4px}
+#list .empty{margin:2em auto;max-width:260px;text-align:center;font:italic 1.13rem/1.5 Georgia,serif;color:#6f4824}
+#notice{margin:8px 0;color:var(--sea);min-height:1.4em}
+#notice.bad{color:#971804}
+#join{padding-top:16px;margin-top:14px;border-top:1px solid #be9358}
+#join button{flex-shrink:0}
+#code,#roomCode{letter-spacing:.1em;text-transform:uppercase}
+#roomCode{display:block;font-size:1.9rem;color:var(--sea)}
+.center{position:fixed;inset:0;display:grid;place-items:center;padding:22px;overflow:auto;text-align:center}
+.paper,dialog{width:min(100%,415px)}
+.paper .kicker{color:#8d4c21;margin-bottom:10px}
+dialog::backdrop,#result{background:#081c23ab}
+#result{position:absolute}
+#loading{place-items:end center;background:linear-gradient(transparent 25%,#051c1fab 68%,#061518f7),#102b2a url(/lobby/assets/game-heroes/arcane-open.webp) 65% center/cover;padding-bottom:clamp(24px,10vh,120px)}
+.crest{width:min(100%,660px);text-shadow:0 2px 3px #1c130b}
+.crest h1{font-size:clamp(2.5rem,9vw,5.4rem)}
+#status{font:bold clamp(17px,2.5vw,22px) Georgia,serif;line-height:1.35}
+.flight{position:relative;width:min(70%,330px);margin:20px auto 14px;height:38px;border-bottom:2px solid #ffdf8c}
+.flight i{position:absolute;bottom:2px;left:0;width:11px;height:11px;background:radial-gradient(circle at 30% 30%,white 32%,#f5db9d);box-shadow:0 0 12px #fff6b4;border-radius:50%;animation:drive 1.8s linear infinite}
+.flight b{position:absolute;bottom:0;right:6%;height:36px;width:2px;background:#ffeba6}
+.flight b::after{content:"";position:absolute;left:2px;border:8px solid transparent;border-left:21px solid #ff552f}
+@keyframes drive{0%,8%{left:0;bottom:1px}20%{left:20%;bottom:29px}30%{left:38%;bottom:36px}40%{left:54%;bottom:29px}52%{left:72%;bottom:1px}59%{left:79%;bottom:10px}65%{left:84%;bottom:1px}80%{left:92%;bottom:1px;opacity:1}88%,100%{left:92%;bottom:-4px;opacity:0}}
+progress{appearance:none;width:min(78%,370px);height:12px;border:2px solid #d6a253;border-radius:12px;margin:17px auto 0;overflow:hidden;background:#271426}
+progress::-webkit-progress-bar{background:#271426}
+progress::-webkit-progress-value{border-radius:12px;background:linear-gradient(90deg,#e5812e,#fff2a5)}
+progress::-moz-progress-bar{background:#ffda80}
+progress:indeterminate{animation:pulse 1.4s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.45}}
+#recovery>*{display:block;margin:12px auto}
+#match{position:fixed;inset:0;background:#091e22;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#match.solo{display:block}
+.solo #bar,.solo #report{display:none}
+#courseView{display:block;border:0;width:100%;height:100%;min-height:0}
+#bar{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:center;text-align:center;gap:8px;padding:5px 10px;background:linear-gradient(#153e3c,#0a242a);border-bottom:2px solid #a36931}
+#bar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#bar button{font-size:.9rem;min-height:36px;padding:6px 12px}
+#turn{color:#ffdf86}
+#report{text-align:center;padding:6px 14px;color:#ffebc1;background:#102d2f;min-height:2.25em;font-size:.91rem}
+@media(max-width:680px){.folio{display:block}.setup{border-right:none;border-bottom:1px solid #b47f3c88}#list{min-height:0}.directory{padding-bottom:20px}.setup .note{font-size:.82rem}nav a{font-size:.9rem}}
+@media(orientation:portrait){#match:not(.solo){width:100dvh;height:100vw;inset:0 auto auto 100vw;transform:rotate(90deg);transform-origin:0 0}}
+@media(max-height:520px),(max-width:520px){#bar{font-size:13px;padding:3px;gap:4px}#bar button{min-height:32px;font-size:13px;padding:5px 8px}#report{font-size:12px;padding:3px 8px;min-height:20px}.flight{margin-top:7px}.crest h1{font-size:2.5rem}}
+@media(prefers-reduced-motion:reduce){.flight i,progress:indeterminate{animation:none}}
