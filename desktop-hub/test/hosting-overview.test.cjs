@@ -22,7 +22,7 @@ function harness() {
     state.catalog.games=[{id:'cat',title:'Cat & Mouse'}];
     state.servers=[{id:'cat',running:true,status:'online',visibility:'code',name:'<room>',installed:true}];
     page='Server Manager';
-    ({hostHistory,roomReport,serverManager,fleetSummary,monitorServers,stopMonitor,invitation});
+    ({state,hostHistory,roomReport,serverManager,fleetSummary,monitorServers,stopMonitor,invitation});
   `,c);
   return {...api,slot,timers,resolve:v=>finish(v)};
 }
@@ -42,6 +42,19 @@ test('managed sessions show escaped server and player names, readiness and conne
   assert.match(html,/Reconnecting/);
   assert.doesNotMatch(html,/<Sample>|0 ms/);
   assert.match(ui.invitation(),/Continue as guest/);
+});
+test('Pixel Shooter explains the manual start and identifies the current lobby leader',()=>{
+  const ui=harness();
+  const id='pixelshooter';
+  ui.state.catalog.games=[{id,title:'Pixel Shooter'}];
+  ui.state.servers[0].id=id;
+  assert.match(ui.serverManager(),/vote for a map.*Start match.*2–8 players.*next player takes over/);
+  const report=reading(2);
+  report.metrics.players[0].rttMs=41;
+  const html=ui.roomReport(id,report);
+  assert.match(html,/Lobby leader · Connected/);
+  assert.match(html,/41 ms/);
+  assert.doesNotMatch(html,/Host · Connected/);
 });
 test('fleet totals do not silently count unavailable games as empty',()=>{
   const ui=harness();

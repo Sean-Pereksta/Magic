@@ -125,6 +125,23 @@ test('managed game diagnostics show tunnel and slot metrics for a non-racing gam
   assert.doesNotMatch(html, /Track load|Average player ping|Race phase/);
 });
 
+test('Pixel Shooter distinguishes open game connections from the tunnel health check', () => {
+  const ui = createUI();
+  const report = {status:'online', diagnosticsState:'live', metrics:{
+    phase:'waiting', playerCount:3, maxPlayers:8, tunnelRttMs:160,
+    players:[{name:'Local',connected:true,host:true,rttMs:1},
+      {name:'Guest',connected:true,rttMs:52}, {name:'Joining',connected:true}]
+  }};
+  const html = ui.serverDiagnosticContent(report, 'pixelshooter');
+  metric(html, 'Average player ping', '26.5 ms');
+  metric(html, 'Public tunnel latency', '160 ms');
+  assert.match(html, /title="Player ping">52 ms/);
+  assert.match(html, /Open local lobby/);
+  assert.doesNotMatch(html, /Track load|Race phase/);
+  report.metrics.players=[];
+  metric(ui.serverDiagnosticContent(report,'pixelshooter'), 'Average player ping', '—');
+});
+
 test('old or missing host packets show actionable states without fabricating occupancy', () => {
   const ui = createUI();
   const unavailable = ui.serverDiagnosticContent({status: 'online', diagnosticsState: 'unavailable', uptimeSeconds: 23});

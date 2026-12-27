@@ -1935,6 +1935,7 @@
       "emoji": "🎯",
       "imagePath": "/lobby/assets/game-tiles/pixelshooter.webp",
       "route": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/",
+      "singleRoute": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/?local=1",
       "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1",
       "category": "Action",
       "modes": [
@@ -1956,7 +1957,7 @@
         "2–8 online"
       ],
       "featured": false,
-      "description": "Take on bots, survive a zombie siege or join a free-for-all with up to eight players.",
+      "description": "Take on bots, survive a zombie siege or vote on one of three maps for a solo or team match online.",
       "tier": "playable",
       "actions": [
         {

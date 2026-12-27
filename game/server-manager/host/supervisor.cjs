@@ -87,6 +87,12 @@ function operatorRoster(adapter, lobby) {
         if (typeof seat[key] === 'boolean') row[key] = seat[key];
       }
       if (['websocket','poll','events'].includes(seat.transport)) row.transport = seat.transport;
+      // Only recent, measured round trips belong in the local player list.
+      if (Number.isFinite(seat.rttMs) && seat.rttMs >= 0 && seat.rttMs <= 60_000 &&
+          Number.isFinite(seat.latencyAgeMs) && seat.latencyAgeMs >= 0 && seat.latencyAgeMs < 30_000) {
+        row.rttMs = seat.rttMs;
+        row.latencyAgeMs = seat.latencyAgeMs;
+      }
       return row;
     });
     const result = { players };

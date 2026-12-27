@@ -425,7 +425,7 @@ function serverManager() {
       ${server.running?`<div id="metrics-${id}" class="room-report"><p>Reading host activity…</p></div>`:''}
       ${server.message ? `<p class="server-message" role="status">${esc(server.message)}</p>` : ''}${invitation}
       ${server.id==='stonefall' && ready ? '<p class="server-message">Open the local lobby to play. The first player to join picks the map and starts the match.</p>' : ''}
-      ${server.id==='pixelshooter' && ready ? '<p class="server-message">Open the local lobby to play. Invite 1–7 friends for a free-for-all.</p>' : ''}
+      ${server.id==='pixelshooter' && ready ? '<p class="server-message">Open the local lobby to join and vote for a map. The first player picks Free-for-all, Team Deathmatch or One Shot and selects <strong>Start match</strong> with 2–8 players. If the leader leaves, the next player takes over.</p>' : ''}
       <div class="host-actions">${setup}${diagnostics}</div></section>`;
   }).join('')+'</div>';
 }
@@ -463,13 +463,13 @@ function occupancyChart(rows) {
     <polyline points="${points}" stroke="currentColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
     </svg><small>Peak ${fmt(peak)} · last ${Math.round(span/1000)}s</small></div>`;
 }
-function playerList(metrics) {
+function playerList(metrics,id) {
   if (metrics.playerCount===0 && !metrics.players?.length) return '<p class="empty-roster">No players connected yet.</p>';
   if (!metrics.players?.length) return '<p class="empty-roster">This host hasn’t reported player names. Check for a newer hosting pack in Downloads.</p>';
   return `<ul class="host-roster">${metrics.players.map((p,i)=>{
     const initial = Array.from(p.name || '?').find(ch=>/[\p{L}\p{N}]/u.test(ch))?.toUpperCase() || '?';
     const line = [
-      p.host?'Host':'',
+      p.host?(id==='pixelshooter'?'Lobby leader':'Host'):'',
       p.connected===false?'Reconnecting':p.connected===true?'Connected':'',
       p.ready===true?'Ready':p.ready===false?'Not ready':'',
       transportLabels[p.transport]||'',
@@ -499,7 +499,7 @@ function roomReport(id,report) {
     ${seats}${occupancyChart(rows)}
     <div class="room-health">${[['PC',m.localStatus],['Tunnel',m.tunnelStatus],['Directory',m.directoryStatus]].map(([label,value])=>
       `<span data-value="${attr(value)}">${label} · ${esc(diagnosticLabel(value))}</span>`).join('')}</div></div>
-    <div class="room-members"><div class="section-title"><h3>Players</h3><small>${ready}</small></div>${playerList(m)}</div></div>`;
+    <div class="room-members"><div class="section-title"><h3>Players</h3><small>${ready}</small></div>${playerList(m,id)}</div></div>`;
 }
 function fleetSummary(active, total, reports = []) {
   const live=reports.filter(r=>r.diagnosticsState==='live' && r.metrics);
@@ -551,6 +551,7 @@ function diagnosticUptime(seconds) {
 }
 function serverDiagnosticContent(report = {}, id = 'acornrally') {
   const rally = id === 'acornrally';
+  const shooter = id === 'pixelshooter';
   const { status, message: detail, metrics } = report;
   const summary = `<p class="dialog-copy"><strong>${esc(serverStatusLabels[status] || 'Stopped')}</strong>${detail ? ` · ${esc(detail)}` : ''}</p>`;
   if (status === 'offline' || status === 'stopping') {
@@ -569,7 +570,7 @@ function serverDiagnosticContent(report = {}, id = 'acornrally') {
   const capacity = Number.isFinite(metrics?.maxPlayers) ? ` / ${fmt(metrics.maxPlayers)}` : '';
   const highlights = diagnosticRows([
     ['Players on server', playerCount + capacity],
-    ...(rally ? [['Average player ping', diagnosticValue(averagePing, ' ms')]] : []),
+    ...(rally || shooter ? [['Average player ping', diagnosticValue(averagePing, ' ms')]] : []),
     ['Public tunnel latency', diagnosticValue(metrics?.tunnelRttMs, ' ms')],
     ['Host uptime', diagnosticUptime(metrics?.uptimeSeconds ?? report.uptimeSeconds)],
   ], true);
@@ -600,8 +601,10 @@ function serverDiagnosticContent(report = {}, id = 'acornrally') {
       <td>${diagnosticValue(player.fps)}</td>
       <td>${esc(diagnosticLabel(player.loadState))}${Number.isFinite(player.loadMs) ? ` · ${diagnosticValue(player.loadMs, ' ms')}` : ''}</td>
     </tr>`).join('')}</tbody></table></div>` : `<p class="dialog-copy">${metrics.playerCount === 0 ? 'No players connected. Player ping appears after someone joins.' : 'Player connection details have not arrived yet.'}</p>`;
-  if(!rally && players.length) table = '<h3>Reported players</h3>'+playerList(metrics);
-  return summary + freshness + delayed + highlights + `<p class="dialog-copy diagnostic-help">${rally ? 'Player ping is the average of measured player connections. ' : ''}Public tunnel latency is the host’s round trip through its public URL. A dash means no measurement is available yet.</p>
+  if(!rally && players.length) table = '<h3>Reported players</h3>'+playerList(metrics,id);
+  const pingHelp = shooter ? 'Player ping measures each open game connection. Use Open local lobby on the host PC to skip the public tunnel. '
+    : rally ? 'Player ping is the average of measured player connections. ' : '';
+  return summary + freshness + delayed + highlights + `<p class="dialog-copy diagnostic-help">${pingHelp}Public tunnel latency is the host’s round trip through its public URL. A dash means no measurement is available yet.</p>
     ${diagnosticRows([
       ['Local host', diagnosticLabel(metrics.localStatus)],
       ['Public tunnel', diagnosticLabel(metrics.tunnelStatus)],

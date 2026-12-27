@@ -31,7 +31,7 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   const truthGames = {pixelshooter:'pixel-shooter',stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
     operationwhiskerfall: {route:'crossing.html'},
-    pixelshooter: {multiplayerRoute:'?online=1'},
+    pixelshooter: {singleRoute:'?local=1',multiplayerRoute:'?online=1'},
     stonefall: {multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}

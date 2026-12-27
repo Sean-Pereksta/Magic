@@ -12,7 +12,9 @@ const root = path.resolve(__dirname, '../content/packs/pixelshooter');
 
 test('Pixel Shooter credits Jay and offers solo, multiplayer and direct lobby access', () => {
   assert.equal(game.creator, 'Jay');
+  assert.match(game.description,/vote on one of three maps/);
   assert.equal(game.liveLobbyGame, game.id);
+  assert.equal(game.singleRoute, game.route+'?local=1');
   assert.equal(game.multiplayerRoute, game.route+'?online=1');
   assert.deepEqual(game.actions.map(a => a.type), ['single','online','live']);
   const local = 'http://127.0.0.1:31415/game/index.html';
@@ -31,7 +33,7 @@ test('the installed Pixel Shooter export serves WebAssembly and supports asset r
   assert.ok(pack.ok && Number(pack.headers.get('content-length')) > 0);
 });
 
-test('two players share a private Pixel Shooter match through the packaged gateway',
+test('the private Pixel Shooter lobby waits for its leader, applies votes and transfers leadership',
   {skip:!spec?.hosting, timeout:15000}, async t => {
   assert.ok(hasServerManagerPack(game.id, spec, root));
   const {start} = await import(pathToFileURL(path.join(root,'manager/adapter.mjs')).href);
@@ -62,6 +64,7 @@ test('two players share a private Pixel Shooter match through the packaged gatew
   assert.equal(response.status,200);
   assert.equal(response.url,origin+'/index.html?server=1&name=Jay');
   assert.equal((await fetch(origin+'/server/server.mjs',{headers})).status,404);
+  const seats = [];
   for (const name of ['Jay','Guest']) {
     const socket = new WebSocket(url,{headers});
     sockets.push(socket);
@@ -69,18 +72,45 @@ test('two players share a private Pixel Shooter match through the packaged gatew
     socket.send(JSON.stringify({type:'join',name}));
     const welcome = JSON.parse((await once(socket,'message'))[0]);
     assert.equal(welcome.type,'welcome');
+    assert.deepEqual(welcome.maps.map(map=>map.name), ['Pier 17','Cross Dock','Switchyard']);
+    seats.push(welcome.id);
   }
   const lobby = await (await fetch(origin+status)).json();
   assert.equal(lobby.game, game.id);
-  assert.equal(lobby.phase, 'playing');
+  assert.equal(lobby.phase, 'waiting');
   assert.equal(lobby.capacity,8);
   assert.equal(lobby.players,2);
   assert.ok(!JSON.stringify(lobby).includes('Jay'));
   assert.deepEqual(adapter.getRoster().map(p=>p.name), ['Jay','Guest']);
-  sockets[0].send(JSON.stringify({type:'input',x:0,z:-1,yaw:0,pitch:0,seq:9}));
-  const signal = AbortSignal.timeout(3000);
-  while (true) {
-    const state = JSON.parse((await once(sockets[1],'message',{signal}))[0]);
-    if (state.players.some(p => p.name==='Jay' && p.seq===9)) break;
+  assert.deepEqual(adapter.getRoster().map(p=>p.host),[true,false]);
+  async function until(socket, check) {
+    const signal=AbortSignal.timeout(3000);
+    while (true) {
+      const state=JSON.parse((await once(socket,'message',{signal}))[0]);
+      if (state.type==='state' && check(state)) return state;
+    }
   }
+  const [leader,guest]=sockets;
+  guest.send(JSON.stringify({type:'mode',mode:'oneshot'}));
+  guest.send(JSON.stringify({type:'start'}));
+  guest.send(JSON.stringify({type:'vote',map:'yard'}));
+  const waiting=await until(leader,s=>s.players.some(p=>p.id===seats[1] && p.vote==='yard'));
+  assert.equal(waiting.phase,'waiting');
+  assert.equal(waiting.mode,'ffa');
+  assert.equal(waiting.leaderId,seats[0]);
+  assert.equal(waiting.map,'yard');
+  leader.send(JSON.stringify({type:'mode',mode:'tdm'}));
+  const teams=await until(guest,s=>s.mode==='tdm');
+  assert.deepEqual(teams.players.map(p=>p.team).sort(),['blue','red']);
+  leader.send(JSON.stringify({type:'start'}));
+  const match=await until(guest,s=>s.phase==='playing');
+  assert.equal(match.mode,'tdm');
+  assert.equal(match.map,'yard');
+  leader.send(JSON.stringify({type:'input',x:0,z:-1,yaw:0,pitch:0,seq:9}));
+  await until(guest,s=>s.players.some(p=>p.name==='Jay' && p.seq===9));
+  leader.close();
+  const next=await until(guest,s=>s.players.length===1);
+  assert.equal(next.phase,'waiting');
+  assert.equal(next.leaderId,seats[1]);
+  assert.equal(adapter.getRoster()[0].host,true);
 });

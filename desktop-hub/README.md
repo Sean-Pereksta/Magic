@@ -54,7 +54,11 @@ For **Stonefall**, select **Open local lobby**, enter your fighter name, and cho
 
 The Stonefall pack runs the Truth match engine behind Magic’s gateway on port 8799. Firebase stores only the directory listing. Build with the matching Truth revision and run `node --test test/stonefall.test.cjs` from `desktop-hub` to exercise the packed server and clients.
 
-For **Pixel Shooter by Jay**, install the game pack and select **Hosting → Pixel Shooter**. Start a public or four-digit lobby and select **Open local lobby** to play. Share the link or code with friends. The free-for-all starts with two players and admits up to eight. Players can also find a game through **Live Lobbies** or use the game's online menu. **Play Offline** runs the bundled Godot browser export on loopback.
+For **Pixel Shooter by Jay**, install the game pack and select **Hosting → Pixel Shooter**. Start a public or four-digit lobby, then select **Open local lobby** to join. Share the link or code with friends. Guests can also use **Live Lobbies** or **Servers & codes**. **Play Offline** runs the bundled Godot browser export on loopback.
+
+The waiting room shows the roster and vote counts for **Pier 17**, **Cross Dock** and **Switchyard**. The first player to join leads the lobby and chooses **Free-for-all**, **Team Deathmatch** or **One Shot**. With 2–8 players, the leader selects **Start match** to play on the winning map. A tie favors the leader's vote if it is among the tied maps. Choose **Leave lobby** to give up your seat. If the leader leaves, the next player in line takes over. To close the lobby for everyone, use **Stop server** in Hosting.
+
+Server Manager shows each player's WebSocket ping next to their name. The separate public tunnel measurement checks the host's public URL. A local player who uses **Open local lobby** connects straight to the server on that PC.
 
 Pixel Shooter uses port 8800 for the gateway. The host runs the match on loopback and sends game updates through the gateway's `/ws` route. The browser export, match engine and adapter come from `Truth/games/pixel-shooter`. After building the catalog and packs, run `node --test test/pixelshooter.test.cjs` to verify the installed files, offline streaming, private code and two clients on a local gateway.
 

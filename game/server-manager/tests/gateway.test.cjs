@@ -185,6 +185,7 @@ async function verifyManagedHost(t, gameId, publicPort) {
       assert.equal(opts.name,config.name);
       return {origin:'http://127.0.0.1:4567',getStatus:()=>({phase:'waiting',players:1,capacity:4}),
         getRoster:()=>[{name:'  A\u0001lex  ',host:true,ready:true,connected:true,transport:'websocket',
+          rttMs:51.5,latencyAgeMs:gameId==='pixelshooter'?1700:30000,
           invite:'private-link',token:'secret',id:'private-id',identity:{email:'invalid'}}],
         joinPath:()=>'/play',close:async()=>{closed++;}};
     }},
@@ -203,6 +204,8 @@ async function verifyManagedHost(t, gameId, publicPort) {
       return {async reserve(record) {
         assert.ok(!JSON.stringify(record).includes('Alex'));
         assert.equal(record.roster, undefined);
+        assert.equal(record.rttMs, undefined);
+        assert.equal(record.latencyAgeMs, undefined);
         assert.equal(record.players,1); assert.equal(record.joinable,true); assert.equal(record.game,config.gameId);
         assert.equal(opts.listingExtras(record).hostId.stringValue,record.hostId); return leased;
       }, async release(value) { assert.equal(value, leased); removed++; }};
@@ -221,7 +224,8 @@ async function verifyManagedHost(t, gameId, publicPort) {
   assert.equal(samples[0].playerCount, 1);
   assert.equal(samples[0].joinable, true);
   assert.deepEqual(samples[0].players, [
-    {name:'Alex',host:true,ready:true,connected:true,transport:'websocket'}
+    {name:'Alex',host:true,ready:true,connected:true,transport:'websocket',
+      ...(gameId==='pixelshooter'?{rttMs:51.5,latencyAgeMs:1700}:{})}
   ]);
   assert.equal(samples[0].connectedPlayers, 1);
   assert.equal(samples[0].expectedPlayers, 1);
