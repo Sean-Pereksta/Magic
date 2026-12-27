@@ -74,7 +74,7 @@ const root = path.resolve(__dirname, '../..');
     await page.waitForSelector('.deep-panel svg');
     assert.match(await page.locator('.deep-panel').innerText(), /tuned shells/);
     await page.click('[data-action="deep-pairs"]');
-    await page.selectOption('#sidekick-nacreon', 'vitreus');
+    await page.click('[data-action="pair-select"][data-field="rider"][data-id="vitreus"]');
     await page.click('[data-action="deep-attach"]');
     await page.click('[data-action="map-step"][data-id="E"]');
     const invitation = page.locator(
@@ -83,7 +83,7 @@ const root = path.resolve(__dirname, '../..');
     await invitation.first().click();
     await page.click('[data-action="ready"]');
     await page.click('[data-action="move"][data-id="KingTide"]');
-    await page.selectOption('#rider-move', 'GlassSun');
+    await page.click('[data-action="pair-move"][data-id="GlassSun"]');
     await page.click('[data-action="deep-turn"]');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);

@@ -1,6 +1,8 @@
 // Transient presentation data, kept outside encrypted saves and the combat RNG.
 // One round of small snapshots is enough for playback, even after a knockout.
+import {rider} from './deep-journal.mjs';
 const history=new WeakMap();
+const limits=new WeakMap();
 function copyUnit(p){
   if(!p)return null;
   return {id:p.id,species:p.species,stage:p.stage||0,level:p.level||1,types:[...(p.types||[])],
@@ -8,10 +10,18 @@ function copyUnit(p){
     shield:p.shield||0,charging:p.charging?.id||null,guard:!!p.guard};
 }
 function pair(s){
-  return [copyUnit(s.run.monkey),copyUnit(s.run.battle?.enemy)];
+  const gauges=limits.get(s);
+  return [s.run.monkey,s.run.battle?.enemy].map((p,i)=>{
+    if(!p)return null;
+    const partner=i===0&&rider(s,p);
+    return {...copyUnit(p),...gauges?.get(p.id),...(partner?{rider:copyUnit(partner)}:{})};
+  });
 }
-export function startRoundTrace(s){
+export function startRoundTrace(s,metrics=[]){
   const b=s.run.battle;
+  // Pooling and turn equipment are still active here. Capture both values
+  // before a knockout, reward or switch changes the post-round roster.
+  limits.set(s,new Map(metrics));
   history.set(s,{id:b.id,round:b.round,before:pair(s),actions:[]});
 }
 export function lastRound(s){return history.get(s)||null;}
@@ -47,5 +57,6 @@ export function recordSwitch(s,side,apply){
 export function finishRoundTrace(s){
   const trace=history.get(s);
   if(trace){trace.done=true;trace.after=pair(s);}
+  limits.delete(s);
   return trace;
 }

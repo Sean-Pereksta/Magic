@@ -72,7 +72,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
   {
    const c=await client(browser,'challenges'),p=c.page,id=c.fixture.id;
    await p.locator('[data-action="lands"]').first().click();await p.locator('.land-atlas [data-id="emerald-jungle"]').click();
-   const row=p.locator('.region-challenge[data-challenge-id="'+id+'"]');await row.waitFor();const claim=row.locator('[data-action="challenge-claim"]');assert.equal(await claim.isDisabled(),true);
+   const row=p.locator('.region-challenge[data-challenge-id="'+id+'"]');await row.waitFor();const claim=row.locator('[data-action="challenge-claim"]');assert.equal(await claim.count(),0,'Claim only appears when this goal is complete.');
    await row.locator('[data-action="challenge-track"]').click();await p.locator('.dialog-close').click();await p.locator('.tracked-region-challenge[data-challenge-id="'+id+'"]').waitFor();
    const before=await p.evaluate(()=>({fruit:__balanceDebug.state.run.fruit,items:structuredClone(__balanceDebug.state.run.items)}));
    await p.locator('[data-action="map-step"][data-id="N"]').click();

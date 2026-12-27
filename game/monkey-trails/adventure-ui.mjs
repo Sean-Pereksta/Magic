@@ -1,3 +1,4 @@
+import {illustrate} from './vignettes.mjs';
 import {adventureArt,decorationArt} from './adventure-art.mjs';
 import {routeView} from './trail-routes.mjs';
 import {worldForecast,currentWorldEvent,worldGuardianView} from './world-events.mjs';
@@ -9,7 +10,7 @@ import {SPECIES} from './data.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Math.floor(Math.max(0,Number(value)||0)).toLocaleString();
 const feet=value=>number(Math.ceil(Math.max(0,value)/.3048));
-const art=(key,options={})=>adventureArt(key,options);
+const art=(key,options={})=>illustrate(key,adventureArt(key,options));
 const button=(action,label,{id,disabled=false,primary=false,extra=''}={})=>`<button type="button" ${primary?'class="primary"':''} data-action="${action}" ${id!==undefined?`data-id="${esc(id)}"`:''} ${disabled?'disabled':''} ${extra}>${label}</button>`;
 const date=(timestamp,options={})=>new Intl.DateTimeFormat(undefined,options).format(new Date(timestamp));
 const day=timestamp=>date(timestamp,{weekday:'short',month:'short',day:'numeric'});
@@ -28,7 +29,25 @@ export function renderRouteChoices(s,{now=Date.now()}={}){
  const view=routeView(s),event=currentWorldEvent(now);
  if(view.selected)return `<section class="adv-route-current" aria-label="Selected trail"><div class="adv-route-current-art">${art(view.selected.art)}</div><div><span class="adv-kicker">YOUR CHOSEN TRAIL</span><h3>${esc(view.selected.name)}</h3><p>${esc(view.selected.benefit)}</p><small>${feet(view.remainingMeters)} ft to the next camp · choice saved</small>${event?`<button type="button" class="adv-link" data-action="adventure-forecast">${esc(event.name)} is active →</button>`:''}</div><details class="adv-route-details"><summary>Trail details</summary><p>${esc(view.selected.description)}</p><p><b>Consider:</b> ${esc(view.selected.risk)}</p><p>Choose again at your next camp. All walking remains on the safe route you choose in the real world.</p></details></section>`;
  if(!view.canChoose)return '';
- return `<section class="adv-routes" aria-labelledby="adv-route-title"><div class="adv-section-heading"><div><span class="adv-kicker">A LITTLE CHOICE. A NEW ADVENTURE.</span><h3 id="adv-route-title">Which trail calls to you?</h3></div></div><p class="adv-intro">Choose a destination for this stretch, until your next camp. Your feet still lead the way.</p>${event?`<button type="button" class="adv-route-event" data-action="adventure-forecast">${eventConnection(event)}<span>View forecast →</span></button>`:''}<div class="adv-route-grid">${view.options.map(row=>`<article class="adv-route-card"><div class="adv-route-art">${art(row.art)}</div><div class="adv-route-copy"><h4>${esc(row.name)}</h4><p>${esc(row.description)}</p><p class="adv-benefit"><b>Find:</b> ${esc(row.benefit)}</p><p class="adv-risk"><b>Consider:</b> ${esc(row.risk)}</p>${button('adventure-route',`Take ${esc(row.name)} →`,{id:row.id,primary:true})}</div></article>`).join('')}</div><p class="adv-footnote">The choice is saved for this expedition stretch. These are illustrated destinations, not real-world navigation.</p></section>`;
+ const perks={'berry-grove':'+1 fruit per fruit find','ancient-ruins':'Extra charm materials','misty-canopy':'Higher rare encounter odds'};
+ return `<section class="adv-routes pt-routes" aria-labelledby="adv-route-title">
+  <div class="adv-section-heading"><div><span class="adv-kicker">ONE BONUS · YOUR CHOICE</span><h3 id="adv-route-title">Choose a trail bonus</h3></div></div>
+  <p class="adv-intro">Walk any safe route to earn it.</p>
+  <div class="adv-route-grid">${view.options.map(row=>`<article class="adv-route-card">
+   <button type="button" data-action="adventure-route" data-id="${esc(row.id)}" class="pt-route-option" aria-label="Take ${esc(row.name)}. ${esc(row.benefit)} ${esc(row.risk)}">
+    <span class="adv-route-art">${art(row.art)}</span>
+    <span class="pt-perk"><strong>${esc(row.name)}</strong><small>${esc(perks[row.id]||row.benefit)}</small></span>
+    <b aria-hidden="true">›</b>
+   </button></article>`).join('')}
+  </div>
+  <details class="pt-route-about"><summary>Compare rewards and risks</summary>
+   ${view.options.map(row=>`<article><h4>${esc(row.name)}</h4>
+    <p>${esc(row.description)}</p><p class="adv-benefit"><b>Find:</b> ${esc(row.benefit)}</p>
+    <p class="adv-risk"><b>Consider:</b> ${esc(row.risk)}</p></article>`).join('')}
+   <p class="adv-footnote">Your choice is saved until your next camp. You can walk in any safe direction.</p>
+  </details>
+  ${event?`<button type="button" class="adv-route-event" data-action="adventure-forecast">${eventConnection(event)}<span>View forecast →</span></button>`:''}
+ </section>`;
 }
 export function renderWorldBanner(s,{now=Date.now()}={}){
  const forecast=worldForecast(now),event=forecast.current||forecast.events[0];

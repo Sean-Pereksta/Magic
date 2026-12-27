@@ -122,11 +122,14 @@ export function startRoots(s){
   s.run.fruit+=Math.floor(fruit);
   d.orchardCarry=fruit%1;
 }
+export function workshopYieldPreview(s){
+  return s.run?.roots?Math.floor(rootEffects(s).materials+(s.meta?.trailLedger?.materialCarry||0)+1e-9):0;
+}
 export function workshopYield(s){
   if(!s.run.roots)return 0;
   s.run.roots.visits++;
   const d=ledger(s),value=rootEffects(s).materials+(d.materialCarry||0);
-  const whole=Math.floor(value+1e-9);
+  const whole=workshopYieldPreview(s);
   d.materialCarry=Math.max(0,value-whole);
   return whole;
 }

@@ -73,12 +73,18 @@ async function form(page,kind,values){
  const locator=page.locator(`[data-social-form="${kind}"]`);await locator.waitFor({state:'attached'});
  // Fill the real form in one browser task so concurrent snapshot paints cannot
  // detach a select between individual Playwright actions.
- await locator.evaluate((f,values)=>{
+ await page.evaluate(({kind,values})=>{
+  // A snapshot may have replaced the element between resolving the locator
+  // and executing evaluate(). requestSubmit() ignores disconnected forms.
+  const f=document.querySelector(`[data-social-form="${kind}"]`);
+  if(!f?.isConnected)throw Error('Missing live form '+kind);
   let parent=f.parentElement;while(parent){if(parent.tagName==='DETAILS')parent.open=true;parent=parent.parentElement;}
   for(const [key,value]of Object.entries(values)){const field=f.elements.namedItem(key);if(!field)throw Error('Missing social form field '+key);field.value=String(value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));}
   if(!f.checkValidity())throw Error('Invalid social form: '+[...f.elements].filter(el=>el.validity&&!el.validity.valid).map(el=>`${el.name}: ${el.validationMessage}`).join('; '));
+  const submitted=new FormData(f);
+  for(const [key,value] of Object.entries(values))if(submitted.get(key)!==String(value))throw Error('Missing value for '+key+' on '+kind);
   f.requestSubmit();
- },values);
+ },{kind,values});
  await page.waitForFunction(()=>!window.__socialDebug.social.actionTask);
  assert.equal(await page.locator('.social-error:visible').count(),0,await page.locator('.social-error').allTextContents());
 }
@@ -196,9 +202,25 @@ async function hostedCrewLayout(page){
   await bob.page.evaluate(()=>__socialDebug.social.stop());
   await a.waitForTimeout(150);await a.locator('#view [data-social-action="start-raid"]').click();await a.locator('#dialog-content [data-social-action="start-raid"][data-lead-confirmed="true"]').click();
   await a.locator('[data-social-action="raid-move"]').first().waitFor();
+  const checkRaidCards=async()=>{
+   const result=await a.evaluate(()=>{
+    const arena=document.querySelector('.social-raid-arena'),move=document.querySelector('.battle-ability-card [data-social-action="raid-move"]');
+    return {gap:move.getBoundingClientRect().top-arena.getBoundingClientRect().bottom,
+      count:document.querySelectorAll('.social-controls .move.social-move').length,overflow:document.documentElement.scrollWidth-innerWidth,
+      icon:getComputedStyle(move,'::before').backgroundImage.includes('icons.webp')};
+   });
+   assert.ok(result.gap>=0&&result.gap<13,'Boss attacks should directly follow the arena');
+   assert.ok(result.count>0&&result.icon&&result.overflow<=1,'Illustrated raid controls must fit the screen');
+  };
+  await checkRaidCards();
+  await a.locator('[data-social-action="ability-guide"][data-id="strike"]').click();
+  await a.locator('#dialog-content .battle-ability-guide').waitFor();
+  assert.equal(await a.evaluate(()=>__socialDebug.social.model.raid.turns),0,'Opening details does not cost an action');
+  await a.locator('#inspect-dialog .dialog-close').click();
   for(let turn=0;turn<10;turn++){
    await a.locator('[data-social-action="raid-move"][data-id="strike"]').click();
    await a.waitForFunction(expected=>__socialDebug.social.model.raid?.turns===expected,turn+1);
+   if(turn===0)await checkRaidCards();
   }
   await a.locator('[data-social-action="submit-raid"]').click();await a.waitForFunction(()=>__socialDebug.social.model.raid?.submitted===true);
   assert.equal(docs.get(`tribes/${code}`).boss.level,2);assert.ok(rows(`receipts/${bob.uid}/entries`,[['type','==','raid']]).length===1);

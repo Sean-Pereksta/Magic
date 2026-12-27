@@ -26,6 +26,13 @@ export function texture(species, action='ready'){
   return {key,width:table[0],height:table[1],box};
 }
 
+export const formTextures=['ready','awaken','elder','ascend'];
+export function formTexture(species,stage=0,action='ready'){
+  const form=formTextures[stage]||'ready';
+  const variant=action==='ready'?form:form==='ready'?action:form+'-'+action;
+  return texture(species,variant)||texture(species,action);
+}
+
 function picture(t, kind){
   const [x,y,w,h]=t.box;
   const scale=Math.min(232/w,222/h);
@@ -49,19 +56,33 @@ function attach(svg){
   if (svg.dataset.paintRequested) return;
   const {species,state='idle',stage='0'}=svg.dataset;
   const root=svg.querySelector('.rig');
-  let resting=texture(species,['ready','awaken','elder','ascend'][stage])||texture(species);
+  const resting=formTexture(species,stage);
   if(!root||!resting)return;
   svg.dataset.paintRequested='true';
   const poses = [['ready',resting]];
   const add = (name,key=name)=>{
-    const t=texture(species,key);
+    const t=formTexture(species,stage,key);
     if(t)poses.push([name,t]);
   };
   const facing=svg.closest('.land-traveler')?.dataset.facing || '';
-  if(svg.closest('.pt-battler')){
+  const passenger=svg.closest('.pt-passenger');
+  if(passenger){
+    if(facing==='north')add('away');
+    else if(facing==='south')add('front');
+    else add('ride');
+    if(svg.closest('.pt-battler,.pt-pair-stage[data-mode="battle"]')){add('strike');add('cast');add('react');}
+  }else if(svg.closest('.pt-pair-stage')){
+    const mode=svg.closest('.pt-pair-stage').dataset.mode;
+    if(mode==='walk')add('stride');
+    if(mode==='battle'){add('strike');add('cast');}
+  }else if(svg.closest('.pt-model')){
+    for(const name of ['strike','cast','react','stride','travel','away','front','approach'])add(name);
+  }else if(svg.closest('.pt-battler')){
     add('strike');add('cast');add('react');
   } else if(facing||state==='walk'){
-    add('stride');add('travel');add('away');
+    if(facing==='north'){add('away');add('travel');}
+    else if(facing==='south'){add('front');add('approach');}
+    else add('stride');
   } else if(['attack','cast','signature'].includes(state)){
     add('strike');add('cast');
   } else if(['hit','knockout'].includes(state))add('react');
@@ -73,16 +94,24 @@ function attach(svg){
   body.style.setProperty('--pt-tint',tint);
   body.style.setProperty('--pt-second',second);
   body.setAttribute('aria-hidden','true');
-  let ready=poses.map(([k,t])=>warm(t.key));
-  Promise.all(ready).then(ok=>{
-    if(!ok[0]||!svg.isConnected)return;
-    const active=poses.filter((_,i)=>ok[i]);
-    body.innerHTML=active.map(([name,t])=>picture(t,name)).join('');
+  // Show the standing pose as soon as its own sheet arrives. On a slow
+  // trail connection no other pose or neighboring sprite blocks this one.
+  const frames=poses.slice(1).map(([name,t])=>({name,t,ok:warm(t.key)}));
+  warm(resting.key).then(valid=>{
+    if(!valid||!svg.isConnected)return;
+    const active=['ready'];
+    body.innerHTML=picture(resting,'ready');
     root.append(body);
     svg.dataset.painted=resting.key;
     svg.dataset.facing=facing;
-    svg.dataset.poses=active.map(a=>a[0]).join(' ');
+    svg.dataset.poses='ready';
     if(stage!=='0')svg.style.setProperty('--pt-aura',tint);
+    for(const {name,t,ok} of frames)ok.then(loaded=>{
+      if(!loaded||!body.isConnected)return;
+      body.insertAdjacentHTML('beforeend',picture(t,name));
+      active.push(name);
+      svg.dataset.poses=active.join(' ');
+    });
   });
 }
 

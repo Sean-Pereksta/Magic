@@ -1,0 +1,148 @@
+/* A duo uses its parent's original square, so a rider can never move the
+   destination, map anchor, party slot, or health bars. */
+.pt-duo{position:relative;display:block;width:100%;height:100%;isolation:isolate;pointer-events:none}
+.pt-carrier,.pt-seat,.pt-passenger{position:absolute;display:block}
+.pt-carrier{left:16%;top:18%;width:84%;height:82%;z-index:1}
+.pt-seat{left:0;top:3%;width:48%;height:49%;z-index:2;transform-origin:68% 85%}
+.pt-duo[data-ride-host=nacreon] .pt-seat{left:-1%;top:2%}
+.pt-duo[data-ride-host=orrakai] .pt-seat{left:0;top:2.5%}
+.pt-duo .pt-perch{position:absolute;top:76%;left:31%;display:block;width:76%;height:34%;max-width:none;overflow:visible;filter:drop-shadow(0 1px 1px #35291080)}
+.pt-passenger{inset:0}
+:is(#view,#dialog-content) .pt-duo :is(.pt-carrier,.pt-passenger)>svg.monkey-art{
+ position:absolute;display:block;inset:0;width:100%;height:100%;min-height:0;max-height:none;max-width:none;overflow:visible;animation:none;transform:none;margin:0;padding:0
+}
+:is(#view,#dialog-content) .pt-duo .monkey-art .pt-cels{filter:url("#pt-soft-rim") drop-shadow(0 3px 2px #401e0877)}
+:is(#view,#dialog-content) .pt-duo .pt-passenger .monkey-art .pt-cels{filter:drop-shadow(0 -3px 0 #fff2cc) drop-shadow(-3px 1px 0 #ffefbe) drop-shadow(3px 0 0 #ffeca0) drop-shadow(0 4px 2px #2a1613)}
+:is(#view,#dialog-content) .pt-passenger [data-poses~="ride"] .pt-ready{display:none}
+:is(#view,#dialog-content) .pt-passenger [data-poses~="ride"] .pt-ride{display:block}
+:is(#view,#dialog-content) .pt-card .pt-duo{position:absolute;inset:3% 2% 21%;width:96%;height:76%}
+#view .pt-field .land-traveler[data-facing=west] .pt-duo{scale:-1 1}
+#view .pt-field .land-traveler[data-facing=west] .pt-duo .monkey-art{transform:none}
+#view .pt-field .land-traveler:has(.pt-duo):not(.pt-ground .land-traveler){width:27%}
+#view .pt-field .land-traveler:is([data-facing=north],[data-facing=south]) .pt-carrier{left:21%;top:20%;width:79%;height:80%}
+#view .pt-field .land-traveler:is([data-facing=north],[data-facing=south]) .pt-seat{left:3%;top:1%;width:46%;height:48%}
+#view .pt-field .land-traveler[data-pose=walk] .pt-duo .pt-passenger .rig{animation:none}
+#view .pt-field .land-traveler[data-pose=walk] .pt-duo .pt-seat,.pt-pair-stage[data-mode=walk] .pt-seat{animation:pt-saddle .44s ease-in-out infinite}
+#view .pt-battler>.pt-duo{position:absolute;inset:0;width:100%;height:100%}
+#view .pt-battler .pt-duo .monkey-art .rig,.pt-pair-stage[data-mode=idle] .pt-carrier .monkey-art .rig{
+ animation:pt-stance 2.6s cubic-bezier(.55,.08,.55,.92) infinite alternate;transform-origin:center bottom;transform-box:fill-box
+}
+#view .pt-battler .pt-duo .pt-passenger .rig{animation-delay:-1.4s}
+#view .battlefield .pt-rider-label{font:700 11px/1.15 var(--pt-body);color:#ffe59d;text-shadow:0 1px 2px #022f25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view .battlefield .pt-rider-label[hidden]{display:none}
+/* Keep the other actor seated during a carrier's move. A sidekick springs
+   separately from the saddle, then returns before the next action. */
+#view :is(.battlefield,.social-battlefield) :is(.fighter,.social-fighter)[data-cue]:not([data-rider-cue]) .pt-passenger .pt-cels :is(.pt-cast,.pt-strike,.pt-react){display:none}
+#view .battlefield .fighter[data-rider-cue] .pt-carrier .pt-cels .pt-cel{display:none}
+#view .battlefield .fighter[data-rider-cue] .pt-carrier .pt-cels .pt-ready{display:block}
+#view .battlefield .fighter[data-rider-cue] .pt-battler{animation:none}
+#view .battlefield .fighter[data-rider-cue] .pt-battler .pt-passenger{animation:pt-rider-leap .465s ease-out both;transform-origin:center 85%}
+#view .battlefield .fighter[data-rider-cue=cast] .pt-battler .pt-passenger{animation-duration:.60s}
+#view .battlefield .fighter[data-rider-cue=strike] .pt-passenger [data-poses~="strike"] .pt-ride,
+#view .battlefield .fighter[data-rider-cue=cast] .pt-passenger [data-poses~="cast"] .pt-ride,
+#view .battlefield .fighter[data-rider-cue=guard] .pt-passenger [data-poses~="react"] .pt-ride,
+#view :is(.battlefield,.social-battlefield) [data-contact] .pt-passenger [data-poses~="react"] .pt-ride{display:none}
+#view .battlefield .fighter[data-rider-cue] .pt-comet{top:29%}
+#view .pt-team .pt-pair-open{display:flex;gap:8px;align-items:center;width:100%;min-height:45px;border-radius:14px;margin:9px 0 4px;padding:5px 11px;background:linear-gradient(125deg,#164e41,#154036)!important;border:1px solid #cda85a!important;box-shadow:inset 0 1px #ffeba63d,0 3px #0c2b22;color:#fff3cd!important}
+#view .pt-team .pt-pair-open .pt-icon{width:29px;height:29px;margin:0}
+#view .pt-team .pt-pair-open b{font:800 16px/1 var(--pt-display)}
+#view .pt-team .pt-pair-open span{margin-left:auto;font:700 12px/1.17 var(--pt-body);color:#ffde80}
+@keyframes pt-rider-leap{0%,100%{transform:none}20%{transform:translate(-6%,-8%)}50%,67%{transform:translate(98%,8%) scale(1.4)}}
+@keyframes pt-saddle{0%,100%{transform:translateY(2%)}24%,76%{transform:translateY(-5%)}52%{transform:translateY(0)}}
+
+#inspect-dialog.pt-pair-dialog{width:min(96vw,500px);max-height:94dvh;padding:15px 13px 13px;scrollbar-color:#83a976 transparent;scrollbar-width:thin}
+#inspect-dialog.pt-pair-dialog .dialog-close{position:absolute;right:10px;top:9px}
+#inspect-dialog.pt-pair-dialog :is(button,select,input){touch-action:manipulation}
+#inspect-dialog.pt-pair-dialog :is(button,input,select):focus-visible{outline:3px solid #9fead7;outline-offset:1px}
+.pt-pair-heading{display:flex;align-items:center;justify-content:space-between;margin-right:38px;margin-bottom:5px;gap:6px}
+#inspect-dialog .pt-pair-heading h2{margin:0}
+#inspect-dialog .pt-pair-heading button,#inspect-dialog .pt-pair-heading small{border:none!important;background:none!important;box-shadow:none;display:inline-block;color:#ffdc85!important;width:auto;min-height:35px;font:800 13px/1.2 var(--pt-body);padding:3px;margin:0}
+.pt-pair-hosts,.pt-pair-poses,.pt-pair-forms,.pt-rider-grid,.pt-pair-filters,.pt-pair-abilities,.pt-pair-save>div{display:grid;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.pt-pair-forms,.pt-pair-save>div{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+.pt-pair-hosts{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+#inspect-dialog .pt-pair-hosts button{display:flex;align-items:center;justify-content:center;gap:3px;padding:2px 4px;min-height:46px}
+#inspect-dialog .pt-pair-hosts button .monkey-art{display:block;flex:none;width:32px;height:38px;overflow:visible;margin:0}
+#inspect-dialog .pt-pair-hosts button span{font-size:clamp(11px,2.9vw,13px);letter-spacing:-.3px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#inspect-dialog.pt-pair-dialog .pt-book button[aria-pressed=true]{border-color:#ffda70!important;background:linear-gradient(#fff0a7,#ecc35c)!important;color:#422809!important;box-shadow:inset 0 2px #fff8b9bd,0 2px #8b581f;font-weight:900;text-shadow:none!important}
+.pt-pair-overlook{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:7px;align-items:stretch;margin-top:8px;background:#082d2c;border:1px solid #d8ad5c;border-radius:19px;isolation:isolate;overflow:hidden;position:relative}
+.pt-pair-stage{position:relative;min-height:153px;isolation:isolate;align-self:stretch;display:grid;place-items:center}
+.pt-pair-stage:before,.pt-pair-stage:after{position:absolute;inset:0 -19% 0 0;content:"";z-index:-1;pointer-events:none}
+.pt-pair-stage:before{background-image:url(./paint/arena03.webp);background-size:200% 200%;background-position:0 100%;mask-image:linear-gradient(90deg,black 60%,transparent 100%)}
+.pt-pair-stage[data-home=nacreon]:before{background-position:100% 0}
+.pt-pair-stage[data-home=orrakai]:before{background-position:100% 100%}
+.pt-pair-stage:after{background:radial-gradient(ellipse at 43% 50%,#fffbd5c2 10%,#fff1b680 35%,transparent 67%)}
+.pt-pair-companions{display:block;position:relative;isolation:isolate;aspect-ratio:1;width:min(95%,177px);margin:3px 0}
+.pt-pair-companions:after{content:"";height:13%;inset:auto 7% 0 15%;background:radial-gradient(ellipse,#301704bf 7%,transparent 69%);position:absolute;z-index:-1}
+.pt-pair-stage[data-mode=walk] .pt-carrier [data-poses~="stride"] .pt-stride{display:block;animation:pt-cel2 .44s steps(1) infinite}
+.pt-pair-stage[data-mode=walk] .pt-carrier [data-poses~="stride"] .pt-ready{animation:pt-cel1 .44s steps(1) infinite}
+.pt-pair-stage[data-mode=walk] .pt-carrier .rig{animation:pt-footfalls .41s ease-in-out infinite alternate;transform-origin:50% 90%;transform-box:fill-box}
+.pt-pair-stage[data-mode=idle] .pt-seat{animation:pt-pair-breathe 2s ease-in-out infinite alternate}
+.pt-pair-stage[data-mode=battle] .pt-duo{animation:pt-demo-duo 2.6s ease-out infinite}
+.pt-pair-stage[data-mode=battle] .pt-passenger{animation:pt-demo-leap 2.6s ease-out infinite}
+#dialog-content .pt-pair-stage[data-mode=battle] .pt-carrier [data-poses~="strike"] .pt-strike{display:block;animation:pt-duo-punch 2.6s steps(1) infinite}
+#dialog-content .pt-pair-stage[data-mode=battle] .pt-carrier [data-poses~="strike"] .pt-ready{animation:pt-duo-wait 2.6s steps(1) infinite}
+#dialog-content .pt-pair-stage[data-mode=battle] .pt-passenger [data-poses~="cast"] .pt-cast{display:block;animation:pt-duo-cast 2.6s steps(1) infinite}
+#dialog-content .pt-pair-stage[data-mode=battle] .pt-passenger [data-poses~="cast"] .pt-ride{animation:pt-duo-sit 2.6s steps(1) infinite}
+@keyframes pt-pair-breathe{100%{transform:translateY(-3%)}}
+@keyframes pt-demo-duo{0%,35%,100%{transform:none}12%{transform:translateX(-6%)}20%,26%{transform:translateX(10%)}}
+@keyframes pt-demo-leap{0%,36%,68%,100%{transform:none}48%,56%{transform:translate(76%,3%) scale(1.25)}}
+@keyframes pt-duo-punch{0%,31%,100%{opacity:0}15%{opacity:1}}
+@keyframes pt-duo-wait{0%,31%,100%{opacity:1}15%{opacity:0}}
+@keyframes pt-duo-cast{0%,63%,100%{opacity:0}41%{opacity:1}}
+@keyframes pt-duo-sit{0%,63%,100%{opacity:1}41%{opacity:0}}
+.pt-pair-facts{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0;gap:3px;padding:9px 8px 9px 0;position:relative;line-height:1.2;overflow-wrap:anywhere}
+.pt-pair-facts strong{font:800 clamp(15px,4.6vw,21px)/1.12 var(--pt-display);color:#fff1c6}
+.pt-pair-facts strong i{font-style:normal;color:#f1bf56}
+.pt-pair-facts b{font:800 14px/1.15 var(--pt-body);color:#a6f9c9}
+.pt-pair-facts>span{font-size:12px;font-weight:bold;color:#ffda71}
+.pt-pair-types{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0}
+.pt-pair-types i{font:800 11px/1 var(--pt-body);color:#fff5de;border:1px solid var(--affinity);background:#05201ecc;border-radius:8px;padding:3px 5px}
+#inspect-dialog .pt-pair-facts small{font-size:11px;margin:1px 0;line-height:1.2}
+.pt-pair-poses,.pt-pair-forms{gap:3px;margin-top:5px}
+#inspect-dialog .pt-pair-room :is(.pt-pair-poses,.pt-pair-forms) button{min-height:39px;font-size:13px;padding:4px 1px;border-radius:11px}
+#inspect-dialog .pt-pair-room .pt-pair-forms button{font-size:clamp(11px,3vw,13px)}
+#inspect-dialog .pt-book p.pt-pair-tip{display:flex;align-items:center;gap:6px;line-height:1.28;margin:8px 0 6px;font-size:12px}
+.pt-pair-tip .pt-icon{display:block;flex:none;width:27px;height:27px}
+.pt-pair-filters{grid-template-columns:minmax(0,1.54fr) repeat(2,minmax(0,1fr));margin:9px 0 6px}
+#inspect-dialog.pt-pair-dialog :is(input[type=search],select){margin:0;padding:7px 5px;width:100%;min-height:42px;min-width:0;font:750 13px var(--pt-body);background:#fdf3d5!important;color:#143e31!important;border:1px solid #e1be73!important;border-radius:10px;text-overflow:ellipsis}
+#inspect-dialog.pt-pair-dialog input::placeholder{color:#456b59}
+#inspect-dialog .pt-rider-grid button{position:relative;padding:1px 1px 5px;overflow:hidden;box-shadow:inset 0 1px #ffffe333;border-radius:13px}
+#inspect-dialog .pt-rider-grid button[aria-pressed=true]:after{content:"✓";display:grid;place-items:center;position:absolute;top:4px;right:4px;border-radius:30px;background:#11452f;border:1px solid #fff6b5;color:#fff6bd;width:19px;height:19px;font-size:13px}
+.pt-rider-art{display:block;position:relative;background:radial-gradient(ellipse,#fff5ce 3%,color-mix(in srgb,var(--gem),#fff 40%) 30%,transparent 74%);height:clamp(59px,16vw,85px);margin:1px auto 0}
+#inspect-dialog .pt-rider-art .monkey-art{display:block;width:100%;height:100%;overflow:visible;max-height:none}
+#inspect-dialog .pt-rider-grid .pt-rider-name{display:block;font-size:13px;line-height:1.18;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#inspect-dialog .pt-rider-grid small,#inspect-dialog .pt-pair-abilities small{color:inherit!important;display:block;margin:2px 0 0;font:700 11px/1.13 var(--pt-body)}
+.pt-rider-grid p{grid-column:1/-1}
+.pt-pair-pages{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:6px}
+#inspect-dialog .pt-pair-pages button{padding:2px 12px;min-height:39px;width:48px;font-size:23px}
+#inspect-dialog .pt-pair-pages small{margin:2px 0}
+.pt-pair-save{position:sticky;bottom:-14px;z-index:6;margin:0 -4px -4px;padding:8px 5px 6px;background:linear-gradient(transparent,#062b2a 10%,#062b2a)}
+#inspect-dialog .pt-pair-save small{display:block;font-size:12px;margin:0 0 6px;color:#ffdf94!important}
+#inspect-dialog .pt-pair-save button{padding:8px 5px}
+.pt-pair-turn label[hidden]{display:none}
+.pt-pair-turn label:not([hidden]){display:block}
+.pt-pair-turn .pt-pair-facts>span:nth-of-type(2){margin-top:8px}
+.pt-pair-turn h3{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#inspect-dialog .pt-pair-turn h3 small{margin:0}
+.pt-pair-abilities{grid-template-columns:repeat(2,minmax(0,1fr))}
+#inspect-dialog .pt-pair-abilities button{padding:8px 4px;min-height:68px}
+.pt-pair-abilities button span{display:flex;align-items:center;justify-content:center;gap:3px}
+.pt-pair-abilities .pt-icon{display:block;width:25px;height:25px;flex:none}
+.pt-pair-abilities button b{font-size:14px;line-height:1.1}
+.pt-pair-turn .pt-pair-go{width:100%;margin-top:6px}
+@media(max-width:360px){
+ #inspect-dialog.pt-pair-dialog{padding:14px 9px}
+ #inspect-dialog .pt-pair-hosts button .monkey-art{width:24px}
+ #inspect-dialog .pt-pair-hosts button{gap:2px}
+ #inspect-dialog .pt-pair-facts b{font-size:12px}
+ #inspect-dialog .pt-pair-facts small{font-size:10px}
+ #inspect-dialog .pt-rider-grid small{font-size:10px}
+ #inspect-dialog .pt-pair-room .pt-pair-forms button{font-size:10.5px}
+ .pt-pair-filters{grid-template-columns:minmax(0,1.36fr) repeat(2,minmax(0,1fr))}
+}
+body:is(.app-inactive,.reduce-motion,.battery-saver) :is(.pt-duo,.pt-duo *,.pt-pair-stage *){animation:none!important}
+body:is(.app-inactive,.reduce-motion,.battery-saver) .pt-pair-stage .pt-cels :is(.pt-stride,.pt-cast,.pt-strike){display:none!important}
+@media(prefers-reduced-motion:reduce){
+ :is(.pt-duo,.pt-duo *,.pt-pair-stage *){animation:none!important}
+ .pt-pair-stage .pt-cels :is(.pt-stride,.pt-cast,.pt-strike){display:none!important}
+}

@@ -20,6 +20,22 @@ export const destinationNames=[
   ['First Span','Opal spool','Silk thread','Weave a safety cable','Raise a silk banner','Mend the pearl loom'],
   ['Buried Court','Mirage pin','Salt opal','Uncover a spring','Carve a sun seal','Fill a crystal flask']
 ];
+// The second gates use distinct destination paintings, visits and stamps.
+export const otherGates=[
+  ['Sunleaf Vault','Water the high nursery','Restore the gate mural','Wake the sun dial'],
+  ['Hall of Hours','Refill the coolers','Mend the wagon fresco','Pair the caravan seals'],
+  ['Violet Orrery','Feed the crystal beds','Restore the listening room','Set the counterweight'],
+  ['Firefly House','Run the reed baths','Mend the ferry picture','Return the glass fireflies'],
+  ['Lantern Refuge','Restart the hot spring','Restore the winter roll','Repeat the runners’ call'],
+  ['Cloud Dynamo','Cool the storm coils','Mend the bell mural','Match the signal wires'],
+  ['The Brassworks','Prime the forge pump','Restore the smith’s seal','Replay the work rhythm'],
+  ['Orchid Gate','Water the seedless grove','Mend the orchard mosaic','Light the night clinic'],
+  ['Dawn Observatory','Wash the beacon mirrors','Restore the star map','Answer the signal'],
+  ['The Sun Throne','Fill the public fountain','Rebuild the petition wall','Balance the royal scales'],
+  ['Coral Belfry','Flush the bell chamber','Restore the divers’ chart','Light the harbor'],
+  ['Gossamer Gate','Feed the silk mill','Mend the bridge portrait','Match the cable ends'],
+  ['The Rain Door','Restore the spring','Mend the city mosaic','Answer the well song']
+];
 export const acts=[["Sunlit fern gate","Canopy village in tropical trees","Grove pond","Rope bridge over waterfalls","Moss-covered monkey statues"],["Acacia arch","Sandstone stables","Lush watering hole","Red ravine bridge","Field of yellow flowers"],["Cave entrance","Crystal mine elevator","Amethyst pool","Crystal span","Glowing mushroom forest"],["Cattail jetty","Old boat house","Lily pond","Lantern pier","Floating markets"],["Snowy pine trailhead","Ski lodge","Frozen tarn","Ice bridge","Warm lantern strung cedar forest"],["Crags","Windmill","Highland falls","Suspension bridge","Rainbow waterfall"],["Smoldering arch","Blacksmith's forge market","Steam hot springs","Basalt span across lava","Fields of obsidian"],["Blossom arch","Garden gazebos","Mirror lake","Wooden bridge","Glowing lunar mushroom grove"],["Sky arches","Cloud garden","Sacred spring","Floating white stone bridge","Fallen pillars"],["Festival street","Royal palace gardens","River crossing","Carved bridge","Statue plaza"],["Palm cove","Fish market","Reef lagoon","Wide plank pier","Coral pathway above waves"],["Pine cliff trailhead","Suspended artisan village","Icicle lake","Woven silk bridge","Glimmering silk looms"],["Salt arches","Desert caravan oasis","Pink salt pools","Glass overpass","Canyon bends"]];
 const number=n=>Number.isFinite(n)?Math.max(0,Math.min(1e9,n)):0;
 const integer=n=>Math.floor(number(n));
@@ -30,9 +46,11 @@ export function journeyBook(state){
   const book=state.meta?.journeys||{};
   return LANDS.map((land,index)=>{
     const data=book[land.id],distance=number(data?.distance),completed=Math.floor((distance+1e-6)/JOURNEY);
-    const claimed=Math.min(completed,integer(data?.claimed)),badges=Math.min(integer(data?.badges),7);
-    const [goal,pin,material,...tasks]=destinationNames[index];
-    return {index,id:land.id,region:land.name,goal,pin,material,tasks,distance,completed,claimed,
+    const claimed=Math.min(completed,integer(data?.claimed)),badges=Math.min(integer(data?.badges),63);
+    const [primary,pin,material,...first]=destinationNames[index];
+    const [other,...extra]=otherGates[index],tasks=[...first,...extra],gates=[primary,other];
+    const goal=gates[itinerary(index,claimed).gate];
+    return {index,id:land.id,region:land.name,goal,gates,pin,material,tasks,distance,completed,claimed,
       waiting:completed-claimed,badges,stock:integer(data?.stock)};
   });
 }
@@ -46,15 +64,17 @@ export function recordJourney(state,id,meters){
 
 export function itinerary(index,round){
   if(!idFor(index)||!Number.isSafeInteger(round)||round<0)throw Error('Unknown route.');
-  // A permutation of 4 entrances × 6 crossings × 4 destinations × 3 lights × 3 tasks.
-  // The stride is coprime with 864. Adjacent routes use different scenes and lighting.
-  let variant=((round%864)*317+index*227)%864;
-  let key=variant;
-  const take=n=>{const value=key%n;key=Math.floor(key/n);return value;};
-  // Interleave the mirrored versions so that the same gate never repeats
-  // on the following visit. Start the first crossing on the rope bridge.
-  const entrance=[0,2,1,3][take(4)],crossing=take(6),arrival=take(4),light=take(3),task=take(3);
-  return {variant,entrance,crossing,arrival,light,task};
+  // Each six-visit cycle reaches both gates and all six stamps. Across
+  // 144 cycles the coprime step visits every combination of approach,
+  // crossing, direction and lighting once for each individual stamp.
+  const start=index*227%864,cycle=Math.floor(round%864/6),slot=round%6;
+  const seed=start%48+Math.floor(start/96)%3*48;
+  const value=(seed+53*slot+49*cycle)%144;
+  const gate=(Math.floor(start/48)+slot)%2,task=(Math.floor(start/288)+slot)%3;
+  const entrance=[0,2,1,3][value%4],crossing=Math.floor(value/4)%6;
+  const arrival=2*gate+Math.floor(value/24)%2,light=Math.floor(value/48);
+  const variant=value%24+24*arrival+96*light+288*task;
+  return {variant,entrance,crossing,arrival,light,task,gate,stamp:3*gate+task};
 }
 
 export function journeyView(state,id=state.world?.activeLand||idFor(0)){
@@ -68,29 +88,52 @@ export function journeyView(state,id=state.world?.activeLand||idFor(0)){
   const route=itinerary(row.index,round),value=[route.entrance,route.crossing,route.arrival][stage];
   const index=row.index,part=Math.floor(value/2),stop=[part,2+(part+1)%3,6-part][stage];
   const painting=passage(index,stop)??PAINTINGS[index];
-  const mirrored=!!(value%2),where=stage===2?row.goal:acts[index][stop];
-  const task=row.tasks[route.task],next=row.waiting?itinerary(index,row.claimed).task:null;
-  return {...row,stage,round,progress,within,where,route,task,taskIndex:route.task,atGoal,
-    pending:next===null?null:{name:row.tasks[next],task:next,round:row.claimed},
+  const goal=row.gates[route.gate],mirrored=!!(value%2),where=stage===2?goal:acts[index][stop];
+  const task=row.tasks[route.stamp],next=row.waiting?itinerary(index,row.claimed):null;
+  return {...row,goal,stage,stop,round,progress,within,where,route,task,taskIndex:route.stamp,atGoal,
+    pending:next===null?null:{name:row.tasks[next.stamp],task:next.stamp,round:row.claimed,
+      gate:next.gate,goal:row.gates[next.gate]},
     left:Math.ceil((1-progress)*750-1e-6),stageLeft:Math.ceil((1-within)*250-1e-6),
     painting,mirrored,pose:pathPoint(painting[2],within,mirrored)};
 }
 
-// Interpolate by distance along the painted ground line, accounting for the
-// perspective and 2:3 frame. A passing traveler crosses each control point.
-export function pathPoint(points,progress,mirror=false){
-  const t=Math.min(1,Math.max(0,Number(progress)||0)),lengths=[];
-  let length=0;
+// Arc lengths are weighted by perspective. Shape-preserving slopes let the
+// feet round the corner but never overshoot either edge of a segment.
+const curves=new WeakMap();
+function groundCurve(points){
+  if(curves.has(points))return curves.get(points);
+  const lengths=[0],dx=[],dy=[];
   for(let i=1;i<points.length;i++){
-    const [x0,y0]=points[i-1],[x,y]=points[i];
-    length+=Math.hypot((x-x0)*2/3,y-y0)/(Math.max(20,y0+15));
-    lengths.push(length);
+    const [a,b]=points[i-1],[x,y]=points[i];
+    const d=Math.hypot((x-a)*2/3,y-b)/Math.max(20,b+15)||Number.EPSILON;
+    lengths.push(lengths[i-1]+d);
+    dx.push((x-a)/d);
+    dy.push((y-b)/d);
   }
-  const d=t*length,i=Math.max(0,lengths.findIndex(n=>n>=d)),prev=lengths[i-1]||0;
-  let u=(d-prev)/(lengths[i]-prev||1);
-  const [a,b]=points[i],[x,y]=points[i+1],px=a+(x-a)*u,py=b+(y-b)*u;
+  const slopes=v=>points.map((_,i)=>{
+    if(!i)return v[0];
+    if(i===v.length)return v.at(-1);
+    const a=v[i-1],b=v[i];
+    return a*b<=0?0:2*a*b/(a+b);
+  });
+  const curve={lengths,sx:slopes(dx),sy:slopes(dy)};
+  curves.set(points,curve);
+  return curve;
+}
+function between(a,b,start,end,t){
+  return a+(b-a)*t*t*(3-2*t)+t*(1-t)*((1-t)*start-t*end);
+}
+export function pathPoint(points,progress,mirror=false){
+  const t=Math.min(1,Math.max(0,Number(progress)||0));
+  const {lengths,sx,sy}=groundCurve(points);
+  const d=t*lengths.at(-1),i=Math.max(0,lengths.findIndex(n=>n>=d)-1);
+  const span=lengths[i+1]-lengths[i],u=(d-lengths[i])/(span||1);
+  const [a,b]=points[i],[x,y]=points[i+1];
+  const px=between(a,x,sx[i]*span,sx[i+1]*span,u);
+  const py=between(b,y,sy[i]*span,sy[i+1]*span,u);
   const scale=1+(1-py/100)*.58;
-  return {x:mirror?100-px:px,y:py,scale,width:Math.max(14,py*.28+9),face:(mirror?a-x:x-a)>0?'right':'left'};
+  const narrow=points===PAINTINGS[4][2]?Math.min(1,.78+Math.max(0,py-41)*.009):1;
+  return {x:mirror?100-px:px,y:py,scale,width:Math.max(14,py*.28+9)*narrow,face:(mirror?a-x:x-a)>0?'right':'left'};
 }
 
 export function claimDestination(s,id,round,choice){

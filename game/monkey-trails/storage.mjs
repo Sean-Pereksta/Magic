@@ -34,36 +34,40 @@ export function connectFirebase(){
     ]);
     const app=apps.getApps().find(a=>a.options.projectId===firebaseConfig.projectId)||apps.initializeApp(firebaseConfig);
     const auth=authSDK.getAuth(app);await auth.authStateReady();if(!auth.currentUser)await authSDK.signInAnonymously(auth);
-    const db=f.getFirestore(app),ref=id=>f.doc(db,...ROOT,'saves',id);
-    return {
-      context:{db,f,auth},
-      async read(id){const d=await f.getDocFromServer(ref(id));return d.exists()?d.data():null;},
-      async commit(id,base,envelope,history,sales=[]){
-        const operations=await Promise.all(sales.map(async row=>({id:await identity(`${id}:${row.operationId}`,'sale'),fingerprint:await identity(JSON.stringify(row),'receipt')})));
-        return f.runTransaction(db,async tx=>{
-          const doc=await tx.get(ref(id)),old=doc.exists()?doc.data():null;
-          if((old?.revision||0)!==base||old&&old.salt!==envelope.salt){const error=Error('Another device changed this save. Your device copy was kept. Export it or load the cloud copy.');error.code='save-conflict';throw error;}
-          const saleIds=operations.map(row=>row.id);
-          if((old?.saleIds||[]).some(key=>!saleIds.includes(key))){const error=Error('This checkpoint predates a permanent monkey sale. Load the current cloud copy to preserve the sale and its resources.');error.code='save-conflict';throw error;}
-          const fresh=operations.filter(row=>!(old?.saleIds||[]).includes(row.id));
-          // Read every receipt before any write. The encrypted removal, reserve
-          // payout and immutable receipt commit at the same cloud revision.
-          const receipts=await Promise.all(fresh.map(row=>tx.get(f.doc(db,...ROOT,'sale_operations',row.id))));
-          for(let i=0;i<fresh.length;i++)if(receipts[i].exists()){const error=Error('This monkey sale is already recorded. Load the current cloud checkpoint before continuing.');error.code='save-conflict';throw error;}
-          const published=new Set(old?.scoreIds||[]);
-          for(const h of history){
-            if(h.mode!=='gps'||published.has(h.id))continue;
-            tx.set(f.doc(db,...ROOT,'scores',`${id}_${h.id}`),{...h,verified:false,publishedAt:f.serverTimestamp()});published.add(h.id);
-          }
-          for(const row of fresh)tx.set(f.doc(db,...ROOT,'sale_operations',row.id),{saveId:id,fingerprint:row.fingerprint,createdAt:f.serverTimestamp()});
-          tx.set(ref(id),{...envelope,revision:base+1,scoreIds:[...published].slice(-50),saleIds,updatedAt:f.serverTimestamp()});
-          return base+1;
-        },{maxAttempts:3});
-      },
-      async leaderboard(){const data=await f.getDocs(f.query(f.collection(db,...ROOT,'scores'),f.orderBy('score','desc'),f.limit(25)));return data.docs.map(d=>d.data());}
-    };
+    return createFirebaseAdapter({db:f.getFirestore(app),f,auth});
   })().catch(e=>{firebasePromise=null;throw e;});
   return firebasePromise;
+}
+// The app and the emulator suite use exactly the same queries and transactions.
+export function createFirebaseAdapter({db,f,auth}){
+  const ref=id=>f.doc(db,...ROOT,'saves',id);
+  return {
+    context:{db,f,auth},
+    async read(id){const d=await f.getDocFromServer(ref(id));return d.exists()?d.data():null;},
+    async commit(id,base,envelope,history,sales=[]){
+      const operations=await Promise.all(sales.map(async row=>({id:await identity(`${id}:${row.operationId}`,'sale'),fingerprint:await identity(JSON.stringify(row),'receipt')})));
+      return f.runTransaction(db,async tx=>{
+        const doc=await tx.get(ref(id)),old=doc.exists()?doc.data():null;
+        if((old?.revision||0)!==base||old&&old.salt!==envelope.salt){const error=Error('Another device changed this save. Your device copy was kept. Export it or load the cloud copy.');error.code='save-conflict';throw error;}
+        const saleIds=operations.map(row=>row.id);
+        if((old?.saleIds||[]).some(key=>!saleIds.includes(key))){const error=Error('This checkpoint predates a permanent monkey sale. Load the current cloud copy to preserve the sale and its resources.');error.code='save-conflict';throw error;}
+        const fresh=operations.filter(row=>!(old?.saleIds||[]).includes(row.id));
+        // Read every receipt before any write. The encrypted removal, reserve
+        // payout and immutable receipt commit at the same cloud revision.
+        const receipts=await Promise.all(fresh.map(row=>tx.get(f.doc(db,...ROOT,'sale_operations',row.id))));
+        for(let i=0;i<fresh.length;i++)if(receipts[i].exists()){const error=Error('This monkey sale is already recorded. Load the current cloud checkpoint before continuing.');error.code='save-conflict';throw error;}
+        const published=new Set(old?.scoreIds||[]);
+        for(const h of history){
+          if(h.mode!=='gps'||published.has(h.id))continue;
+          tx.set(f.doc(db,...ROOT,'scores',`${id}_${h.id}`),{...h,verified:false,publishedAt:f.serverTimestamp()});published.add(h.id);
+        }
+        for(const row of fresh)tx.set(f.doc(db,...ROOT,'sale_operations',row.id),{saveId:id,fingerprint:row.fingerprint,createdAt:f.serverTimestamp()});
+        tx.set(ref(id),{...envelope,revision:base+1,scoreIds:[...published].slice(-50),saleIds,updatedAt:f.serverTimestamp()});
+        return base+1;
+      },{maxAttempts:3});
+    },
+    async leaderboard(){const data=await f.getDocs(f.query(f.collection(db,...ROOT,'scores'),f.orderBy('score','desc'),f.limit(25)));return data.docs.map(d=>d.data());}
+  };
 }
 export async function socialFirebaseContext(){return (await connectFirebase()).context;}
 function defaultStorage(){try{return globalThis.localStorage;}catch{return null;}}

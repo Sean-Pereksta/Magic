@@ -19,18 +19,35 @@ const scenes=[
   ['The weaver recalls the pattern of an old rescue rope.','Balance the silk on both sides of the arch.','Each switch opens the neighboring shutters.'],
   ['Wake the water channels in the canyon wall.','Pair the two halves of each carved seal.','Add just enough salt to float the little crystal boat.']
 ];
+const extraScenes=[
+ ['Bring water to the high nursery through the old brass channels.','A pair of bowls is missing from the gate mosaic.','Match the weight on the sundial’s brass arm.'],
+ ['Restore cool drinking water to the caravan stop.','Return the wagons to Daro’s old sign.','Match the wax seals on the delayed deliveries.'],
+ ['Lead a trickle of spring water into the prism beds.','Reassemble a picture of the old recording hall.','Balance the great listening horn.'],
+ ['Run fresh water through the floating baths.','Restore Sella’s view of the river crossing.','Each glass firefly needs its twin on the other bank.'],
+ ['Divert the hot spring through the shelter.','Put the refuge back into the old winter picture.','Answer the lamp runners in the same order.'],
+ ['Send cooling water along the copper coils.','Restore the builders’ picture of the great bell.','Connect each storm wire to its matching terminal.'],
+ ['Connect the furnace pump to the cistern.','A broken tile marks the first day of the forge.','Follow the rhythm of Toru’s hammer.'],
+ ['The grove needs a channel from the moonwell.','Put the blue orchard back together.','Light the windows for the night shift.'],
+ ['Flush the dust from the sky mirrors.','Restore the view of the capital.','Repeat the sequence from the workers on the terrace.'],
+ ['Feed the fountain in the public square.','Fit the pieces of the old palace mosaic together.','Set the brass weights to open the speaking tube.'],
+ ['Wash the gravel from the great reef bell.','Mend the tide chart painted above the dock.','Light the harbor markers to guide a late ferry.'],
+ ['Bring a steady stream to the water wheel.','Restore a view of the two mountain colonies.','Match each west cable to its partner in the east.'],
+ ['Bring a stream through the salt canyon.','Rebuild a picture of the buried gate.','Answer the song beneath the salt.']
+];
 const patterns=['mel','lwe','elm','lwe','lmw','lwe','wml','emw','mlw','eml','wme','ewl','lmw'];
-export const gameNames={m:'Matching pairs',e:'Echo trail',l:'Lantern row',w:'Perfect balance'};
+export const gameNames={m:'Matching pairs',e:'Echo trail',l:'Lantern row',w:'Perfect balance',r:'Waterworks',p:'Mural repair'};
 const indexFor=id=>LANDS.findIndex(x=>x.id===id);
 
 export function localEvents(s){
   return journeyBook(s).map(row=>{
     const bank=s.meta.journeys?.[row.id]||{},n=bank.played;
     const played=Math.min(row.claimed,Number.isSafeInteger(n)&&n>0?n:0);
-    const task=itinerary(row.index,played).task,kind=patterns[row.index][task];
-    return {id:row.id,index:row.index,region:row.region,place:row.goal,played,task,
-      title:row.tasks[task],story:scenes[row.index][task],kind,game:gameNames[kind],
-      waiting:row.claimed-played,material:row.material,won:(Number(bank.festivals)||0)&7};
+    const route=itinerary(row.index,played),task=route.stamp,primary=patterns[row.index];
+    const types=primary+'rp'+[...'melw'].find(k=>!primary.includes(k));
+    const kind=types[task],story=(route.gate?extraScenes:scenes)[row.index][route.task];
+    return {id:row.id,index:row.index,region:row.region,place:row.gates[route.gate],gate:route.gate,played,task,
+      title:row.tasks[task],story,kind,game:gameNames[kind],
+      waiting:row.claimed-played,material:row.material,won:(Number(bank.festivals)||0)&63};
   });
 }
 function randomSequence(index,round){
@@ -43,6 +60,47 @@ function shuffle(values,pick){
 }
 function light(lights,i){return lights.map((v,j)=>Math.abs(i-j)<2?!v:v);}
 
+// Every layout is a chain that visits all nine tiles from the west
+// inlet to the east outlet. Bits are north, east, south, west.
+const canals=[
+ [0,1,2,5,4,3,6,7,8],[0,3,6,7,4,1,2,5,8],
+ [0,1,4,3,6,7,8,5,2],[0,3,6,7,8,5,4,1,2]
+];
+const port=d=>d===-3?1:d===1?2:d===3?4:8;
+const rotate=v=>(v*2&15)|(v>>3);
+function waterworks(pick){
+  const mirror=pick(2),path=canals[pick(canals.length)].map(i=>mirror?(2-Math.floor(i/3))*3+i%3:i);
+  const target=Array(9);
+  path.forEach((cell,i)=>{
+    const entry=i?port(path[i-1]-cell):8;
+    const exit=i<8?port(path[i+1]-cell):2;
+    target[cell]=entry|exit;
+  });
+  const pipes=target.map(v=>{for(let n=pick(4);n>0;n--)v=rotate(v);return v;});
+  if(pipes.every((v,i)=>v===target[i]))pipes[path[0]]=rotate(pipes[path[0]]);
+  return {target,pipes,inlet:path[0],outlet:path[8]};
+}
+export function flow(p){
+  const wet=[];
+  let i=p.inlet,input=8;
+  while(i>=0&&i<9&&!wet.includes(i)&&p.pipes[i]&input){
+    wet.push(i);
+    const output=p.pipes[i]^input;
+    if((output===8&&i%3===0)||(output===2&&i%3===2))break;
+    i+=({1:-3,2:1,4:3,8:-1})[output];
+    input=({1:4,2:8,4:1,8:2})[output];
+  }
+  return wet;
+}
+export function waterHint(p){
+  return p.pipes.findIndex((tile,i)=>tile!==p.target[i]);
+}
+export function muralHint(p){
+  const i=p.tiles.findIndex((tile,j)=>j!==tile);
+  if(i<0)return [];
+  return [i,p.tiles.indexOf(i)];
+}
+
 export function startEvent(s,id){
   const index=indexFor(id),row=localEvents(s)[index];
   if(!row?.waiting)throw Error('Complete a visit here to open the event.');
@@ -50,7 +108,13 @@ export function startEvent(s,id){
   const pick=randomSequence(index,row.played),extra=row.played>=3?1:0;
   const symbols=shuffle(Array.from({length:13},(_,i)=>i),pick).slice(0,4);
   const puzzle={...row,symbols,steps:[],done:false,message:'',assisted:false};
-  if(row.kind==='m'){
+  if(row.kind==='r'){
+    Object.assign(puzzle,waterworks(pick));
+  }else if(row.kind==='p'){
+    puzzle.tiles=shuffle([0,1,2,3,4,5],pick);
+    if(!muralHint(puzzle).length)puzzle.tiles.push(puzzle.tiles.shift());
+    puzzle.selected=null;
+  }else if(row.kind==='m'){
     const pairs=symbols.slice(0,3+extra);
     puzzle.cards=shuffle([...pairs,...pairs],pick);puzzle.found=[];puzzle.open=[];
   }else if(row.kind==='e'){
@@ -77,10 +141,22 @@ export function lampHint(lights){
   return best[0];
 }
 export function playEvent(p,i){
-  if(p.done||!Number.isInteger(i)||i<0||i>=(p.cards||p.lights||p.symbols).length)return p;
+  if(p.done||!Number.isInteger(i)||i<0||i>=(p.pipes||p.tiles||p.cards||p.lights||p.symbols).length)return p;
   if(p.steps.length>=500)throw Error('Start the puzzle again to keep playing.');
   p.assisted=false;p.message='';
-  if(p.kind==='m'){
+  if(p.kind==='r'){
+    p.pipes[i]=rotate(p.pipes[i]);
+    const wet=flow(p);
+    p.done=wet.length===9&&wet.at(-1)===p.outlet&&!!(p.pipes[p.outlet]&2);
+  }else if(p.kind==='p'){
+    const j=p.selected;
+    if(j===null)p.selected=i;
+    else{
+      [p.tiles[i],p.tiles[j]]=[p.tiles[j],p.tiles[i]];
+      p.selected=null;
+      p.done=p.tiles.every((v,k)=>v===k);
+    }
+  }else if(p.kind==='m'){
     if(p.open.length===2)p.open=[];
     if(p.open.includes(i)||p.found.includes(i))return p;
     p.open.push(i);
@@ -116,5 +192,5 @@ export function finishEvent(s,p){
   record.festivals=real.won|stamp;
   record.stock=(Number.isSafeInteger(record.stock)?record.stock:0)+1;
   earnSeeds(s,seeds);recordTrail(s,'events');
-  return {first,id:real.id,title:real.title,material:real.material,index:real.index,seeds,more:real.waiting>1};
+  return {first,id:real.id,title:real.title,material:real.material,index:real.index,kind:real.kind,place:real.place,seeds,more:real.waiting>1};
 }

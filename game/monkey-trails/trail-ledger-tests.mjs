@@ -4,7 +4,7 @@ import {newSave,advance,validate,restart,turn,beginPendingEncounter,readyBattle}
 import {career,contracts,resolveContract,purchaseRoot,rootEffects,earnSeeds,recordTrail,workshopYield} from './trail-ledger.mjs';
 import {LANDS} from './lands.mjs';
 import {recordJourney,journeyView,claimDestination,JOURNEY} from './journeys.mjs';
-import {startEvent,playEvent,lampHint,finishEvent,localEvents} from './local-events.mjs';
+import {startEvent,playEvent,lampHint,waterHint,muralHint,finishEvent,localEvents} from './local-events.mjs';
 
 const save=()=>newSave('Grove','capuchin','practice',4);
 const reload=s=>{const copy=JSON.parse(JSON.stringify(s));validate(copy);return copy;};
@@ -62,6 +62,8 @@ test('real fighter actions count and event replays leave the battle random strea
  assert.equal(s.meta.trailLedger.totals.blocks,1);assert.ok(s.meta.trailLedger.totals.attacks>=1);
 });
 function solve(g){
+ if(g.kind==='r')for(let i=0;i<30&&!g.done;i++)playEvent(g,waterHint(g));
+ if(g.kind==='p')for(let i=0;i<6&&!g.done;i++)for(const k of muralHint(g))playEvent(g,k);
  if(g.kind==='m')for(const symbol of new Set(g.cards))for(const [i,value]of g.cards.entries())if(value===symbol)playEvent(g,i);
  if(g.kind==='l')for(let i=0;i<8&&!g.done;i++)playEvent(g,lampHint(g.lights));
  if(g.kind==='w')for(let i=0;i<20&&!g.done;i++)playEvent(g,0);
@@ -85,8 +87,8 @@ test('each regional story is playable, gives one receipt and can be saved for an
    }
  }
  assert.equal(s.rng,rng);
- assert.equal(titles.size,39);
- assert.equal(localEvents(s).filter(row=>row.won===7).length,13);
+ assert.equal(titles.size,78);
+ assert.equal(localEvents(s).filter(row=>row.won===63).length,13);
  assert.deepEqual(localEvents(s),localEvents(reload(s)));
 });
 test('the lamp hint solves all attainable states on both board sizes',()=>{

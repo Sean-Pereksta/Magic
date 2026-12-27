@@ -116,19 +116,34 @@ export function abilityGuide(s,id,options={}){
     ...availability,effectiveness:m.power&&target?effectInfo((options.socialVersion===1?moveEffectLegacy:moveEffect)(m,target.types||[])):null,damage};
 }
 
+// All battles share the same visual and accessibility contract. Social
+// moves keep their authoritative cost, availability, multiplier and sequence.
+export function renderBattleCard(g,{slot=0,busy=false,escape:esc=escape,kind='',sequence=0}={}){
+  if(!g)return '<div class="battle-ability-card"><button class="move" disabled>No ability equipped</button></div>';
+  const {id}=g;
+  const eff=g.effectiveness,timing=g.cooldown?`Ready in ${g.cooldown} ${g.cooldown===1?'round':'rounds'}`:g.uses!==null?`${g.uses} ${g.uses===1?'use':'uses'} left`:'';
+  const token=({fire:5,water:9,leaf:6,storm:15,ice:7,light:15,earth:12,shadow:8})[g.types[0]]
+    ??(id==='brace'?12:id==='breathe'?10:g.damage?13:11);
+  const social=kind==='raid'||kind==='duel';
+  const route=social?`data-social-action="${kind}-move" data-sequence="${sequence}"`:'data-action="move"';
+  const details=social?'data-social-action="ability-guide"':'data-action="move-guide"';
+  const reasonId=`move-reason-${social?kind+'-':''}${slot}`;
+  return `<div class="battle-ability-card" style="--ix:${token%4*100/3}%;--iy:${Math.floor(token/4)*100/3}%">
+    <button type="button" class="move${social?' social-move':''}" ${route} data-id="${esc(id)}" ${busy||!g.available?'disabled':''} style="--move:${ELEMENTS[g.types[0]]?.color||'#d8e6bc'}" ${g.reason?`aria-describedby="${reasonId}"`:''}><span class="move-meta">${g.cost} EN${timing?` · ${esc(timing)}`:''}</span><strong>${g.releasing?'Release · ':''}${esc(g.name)}</strong><small>${esc(g.elementLabel)}</small><span class="move-summary">${esc(g.summary)}</span>${eff?`<span class="effectiveness-badge is-${eff.kind}" data-effectiveness="${eff.kind}" title="${esc(eff.label)} · ×${Number(eff.multiplier.toFixed(2))}">${esc(eff.label)} <b>×${Number(eff.multiplier.toFixed(2))}</b></span>`:''}${g.damage?`<span class="move-damage">${esc(g.damage.label)}</span>`:''}</button>
+    ${g.reason?`<p class="move-reason" id="${reasonId}">${esc(g.reason)}</p>`:''}
+    <button type="button" class="move-guide-button" ${details} data-id="${esc(id)}" aria-label="Details for ${esc(g.name)}">ⓘ Details</button>${social?`<template class="social-ability-details">${guideContent(g)}</template>`:''}
+  </div>`;
+}
+
 export function renderAbilityCards(s,{busy=false,escape:esc=escape}={}){
-  const p=s.run.monkey;
-  return Array.from({length:4},(_,slot)=>{
-    const id=p.loadout[slot],g=abilityGuide(s,id);if(!g)return '<div class="battle-ability-card"><button class="move" disabled>No ability equipped</button></div>';
-    const eff=g.effectiveness,timing=g.cooldown?`Ready in ${g.cooldown} ${g.cooldown===1?'round':'rounds'}`:g.uses!==null?`${g.uses} ${g.uses===1?'use':'uses'} left`:'';
-    const token=({fire:5,water:9,leaf:6,storm:15,ice:7,light:15,earth:12,shadow:8})[g.types[0]]
-      ??(id==='brace'?12:id==='breathe'?10:g.damage?13:11);
-    return `<div class="battle-ability-card" style="--ix:${token%4*100/3}%;--iy:${Math.floor(token/4)*100/3}%"><button type="button" class="move" data-action="move" data-id="${esc(id)}" ${busy||!g.available?'disabled':''} style="--move:${ELEMENTS[g.types[0]]?.color||'#d8e6bc'}" ${g.reason?`aria-describedby="move-reason-${slot}"`:''}><span class="move-meta">${g.cost} EN${timing?` · ${esc(timing)}`:''}</span><strong>${g.releasing?'Release · ':''}${esc(g.name)}</strong><small>${esc(g.elementLabel)}</small><span class="move-summary">${esc(g.summary)}</span>${eff?`<span class="effectiveness-badge is-${eff.kind}" data-effectiveness="${eff.kind}">${esc(eff.label)} <b>×${Number(eff.multiplier.toFixed(2))}</b></span>`:''}${g.damage?`<span class="move-damage">${esc(g.damage.label)}</span>`:''}</button>${g.reason?`<p class="move-reason" id="move-reason-${slot}">${esc(g.reason)}</p>`:''}<button type="button" class="move-guide-button" data-action="move-guide" data-id="${esc(id)}" aria-label="Details for ${esc(g.name)}">ⓘ Details</button></div>`;
-  }).join('');
+  return Array.from({length:4},(_,slot)=>renderBattleCard(abilityGuide(s,s.run.monkey.loadout[slot]),{slot,busy,escape:esc})).join('');
 }
 
 export function renderAbilityGuide(s,id,options={}){
   const g=abilityGuide(s,id,options);if(!g)return '<p>Unknown ability.</p>';
+  return guideContent(g);
+}
+function guideContent(g){
   return `<section class="battle-ability-guide"><span class="eyebrow">${escape(g.elementLabel)} · ${g.cost} ENERGY</span><h2>${escape(g.name)}</h2><p>${escape(g.description)}</p>${g.effectiveness?`<p class="effectiveness-badge is-${g.effectiveness.kind}">${escape(g.effectiveness.label)} ×${Number(g.effectiveness.multiplier.toFixed(2))}</p>`:''}${g.damage?`<h3>${escape(g.damage.label)}</h3><ul>${g.damage.notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:''}<p>${escape(g.reason||'Ready to use.')}${g.cooldown?` Cooldown: ${g.cooldown} rounds.`:''}${g.uses!==null?` Uses remaining: ${g.uses}.`:''}</p><p class="fine">Details do not use energy or advance the round.</p></section>`;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newSave,advance,beginPendingEncounter,readyBattle,switchMonkey,turn} from './core.mjs';
+import {newSave,advance,beginPendingEncounter,readyBattle,switchMonkey,turn,stats,equipped} from './core.mjs';
 import {lastRound} from './round-trace.mjs';
 import {turnSummary} from './paint-battle.mjs';
 
@@ -53,12 +53,17 @@ test('guards do not claim a hit, and invalid actions leave the last valid recap'
 
 test('switch animation changes the receiver before the enemy acts',()=>{
   const s=fight(),p=structuredClone(newSave('Scout','langur','practice',21).run.monkey);
-  p.id='other';s.collection.other=p;s.run.party.push(p.id);
+  p.id='other';p.level=9;s.collection.other=p;s.run.party.push(p.id);
+  const next=stats(p,equipped(s,p));p.hp=next.hp;p.energy=next.maxEnergy;
   switchMonkey(s,p.id);
   const [swap,hit]=lastRound(s).actions;
   assert.equal(swap.kind,'switch');
   assert.equal(swap.before[0].species,'capuchin');
   assert.equal(swap.after[0].species,'langur');
+  assert.notEqual(swap.after[0].maxHP,swap.before[0].maxHP);
+  assert.equal(swap.after[0].maxHP,next.hp);
+  assert.equal(swap.after[0].maxEnergy,next.maxEnergy);
+  assert.equal(hit.before[0].maxHP,next.hp);
   assert.equal(hit.target.id,p.id);
   assert.equal(hit.receiver.hp,p.hp);
 });

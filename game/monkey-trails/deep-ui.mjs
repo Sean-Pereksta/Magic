@@ -3,8 +3,7 @@ import * as D from './deep-journal.mjs';
 import { deepSpecies, hosts } from './deep-roster.mjs';
 import { questArt, huntIllustration, emblem, motifs } from './deep-art.mjs';
 import { portrait } from './art.mjs';
-import { SPECIES, MOVES } from './data.mjs';
-import { equipmentMoveCost } from './equipment-battle.mjs';
+import { SPECIES } from './data.mjs';
 import { LANDS } from './lands.mjs';
 const esc = (s) =>
   String(s ?? '').replace(
@@ -64,36 +63,4 @@ export function investigations(s) {
       return `<article class="panel"><div class="deep-specimen">${portrait({ species: p.id })}</div><h3>${p.name}</h3>${huntIllustration(p, h.trial)}<p>${p.title} · ${landName(p.region)} · ${p.minFeet.toLocaleString()} actual ft</p><p>Earn the regional seal and two ordinary victories this expedition.${p.id === 'orrakai' ? ' Open the buried court first.' : ''}</p>${button('target', selected ? 'Investigation pinned' : 'Pin investigation', p.id, selected || !D.huntReady(s, p))}${selected ? `<p>${h.sign ? D.trailsigns[p.id] : h.checks + ' / 20 checks · ' + Math.floor(h.feet) + ' / 2,000 ft'}</p>${h.sign ? (cue ? `<p>${cue[0]}</p>${cue[1].map((v, i) => button('trial', v, i, !ready)).join('')}` : button('mythic', D.trialLessons[p.id] && !h.proven ? D.trialLessons[p.id] : 'Challenge ' + p.name, '', !ready || s.run.phase !== 'trail')) : ''}` : ''}</article>`;
     })
     .join('')}`;
-}
-export function pairs(s) {
-  const setup = s.run.phase === 'camp' || (s.run.phase === 'trail' && !s.run.distance);
-  return `<h2>Attach Sidekick</h2><p>Choose one conscious Sanctuary monkey outside the lineup for each host. Set pairs before walking or at camp.</p>${s.run.party
-    .map((id) => s.collection[id])
-    .filter((p) => hosts.includes(p.species))
-    .map(
-      (p) =>
-        `<article><div class="deep-pair-portraits"><div>${portrait(p)}</div>${D.rider(s, p) ? `<div>${portrait(D.rider(s, p))}</div>` : ''}</div><h3>${SPECIES[p.species].name}</h3><select id="sidekick-${esc(p.id)}"><option value="">No rider</option>${Object.values(
-          s.collection,
-        )
-          .filter((r) => !s.run.party.includes(r.id) && r.hp > 0)
-          .map(
-            (r) =>
-              `<option value="${esc(r.id)}" ${D.rider(s, p)?.id === r.id ? 'selected' : ''}>${esc(r.nickname || SPECIES[r.species].name)} · Lv ${r.level}</option>`,
-          )
-          .join('')}</select>${button('attach', 'Save pair', p.id, !setup)}</article>`,
-    )
-    .join('')}`;
-}
-export function pairTurn(s, move, technique = '') {
-  const p = s.run.monkey,
-    r = D.rider(s, p);
-  const targets = (actor) =>
-    [...s.run.party.map((id) => s.collection[id]), ...(r ? [r] : [])]
-      .filter((q) => q.hp > 0)
-      .map(
-        (q) =>
-          `<option value="${esc(q.id)}" ${actor.id === q.id ? 'selected' : ''}>${esc(q.nickname || SPECIES[q.species].name)}</option>`,
-      )
-      .join('');
-  return `<h2>Confirm paired turn</h2><p>${SPECIES[p.species].name} uses ${MOVES[move].name} first. Offensive abilities target the active foe.</p><label>Host ally target<select id="host-ally">${targets(p)}</select></label><h3>${SPECIES[r.species].name} · ${r.energy} energy</h3><label>Sidekick ability<select id="rider-move">${r.loadout.map((id) => `<option value="${id}" ${(r.cooldowns[id] || 0) > s.run.battle.round || r.energy < equipmentMoveCost(s.run.battle, r, MOVES[id]) ? 'disabled' : ''}>${MOVES[id].name} · ${MOVES[id].cost || 0} energy</option>`).join('')}</select></label><label>Sidekick ally target<select id="rider-ally">${targets(r)}</select></label>${button(technique ? 'technique' : 'turn', 'Confirm both abilities', technique || move)}`;
 }

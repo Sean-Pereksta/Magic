@@ -1,5 +1,6 @@
 // Permanent, per-individual recycling receipts. No sale payout enters the
 // expedition until explicitly withdrawn from the persistent Forge Reserve.
+import {normalizeWorkshop} from './workshop.mjs';
 import {normalizeExplorer} from './exploration.mjs';
 import {SPECIES,GEAR,ELEMENTS,DIRECTIONS} from './data.mjs';
 import {normalizeEquipmentInventory} from './equipment-inventory.mjs';
@@ -9,7 +10,9 @@ export const SALE_PAYOUTS=Object.freeze({
   common:{fruit:12,essence:5,materials:3,fragments:[['common',1]]},
   uncommon:{fruit:20,essence:9,materials:6,fragments:[['uncommon',1]]},
   rare:{fruit:35,essence:15,materials:11,fragments:[['rare',2]]},
-  ultra:{fruit:60,essence:24,materials:18,fragments:[['epic',1],['legendary',1]]}
+  ultra:{fruit:60,essence:24,materials:18,fragments:[['epic',1],['legendary',1]]},
+  // Mythic recruits use the existing top Forge Reserve tier. No new currency.
+  mythic:{fruit:60,essence:24,materials:18,fragments:[['epic',1],['legendary',1]]}
 });
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e9;
 const object=o=>o&&typeof o==='object'&&!Array.isArray(o);
@@ -43,12 +46,12 @@ export function salePreview(s,id){
   const types=[...new Set(species.types.length?species.types:p.types?.length?p.types:[DIRECTIONS[s.run.direction]||'leaf'])],total=Math.floor(base.essence*(1+bonus));types.forEach((t,i)=>{payout[`essence:${t}`]=Math.floor(total/types.length)+(i<total%types.length?1:0);});
   for(const[rarity,amount]of base.fragments){const pool=Object.entries(GEAR).filter(([,g])=>g.rarity===rarity),matching=pool.filter(([,g])=>types.includes(g.element)),[itemId]=(matching.length?matching:pool).sort(([a],[b])=>a.localeCompare(b))[0];payout[`fragment:${itemId}`]=(payout[`fragment:${itemId}`]||0)+amount;}
   const equipment=Object.entries(p.equipmentCopies||{}).filter(([,copyId])=>copyId).map(([slot,copyId])=>({slot,...s.meta.equipmentCopies[copyId]})),lineups=normalizeCompanions(s).lineups.filter(row=>row.members.includes(id)).map(row=>row.name),reason=saleBlock(s,p);
-  return{allowed:!reason,reason,monkeyId:id,species:p.species,rarity:species.rarity,bonus,payout,equipment,lineups,inTeam:s.run.party.includes(id),remaining:Object.keys(s.collection).length-1};
+  return{allowed:!reason,reason,monkeyId:id,species:p.species,requiresWarning:['mythic','ultra'].includes(species.rarity),rarity:species.rarity,bonus,payout,equipment,lineups,inTeam:s.run.party.includes(id),remaining:Object.keys(s.collection).length-1};
 }
 export function sellMonkey(s,id,{confirmUltra=false}={}){
   const data=normalizeSales(s);if(data.receipts[id])return copy(data.receipts[id]);
   const preview=salePreview(s,id);if(!preview.allowed)throw Error(preview.reason);
-  if(preview.rarity==='ultra'&&!confirmUltra)throw Error('Confirm the additional Ultra sale warning.');
+  if(preview.requiresWarning&&!confirmUltra)throw Error(preview.rarity==='mythic'?'Confirm the additional Mythic sale warning.':'Confirm the additional Ultra sale warning.');
   const p=s.collection[id],friends=normalizeCompanions(s),receipt={operationId:`sale:${id}`,monkeyId:id,species:p.species,payout:copy(preview.payout),equipment:preview.equipment.map(row=>row.id)};
   for(const[key,n]of Object.entries(preview.payout))if((data.reserve[key]||0)+n>1e9)throw Error('Transfer some Forge Reserve resources before selling again.');
   if(JSON.stringify(s).length+JSON.stringify(receipt).length>650000)throw Error('This save has reached its storage limit.');
@@ -56,6 +59,7 @@ export function sellMonkey(s,id,{confirmUltra=false}={}){
   // together. Equipment copies stay in inventory and become unassigned.
   for(const slot of Object.keys(p.equipment||{}))p.equipment[slot]=null;p.equipmentCopies={};
   delete s.collection[id];delete s.run.injuries?.[id];
+  for(const [carrier,partner] of Object.entries(s.meta.deep?.pairs||{}))if(carrier===id||partner===id)delete s.meta.deep.pairs[carrier];
   s.run.party=s.run.party.filter(member=>member!==id);
   if(!s.run.party.some(member=>s.collection[member]?.hp>0)){const next=Object.values(s.collection).find(q=>q.hp>0);s.run.party=[next.id,...s.run.party.filter(member=>member!==next.id)].slice(0,3);}
   if(!s.run.party.includes(s.run.activeId)||s.collection[s.run.activeId]?.hp<=0)s.run.activeId=s.run.party.find(member=>s.collection[member]?.hp>0)||s.run.party[0];
@@ -65,6 +69,7 @@ export function sellMonkey(s,id,{confirmUltra=false}={}){
   if(s.meta.pinnedGoal?.monkeyId===id)s.meta.pinnedGoal=null;
   if(s.run.lastCapture?.id===id)s.run.lastCapture=null;
   for(const[key,n]of Object.entries(preview.payout))data.reserve[key]=(data.reserve[key]||0)+n;
+  normalizeWorkshop(s);
   data.receipts[id]=receipt;return copy(receipt);
 }
 export function nextReserveOperation(s){return `reserve:${normalizeSales(s).transferSerial+1}`;}
