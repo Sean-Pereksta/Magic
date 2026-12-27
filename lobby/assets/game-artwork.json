@@ -956,19 +956,19 @@
     "monkeytrails": {
       "key": "monkeytrails",
       "title": "Monkey Trails · Wild Companions",
-      "desc": "Turn a walk into an adventure: collect 60 animated monkeys, lead a team of three, discover elemental supplies, and hunt eight extraordinary Ultras on your own safe route. Tactical team battles, a permanent sanctuary, and encrypted saves.",
+      "desc": "Befriend 123 monkeys and rebuild a fallen city as you walk.",
       "route": "/game/monkey-trails.html",
       "category": "Adventure",
       "modes": [
         "single"
       ],
-      "originalImagePath": "/game/monkey-trails/tile.svg",
+      "originalImagePath": "/lobby/assets/game-tiles/monkeytrails-orchard.webp",
       "tier": "showcase",
-      "provenance": "reused-existing-artwork",
-      "sourceArtwork": "/game/monkey-trails/tile.svg",
-      "tile": "game-tiles/monkeytrails.webp",
-      "thumb": "game-thumbnails/monkeytrails.webp",
-      "hero": "game-heroes/monkeytrails.webp",
+      "provenance": "original-built-in-imagegen",
+      "sourceArtwork": "Monkey Trails · The Orchard, Capuchin and Macaque with the trail compass",
+      "tile": "game-tiles/monkeytrails-orchard.webp",
+      "thumb": "game-thumbnails/monkeytrails-orchard.webp",
+      "hero": "game-heroes/monkeytrails-orchard.webp",
       "ready": true
     },
     "trashtactics": {
@@ -2222,6 +2222,24 @@
       "height": 720,
       "bytes": 530340,
       "sha256": "ab4b6798d4daf2f56147e13c147f5dcbdc0f69682ae4a6350b5788d99604f4e2"
+    },
+    "game-tiles/monkeytrails-orchard.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 102350,
+      "sha256": "6f191b8607c577b369617768ac89dcbfcd722e262b7ebf9f37165a36c0485d69"
+    },
+    "game-thumbnails/monkeytrails-orchard.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 23218,
+      "sha256": "80a52703e3088a62d1689492e4420903a5602b106f7a5f905ed85d5b32e17da3"
+    },
+    "game-heroes/monkeytrails-orchard.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 281816,
+      "sha256": "ccc381269e2c67fe5c5c547ed47bb4e392f9af9c7e02aa0cd6566b3003d5f285"
     }
   },
   "interfaceFiles": {
