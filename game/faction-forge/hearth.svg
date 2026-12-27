@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 240">
+  <defs>
+    <radialGradient id="fire" cx=".5" cy=".76" r=".66">
+      <stop stop-color="#fffad1"/><stop offset=".21" stop-color="#ffc14c"/>
+      <stop offset=".43" stop-color="#cd481b"/><stop offset=".67" stop-color="#5a2319"/>
+      <stop offset="1" stop-color="#100f13"/>
+    </radialGradient>
+    <linearGradient id="iron" x2="0" y2="1">
+      <stop stop-color="#1a1d23"/><stop offset=".42" stop-color="#373135"/><stop offset="1" stop-color="#130f10"/>
+    </linearGradient>
+    <linearGradient id="steel">
+      <stop stop-color="#110f13"/><stop offset=".2" stop-color="#594039"/>
+      <stop offset=".36" stop-color="#201d22"/><stop offset=".7" stop-color="#0b0d13"/>
+      <stop offset="1" stop-color="#7d4026"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#77351a"/><stop offset=".35" stop-color="#ffad42"/>
+      <stop offset=".55" stop-color="#fff0a9"/><stop offset="1" stop-color="#b64618"/>
+    </linearGradient>
+    <pattern id="link" width="12" height="21" patternUnits="userSpaceOnUse">
+      <rect x="1" y="1" width="10" height="15" rx="5" stroke="#08090b" stroke-width="3" fill="none"/>
+      <path d="M6 11v11" stroke="#100e0f" stroke-width="5"/><path d="M8 12v8" stroke="#965232"/>
+    </pattern>
+    <g id="wing">
+      <path fill="url(#iron)" stroke="#69422d" d="M0 0h108l41 28-32 64v60l28 74H0Z"/>
+      <path fill="#0f1014" stroke="#573827" stroke-width="3" d="M4 0h44l28 33v101l-28 40H4Zm33 0 25 38v87l-29 38H0"/>
+      <path fill="none" stroke="#bb5621" d="m56 0 26 31v105l-33 47m34-29 13-20V57"/>
+      <path fill="url(#link)" d="M121 0h12v185h-12zM27 0h12v148H27z" transform="skewX(-9)"/>
+      <path fill="#ff8629" d="m90 160 7-26-2 16 11 12-2-24 18-28-7 38 17 9 13-43 3 37 23-21 9 46-70 14Z"/>
+      <path fill="#131115" d="M0 134l13-4 34 19 16-4 24 23 31-3 28 17 16-9 21 11 57 34v22H0Z"/>
+      <path fill="#6c2619" stroke="#ff6a1a" d="m70 176 12-3 10 6-12 4Zm37 6 18-8 17 10-22 5Zm34 17 10-8 19 15-18 2Z"/>
+      <path stroke="#ffa535" stroke-width="2" d="m85 110 4-8m37 24 5-8m40-52 4-5m-16 42-3 3m16 24 10-16m-43-71 2-2m-64 96-2 4"/>
+    </g>
+  </defs>
+  <path fill="url(#fire)" d="M0 0h520v240H0z"/>
+  <g fill="none" stroke="#170f10">
+    <circle cx="260" cy="141" r="132" stroke-width="47"/>
+    <circle cx="260" cy="141" r="132" stroke="url(#iron)" stroke-dasharray="41 3" stroke-width="39"/>
+    <circle cx="260" cy="141" r="112" stroke="#a65326" stroke-width="4"/>
+    <circle cx="260" cy="141" r="109" stroke="#ffb655"/>
+    <circle cx="260" cy="141" r="121" stroke="#c57839" stroke-dasharray="2 7"/>
+    <circle cx="260" cy="141" r="138" stroke="#b17247" stroke-dasharray="3 40" stroke-width="5"/>
+  </g>
+  <use href="#wing"/><use href="#wing" transform="translate(520) scale(-1 1)"/>
+  <path fill="#ffb12b" d="m143 179 24-42-1 21 24-17 23-42-6 54 127 19 10-47 12 40 20-4v53H139Z"/>
+  <path fill="#161319" d="M0 211h520v29H0z"/>
+  <path fill="url(#steel)" stroke="#b9743e" d="M116 172h282v19h-24q-55 5-52 23l24 10v16H175v-16l30-11q0-13-24-15-40-4-65-26Z"/>
+  <path fill="#332328" stroke="#916038" d="M186 191h188l-22 6H207l-21-3Z"/>
+  <path fill="url(#edge)" d="m116 172 77-10h180l25 10-7 5H154Z"/>
+  <path stroke="#ffc363" fill="none" d="M167 177h230m-203 5h193m-190 43h146"/>
+  <path fill="#141419" stroke="#825334" d="M209 229h106l24 11H182Z"/>
+  <path fill="#16141b" stroke="#ce8849" stroke-width="2" d="m260 178 23 13-5 23-18 13-18-13-5-23Z"/>
+  <path fill="#ffbf59" d="m260 186 10 14-10 17-10-17Z"/>
+</svg>

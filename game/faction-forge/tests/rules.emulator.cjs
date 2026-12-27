@@ -174,17 +174,34 @@ const {doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs}=req
 
       const randomClient=createFirebaseProgress({auth:{currentUser:{uid:'owner'}},db:owner,api:firestore,username,troops,profilePath,storage:{getItem:()=>null,setItem(){},removeItem(){}}});
       try{
-        await randomClient.loadProfile();await updateDoc(doc(owner,...profilePath),{forgeDust:50});
+        await randomClient.loadProfile();await updateDoc(doc(owner,...profilePath),{forgeDust:25});
         const first=await randomClient.buyPack('random-reinforcements',{requestId:'random-pack'});
         const repeat=await randomClient.buyPack('random-reinforcements',{requestId:'random-pack'});
         if(first.transaction.cards.length!==3||first.transaction.cards.reduce((sum,card)=>sum+card.quantity,0)!==15)throw Error('Random pack contents are incomplete.');
         if(JSON.stringify(first.transaction.cards)!==JSON.stringify(repeat.transaction.cards)||repeat.profile.forgeDust!==0)throw Error('Random pack rerolled or charged twice.');
-        await updateDoc(doc(owner,...profilePath),{forgeDust:50});
+        await updateDoc(doc(owner,...profilePath),{forgeDust:25});
         const parallel=await Promise.all([randomClient.buyPack('random-reinforcements',{requestId:'random-parallel'}),randomClient.buyPack('random-reinforcements',{requestId:'random-parallel'})]);
         if(JSON.stringify(parallel[0].transaction.cards)!==JSON.stringify(parallel[1].transaction.cards)||randomClient.profile.forgeDust!==0)throw Error('Concurrent random purchase was not recovered exactly once.');
         await assertFails(updateDoc(doc(owner,...profilePath,'purchases','random-pack'),{cards:[]}));
         const invalid={...first.transaction,uid:'owner',requestId:'invalid-random',packId:'random-reinforcements',dustSpent:0,completedAt:Date.now()};
         await assertFails(setDoc(doc(owner,...profilePath,'purchases','invalid-random'),invalid));
+        await assertFails(setDoc(doc(owner,...profilePath,'purchases','invalid-random'),{...invalid,dustSpent:50}));
+        await updateDoc(doc(owner,...profilePath),{forgeDust:100});
+        const {transaction:epic}=await randomClient.buyPack('epic',{requestId:'epic-pack'});
+        if(epic.cards.length!==16||epic.cards.some(card=>card.quantity!==5)||randomClient.profile.forgeDust!==0)throw Error('Wrong Epic grant or price.');
+        const bad={...epic,requestId:'bad-epic'},ref=doc(owner,...profilePath,'purchases','bad-epic');
+        await assertFails(setDoc(ref,{...bad,dustSpent:25}));
+        await assertFails(setDoc(ref,{...bad,cards:epic.cards.slice(1)}));
+        await assertFails(setDoc(ref,{...bad,cards:[...epic.cards.slice(0,15),{troopKey:'rifleman',quantity:80}]}));
+        await assertFails(setDoc(ref,{...bad,extra:true}));
+        await assertFails(setDoc(doc(attacker,...profilePath,'purchases','bad-epic'),bad));
+        await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(),...profilePath,'purchases')));
+        await assertFails(updateDoc(doc(owner,...profilePath,'purchases','epic-pack'),{dustSpent:0}));
+        if(profilePath[0]==='users'){
+          const old={...first.transaction,requestId:'legacy-random',dustSpent:50};
+          await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'factionForgeSoloProfiles','owner','purchases',old.requestId),old));
+          await assertSucceeds(setDoc(doc(owner,...profilePath,'purchases',old.requestId),old));
+        }
       }finally{randomClient.dispose();}
     }
     // Exercise the actual client against both supported save locations. The

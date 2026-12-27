@@ -229,3 +229,19 @@ test('missing or denied audio never interrupts battle effects',async()=>{
   const audio=createBattleAudio({contextFactory:()=>{throw new Error('Unavailable');}});assert.equal(await audio.unlock(),false);assert.equal(audio.play('explosion'),false);audio.configure({volume:.5});audio.clear();audio.destroy();
   const {fx,event}=harness();assert.equal(event('unknown'),false);assert.equal(fx.event({type:'combat',kind:'attack',x:NaN,y:3}),false);fx.destroy();assert.equal(event('attack'),false);
 });
+
+test('Elite accents respect quality, reduced motion and battle rank',()=>{
+ for(const unitType of ['rifleman','hellspawn','blade']){
+  for(const [intensity,reducedMotion,accent] of [['high',false,true],['low',false,false],['high',true,false],['off',false,false]]){
+   const {event,fx}=harness({intensity,reducedMotion,artTierFor:()=>3});
+   const attack={unitType,rank:1};
+   event('attack',attack);
+   const sparks=fx.pool.active.filter(e=>e.family==='spark'&&e.start===85);
+   assert.equal(sparks.length>0,accent,unitType+' '+intensity);
+   assert.ok(fx.pool.active.every(e=>e.rank!==3));
+   const count=fx.stats.active;
+   event('attack',attack);assert.equal(fx.stats.active,count);
+   fx.destroy();
+  }
+ }
+});

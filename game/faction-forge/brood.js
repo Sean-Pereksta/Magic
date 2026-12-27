@@ -461,11 +461,24 @@ export function buildBrood(T,b,type,tier=1){
       spike(head,trim,[0,.018,.153],[0,.018,.183],[0,-.033,.221],.035);
     }
   }
+  let diadem;
   if(tier===3){
-    for(const s of SIDES)for(let j=0;j<2;j++){
-      const x=s*(.078+j*.063);
-      spike(head,gold,[x,.066,0],[1.27*x,.131,-.074],[1.61*x,.185,-.193],.025);
-      oval(head,glow,x,.122,.035,.017);
+    diadem=b.joint(head,0,.06,0);
+    const magma=material(ant?0xff5324:biolume,'glow');
+    for(const s of SIDES){
+      // Reverse-curved horns with bright seams between the chitin ridges.
+      const tip=ant?.39:wasp||priest?.26:.32;
+      const horn=(x,y,z,w)=>[s*x,y,z,w,w*.85];
+      sweep(diadem,black,[horn(.08,0,.02,.074),horn(.17,.075,-.02,.081),
+        horn(.24,.13,-.09,.068),horn(.295,.19,-.18,.05),
+        horn(.32,tip*.77,-.235,.029),horn(.28,tip,-.31,0)],9,.23);
+      spike(diadem,gold,[s*.246,.145,-.109],[s*.364,tip*.72,-.207],[s*.28,tip,-.31],.038);
+      for(let j=0;j<3;j++){
+        const x=s*(.12+j*.061),y=.059+j*.054,z=-j*.064;
+        oval(diadem,rim,x,y,z,.061,.084,.088,-.54,0,-s*.64);
+        oval(diadem,magma,x,y+.016,z+.022,.066,.024,.091,-.54,0,-s*.64);
+        spike(diadem,scale,[x,y+.018,z],[x*1.03,y+.093,z-.032],[x*1.11,y+.148,z-.083],.044);
+      }
     }
   }
 
@@ -479,6 +492,11 @@ export function buildBrood(T,b,type,tier=1){
     const pulse=Math.sin(cast*PI),flinch=Math.sin(hit*PI);
     const force=(reduce ? 0.14:1)*live;
     const thrust=(strike-.37*wind)*force;
+    if(diadem){
+      const flare=reduce?0:Math.max(strike,pulse,flinch)*live;
+      diadem.scale.set(1+.15*flare,1+.17*flare,1);
+      diadem.rotation.x=.23*flare;
+    }
     body.position.set(0,height+.01*breath+walk*.025*Math.abs(Math.sin(stride))+.052*pulse*force-height*.49*death,
       (cobra ? 0.148:.084)*thrust-.065*flinch*force);
     body.rotation.set(.14*thrust-.15*pulse*force-.19*flinch*force+.19*death,

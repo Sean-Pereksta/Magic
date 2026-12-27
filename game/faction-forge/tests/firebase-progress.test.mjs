@@ -140,9 +140,9 @@ test('random reinforcements use every unlocked faction, retain seed across Auth 
 });
 
 test('random pack concurrent retries and uncertain reload recover the exact receipt without reroll or double spending',async()=>{
- const store=firebase(),cache=storage(),one=service(store,{storage:cache});await one.loadProfile();store.docs.get('factionForgeSoloProfiles/owner').forgeDust=100;
+ const store=firebase(),cache=storage(),one=service(store,{storage:cache});await one.loadProfile();store.docs.get('factionForgeSoloProfiles/owner').forgeDust=50;
  const [first,again]=await Promise.all([one.buyPack('random-reinforcements',{requestId:'random-once'}),one.buyPack('random-reinforcements',{requestId:'random-once'})]);
- assert.deepEqual(first.transaction,again.transaction);assert.equal(one.profile.forgeDust,50);assert.equal(Object.values(one.profile.troops).reduce((n,t)=>n+t.cards,0),15);
+ assert.deepEqual(first.transaction,again.transaction);assert.equal(one.profile.forgeDust,25);assert.equal(first.transaction.dustSpent,25);assert.equal(Object.values(one.profile.troops).reduce((n,t)=>n+t.cards,0),15);
  store.uncertain();await assert.rejects(one.buyPack('random-reinforcements',{requestId:'random-reload'}),{code:'unavailable'});const committed=structuredClone(store.docs.get('factionForgeSoloProfiles/owner/purchases/random-reload'));one.dispose();
  const two=service(store,{storage:cache});await two.loadProfile();const recovered=await two.buyPack('random-reinforcements',{requestId:'different-dialog'});
  assert.deepEqual(recovered.transaction,committed);assert.equal(two.profile.forgeDust,0);assert.equal(Object.values(two.profile.troops).reduce((n,t)=>n+t.cards,0),30);
@@ -239,3 +239,18 @@ test('older rules denying scoped saves, round and pack receipts do not prevent c
  assert.deepEqual(again.legacyProfilePaths,[]);
 });
 
+
+test('Epic costs 100 Dust for sixteen five-card draws, cycling small unlocked pools',async()=>{
+ const p=newSoloProfile('owner','Commander',troops);
+ p.forgeDust=99;
+ assert.throws(()=>buySoloPack(p,'epic','poor'),{code:'INSUFFICIENT_RESOURCES'});
+ p.forgeDust=100;
+ for(const troop of Object.values(p.troops))troop.unlocked=false;
+ p.troops.rifleman.unlocked=true;
+ const result=buySoloPack(p,'epic','small-pool');
+ assert.equal(result.profile.forgeDust,0);
+ assert.equal(result.profile.troops.rifleman.cards,80);
+ assert.equal(result.transaction.cards.length,16);
+ assert.deepEqual(result.transaction.cards,forgePackCards(p,'epic','small-pool'));
+ assert.equal(p.troops.rifleman.cards,0);
+});

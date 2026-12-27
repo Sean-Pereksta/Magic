@@ -6,6 +6,33 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Faction Forge purchase receipts are owner-only and immutable. A draw
+    // is a five-card stack. Small unlocked pools may repeat a troop.
+    function forgeStack(card) {
+      return card is map && card.keys().hasOnly(['troopKey','quantity'])
+        && card.troopKey is string && card.troopKey.matches('^[a-z]{1,32}$')
+        && card.quantity is int && card.quantity == 5;
+    }
+    function forgePurchase(d,id,legacy) {
+      let c = d.cards;
+      return d.requestId == id && id.matches('^[A-Za-z0-9_-]{1,128}$')
+        && d.keys().hasOnly(['uid','requestId','packId','dustSpent','cards','completedAt'])
+        && d.completedAt is int && d.completedAt >= 0 && d.dustSpent is int
+        && c is list && (
+          (d.packId in ['vanir','aesir','helions'] && d.dustSpent == 50 && c.size() == 3)
+          || (d.packId == 'war-chest' && d.dustSpent == 90 && c.size() == 6)
+          || (d.packId == 'random-reinforcements' && (d.dustSpent == 25 || legacy) && c.size() == 3)
+          || (d.packId == 'epic' && d.dustSpent == 100 && c.size() == 16)
+        )
+        && forgeStack(c[0]) && forgeStack(c[1]) && forgeStack(c[2])
+        && (c.size() == 3 || (forgeStack(c[3]) && forgeStack(c[4]) && forgeStack(c[5])))
+        && (c.size() != 16 || (
+          forgeStack(c[6]) && forgeStack(c[7]) && forgeStack(c[8]) && forgeStack(c[9])
+          && forgeStack(c[10]) && forgeStack(c[11]) && forgeStack(c[12])
+          && forgeStack(c[13]) && forgeStack(c[14]) && forgeStack(c[15])
+        ));
+    }
+
     function forgeDeckAllowed(faction) {
       return faction == 'Vanir' ? ['rifleman','vrocket','vguard','miner','medic','suppressor','shieldcap','marksman','emp','signalhawk','railbreaker']
         : faction == 'Aesir' ? ['phaser','blade','storm','guardian','wardmaker','architect','golem','runebinder','chronoweaver','miragewarden']
@@ -538,11 +565,7 @@ service cloud.firestore {
             && data.keys().hasOnly(['id','uid','mode','won','missionId','stars','cards','forgeDust','unlocks','completedAt']))
           || (kind == 'upgrades' && data.requestId == id
             && data.keys().hasOnly(['uid','requestId','troopKey','fromTier','toTier','cardsSpent','dustSpent','completedAt']))
-          || (kind == 'purchases' && data.requestId == id && data.packId in ['vanir','aesir','helions','war-chest','random-reinforcements']
-            && data.dustSpent == (data.packId == 'war-chest' ? 90 : 50)
-            && data.cards is list && data.cards.size() == (data.packId == 'war-chest' ? 6 : 3)
-            && data.completedAt is int && data.completedAt >= 0
-            && data.keys().hasOnly(['uid','requestId','packId','dustSpent','cards','completedAt']))
+          || (kind == 'purchases' && forgePurchase(data,id,false))
           || (kind == 'rounds' && data.id == id && data.matchId is string && data.mode in ['campaign','bot','endless']
             && data.round is int && data.round >= 1 && data.round <= 7
             && data.cards is list && data.cards.size() <= 1
@@ -829,6 +852,16 @@ service cloud.firestore {
             && forgeDeckFields(d)
             && d.keys().hasOnly(['schemaVersion','uid','username','forgeDust','troops','campaign','wins','losses','rewardTarget','rewardDay','rewardCounts','updatedAt','decks','selectedDeckId','selectedDeckIndex','deckImportAccountKey']);
         }
+        // A lost pre-discount purchase may be copied from the owner's old
+        // save. Never accept a fresh 50-Dust random receipt.
+        function isOldRandomReceipt(d,id) {
+          let uid = request.auth.uid;
+          let handle = 'name-' + userId;
+          let root = /databases/$(database)/documents/factionForgeSoloProfiles/$(uid)/purchases/$(id);
+          let scoped = /databases/$(database)/documents/factionForgeSoloProfiles/$(uid)/accounts/$(handle)/purchases/$(id);
+          return d.packId == 'random-reinforcements' && d.dustSpent == 50
+            && ((exists(root) && get(root).data == d) || (exists(scoped) && get(scoped).data == d));
+        }
         function validForgeAccountReceipt(kind,id) {
           let d=request.resource.data;
           return ownsHandle(userId) && saveId == 'profile' && d.uid == getAfter(forgeProfilePath()).data.uid && (
@@ -841,11 +874,7 @@ service cloud.firestore {
               && d.cardsSpent is int && d.cardsSpent >= 0 && d.dustSpent is int && d.dustSpent >= 0
               && d.completedAt is int && d.completedAt >= 0
               && d.keys().hasOnly(['uid','requestId','troopKey','fromTier','toTier','cardsSpent','dustSpent','completedAt']))
-            || (kind == 'purchases' && d.requestId == id && d.packId in ['vanir','aesir','helions','war-chest','random-reinforcements']
-              && d.dustSpent == (d.packId == 'war-chest' ? 90 : 50)
-              && d.cards is list && d.cards.size() == (d.packId == 'war-chest' ? 6 : 3)
-              && d.completedAt is int && d.completedAt >= 0
-              && d.keys().hasOnly(['uid','requestId','packId','dustSpent','cards','completedAt']))
+            || (kind == 'purchases' && forgePurchase(d,id,isOldRandomReceipt(d,id)))
             || (kind == 'rounds' && d.id == id && d.matchId is string && d.mode in ['campaign','bot','endless']
               && d.round is int && d.round >= 1 && d.round <= 7 && d.cards is list && d.cards.size() <= 1
               && d.completedAt is int && d.completedAt >= 0
