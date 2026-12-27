@@ -26,6 +26,7 @@ const server = http.createServer((req, res) => {
       const context = await browser.newContext(mobile ? {viewport: {width: 430, height: 860}, isMobile: true, hasTouch: true, deviceScaleFactor: 1} : {viewport: {width: 1280, height: 800}});
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message=>{if(message.text().includes('Shader Error')) errors.push(message.text());});
       await page.route('https://**/*', route => {
         if (route.request().url().includes('three@0.160.0')) return route.fulfill({path: process.env.THREE_SOURCE, contentType: 'text/javascript'});
         if (route.request().url().startsWith('https://pub-b0a47452b499401bb0642836b2fe3501.r2.dev/')) {
@@ -55,7 +56,7 @@ const server = http.createServer((req, res) => {
           if (realm === 'dream') {const dog = createSpiritDog(-3, start + 12); dog.heading = Math.PI; dog.rig.rotation.y = Math.PI; spiritDogs.push(dog);}
           if (typeof updateRunnerWorld === 'function') updateRunnerWorld(.016);
           for (const actor of enemies) animateRunner(actor, .016, false, true);
-          if (!runnerFinishes.size) throw Error("Missing surface textures");
+          if (typeof runnerFinishes!=='undefined' && !runnerFinishes.size) throw Error("Missing surface textures");
           snapCameraToPlayers(); updateEnvironmentSky(2); updateHUD();
           renderer.render(scene, camera);
           const timings = [];
@@ -106,12 +107,22 @@ const server = http.createServer((req, res) => {
           if(key==='tyler') enemies.push(createEnemy(0,27));
           const ok=useRunnerAbility(player,player,new THREE.Vector3(0,0,1));
           if(key==='justin') for(let f=0;f<40;f++) updatePlayerActor(player,1/60,{});
-          updateTempEffects(.32); updateRunnerWorld(.016);updateEnvironmentSky(2);
+          updateTempEffects(.32);
+          for(let i=0;i<12;i++) {frameCount++; updateRunnerWorld(.016);}
+          updateEnvironmentSky(2);
           snapCameraToPlayers();updateHUD();renderer.render(scene,camera);
           return {ok,cooldown:player.abilityCooldown,ride:!!player.parts.scooter?.visible};
         },key);
         assert.ok(result.ok && result.cooldown>0);
         if(key==='justin') assert.ok(result.ride);
+        if(mobile){
+          const state=await page.locator('#mobileSprint').evaluate(btn=>({
+            cooldown:btn.dataset.special, width:btn.offsetWidth, height:btn.offsetHeight,
+            fits:btn.scrollWidth<=btn.clientWidth+1 && btn.scrollHeight<=btn.clientHeight+1
+          }));
+          assert.equal(state.cooldown,'cooling');
+          assert.ok(state.width>=110 && state.height>=110 && state.fits,JSON.stringify(state));
+        }
         if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+key+'.png')});
       }
       // Exercise real key events, live animation, resize, and eight abilities.

@@ -677,7 +677,17 @@
 <div id="energyWarning" aria-hidden="true"></div>
 <div id="mobileControls">
   <div id="stickBase"><div id="stickKnob"></div></div>
-  <button id="mobileSprint" class="mobileAction" type="button" aria-label="Hold to sprint. Tap for special ability.">HOLD · SPRINT<br>TAP · ABILITY</button>
+  <button id="mobileSprint" class="mobileAction" type="button" aria-label="Hold to sprint. Tap for special ability.">
+    <span class="sprintFace" aria-hidden="true">
+      <svg viewBox="0 0 40 28" width="40" height="28" fill="currentColor">
+        <path d="M3 5h7l-3 4H0zm-3 8h7l-3 4H0zm3 8h7l-3 4H0z" opacity=".55"/>
+        <path d="M9 3h9l8 11-8 11H9l8-11zm13 0h9l8 11-8 11h-9l8-11z"/>
+      </svg>
+      <span class="sprintVerb">HOLD TO</span>
+      <span class="sprintTitle">SPRINT</span>
+      <span id="mobileSpecial">TAP · REPULSE</span>
+    </span>
+  </button>
 </div>
 
 
@@ -1348,6 +1358,7 @@ function init() {
   scene.background = new THREE.Color(0xf8fbff);
   scene.fog = new THREE.Fog(0xf8fbff, 45, 145);
   createPrismSky();
+  initPrismFX();
 
   camera = new THREE.PerspectiveCamera(
     70,
@@ -3965,54 +3976,9 @@ function getPickupActors() {
 }
 
 function spawnPickupBurst(pos, pickupType = "green") {
-  const burst = new THREE.Group();
-
-  const burstColors = {
-    green: { color: 0x22ff99, emissive: 0x22ff99 },
-    blue: { color: 0x38bdf8, emissive: 0x2563eb },
-    gold: { color: 0xfacc15, emissive: 0xf59e0b },
-    red: { color: 0xef4444, emissive: 0x991b1b },
-    black: { color: 0x7e22ce, emissive: 0x111827 }
-  };
-  const selected = burstColors[pickupType] || burstColors.green;
-
-  const mat = new THREE.MeshStandardMaterial({
-    color: selected.color,
-    emissive: selected.emissive,
-    emissiveIntensity: 1
-  });
-
-  for (let i = 0; i < 7; i++) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), mat);
-    const angle = gameRandom() * Math.PI * 2;
-
-    s.position.copy(pos);
-    s.userData.vel = new THREE.Vector3(
-      Math.cos(angle) * rand(1, 4),
-      rand(2, 5),
-      Math.sin(angle) * rand(1, 4)
-    );
-
-    burst.add(s);
-  }
-
-  burst.userData.life = 0.42;
-  scene.add(burst);
-
-  const interval = setInterval(() => {
-    const step = 0.02;
-    burst.userData.life -= step;
-
-    burst.children.forEach(s => {
-      s.userData.vel.y -= 8 * step;
-      s.position.addScaledVector(s.userData.vel, step);
-    });
-
-    if (burst.userData.life <= 0) {
-      clearInterval(interval);
-      disposeRunnerObject(burst);
-    }
-  }, 20);
+  // Preserve replay RNG alignment with the previous seven four-draw spheres.
+  for(let i=0;i<28;i++) gameRandom();
+  prismFX?.burst(pos,prismOrbColors[pickupType] || prismOrbColors.green);
 }
 
 function isPlayerInGrass() {
@@ -4235,7 +4201,26 @@ function manageWorld() {
    HUD AND GAME OVER
 ============================================================ */
 
+function updateSprintButton(){
+  const button=document.getElementById('mobileSprint');
+  const label=document.getElementById('mobileSpecial');
+  const p=players[0]||player;
+  if(!button || !label || !p) return;
+  const ability=RUNNER_ABILITIES[p.characterKey]||RUNNER_ABILITIES.chris;
+  const remaining=Math.ceil((p.abilityCooldown||0)*10)/10;
+  const status=remaining>0?'cooling':p.energy<ability.cost?'charge':'ready';
+  const key=[ability.name,remaining,status,mobileSprintDown].join('/');
+  if(button.dataset.stateKey===key) return;
+  button.dataset.stateKey=key;
+  button.dataset.special=status;
+  button.dataset.sprinting=String(mobileSprintDown);
+  button.style.setProperty?.('--ready',Math.round(360*clamp(1-remaining/ability.cooldown,0,1))+'deg');
+  label.textContent=status==='cooling'?ability.name+' '+remaining.toFixed(1)+'s':status==='charge'?'LOW ENERGY':'TAP · '+ability.name;
+  button.setAttribute('aria-label','Hold to sprint. Tap for '+ability.name+'. '+(status==='ready'?'Ready':status==='charge'?'Low energy':remaining+' seconds left'));
+}
+
 function updateHUD() {
+  if(isMobileDevice) updateSprintButton();
   const ability = RUNNER_ABILITIES[player?.characterKey] || RUNNER_ABILITIES.chris;
   const indicator = document.getElementById("abilityIndicator");
   if (indicator) indicator.textContent = `${ability.name} · ${ability.cost ? ability.cost+' ⚡ · ' : ''}${(player?.abilityCooldown || 0) > 0 ? player.abilityCooldown.toFixed(1) + "s" : energy < ability.cost ? "Recharge" : "Ready"}`;

@@ -314,7 +314,9 @@ function runnerFinish(kind) {
       ctx.strokeStyle='rgba(23,23,35,.32)';ctx.lineWidth=1.2;ctx.stroke();
     }
   }
-  const texture=new THREE.CanvasTexture(canvas);
+  const detailed=detailRunnerFinish(canvas,kind,random);
+  const texture=new THREE.CanvasTexture(detailed);
+  if(!isMobileDevice || kind==='metal' || kind==='timber') texture.userData.relief=runnerRelief(detailed,kind);
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.anisotropy=2;
   runnerFinishes.set(kind,texture);
@@ -341,6 +343,99 @@ function textureRunnerSurface({geometry,material},path) {
     geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   }
   material.map=runnerFinish(kind);
-  material.color.multiplyScalar(1.1);
+  if(material.map.userData.relief) material.normalMap=material.map.userData.relief;
+  material.roughness=kind==='metal'?.42:kind==='paving'?.63:.82;
+  material.color.multiplyScalar(1.15);
   material.needsUpdate=true;
+}
+
+// Layer relief and material-specific details over the low-frequency color field.
+function detailRunnerFinish(source,kind,random) {
+  const surface=document.createElement('canvas');
+  surface.width=surface.height=512;
+  const c=surface.getContext('2d');
+  c.drawImage(source,0,0,512,512);
+  function line(x,y,x2,y2,color,width){
+    c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke();
+  }
+  if(kind==='timber'){
+    for(let board=0;board<8;board++){
+      const y=board*64;
+      c.fillStyle=board%2?'#ffc97742':'#57301433';c.fillRect(0,y,512,64);
+      const knot=80+random()*350;
+      for(let j=0;j<26;j++){
+        c.beginPath();
+        for(let x=0;x<=512;x+=4){
+          const d=(x-knot)/32;
+          const bend=Math.exp(-d*d)*Math.sin((j-13)*.21)*10;
+          c.lineTo(x,y+3+j*2.25+bend+1.4*Math.sin(x*Math.PI/64+j*.5));
+        }
+        c.strokeStyle=j%3?'#46251645':'#fff4ca66';c.lineWidth=.5+random()*1.6;c.stroke();
+      }
+      for(const size of [15,10,5]){
+        c.beginPath();c.ellipse(knot,y+32,size,size*.42,0,0,2*Math.PI);
+        c.strokeStyle='#57301090';c.stroke();
+      }
+    }
+  } else if(kind==='metal'){
+    for(let j=0;j<2;j++) for(let i=0;i<2;i++){
+      const x=i*256,y=j*256;
+      const gradient=c.createLinearGradient(x,y,x+250,y+250);
+      gradient.addColorStop(0,'#ffffff77');gradient.addColorStop(.5,'#42628a33');gradient.addColorStop(1,'#10244077');
+      c.fillStyle=gradient;c.fillRect(x+6,y+6,246,246);
+      c.strokeStyle='#12224088';c.lineWidth=4;c.strokeRect(x+34,y+34,190,190);
+      for(let a=0;a<5;a++){
+        line(x+66,y+94+a*16,x+190,y+94+a*16,'#20273699',8);
+        line(x+66,y+98+a*16,x+190,y+98+a*16,'#ffffffaa',2);
+      }
+    }
+  } else if(kind==='paving'||kind==='rock'){
+    const step=kind==='paving'?128:64;
+    for(let y=0;y<512;y+=step) for(let x=-step*(y/step%2);x<512;x+=step*2){
+      const inset=kind==='rock'?4:2;
+      c.beginPath();c.roundRect(x+inset,y+inset,step*2-inset*2,step-inset*2,kind==='rock'?14:5);
+      c.fillStyle=random()<.5?'#76554742':'#fff8dc4d';c.fill();
+      c.lineWidth=3;c.strokeStyle='#2424338a';c.stroke();
+      line(x+12,y+inset+3,x+step*2-12,y+inset+3,'#fff2d6cc',3);
+    }
+  } else if(kind==='ground'){
+    for(let i=0;i<4200;i++){
+      const x=random()*512,y=random()*512;
+      line(x,y,x+random()*8-2,y-3-random()*10,i%2?'#ffe99f55':'#17201455',1+random()*2);
+    }
+  } else {
+    // Aggregate, sealed joints and worn wheel paths.
+    for(let i=0;i<7800;i++){
+      const x=random()*512,y=random()*512;
+      c.fillStyle=i%3?'#14121c44':'#fff8e277';
+      c.fillRect(x,y,random()*3+.5,random()*2+.5);
+    }
+    for(const x of [73,394]) for(let j=0;j<90;j++){
+      const u=x+random()*47,y=random()*512;
+      line(u,y,u+1,y+random()*86,'#11172922',random()*2);
+    }
+    line(0,0,512,0,'#131925aa',6);line(0,4,512,4,'#fbfcff99',2);
+    for(let i=0;i<20;i++) line(10+i*26,8,20+i*26,8,'#8594a488',3);
+  }
+  return surface;
+}
+
+// Bake tangent-space normals once. Distant mip levels naturally smooth the grain.
+function runnerRelief(canvas,kind) {
+  const size=canvas.width, mask=size-1;
+  const pixels=canvas.getContext('2d').getImageData(0,0,size,size).data;
+  const data=new Uint8Array(pixels.length);
+  const gain=kind==='asphalt'?.0025:.004;
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const i=4*(y*size+x);
+    const dx=(pixels[4*(y*size+((x-1)&mask))]-pixels[4*(y*size+((x+1)&mask))])*gain;
+    const dy=(pixels[4*(((y+1)&mask)*size+x)]-pixels[4*(((y-1)&mask)*size+x)])*gain;
+    const k=127/Math.sqrt(1+dx*dx+dy*dy);
+    data[i]=128+dx*k;data[i+1]=128+dy*k;data[i+2]=128+k;data[i+3]=255;
+  }
+  const map=new THREE.DataTexture(data,size,size);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.flipY=true;map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
+  return map;
 }

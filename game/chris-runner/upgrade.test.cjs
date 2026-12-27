@@ -350,3 +350,23 @@ integration('Justin rides for five seconds along generated curves and has a 20 s
     assert.ok(Math.abs(player.abilityCooldown-15)<.001);assert.ok(!getCollidingWall(player.rig.position,PLAYER_RADIUS));
   `);
 });
+
+integration('particle bursts recycle one bounded buffer and reset between rounds',()=>{
+  runtime().run(`
+    window.matchMedia=()=>({matches:false});renderer={domElement:{height:720}};
+    for(const mobile of [false,true]){
+      isMobileDevice=mobile;initPrismFX();
+      const cloud=scene.children.at(-1);
+      const state=cloud.geometry.getAttribute('spark');
+      const count=scene.children.length;
+      for(let i=0;i<500;i++) prismFX.burst(player.rig.position,0xff4433,true);
+      prismFX.tick(.02);
+      assert.equal(cloud.material.uniforms.pixels.value,720*.77);
+      assert.equal(scene.children.length,count);
+      assert.equal(state.count,mobile?288:640);
+      assert.ok(state.array.every(Number.isFinite));
+      assert.ok(state.array.some(v=>v>0));
+      resetRunnerEvolution();assert.ok(state.array.every(v=>v===0));
+    }
+  `);
+});

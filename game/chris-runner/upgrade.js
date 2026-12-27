@@ -87,6 +87,7 @@ const RUNNER_INTRO_REALMS = RUNNER_REALMS.slice(0, 5);
 let runnerRealmSeed = 1, runnerRealmRoute = RUNNER_INTRO_REALMS.slice(), runnerRealmSituations = [], runnerWorldTime = 0, runnerNoticeChunk = -1, runnerUpcomingNotice = -1;
 
 function resetRunnerEvolution(seed = runnerRealmSeed) {
+  prismFX?.clear();
   runnerRealmSeed = seed >>> 0;
   runnerRealmRoute = RUNNER_INTRO_REALMS.slice();
   runnerSectionState = null;
@@ -203,6 +204,7 @@ function addRunnerRealmSituation(chunk, zStart, biome, plan) {
 
 function updateRunnerWorld(dt) {
   runnerWorldTime += dt;
+  prismFX?.tick(dt);
   const anchor = getLeaderRunner() || player;
   if (!anchor?.rig) return;
   const z = anchor.rig.position.z;
@@ -441,6 +443,7 @@ function batchRunnerArchitecture(group) {
 }
 
 function runnerImpact(position, color = 0xffc063) {
+  prismFX?.burst(position,color);
   if (tempEffects.length > 45) return;
   const group = new THREE.Group(); group.position.copy(position); group.position.y = 1.2;
   const material = new THREE.MeshStandardMaterial({ color, transparent: true });
@@ -930,6 +933,7 @@ function runnerWarp(p, actor, dir, matrix) {
   } else {
     runnerImpact(origin,0xffcf39); runnerImpact(end,0xffea78);
   }
+  prismFX?.burst(end,matrix?0x2cff72:0xffb512);
   snapCameraToPlayers();
   return true;
 }
@@ -967,6 +971,7 @@ function runnerLove(p) {
   if(human.handTorch) human.handTorch.visible=false;
   if(human.roleRing) human.roleRing.material.color.setHex(0xff64ae);
   p.abilityShield=1.1;
+  prismFX?.burst(origin,0xff58a9,true);
   const start=human.rig.position.clone();
   const rainbow=new THREE.Group();scene.add(rainbow);
   for(let i=0;i<7;i++){
@@ -1026,6 +1031,7 @@ function rideRunnerScooter(p,actor,dt){
   const x=chunk ? runnerRouteX(chunk.userData.plan,z-chunk.userData.zStart) : at.x;
   if(p.rideTime<1e-8) p.rideTime=0;
   const age=5-p.rideTime;
+  if(age<=step+.00001) prismFX?.burst(at,0x42eaff);
   const dx=clamp(x-at.x,-step*55,step*55);
   at.set(at.x+dx,Math.sin(Math.min(1,age/.5)*Math.PI)*4,z);
   if(getCollidingWall(at,PLAYER_RADIUS)) at.x=x;
@@ -1151,4 +1157,112 @@ function createPrismSky(){
       }`
   }));
   sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
+}
+
+// All contact sparks, pickup coronas, speed wakes and power bursts share one
+// point buffer. Expired slots are recycled without allocating per-frame meshes.
+let prismFX=null;
+const prismSpectrum=[0xff376b,0xff9433,0xffed42,0x49ff85,0x37dbff,0x925bff,0xff55cf];
+const prismOrbColors={green:0x53ff8c,blue:0x51cbff,gold:0xffc320,red:0xff452b,black:0xc56bff};
+function initPrismFX(){
+  const capacity=isMobileDevice?288:640;
+  const geometry=new THREE.BufferGeometry();
+  const positions=new Float32Array(capacity*3), colors=new Float32Array(capacity*3);
+  const params=new Float32Array(capacity*3), motion=new Float32Array(capacity*6);
+  for(const [key,data] of Object.entries({position:positions,tint:colors,spark:params})){
+    geometry.setAttribute(key,new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage));
+  }
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    uniforms:{pixels:{value:500}},
+    vertexShader:`attribute vec3 tint,spark;
+      varying vec3 vTint; varying vec2 vState; uniform float pixels;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(pixels*spark.x/max(1.,-p.z),1.,118.);
+        vTint=tint;vState=spark.yz;
+        if(spark.y<=0.) gl_Position=vec4(2.,2.,2.,1.);
+      }`,
+    fragmentShader:`varying vec3 vTint; varying vec2 vState;
+      void main(){
+        vec2 q=abs(gl_PointCoord*2.-1.);
+        float r=length(q);
+        float glow=pow(max(0.,1.-r),2.);
+        float shape=glow;
+        if(vState.y<.5) shape+=max(0.,1.-r*3.);
+        else if(vState.y<1.5) shape+=max(0.,1.-q.x*q.y*65.-r);
+        else if(vState.y<2.5) shape=1.-smoothstep(.025,.09,abs(r-.83));
+        else shape=max(0.,1.-q.x*6.-q.y);
+        gl_FragColor=vec4(vTint+vec3(.4)*glow,shape*vState.x);
+      }`
+  });
+  const points=new THREE.Points(geometry,material);points.frustumCulled=false;points.renderOrder=8;
+  scene.add(points);
+  let cursor=0;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function emit(x,y,z,hex,size,life,style,vx=0,vy=0,vz=0){
+    const i=cursor*3,j=cursor*6;
+    cursor=(cursor+1)%capacity;
+    positions[i]=x;positions[i+1]=y;positions[i+2]=z;
+    colors[i]=(hex>>16)/255;colors[i+1]=(hex>>8&255)/255;colors[i+2]=(hex&255)/255;
+    params[i]=size;params[i+1]=1;params[i+2]=style;
+    motion[j]=vx;motion[j+1]=vy;motion[j+2]=vz;
+    motion[j+3]=motion[j+4]=life;motion[j+5]=size;
+  }
+  function burst(at,color,rainbow=false){
+    if(reduced) return;
+    emit(at.x,at.y+1.7,at.z,color,2,.45,2);
+    emit(at.x,at.y+1.7,at.z,color,5,.38,0);
+    const count=isMobileDevice?24:48;
+    for(let i=0;i<count;i++){
+      const a=i*2.4, speed=3+i%11;
+      emit(at.x,at.y+1.3,at.z,rainbow?prismSpectrum[i%7]:color,.7+i%5*.34,.48+i%8*.06,i%2,
+        Math.cos(a)*speed,2+i%9,Math.sin(a)*speed);
+    }
+  }
+  function tick(dt){
+    if(reduced) return;
+    material.uniforms.pixels.value=renderer.domElement.height*.77;
+    for(let i=0,j=0;i<params.length;i+=3,j+=6){
+      if(params[i+1]<=0) continue;
+      const t=Math.max(0,(motion[j+3]-=dt)/motion[j+4]);
+      params[i+1]=t;
+      if(!t) continue;
+      positions[i]+=motion[j]*dt;positions[i+1]+=motion[j+1]*dt;positions[i+2]+=motion[j+2]*dt;
+      if(motion[j+4]>.3) motion[j+1]-=dt*13;
+      params[i]=motion[j+5]*(params[i+2]===2?1+4*(1-t):.55+.45*t);
+    }
+    for(const p of players){
+      if(p.isChaser || p.eliminated) continue;
+      const pos=p.rig.position, t=runnerWorldTime;
+      const ride=p.rideTime>0;
+      if(ride || (p.isSprinting && p.velocity.lengthSq()>5)){
+        for(const side of [-1,1]){
+          const x=pos.x+side*(ride?.51:.36), z=pos.z-.45;
+          emit(x,pos.y+.43,z,ride?0x36efff:0xffcd64,ride?1.65:.75,.22,0,side*.45,.5,-3);
+          if(frameCount%2===0) emit(x,.61,z,ride?0x65faff:0xffe099,1.3,.38,1,side*2,2,-5);
+          if(ride) emit(pos.x+side*(3+Math.cos(t*14)),1.7+Math.sin(t*17),pos.z+6,0x93edff,3,.19,3,side*3,0,-19);
+        }
+      }
+      if(p.warpGuard>0){
+        for(let i=0;i<3;i++){
+          const a=t*7+i*2.094;
+          emit(pos.x+Math.sin(a)*1.7,1.5+Math.cos(a*2),pos.z+Math.cos(a)*1.7,
+            p.characterKey==='severing'?0x33ff84:0xffcc32,1,.22,1,0,3,0);
+        }
+      }
+    }
+    const focus=(getLeaderRunner()||player).rig.position;
+    if(frameCount%4===0) for(const pickup of pickups){
+      const a=pickup.position;
+      if(a.z<focus.z-5 || a.z>focus.z+52) continue;
+      const color=prismOrbColors[pickup.userData.pickupType]||0x44ff88;
+      emit(a.x,a.y,a.z-.4,color,3.9,.12,0);
+      const angle=runnerWorldTime*4+a.z;
+      emit(a.x+Math.cos(angle),a.y+.6,a.z+Math.sin(angle),color,1.25,.32,1,0,2,0);
+    }
+    for(const attribute of Object.values(geometry.attributes)) attribute.needsUpdate=true;
+  }
+  prismFX={burst,tick,clear(){params.fill(0);geometry.attributes.spark.needsUpdate=true;}};
 }

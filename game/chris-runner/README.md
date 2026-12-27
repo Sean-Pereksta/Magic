@@ -41,7 +41,7 @@ The active `planRunnerSection` / `addRunnerSection` pipeline carries each exit i
 
 Gold orbs move the runner forward, aiming for 25 yards and choosing nearby clear ground when blocked. Both warps check loaded terrain, closed and moving walls, fire, dream hazards and the other player. They clear nearby AI threats and guard against capture for two seconds. If no landing exists the orb stays available. Distance comes from actual movement.
 
-Roads and obstacles use six cached surface finishes including asphalt, pavers, rock, terrain, timber and metal. The renderer generates them locally, adds UVs to the shared meshes and uses mipmaps to keep the distant surface stable. A gradient sky, layered ridges, contact shadows and luminous route arrows carry across all worlds.
+Roads and obstacles use six cached surface finishes including asphalt, pavers, rock, terrain, timber and metal. The renderer generates them locally, adds UVs to the shared meshes and uses mipmaps to keep the distant surface stable. Desktop materials use baked normal maps. Mobile keeps relief on metal and timber. A single recycled particle buffer holds up to 640 desktop or 288 mobile sparks, halos, trails and shockwaves. Reduced motion disables this layer. A gradient sky, layered ridges, contact shadows and luminous route arrows carry across all worlds.
 
 The three new runners customize the existing Dawit rig with private materials, adjusted proportions and accessories. No new downloads are required. Scenery is instanced, distant obstacles switch to simple proxies, and sustained slow frames lower pixel density. Mobile skips dynamic shadows and ambient particles.
 
