@@ -59,7 +59,9 @@ export function attachTreadmillControls(root,{getHeading=()=>({east:0,north:1}),
     const east=event.clientX-geometry.x,north=geometry.y-event.clientY;
     // Touching the center preserves the current heading instead of jumping north.
     if(Math.hypot(east,north)<8)return;
-    apply(east,north);
+    // WebKit reports whole pointer coordinates over fractional layout boxes.
+    // Discard only the rounding error at an axis, leaving diagonal aim intact.
+    apply(Math.abs(east)<1?0:east,Math.abs(north)<1?0:north);
   };
   const down=event=>{
     const stick=event.target.closest?.('[data-treadmill-stick]');

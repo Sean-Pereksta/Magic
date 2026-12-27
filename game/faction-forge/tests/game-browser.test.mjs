@@ -167,6 +167,14 @@ test('local campaign starts with each faction army and reaches battle without pr
  }finally{await browser.close();await new Promise(r=>app.close(r));}
 });
 
+// Keep the real battle and renderer on a controlled clock. A slow CI
+// worker can otherwise lose a deployed unit between two browser reads,
+// or observe a finishing explosion after its last frame.
+async function pauseBattleClock(page){
+ const now=await page.evaluate(()=>Date.now());
+ await page.clock.pauseAt(new Date(now+2000));
+}
+
 test('local troop evolution and combo enhancements persist through battle, loser bonus and the next draft',async()=>{
  const {app,url}=await server();const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
@@ -179,8 +187,10 @@ test('local troop evolution and combo enhancements persist through battle, loser
     finishRound(){for(const unit of hostBattleState.units)if(unit.p===0)unit.hp=0;}};\n/* Fullscreen */`);
    await route.fulfill({contentType:'text/html',body:html});
   });
+  await page.clock.install();
   await page.goto(url+'/game/crowncouncil.html');await page.getByRole('button',{name:'Practice against AI',exact:true}).click();await page.getByRole('button',{name:'Select and continue with Iron Vanguard',exact:true}).click();
   await page.waitForFunction(()=>__forgeEvolutionTest.state?.phase==='draft');
+  await pauseBattleClock(page);
   await page.evaluate(async()=>{const t=__forgeEvolutionTest;t.prepare();await t.issue({type:'evolution',key:'vrocket',for:'vrocket',path:'b'},'draft',0);});
   assert.equal(await page.evaluate(()=>__forgeEvolutionTest.state.evolutions.p0.vrocket),'b');
   assert.ok(await page.evaluate(()=>__forgeEvolutionTest.state.currentPacks.p0.every(card=>card.type!=='evolution'||card.key!=='vrocket')),'selected specialization is excluded from fresh offers');
@@ -188,13 +198,17 @@ test('local troop evolution and combo enhancements persist through battle, loser
   await page.evaluate(()=>__forgeEvolutionTest.issue({type:'special',special:'upgrade',for:'vguard'},'draft',2));
   await page.waitForFunction(()=>__forgeEvolutionTest.state.phase==='battle');
   assert.deepEqual(await page.evaluate(()=>({path:__forgeEvolutionTest.state.evolutions.p0.vrocket,combos:__forgeEvolutionTest.state.comboEnhancements.p0,livePath:__forgeEvolutionTest.battle.units.find(unit=>unit.p===0&&unit.type==='vrocket')?.evolution})),{path:'b',combos:['suppression-bombardment'],livePath:'b'});
-  await page.evaluate(()=>__forgeEvolutionTest.finishRound());await page.waitForFunction(()=>__forgeEvolutionTest.state.phase==='loser-bonus');
+  await page.evaluate(()=>__forgeEvolutionTest.finishRound());
+  await page.clock.runFor(600);
+  await page.waitForFunction(()=>__forgeEvolutionTest.state.phase==='loser-bonus');
   await page.evaluate(()=>__forgeEvolutionTest.issue({type:'evolution',key:'vguard',for:'vguard',path:'b'},'loser-bonus'));
   assert.equal(await page.evaluate(()=>__forgeEvolutionTest.state.phase),'draft-after');
   for(let index=0;index<3;index++)await page.evaluate(index=>__forgeEvolutionTest.issue({type:'troop',key:'marksman',name:'Marksman'},'draft-after',index),index);
   await page.waitForFunction(()=>__forgeEvolutionTest.state.phase==='battle');
   const persisted=await page.evaluate(()=>({paths:__forgeEvolutionTest.state.evolutions.p0,combos:__forgeEvolutionTest.state.comboEnhancements.p0,live:__forgeEvolutionTest.battle.units.filter(unit=>unit.p===0&&['vguard','vrocket'].includes(unit.type)).map(unit=>({type:unit.type,path:unit.evolution}))}));
-  assert.deepEqual(persisted.paths,{vrocket:'b',vguard:'b'});assert.deepEqual(persisted.combos,['suppression-bombardment']);assert.ok(persisted.live.every(unit=>unit.path==='b'));
+  assert.deepEqual(persisted.paths,{vrocket:'b',vguard:'b'});assert.deepEqual(persisted.combos,['suppression-bombardment']);
+  assert.deepEqual([...new Set(persisted.live.map(u=>u.type))].sort(),['vguard','vrocket']);
+  assert.ok(persisted.live.every(unit=>unit.path==='b'));
   await page.evaluate(()=>__forgeEvolutionTest.issue({type:'evolution',key:'defiler',for:'defiler',path:'b'},'loser-bonus',0,'p1'));
   assert.equal(await page.evaluate(()=>__forgeEvolutionTest.state.evolutions.p1.defiler),'b','the opposing loser bonus writes to the correct side');
   assert.ok(await page.evaluate(()=>__forgeEvolutionTest.state.currentPacks.p1.every(card=>card.type!=='evolution'||card.key!=='defiler')));
@@ -225,9 +239,14 @@ test('a real finishing missile or BloodBurst survives the logical round transiti
      const __finisherWrite=writeStatePatch;writeStatePatch=async function(patch){const result=await __finisherWrite(patch);if(['loser-bonus','game-over'].includes(patch?.phase)){const test=__forgeFinisherTest;test.transition=test.snapshot();setTimeout(()=>test.impact=test.snapshot(),300);setTimeout(()=>test.finished=test.snapshot(),1150);}return result;};\n/* Fullscreen */`);
     await route.fulfill({contentType:'text/html',body:html});
    });
+   await page.clock.install();
    await page.goto(url+'/game/crowncouncil.html');await page.getByRole('button',{name:'Practice against AI',exact:true}).click();await page.getByRole('button',{name:'Select and continue with Iron Vanguard',exact:true}).click();
    await page.waitForFunction(()=>__forgeFinisherTest.state?.phase==='draft');
+   await pauseBattleClock(page);
    await page.evaluate(type=>__forgeFinisherTest.prepare(type),type);
+   // Run each simulation tick and animation frame through the existing
+   // transition, 300 ms impact and 1150 ms cleanup captures.
+   await page.clock.runFor(1600);
    await page.waitForFunction(()=>__forgeFinisherTest.transition);
    const ending=await page.evaluate(()=>__forgeFinisherTest.transition);
    assert.equal(ending.phase,type==='blood'?'game-over':'loser-bonus');if(type==='vrocket')assert.equal(ending.bonusFor,'p1');

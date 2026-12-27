@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1918">
-  <meta name="description" content="Turn your walk into an adventure. Collect 110 monkeys, build a visual four-ability strategy, lead a three-monkey team, and hunt extraordinary Ultras.">
+  <meta name="description" content="Walk through the ruins of a monkey civilization. Meet 123 companions, fight alongside a sidekick and decide who will rebuild the orchard.">
   <meta name="referrer" content="same-origin">
   <title>Monkey Trails · Wild Companions</title>
   <link rel="stylesheet" href="./monkey-trails/style.css">
@@ -24,8 +24,55 @@
   <link rel="stylesheet" href="./monkey-trails/pack.css">
   <link rel="stylesheet" href="./monkey-trails/adventure.css">
   <link rel="stylesheet" href="./monkey-trails/treadmill.css">
+  <link rel="stylesheet" href="./monkey-trails/paint.css">
+  <link rel="stylesheet" href="./monkey-trails/sidekick.css">
+  <link rel="stylesheet" href="./monkey-trails/quest-board.css">
+  <link rel="stylesheet" href="./monkey-trails/chronicle.css">
+  <link rel="stylesheet" href="./monkey-trails/training-hall.css">
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+    <defs>
+      <filter id="pt-strong-rim" x="-15%" y="-15%" width="130%" height="132%" color-interpolation-filters="sRGB" primitiveUnits="userSpaceOnUse">
+        <feComponentTransfer in="SourceAlpha" result="mask">
+          <feFuncA type="linear" slope="6" intercept="-1.55"/>
+        </feComponentTransfer>
+        <feMorphology in="mask" operator="dilate" radius="6.5" result="outer"/>
+        <feMorphology in="mask" operator="dilate" radius="3.6" result="inner"/>
+        <feFlood flood-color="#061e22" result="dark"/>
+        <feComposite in="dark" in2="outer" operator="in" result="keyline"/>
+        <feFlood flood-color="#fff8d0" result="light"/>
+        <feComposite in="light" in2="inner" operator="in" result="highlight"/>
+        <feComponentTransfer in="SourceGraphic" result="paint">
+          <feFuncA type="linear" slope="1.12" intercept="-0.12"/>
+        </feComponentTransfer>
+        <feMerge>
+          <feMergeNode in="keyline"/>
+          <feMergeNode in="highlight"/>
+          <feMergeNode in="paint"/>
+        </feMerge>
+      </filter>
+      <filter id="pt-soft-rim" x="-15%" y="-15%" width="130%" height="132%" color-interpolation-filters="sRGB" primitiveUnits="userSpaceOnUse">
+        <feComponentTransfer in="SourceAlpha" result="mask">
+          <feFuncA type="linear" slope="6" intercept="-1.55"/>
+        </feComponentTransfer>
+        <feMorphology in="mask" operator="dilate" radius="4" result="outer"/>
+        <feMorphology in="mask" operator="dilate" radius="2.5" result="inner"/>
+        <feFlood flood-color="#271c12" flood-opacity=".88" result="dark"/>
+        <feComposite in="dark" in2="outer" operator="in" result="keyline"/>
+        <feFlood flood-color="#fff8d0" result="light"/>
+        <feComposite in="light" in2="inner" operator="in" result="highlight"/>
+        <feComponentTransfer in="SourceGraphic" result="paint">
+          <feFuncA type="linear" slope="1.12" intercept="-0.12"/>
+        </feComponentTransfer>
+        <feMerge>
+          <feMergeNode in="keyline"/>
+          <feMergeNode in="highlight"/>
+          <feMergeNode in="paint"/>
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
   <header class="topbar">
     <a class="back-link" href="../lobby/lobby.html" aria-label="Back to the game library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg><span>Library</span></a>
     <div class="wordmark">MONKEY <span>TRAILS</span><small id="creature-label">WILD COMPANIONS</small></div>
@@ -34,7 +81,13 @@
   </header>
   <main>
     <section id="welcome" class="welcome">
-      <div class="intro"><span class="eyebrow">A LITTLE WALK. A WILD ADVENTURE.</span><h1>Your next friend<br>is out there.</h1><p>Collect extraordinary monkeys. Bring three companions on the trail, discover supplies, and chase a little wonder on your own safe route.</p><div class="facts"><span><b>123</b>monkey species</span><span><b>3</b>team companions</span><span><b>25</b>Ultras · 4 Mythics</span></div><p class="intro-foot">Every 250 accepted feet brings a discovery. An optional rival encounter becomes ready roughly every 2,000 feet.</p><details class="welcome-location-help"><summary>Optional location setup & help</summary><div id="welcome-location"></div></details></div>
+      <div class="intro">
+        <div class="pt-keyart">
+          <h1 class="pt-logo">Monkey <span>Trails</span></h1>
+          <div id="pt-host" aria-hidden="true"></div>
+          <span class="pt-fireflies" aria-hidden="true"></span>
+        </div>
+        <p>Six years ago, the city bells fell silent. This morning a post runner found you with a letter from the missing.</p><div class="facts"><span><b>123</b>monkey species</span><span><b>3</b>team companions</span><span><b>25</b>Ultras · 4 Mythics</span></div><p class="intro-foot">Find supplies every 250 ft. Meet a rival about every 2,000 ft.</p><details class="welcome-location-help"><summary>Optional location setup & help</summary><div id="welcome-location"></div></details></div>
       <div class="panel login-panel">
         <section id="remembered-account" aria-labelledby="remembered-account-title" hidden>
           <h2 id="remembered-account-title">Welcome back, <span id="remembered-account-name"></span></h2>
@@ -43,7 +96,8 @@
           <div class="button-row"><button type="button" id="different-account" class="text-button">Use a different account</button><button type="button" id="forget-account" class="text-button">Forget account</button></div>
           <p class="fine">Forgetting removes quick access on this device. Your encrypted saves stay available with your name and password.</p>
         </section>
-        <div class="welcome-choices"><button class="primary" data-action="welcome-new">New Adventure<small>Choose a companion and protect your save</small></button><button data-action="welcome-continue">Continue<small>Reopen your encrypted adventure</small></button></div>
+        <div id="orchard-invitation"></div>
+        <div class="welcome-choices"><button class="primary" data-action="welcome-new">New Adventure<small>Choose your first friend</small></button><button data-action="welcome-continue">Continue<small>Open a saved trail</small></button></div>
         <div id="welcome-setup" hidden><h2 id="welcome-setup-title" tabindex="-1">Choose your first companion</h2><div id="starter-setup"><div id="starters" class="starters"></div><p id="starter-trait" class="muted"></p></div>
         <form id="save-form">
           <label for="creature-name">Creature / save name <small>3–24 letters, numbers, spaces, – or _</small></label>
@@ -56,11 +110,11 @@
         </form>
         </div><button type="button" id="import-button" class="text-button">Restore an encrypted backup</button><input type="file" id="backup-file" accept=".json,application/json" hidden>
         <p id="login-message" role="status" aria-live="polite"></p>
-        <button type="button" id="practice-button" class="text-button">Try a separate practice trail · no location needed</button>
+        <button type="button" id="practice-button" class="text-button">Try Practice · no location needed</button>
       </div>
     </section>
     <section id="game" hidden>
-      <div class="session-bar"><button data-action="cloud" id="cloud-restore" class="small" hidden>Load cloud copy</button><button data-action="legacy-open" class="small legacy-open-button">✦ Legacy · Trail Wisdom</button></div>
+      <div class="session-bar"><button data-action="cloud" id="cloud-restore" class="small" hidden>Load cloud copy</button><button data-action="legacy-open" class="small legacy-open-button" title="Legacy · Trail Wisdom" aria-label="Legacy · Trail Wisdom"><i class="pt-icon" aria-hidden="true" style="--ix:100%;--iy:0%"></i> Legacy · Trail Wisdom</button></div>
       <div id="social-banner" aria-live="polite"></div>
       <div id="social-notices" aria-live="polite"></div>
       <div id="view"></div>
@@ -75,9 +129,10 @@
     </section>
     <details class="field-guide"><summary>Help &amp; field guide · element counters, walking and saves</summary><div class="guide-grid">
       <div><h3>Element counters</h3><p>Look up the strongest attacks against any single- or dual-element opponent.</p><button type="button" data-action="element-help">Open Element Guide</button></div>
+      <div><h3>Quests and the story</h3><p>Open Quests beside the journey meter. Pin a goal, check Places for saved visits or collect your ready rewards together. Chapter rewards open illustrated scenes when you’re stopped. Read later in your Sanctuary journal. The journal also lets you switch automatic scenes off. A confirmed choice lasts across expeditions.</p></div>
       <div><h3>Explore your land</h3><p>Walking north, south, east or west moves you the same way through the fantasy terrain. Map north stays up. Regions opens the illustrated region picker. The terrain is fictional; choose your own physical route. Regions and habitats shape wild encounters; the compass adds a gentle preference among eligible companions. North favors Leaf, south Fire, east Storm, and west Water. Earth, Ice, Light and Shadow also arrive through discoveries and resource exchange, so one safe route can complete the collection. Radar rings show relative encounters, not roads or accessible land. Select “Cannot safely reach this location” to hunt the same Ultra along a route you choose.</p></div>
-      <div><h3>Treadmill mode</h3><p>Turn on Treadmill mode beside Start walking, then start and allow motion access if asked. Slide the direction stick once to set your heading; it stays selected after you release it. Carry your phone as you walk, with the game visible. Detected steps move the fantasy map and earn the usual walking progress. Distance is estimated at 2.5 feet per step. A phone resting on the treadmill cannot count your steps. Pause before changing modes. Unsupported browsers show a message without adding distance.</p></div>
-      <div><h3>Foreground location only</h3><p>Use the HTTPS-hosted game, allow location, and tap Start walking. Only accepted readings at 10 mph or below count. Weak GPS, jumps, stale readings, long gaps, and stationary drift are discarded. Background tabs, a locked screen, battles pause tracking. The Team, Tribe and other menus keep walking active. Resume manually; untracked gaps never earn distance. GPS is approximate, not cheat-proof.</p></div>
+      <div><h3>Treadmill mode</h3><p>Choose Pedometer beside Start walking and allow motion access if asked. Slide the direction stick once to set your heading; it stays selected after you release it. Carry your phone as you walk, with the game visible. Detected steps move your monkey along a painted route and advance your position on the region map. Distance is estimated at 2.5 feet per step. A phone resting on the treadmill cannot count your steps. You can switch during a walk. The current sensor keeps counting until the new one is ready. Tap again to cancel the switch. If the new sensor is unavailable, you stay in your previous mode.</p></div>
+      <div><h3>Foreground location only</h3><p>Use the HTTPS-hosted game, allow location, and tap Start walking. Only accepted readings at 10 mph or below count. Weak GPS, jumps, stale readings, long gaps, and stationary drift are discarded. Background tabs, a locked screen and battles pause tracking. The Team, Tribe and other menus keep walking active. Resume manually; untracked gaps never earn distance. GPS is approximate, not cheat-proof.</p></div>
       <div><h3>Saved exploration</h3><p>Cloud checkpoints and backups include your relative land position and a short exploration trail, with no latitude or longitude. A short-lived Ultra map anchor is separately encrypted on this device; reopening elsewhere recalibrates without changing the Ultra. Local and cloud checkpoints contain encrypted game progress. Existing shared Firestore rules do not make these saves owner-only: encryption protects readable content, but cannot stop another authenticated client from altering or deleting a record. Use a unique password and keep backups. Scores are casual and unverified.</p></div>
       <div><h3>Look up, then level up</h3><p>Walk only in safe, permitted places. Never use the game while driving or crossing roads. Stop somewhere safe for battles and menus. The compass is a resource guide, not a navigation instruction. You never need to enter private or unsafe areas. Optional screen wake-lock may keep the display awake; otherwise keep it unlocked yourself.</p></div>
     </div></details>

@@ -107,16 +107,26 @@ async function checkClean(page,errors){
       assert.equal(await feet(page),paused,'Resume never credits a hidden or paused gap');
       await walk(page,1000);assert.ok(await feet(page)>paused);
     });
-    await run('switching tracking sources pauses both and discards stale GPS callbacks',{width:320},async page=>{
+    await run('smooth source handoff credits only the active sensor, rejects stale fixes and retains settings',{width:320},async page=>{
       await openTrail(page);await page.locator('#tracking-button').click();assert.equal((await counts(page)).gps,1);
       for(let i=0;i<4;i++){await page.clock.runFor(8000);await page.evaluate(i=>__sensors.gps(0,i),i);}
       const outside=await feet(page);assert.ok(outside>0,'The original GPS tracker still credits accepted walking');
-      await page.locator('#treadmill-mode').check();assert.equal((await counts(page)).cleared,1);assert.equal(await page.locator('#tracking-button').innerText(),'Start walking');
+      await page.locator('#treadmill-mode').check();
+      assert.equal((await counts(page)).cleared,0,'Keep the current watch until valid motion arrives');
+      assert.equal(await page.locator('#tracking-button').innerText(),'Pause walking');
+      await page.evaluate(()=>__sensors.emit());assert.equal((await counts(page)).cleared,1);
       await page.clock.runFor(8000);await page.evaluate(()=>__sensors.gps(0,5));assert.equal(await feet(page),outside,'A stopped GPS callback cannot add treadmill distance');
-      await page.locator('#tracking-button').click();await walk(page,1500);const inside=await feet(page);assert.ok(inside>outside);
-      await page.locator('#treadmill-mode').uncheck();assert.equal(await page.locator('#tracking-button').innerText(),'Start walking');
-      await walk(page,1500);assert.equal(await feet(page),inside,'Motion cannot continue after switching back to GPS');
-      assert.equal((await counts(page)).gps,1,'Changing the mode never automatically starts a GPS watch');
+      await walk(page,1500);const inside=await feet(page);assert.ok(inside>outside);
+      await page.locator('#treadmill-mode').uncheck();assert.equal(await page.locator('#tracking-button').innerText(),'Pause walking');
+      assert.equal((await counts(page)).gps,2);
+      await page.evaluate(()=>__sensors.gps(1,10));
+      await walk(page,5500);const during=await feet(page);
+      assert.ok(during>inside,'Steps count while GPS acquires a fresh anchor');
+      await page.evaluate(()=>__sensors.gps(1,11));assert.equal(await feet(page),during,'Warmup is never counted');
+      await walk(page,1500);assert.equal(await feet(page),during,'Motion stops on GPS handoff');
+      await page.clock.runFor(6500);await page.evaluate(()=>__sensors.gps(1,12));
+      assert.ok(await feet(page)>during,'GPS credit resumes after the handoff');
+      await page.locator('#tracking-button').click();
       await page.locator('#treadmill-mode').check();await page.reload();await page.locator('#reopen-account').click();await page.locator('#game').waitFor({state:'visible'});
       assert.equal(await page.locator('#treadmill-mode').isChecked(),true,'The chosen tracking mode survives reload');
       assert.equal((await counts(page)).gps,0);assert.equal((await counts(page)).motion,0,'Reload remains paused');

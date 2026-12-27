@@ -161,7 +161,7 @@ export function page(s, id) {
   return (j.quests[id] ??= { stage: 0, count: 0 });
 }
 export function done(s, id) {
-  return page(s, id).stage >= quests[id].steps.length;
+  return (s.meta.deep?.quests?.[id]?.stage ?? 0) >= quests[id].steps.length;
 }
 export function unlockedQuest(s, q) {
   return (
@@ -338,7 +338,20 @@ export function trial(s, id, index) {
   if (!cue || cue[2] !== index) throw Error('Read the sign and try again.');
   h.trial++;
 }
-export function attach(s, host, id) {
+// An older save can still reference a sold monkey or a former lineup.
+export function normalizePairs(s) {
+  if (!s.meta?.deep) return;
+  const previous=s.meta.deep.pairs, next={}, taken=new Set();
+  for (const h of s.run.party) {
+    const id=previous?.[h];
+    if (typeof id!=='string'||!Object.hasOwn(s.collection,id)||s.run.party.includes(id)||
+        taken.has(id)||!hosts.includes(s.collection[h]?.species)) continue;
+    next[h]=id;
+    taken.add(id);
+  }
+  s.meta.deep.pairs=next;
+}
+export function attach(s, host, id, {from} = {}) {
   if (
     !(s.run.phase === 'camp' || (s.run.phase === 'trail' && s.run.distance === 0)) ||
     !s.run.party.includes(host) ||
@@ -350,13 +363,15 @@ export function attach(s, host, id) {
     delete pairs[host];
     return;
   }
+  const previous = Object.keys(pairs).filter(h => h !== host && pairs[h] === id);
   if (
     s.collection[host].hp <= 0 ||
     !(s.collection[id]?.hp > 0) ||
     s.run.party.includes(id) ||
-    Object.entries(pairs).some(([h, r]) => h !== host && r === id)
+    previous.length > 1 || previous[0] !== from
   )
     throw Error('Choose a conscious, unassigned Sanctuary monkey.');
+  if (from) delete pairs[from];
   pairs[host] = id;
 }
 export function rider(s, host) {

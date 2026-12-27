@@ -39,10 +39,10 @@ function freshTeam(source,version=SOCIAL_COMBAT_VERSION){
   const gearOwners=new Set();
   return source.map(p=>{const member=freshMember(p,p.gear||{},version);if(version>=6&&p.rider){if(!hosts.includes(p.species)||p.rider.rider)throw Error('Invalid sidekick host.');member.rider=freshMember(p.rider,p.rider.gear,version);member.hp=member.maxHp+=member.rider.maxHp;member.combatStats.hp=member.maxHp;}if(version===3)for(const id of Object.keys(member.gear)){if(gearOwners.has(id))throw Error('Equipment needs a unique companion owner.');gearOwners.add(id);}return member;});
 }
-export function snapshotTeam(state){
+export function snapshotTeam(state,version=SOCIAL_COMBAT_VERSION){
  const members=team(state).filter(p=>p.hp>0),lead=members.find(p=>p.id===state.run.activeId)||members[0];
  if(!lead)throw Error('Choose at least one conscious monkey for a social battle.');
- return freshTeam([lead,...members.filter(p=>p!==lead)].filter(Boolean).map(p=>({...p,gear:equipped(state,p),rider:attachedRider(state,p)?{...attachedRider(state,p),gear:equipped(state,attachedRider(state,p))}:null})));
+ return freshTeam([lead,...members.filter(p=>p!==lead)].filter(Boolean).map(p=>({...p,gear:equipped(state,p),rider:version>=6&&attachedRider(state,p)?{...attachedRider(state,p),gear:equipped(state,attachedRider(state,p))}:null})),version);
 }
 export function averageLevel(members){if(!Array.isArray(members)||!members.length)return 1;return members.reduce((sum,p)=>sum+integer(p.level,1,CONFIG.maxLevel,'companion level'),0)/members.length;}
 export function duelStake(members){return Math.min(10,Math.max(2,2*Math.floor(averageLevel(members))));}

@@ -43,3 +43,21 @@ test('sale and reserve receipts survive real encrypted save/reopen',async()=>{
  const s=setup(),id=s.run.monkey.id;S.sellMonkey(s,id);const salt=btoa(String.fromCharCode(...new Uint8Array(16).fill(8))),key=await derive('sales-password-long',salt),e=await seal(s,key,salt,'sale-identity'),restored=await unseal(e,key,'sale-identity');
  assert.deepEqual(restored.meta.monkeySales,s.meta.monkeySales);assert.equal(restored.collection[id],undefined);assert.deepEqual(S.sellMonkey(restored,id),s.meta.monkeySales.receipts[id]);
 });
+
+test('every species has a complete sale preview and a restorable reserve payout',()=>{
+  for(const [species,spec] of Object.entries(C.SPECIES)){
+    const s=setup(),p=s.collection.third;
+    p.species=species;p.types=[...spec.types];p.highestForm={stage:0,types:[...spec.types]};
+    const preview=S.salePreview(s,p.id);
+    assert.equal(preview.payout.fruit,S.SALE_PAYOUTS[spec.rarity].fruit,species);
+    if(['ultra','mythic'].includes(spec.rarity)){
+      assert.throws(()=>S.sellMonkey(s,p.id),/additional (Ultra|Mythic) sale warning/);
+      assert.ok(s.collection[p.id]);
+    }
+    const receipt=S.sellMonkey(s,p.id,{confirmUltra:true});
+    assert.deepEqual(receipt.payout,preview.payout,species);
+    const copy=C.validate(JSON.parse(JSON.stringify(s)));
+    assert.equal(copy.collection.third,undefined);
+    assert.deepEqual(copy.meta.monkeySales.receipts.third.payout,preview.payout,species);
+  }
+});

@@ -1,8 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing'),f=require('firebase/firestore');
 (async()=>{
- const [host,port]=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8097').split(':'),env=await initializeTestEnvironment({projectId:'demo-monkey-trails',firestore:{host,port:Number(port),rules:fs.readFileSync(path.resolve(__dirname,'../../firestore.rules'),'utf8')}});
- const {SocialStore,createFirestoreSocialAdapter}=await import(pathToFileURL(path.join(__dirname,'social-store.mjs'))),C=await import(pathToFileURL(path.join(__dirname,'core.mjs'))),A=await import(pathToFileURL(path.join(__dirname,'social-combat.mjs')));
+ const [host,port]=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8097').split(':'),env=await initializeTestEnvironment({projectId:'demo-monkey-trails',firestore:{host,port:Number(port),rules:fs.readFileSync(process.env.MONKEY_TRAILS_RULES_FILE||path.resolve(__dirname,'../../firestore.rules'),'utf8')}});
+ const {SocialStore,createFirestoreSocialAdapter:createCurrent,createPublishedSocialAdapter,PUBLISHED_COMBAT_VERSION}=await import(pathToFileURL(path.join(__dirname,'social-store.mjs'))),C=await import(pathToFileURL(path.join(__dirname,'core.mjs'))),A=await import(pathToFileURL(path.join(__dirname,'social-combat.mjs')));
+ const published=!!process.env.MONKEY_TRAILS_RULES_FILE,combatVersion=published?PUBLISHED_COMBAT_VERSION:A.SOCIAL_COMBAT_VERSION;
+ const createFirestoreSocialAdapter=published?createPublishedSocialAdapter:createCurrent;
+ const priorVersions=[undefined,...Array.from({length:combatVersion-1},(_,i)=>i+1)];
  const root='monkeyTrailsSocial/v1',dbs={},stores={};let serial=0,checks=0;
  const yes=async(p,label)=>{try{const r=await assertSucceeds(p);checks++;return r;}catch(e){throw Error(label+': '+e.message,{cause:e});}},no=async(p,label)=>{try{await assertFails(p);checks++;}catch(e){throw Error(label+': '+e.message,{cause:e});}};
  const blocked=async(p,label)=>{try{await assert.rejects(p);checks++;}catch(e){throw Error(label+': '+e.message,{cause:e});}};
@@ -50,7 +53,7 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   const cancel=await yes(a.offerTrade('bob',{asset:'berry',amount:1},{asset:'fruit',amount:2}),'second escrow trade');await yes(b.cancelTrade(cancel.id),'recipient cancels and refunds escrow');
   await yes(a.heartbeat(),'first presence');await yes(b.heartbeat(),'second presence');
   const challenge=await yes(a.challenge('bob'),'tribe challenge');const duel=await yes(b.acceptChallenge(challenge.id),'accept and escrow duel');
-  assert.equal(duel.state.version,A.SOCIAL_COMBAT_VERSION);checks++;
+  assert.equal(duel.state.version,combatVersion);checks++;
   await blocked(a.challenge('bob'),'busy players reject new challenges');
   await no(f.updateDoc(f.doc(dbs.charlie,root,'duels',duel.id),{revision:1}),'outsider cannot append turn');
   await blocked(b.act(duel.id,{type:'move',id:'strike'},0),'off-turn play denied');
@@ -58,7 +61,7 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   await yes(a.act(duel.id,{type:'move',id:'strike'},0),'first synchronized turn');
   await blocked(a.act(duel.id,{type:'move',id:'strike'},0),'stale sequence denied');
   await yes(b.surrender(duel.id,1),'finish and settle duel');await yes(a.returnToTrail(),'winner returns');await yes(b.returnToTrail(),'loser returns');
-  for(const version of [undefined,1,2]){
+  for(const version of priorVersions){
    await yes(a.heartbeat(),`legacy ${version===undefined?'unversioned':`v${version}`} challenger available`);await yes(b.heartbeat(),`legacy ${version===undefined?'unversioned':`v${version}`} recipient available`);
    const legacyChallenge=await yes(a.challenge('bob'),`legacy ${version===undefined?'unversioned':`v${version}`} challenge`);
    await yes(mutatedStore('bob',(p,v)=>{if(p.startsWith('duels/')){v.state=A.newDuel(...v.initialProfiles,v.seed,version??1);if(version===undefined)delete v.state.version;}}).acceptChallenge(legacyChallenge.id),`legacy ${version===undefined?'unversioned':`v${version}`} duel fixture`);
@@ -70,16 +73,16 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   const bobBase=createFirestoreSocialAdapter({db:dbs.bob,f}),badEscrow={...bobBase,transaction:cb=>bobBase.transaction(async tx=>{const writes=[];const result=await cb({get:tx.get,set:(p,v)=>writes.push([p,structuredClone(v)]),delete:tx.delete});const operation=writes.find(([p,v])=>p.startsWith('operations/')&&v.kind==='duel-start')?.[1];if(operation){for(const uid of operation.participants){operation.details.escrow[uid]=-1;operation.details.wallets[uid].after.fruit=operation.details.wallets[uid].before.fruit+1;writes.find(([p])=>p===`players/${uid}`)[1].wallet.fruit=operation.details.wallets[uid].after.fruit;}writes.find(([p])=>p.startsWith('duels/'))[1].escrow=structuredClone(operation.details.escrow);}for(const [p,v]of writes)tx.set(p,v);return result;})};
   await no(new SocialStore(badEscrow,{uid:'bob'}).acceptChallenge(counterfeit.id),'negative escrow cannot mint either player fruit');await yes(b.declineChallenge(counterfeit.id),'close rejected malicious acceptance');
   const futureChallenge=await yes(a.challenge('bob'),'future-version challenge fixture');
-  await no(mutatedStore('bob',(p,v)=>{if(p.startsWith('duels/'))v.state.version=6;}).acceptChallenge(futureChallenge.id),'unknown duel balance version rejected');await yes(b.declineChallenge(futureChallenge.id),'close rejected future-version challenge');
+  await no(mutatedStore('bob',(p,v)=>{if(p.startsWith('duels/'))v.state.version=combatVersion+1;}).acceptChallenge(futureChallenge.id),'unknown duel balance version rejected');await yes(b.declineChallenge(futureChallenge.id),'close rejected future-version challenge');
   await no(f.setDoc(f.doc(dbs.charlie,root,'receipts','alice','entries','fake'),{id:'fake',uid:'alice',type:'raid',title:'Forged',payload:{fruit:100,xp:100,items:{}},walletCredited:true,sourceId:'fake',createdAt:Date.now(),seen:false}),'outsider forged rewards denied');
   await yes(c.heartbeat({discoverable:true,location:{lat:40,lon:-74,accuracy:100,at:Date.now()}}),'nearby presence');await yes(a.heartbeat({discoverable:true,location:{lat:40,lon:-74,accuracy:100,at:Date.now()}}),'own nearby presence');
   const nearby=await yes(a.challenge('charlie'),'opted-in nearby challenge');await yes(c.declineChallenge(nearby.id),'nearby decline');
   await yes(c.heartbeat({discoverable:true,location:{lat:42,lon:-74,accuracy:100,at:Date.now()}}),'far presence');await blocked(a.challenge('charlie'),'one-mile boundary blocks far strangers');
-  await no(mutatedStore('alice',(p,v)=>{if(p.startsWith('raids/'))v.version=6;}).startRaid(),'unknown raid balance version rejected');
-  const raid=await yes(a.startRaid(),'hourly raid start');assert.equal(raid.version,A.SOCIAL_COMBAT_VERSION);checks++;
+  await no(mutatedStore('alice',(p,v)=>{if(p.startsWith('raids/'))v.version=combatVersion+1;}).startRaid(),'unknown raid balance version rejected');
+  const raid=await yes(a.startRaid(),'hourly raid start');assert.equal(raid.version,combatVersion);checks++;
   await no(f.updateDoc(f.doc(dbs.alice,root,'raids',raid.id),{version:2}),'raid balance version immutable');
   await yes(a.abandonRaid(raid.id),'raid abandonment clears busy');await yes(a.heartbeat(),'raid availability');await blocked(a.startRaid(),'server cooldown rejects second hourly attempt');
-  for(const version of [undefined,1,2,3]){
+  for(const version of priorVersions){
    await env.withSecurityRulesDisabled(ctx=>f.updateDoc(f.doc(ctx.firestore(),root,'players','alice'),{lastRaidAt:0}));
    const legacyRaid=await yes(mutatedStore('alice',(p,v)=>{if(p.startsWith('raids/')){if(version===undefined)delete v.version;else v.version=version;}}).startRaid(),`legacy ${version===undefined?'unversioned':`v${version}`} raid fixture`);
    const legacyResult=await yes(a.submitRaid(legacyRaid.id,Array.from({length:10},()=>({type:'move',id:'strike'}))),`legacy ${version===undefined?'unversioned':`v${version}`} raid replay submits`);assert.equal(legacyResult.attempt.version,version);checks++;
@@ -129,7 +132,7 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore(),ref=f.doc(db,root,'tribes',approvalA.id),t=(await f.getDoc(ref)).data();while(t.members.length<9)t.members.push(`capacity-fixture-${t.members.length}`);await f.updateDoc(ref,{members:t.members});});
   const lastPlace=await Promise.allSettled([leaderA.reviewApplication(capA.id,true),leaderA.reviewApplication(capB.id,true)]);assert.equal(lastPlace.filter(r=>r.status==='fulfilled').length,1);assert.equal((await leaderA.adapter.get(`tribes/${approvalA.id}`)).members.length,10);checks++;
   const expires=await yes(outsider.requestTribe(approvalB.id),'expiring request');
-  await env.withSecurityRulesDisabled(ctx=>{const now=Date.now();return f.updateDoc(f.doc(ctx.firestore(),root,'applications',expires.id),{createdAt:now-604800001,expiresAt:now-1});});
+  await env.withSecurityRulesDisabled(ctx=>{const expiresAt=Date.now()-60000;return f.updateDoc(f.doc(ctx.firestore(),root,'applications',expires.id),{createdAt:expiresAt-604800000,expiresAt});});
   await blocked(leaderB.reviewApplication(expires.id,true),'expired request cannot be approved');
   await yes(outsider.expireApplications([await outsider.adapter.get(`applications/${expires.id}`)]),'ordinary client persists expired status');
   assert.equal((await outsider.adapter.get(`applications/${expires.id}`)).status,'expired');checks++;
@@ -150,6 +153,61 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
   await no(f.updateDoc(saleRef,{fingerprint:'d'.repeat(64)}),'sale receipt cannot be rewritten');await no(f.deleteDoc(saleRef),'sale receipt cannot be deleted');
   await no(f.updateDoc(saveRef,{saleIds:[],revision:3}),'stale checkpoint cannot erase sale ids');
   await yes(f.updateDoc(saveRef,{cipher:'next encrypted revision',revision:3}),'ordinary encrypted checkpoint preserves sale ids');
-  console.log(JSON.stringify({checks,ownership:true,tribeCap:true,atomicTrading:true,duelTurns:true,nearby:true,cooldown:true},null,2));
+  // Start from a real paired save. Version 5 hosts fight alone without
+  // losing their rider at home. Version 6 also round-trips the rider's
+  // move through the duel and through a completed ten-turn raid.
+  const {attach,rider}=await import(pathToFileURL(path.join(__dirname,'deep-journal.mjs')));
+  const tide=await make('tide'),shore=await make('shore');
+  const local=C.newSave('Player tide','macaque','gps',225);
+  const sidekick=local.run.monkey;
+  const carrier={...structuredClone(sidekick),id:'reef',species:'nacreon',
+    types:C.SPECIES.nacreon.types,loadout:['strike','KingTide','brace','breathe']};
+  carrier.hp=C.stats(carrier).hp;
+  carrier.energy=C.stats(carrier).maxEnergy;
+  local.collection[carrier.id]=carrier;
+  C.setParty(local,[carrier.id]);
+  attach(local,carrier.id,sidekick.id);
+  const pairTeam=A.snapshotTeam(local,combatVersion);
+  await yes(tide.register({saveId:'save-tide',name:local.name,team:pairTeam}),'sync the paired roster');
+  const syncedTeam=(await tide.getPlayer()).team;
+  assert.equal(syncedTeam[0].species,'nacreon');
+  assert.equal(syncedTeam[0].rider?.species,combatVersion>=6?'macaque':undefined);
+  assert.equal(rider(local,carrier)?.species,'macaque');
+  checks+=3;
+  const coast=await yes(tide.createTribe({name:'Bellreef Convoy'}),'coastal crew');
+  await yes(shore.joinTribe(coast.id),'join coastal crew');
+  for(const [user,label] of [[tide,'tide'],[shore,'shore']]){
+    await yes(user.deposit('fruit',40,'deposit-'+label),'crew stake');
+    await yes(user.heartbeat(),'crew present');
+  }
+  const invitation=await yes(tide.challenge('shore'),'paired invitation');
+  const match=await yes(shore.acceptChallenge(invitation.id),'accept paired invitation');
+  const command={type:'move',id:'strike',...(combatVersion>=6?{riderId:'strike'}:{})};
+  assert.equal(match.state.teams[0][0].rider?.species,syncedTeam[0].rider?.species);
+  checks++;
+  // Defend so both participants can be returned even after a critical hit
+  // would otherwise end the duel immediately.
+  const defense={type:'move',id:'brace',...(combatVersion>=6?{riderId:'brace'}:{})};
+  await yes(tide.act(match.id,defense,0),'confirmed paired turn');
+  const recorded=await shore.adapter.get('duels/'+match.id);
+  assert.equal(recorded.state.teams[0][0].rider?.uses.brace,combatVersion>=6?1:undefined);
+  checks++;
+  await yes(shore.surrender(match.id,1),'settle paired duel');
+  await yes(tide.returnToTrail(),'pair returns to the trail');
+  await yes(shore.returnToTrail(),'challenger returns to the trail');
+  await yes(tide.heartbeat(),'pair ready to raid');
+  const ticket=await yes(tide.startRaid(),'paired raid opens');
+  const replay=await tide.getRaid(ticket.id);
+  const preview=A.newRaidAttempt(replay.team,replay.bossLevel,replay.seed,replay.version,replay.patternVersion);
+  const ten=Array.from({length:10},()=>({...command}));
+  for(const move of ten)A.raidAction(preview,move);
+  await yes(tide.submitRaid(ticket.id,ten),'submit paired raid');
+  const settled=await tide.getRaid(ticket.id);
+  assert.equal(settled.damage,preview.totalDamage);
+  assert.equal(settled.actions.length,10);
+  assert.equal(settled.actions[9].riderId,command.riderId);
+  assert.equal(rider(local,carrier)?.species,'macaque');
+  checks+=4;
+  console.log(JSON.stringify({checks,pairedRoster:true,ownership:true,tribeCap:true,atomicTrading:true,duelTurns:true,nearby:true,cooldown:true},null,2));
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -67,7 +67,7 @@ export class TrailPedometer {
     const length=Math.hypot(east,north);if(!Number.isFinite(length)||length<.001)return;
     this.direction={east:east/length,north:north/length};
   }
-  status(reason,extra={}){this.onStatus({reason,source:'treadmill',mph:null,accuracy:null,steps:this.steps,...extra});}
+  status(reason,extra={}){return this.onStatus({reason,source:'treadmill',mph:null,accuracy:null,steps:this.steps,...extra});}
   async start({wakeLock=true}={}){
     if(this.active)return;
     if(!globalThis.isSecureContext)throw Error('Open the HTTPS-hosted game to use treadmill motion tracking.');
@@ -92,11 +92,11 @@ export class TrailPedometer {
         if(document.hidden){this.stop();this.status('Treadmill paused while hidden. Tap Start walking to resume.');return;}
         const sample=this.detector.sample(event);
         if(!sample.valid)return;
-        if(!received){received=true;clearTimeout(this.sensorTimer);this.sensorTimer=null;this.status('Treadmill ready · carry your phone as you walk.');}
+        if(!received){received=true;clearTimeout(this.sensorTimer);this.sensorTimer=null;this.status('Treadmill ready · carry your phone as you walk.',{ready:true,timestamp:this.detector.lastSample});}
         if(!sample.step)return;
         this.steps++;
-        const fix={meters:STEP_METERS,east:this.direction.east*STEP_METERS,north:this.direction.north*STEP_METERS,mph:sample.mph,steps:this.steps,source:'treadmill',reason:'Treadmill · step accepted'};
-        this.status(fix.reason,fix);this.onFix(fix);
+        const fix={timestamp:this.detector.lastSample,meters:STEP_METERS,east:this.direction.east*STEP_METERS,north:this.direction.north*STEP_METERS,mph:sample.mph,steps:this.steps,source:'treadmill',reason:'Treadmill · step accepted'};
+        if(this.status(fix.reason,fix)!==false)this.onFix(fix);
       };
       this.visibility=()=>{if(document.hidden&&generation===this.generation){this.stop();this.status('Treadmill paused while hidden. Tap Start walking to resume.');}};
       globalThis.addEventListener('devicemotion',this.motion);

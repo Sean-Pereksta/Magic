@@ -1,3 +1,4 @@
+import {chapters} from './chronicle-stories.mjs';
 // Region ecology, saved research, and claim-once adventures. No GPS coordinates
 // are stored here: accepted distance and the existing fantasy map are enough.
 import {SPECIES,ELEMENTS,DIRECTIONS,ITEMS} from './data.mjs';
@@ -65,23 +66,28 @@ export function regionalWeight(s,id){
 }
 export function regionSnapshot(s){const h=habitatView(s);return{landId:h.landId,habitat:h.id};}
 
+// The same regional tasks drive story progress and its illustrated scenes.
 const THEMES=[
- ['The Hidden Canopy Trail','A leaf-marked path bends toward the hidden temple.','Canopy rubbing','Sunfruit plant','rootstone','Canopy keepsake','Canopy Guardian'],
- ['The Disturbed Supply Trail','Scattered straps lead from an abandoned supply trail to the arch.','Broken supply seal','Abandoned pack','kilnfist','Sunstone crest','Sunstone Sentinel'],
- ['The Crystal Echo','A distant chime answers the footsteps in the cavern.','Echo crystal','Prismatic cluster','magnetuft','Prismatic charm','Grotto Guardian'],
- ['The Firefly Nest','Fireflies gather around a nest disturbed by a restless lagoon defender.','Reed clue','Moonreed fruit','moonripple','Firefly lantern','Lagoon Protector'],
- ['The Frozen Markers','Frosted trail markers point toward a shelter below the aurora.','Frozen marker','Frost crystal','iciclefang','Aurora ribbon','Summit Guardian'],
- ['Stormwatch Restoration','Silent storm markers need their missing carved stones returned.','Storm inscription','Carved storm stone','thunderfang','Stormwatch pennant','Stormwatch Warden'],
- ['The Obsidian Passage','Fresh cracks in the obsidian reveal a passage to the crater.','Obsidian shard','Crater shrine piece','magmajaw','Obsidian seal','Crater Guardian'],
- ['Signs of the Moonwell','Silver woodland signs lead toward a quiet, changing moonwell.','Silverleaf sign','Moonwell bloom','eclipsemask','Moonwell pendant','Moonwell Sentinel'],
- ['The Sanctuary Beacons','A ruined sanctuary waits for its scattered beacon pieces.','Beacon inscription','Ancient beacon piece','dawncrest','Starlight emblem','Sanctuary Guardian'],
- ['The Golden Crown','Ancient tablets reveal the first explorers and their final guardian.','Royal tablet rubbing','Golden shrine piece','obsidianback','Golden Crown stamp','Crown Guardian']
+ ['Canopy rubbing','Nursery roll','rootstone','Canopy keepsake','Canopy Guardian'],
+ ['Broken supply seal','Abandoned pack','kilnfist','Sunstone crest','Sunstone Sentinel'],
+ ['Echo crystal','Prismatic cluster','magnetuft','Prismatic charm','Grotto Guardian'],
+ ['Reed clue','Moonreed fruit','moonripple','Firefly lantern','Lagoon Protector'],
+ ['Frozen marker','Frost crystal','iciclefang','Aurora ribbon','Summit Guardian'],
+ ['Storm inscription','Carved storm stone','thunderfang','Stormwatch pennant','Stormwatch Warden'],
+ ['Obsidian shard','Crater shrine piece','magmajaw','Obsidian seal','Crater Guardian'],
+ ['Silverleaf prescription','Moonwell bloom','eclipsemask','Moonwell pendant','Moonwell Sentinel'],
+ ['Beacon inscription','Ancient beacon piece','dawncrest','Starlight emblem','Sanctuary Guardian'],
+ ['Royal tablet','Golden shrine piece','obsidianback','Golden Crown stamp','Crown Guardian'],
+ ['Diver’s shell','Ferry cable','cascadeHowler','Tide medallion','Reef Guardian'],
+ ['Frayed knot','Silk cable','frostfern','Weaver’s spool','Bridge Guardian'],
+ ['Salt inscription','Recipe stone','glassmanta','Explorer seal','Spring Guardian']
 ];
 export const REGION_ADVENTURES=Object.freeze(LANDS.map((land,index)=>{
- const [title,story,clue,object,guardian,keepsake,guardianName]=THEMES[index]||[land.landmark,land.description,'Trail marker','Carved stone',['cascadeHowler','frostfern','glassmanta'][index-10],'Explorer seal',land.landmark+' Guardian'];
+ const [clue,object,guardian,keepsake,guardianName]=THEMES[index];
+ const {title,hook:story}=chapters[index];
  const order=index%3===1?[0,2,1,3,4,5,6]:index%3===2?[0,1,3,2,4,5,6]:[0,1,2,3,4,5,6];
  const actions=[
-  {kind:'distance',title:`Discover ${land.landmark}`,goal:300+index*40,unit:'m',text:story,reward:{fruit:1,items:{},essence:{}}},
+  {kind:'distance',title:`Discover ${land.landmark}`,goal:300+index*40,unit:'m',text:story+' Walk in this region to reach the first scene.',reward:{fruit:1,items:{},essence:{}}},
   {kind:'discoveries',title:`Investigate the ${clue.toLowerCase()}`,goal:3+Math.floor(index/3),unit:'discoveries',text:`Look through accepted trail discoveries for the ${clue.toLowerCase()}.`,reward:{fruit:1,items:{berry:1},essence:{}}},
   {kind:'objects',title:`Find the ${object.toLowerCase()}`,goal:420+index*45,unit:'m',text:`Explore any safe route to uncover the ${object.toLowerCase()}. Claim it once the trail bar fills.`,reward:{fruit:2,items:{},essence:{[land.types[0]]:1}}},
   {kind:'seen',title:'Meet the local companions',goal:index<3?1:2,unit:'species',text:`Win encounters with different ${land.types.map(t=>ELEMENTS[t].name).join(' or ')} companions from this region. Recruitment remains your choice.`,reward:{fruit:1,items:{bondCharm:1},essence:{}}},

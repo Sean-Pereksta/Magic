@@ -1,0 +1,45 @@
+MONKEY TRAILS
+The Orchard That Counted Us   |   Offline playtest
+
+Extract the whole archive. Double-click “Play Monkey Trails.html” in
+current Chrome or Edge. Keep the “Monkey Trails files” folder beside it.
+No install, server, password, location permission or internet is needed.
+
+YOUR TRAIL
+Pick a starter and press Play. Each of the six starters has a separate
+Practice save in this browser. Keep the files in the same place and use
+the same browser profile. Private windows, moving the folder and clearing
+site data can lose a local save. The back arrow returns to the start.
+
+Tap north, west, south or east. Each tap moves you 15 metres. For the
+faster 250-foot option, open More practice options. Tap Path for the
+painted pedometer trail or GPS map for the compass. Both views use the
+same progress. The controls simulate movement in this edition.
+
+Read the prologue on the first screen. Quests is next to the journey
+meter. Claim all pays out the ready rewards. Choose visits separately
+and check Places for events. Scenes and your decisions stay in the
+Sanctuary journal. You can read later or turn automatic scenes off.
+
+TRY A SCENE
+These are separate temporary Practice adventures. Select one on the
+start screen and use the in-game back arrow to exit. Scene progress
+resets when you leave or reload. No scene can change your main trail.
+
+• The nursery roll. Claim the ready story quest and choose Nera’s answer.
+  Return to the path and walk 500 feet to see what changed and read
+  Nera’s letter. In the journal, open Chapter II and The broken seal
+  to hear how the news travelled.
+• Aurora Summit. Take five steps on the lantern bridge, then tap Visit.
+• Ride into battle. Keep Nacreon as your lead. Start the fight, tap
+  King Tide and choose a Macaque attack for the echo hit.
+• The training bell. Pick your crew or borrow a pair, then start a raid
+  or fight a mirror copy. Open Tribe on any Practice trail to return.
+• Choose a form. Pick an element and confirm the form preview. Try Leaf,
+  Storm, Storm to see a complete three-stage evolution.
+• Sunleaf Locket. Craft and equip the regional relic, or browse recipes.
+• Warm rooms. Select two mural pieces to swap them. Hints mark a pair.
+• Open the atlas. Explore all regions, saved gifts, gear and upgrades.
+
+This build isolates Practice from online accounts and rankings. The
+hosted game uses real foreground sensors and Firebase when configured.

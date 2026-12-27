@@ -1,12 +1,17 @@
 # Monkey Trails · Wild Companions
 
+Start with [The Orchard That Counted Us](PAINTED-WORLD.md) for the painted
+edition, its quest board, paired battles, workshop, progression, Firebase
+compatibility and an offline playtest. The older expansion notes below cover
+the underlying systems.
+
 See [ADVENTUROUS_WORLD.md](ADVENTUROUS_WORLD.md) for illustrated trail choices,
 the World Forecast, adventure journal, camp moments, sanctuary decorating and
 team techniques, including event timing and save compatibility.
 
-Entry: `/game/monkey-trails.html`; the existing `lobby/lobby.html` card remains the launch point. Static HTML, CSS and native modules require no game build step, paid map service, or game server.
+The card in `lobby/lobby.html` launches `/game/monkey-trails.html`. Static HTML, CSS and native modules run directly from the site.
 
-See [LIVING_WORLD.md](LIVING_WORLD.md) for the new 110 species, level 60 progression, tactical combat,135 equipment items, permanent Forge Reserve, regional quests/destinations, tribe applications, artwork upload and verification.
+See [LIVING_WORLD.md](LIVING_WORLD.md) for the previous roster expansion, level 60 progression, 135 equipment items, permanent Forge Reserve, regional quests and tribe applications.
 
 ## Remembered accounts and deployed rules
 
@@ -28,13 +33,13 @@ Incognito and other browsers cannot access this browser's encrypted device check
 
 A permanent Sanctuary keeps individually named companions, learned techniques, bonds, equipment and discovered evolution branches. An expedition carries up to three; change the lineup anywhere on the trail between encounters. Swaps retain each individual’s injuries and energy. Every earned camp restores the entire collection to full health, including fallen companions. Full-party defeat preserves ownership and permanent progress while a new expedition re-earns levels, supplies and active evolution stages.
 
-`data.mjs` defines 110 species, their curated ability pools, eight elements, the authoritative matchup chart, items and equipment. Species 1–60 retain their save-stable IDs; species 61–90 add eighteen common/uncommon companions, eight rares and four Ultras. `core.mjs` owns deterministic game rules and configurable balancing constants. Every creature retains a free Palm Strike. Hybrid attacks average their elemental damage components; mixed defensive weaknesses and resistances multiply. Final evolutions choose an elemental mastery with an explicit passive specialization; the preview shows its benefit before committing, and the discovered choice persists when a new expedition resets its active power.
+`data.mjs` registers 123 species, their curated ability pools, eight elements, the authoritative matchup chart, items and equipment. Species 1–60 retain their save-stable IDs; species 61–90 add eighteen common/uncommon companions, eight rares and four Ultras. `core.mjs` owns deterministic game rules and configurable balancing constants. Every creature retains a free Palm Strike. Hybrid attacks average their elemental damage components; mixed defensive weaknesses and resistances multiply. Final evolutions choose an elemental mastery with an explicit passive specialization; the preview shows its benefit before committing, and the discovered choice persists when a new expedition resets its active power.
 
 ## Visual ability management
 
 Team and Sanctuary views show four equipped technique cards with elemental accents, SVG icons, power or recovery values, energy costs, effects, cooldowns and use limits. Tap a card to open its species-specific technique library. Focus, hover or tap Compare to preview a replacement beside the current technique; select an available card, compare it, then confirm to equip and autosave. Cancel and Escape preserve the loadout. Already-equipped techniques are marked and cannot be duplicated. Palm Strike remains required in slot one, and editing remains restricted to the trail and camp. Future evolution techniques appear in a separate locked section.
 
-The field guide contains all 110 species with discovered status, search, element and rarity filters, and number, level, rarity and capture-order sorting. Selecting a species opens its detailed appearance, stats, evolution progress and loadout in the same view. Older saves use stable collection insertion order for capture recency. The active expedition still permits at most three companions.
+The field guide contains all 123 species with discovered status, search, element and rarity filters, and number, level, rarity and capture-order sorting. Selecting a species opens its detailed appearance, stats, evolution progress and loadout in the same view. Older saves use stable collection insertion order for capture recency. The active expedition still permits at most three companions.
 
 Distance discoveries show their exact item/resource and quantity in a compact, nonblocking popup that fades after 3.6 seconds. Multiple finds are queued, including in practice. Opening Team, Sanctuary, Pack, Settings, abilities, regions or the compass keeps foreground walking active. GPS updates preserve menu inputs and scroll; menus refresh on the next interaction or close. Encounter milestones still pause tracking and return to Walk. Explicit pause and hidden-page behavior remain unchanged.
 
@@ -82,13 +87,16 @@ Run `node --test game/monkey-trails/lands-tests.mjs` for progression checks or
 reloads, four-direction movement, popup selection, terrain and motion preferences. The
 browser check accepts the same Playwright/browser overrides as existing checks.
 
-All 110 companions use original lightweight SVG rigs, with bespoke silhouettes, faces and details. The 50 appended species each have individually authored body proportions; the eight appended Ultras have exclusive animated signature effects. The package contains 802 animation scenes (idle, walk, attack, cast, hit, knockout and victory, plus Ultra arrival/signature scenes), 330 evolution appearances, environments and interface art. Only visible creatures are rendered; reduced-motion and battery modes stop articulated motion.
+The default game loads original painted poses from `paint/` for 123 species,
+four forms each. Inline SVG rigs are the immediate fallback. The legacy
+v4 SVG archive described below predates the 13 latest companions and the
+painted sheets. Rebuilding that archive does not rebuild the paintings.
 
 The actual SVG files and complete manifest are saved in `game/monkey-trails/assets/` in GitHub. The reproducible Cloudflare upload ZIP is also committed at `game/monkey-trails/art-pack/monkey-trails-wild-companions-v4.zip` (about 3.9 MiB). No external art service or asset build is needed to play. Inline rigs always provide the first render. When `window.MONKEY_TRAILS_ASSET_BASE` is configured before the game module loads, mounted portraits load the corresponding hosted SVG, fall back to the committed local file if the host fails, and keep the inline rig if neither file loads. Non-native elemental evolution branches and active evolved battle poses retain their correctly typed modular inline art; reduced-motion and battery modes retain inline art so those preferences remain effective.
 
 ## Tracking and migration
 
-The existing foreground tracker retains its 10 mph cap, accuracy and drift gates, two-fix warmup, explicit pause/resume and rejection of movement gaps. Location is requested only after Start walking; backgrounding or locking the screen pauses tracking without backfilling distance. Screen wake lock is optional and never grants background tracking. References: [MDN Geolocation](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API), [MDN Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API).
+The existing foreground tracker retains its 10 mph cap, accuracy and drift gates, two-fix warmup, explicit pause/resume and rejection of movement gaps. Location checks require an explicit player action and backgrounding or locking the screen pauses tracking without backfilling distance. Screen wake lock is optional and never grants background tracking. References: [MDN Geolocation](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API), [MDN Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API).
 
 Version-one checkpoints migrate their existing monkey into slot one, preserving health, energy, evolution, training, equipment and history. The encrypted save namespace and Firebase configuration stay the same. Pinned absolute Ultra coordinates live in a separate encrypted device slot, excluded from cloud checkpoints and portable exports. A different device recalibrates the same sighting with no free approach progress. Only relative virtual positions and a short exploration trail are retained.
 
@@ -150,13 +158,14 @@ Run from the repository root with Node 22 or newer:
 npm run test:monkey-trails
 npm run test:monkey-trails:browser
 npm run test:monkey-trails:motion
+npm run test:monkey-trails:orchard
 npm run test:monkey-trails:abilities-browser
 npm run test:monkey-trails:hosted-art
 ```
 
 Tracker, real WebCrypto, local saving, offline retry, revision-conflict, backup and practice isolation regressions remain covered. Expansion tests cover the new collection, battle, rewards and hunt rules. The v1 fixture checks migration of an evolved, injured companion with permanent equipment and completed-run history. Tutorial simulations cover all six starters, three difficulties and 48 seeds using basic attacks and forced replacements. Art checks verify distinct geometry, every animation state, evolution variants and manifest coverage.
 
-The browser harness requires the repository's Playwright development dependency and its Chromium installation. Optional `MONKEY_TRAILS_PLAYWRIGHT` and `MONKEY_TRAILS_BROWSER_EXECUTABLE` environment variables select an existing local runtime. Routed local fixtures exercise capture, collection pagination, camp revival, forced replacement after reload and defeat/restart at 360 pixels, without production network writes. The ability harness checks replacement, comparison, duplicate/Palm Strike protection, encrypted reopening, all 110 field-guide entries, filters and sorting at 320, 390 and 1280 pixels, plus the outgoing Ultra relay animation and single-round resolution. The hosted-art harness checks actual image loading, CDN/local failures, reduced motion and typed evolution branches. The motion harness checks browser animations, including all four new Ultra signatures.
+The browser harness requires the repository's Playwright development dependency and its Chromium installation. Optional `MONKEY_TRAILS_PLAYWRIGHT` and `MONKEY_TRAILS_BROWSER_EXECUTABLE` environment variables select an existing local runtime. Routed local fixtures exercise capture, collection pagination, camp revival, forced replacement after reload and defeat/restart at 360 pixels, without production network writes. The ability harness checks replacement, comparison, duplicate/Palm Strike protection, encrypted reopening, all 123 field-guide entries, filters and sorting at 320, 390 and 1280 pixels, plus the outgoing Ultra relay animation and single-round resolution. The hosted-art harness checks actual image loading, CDN/local failures, reduced motion and typed evolution branches. The motion harness checks browser animations, including all four new Ultra signatures.
 
 Rebuild the committed local art and Cloudflare ZIP with `node game/monkey-trails/build-assets.mjs` (optional `--output /absolute/path/package.zip` selects a different ZIP destination). Preserve the ZIP's `monkey-trails/wild-companions-v4/` object prefix and set `window.MONKEY_TRAILS_ASSET_BASE` to your public bucket base followed by that prefix. The generated manifest and `HOSTING.txt` specify hosting and cache headers. Asset tests verify that every manifest object exists locally and has identical bytes in the upload ZIP.
 
@@ -220,8 +229,9 @@ same authenticated identity when returning on another device. Anonymous Firebase
 sessions retain their identity on the original browser; a creature password alone
 does not authenticate a different device as that Firebase user.
 
-Publish the repository's updated `firestore.rules` to the existing project before
-using multiplayer. The new records are isolated under
+The client supports existing version 5 matches and the repository's version 6
+contract. [The release guide](PAINTED-WORLD.md#online-play) covers the
+difference and the emulator checks. Social records are under
 `monkeyTrailsSocial/v1/{players,presence,tribes,offers,challenges,duels,raids,operations,receipts}`.
 The broad legacy `games_rogueduel` rules cannot grant access to this namespace.
 The app shows permission/connection failures and continues saving the solo trail;
@@ -411,13 +421,14 @@ See [Temples and Merchants](TEMPLES_AND_MERCHANTS.md) for saved cardinal walking
 ## Treadmill walking
 
 The regular Walk screen has a **Treadmill mode** switch next to **Start walking**
-(and in Settings). GPS remains the default. Changing sources pauses tracking;
-tap Start walking again to begin the selected source. The selected mode and
-heading are remembered on this browser.
+(and in Settings). GPS remains the default. During a source change the current sensor stays
+active until the requested one has a fresh baseline. Either cancel the switch
+or let it time out to keep the current sensor. The selected mode and heading
+are remembered on this browser.
 
 In treadmill mode, slide the analog stick to choose any heading. It stays in
 place after release; cardinal buttons and keyboard arrows provide alternatives.
-Only motion-detected steps move the fantasy map, using an estimated **0.762 m
+Motion-detected steps advance the painted trail at an estimated **0.762 m
 (2.5 ft) per step**. Carry the phone as you walk and keep the game visible. A
 phone resting on treadmill equipment cannot count the user's steps. This is a
 browser motion estimate, not the phone's native health/pedometer history.
@@ -429,8 +440,7 @@ remain local. No motion samples or fabricated geographic coordinates are saved.
 Physical GPS proximity and nearby-player location still require actual location;
 use an Ultra's existing safe-route walking challenge indoors.
 
-Motion permission is requested from the Start walking gesture on browsers that
-require it. HTTPS and working phone motion sensors are required. Missing, denied
+Starting a walk or switching to steps can request motion permission. HTTPS and working phone motion sensors are required. Missing, denied
 or unavailable sensors show an explanation and add no distance. Both trackers
 stop on pause, hidden/locked pages, combat, and page exit, discarding stale
 callbacks and untracked gaps. The root lobby iframe delegates accelerometer and

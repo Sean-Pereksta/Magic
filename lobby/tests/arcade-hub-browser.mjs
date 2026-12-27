@@ -248,6 +248,8 @@ try{
     [1440,'single','Racing','Acorn Rally','acornrally','acorn-rally-v2.webp','Play in Browser',rallyUrl],
     [360,'single','Adventure','Operation Whiskerfall · The Last Train Home','operationwhiskerfall','operation-whiskerfall-v3.webp','Play Solo / Local Co-op',crossingUrl],
     [1440,'single','Adventure','Operation Whiskerfall · The Last Train Home','operationwhiskerfall','operation-whiskerfall-v3.webp','Play Solo / Local Co-op',crossingUrl],
+    [360,'single','Adventure','Monkey Trails · Wild Companions','monkeytrails','monkeytrails-orchard.webp','Play',origin+'/game/monkey-trails.html'],
+    [1440,'single','Adventure','Monkey Trails · Wild Companions','monkeytrails','monkeytrails-orchard.webp','Play',origin+'/game/monkey-trails.html'],
     [360,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
     [1440,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
   ]){

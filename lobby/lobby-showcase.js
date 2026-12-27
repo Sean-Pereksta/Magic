@@ -17,7 +17,7 @@
     premium: Object.freeze([
       {key:'turncraft', label:'Three factions. One shattered front.', color:'#6ee7ff'},
       {key:'crowncouncil', label:'Draft your army', color:'#efbf79'},
-      {key:'monkeytrails', label:'Find your wild companions', color:'#ffd786'},
+      {key:'monkeytrails', label:'Walk the city after the last bell', color:'#ffd786'},
       {key:'neonbreach', label:'Break into the arena', color:'#fb82dc'},
       {key:'arcanewilds', label:'Find your magic', color:'#b7a0ff'},
       {key:'chrisrunner', label:'One more run', color:'#ffbb78'},

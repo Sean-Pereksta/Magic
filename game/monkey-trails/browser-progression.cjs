@@ -58,7 +58,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
    assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 1/);
    assert.equal(await page.locator('[data-action="move"][data-id="strike"]').isEnabled(),true);
    assert.equal(await page.locator('[data-action="battle-heal"]').isDisabled(),true);
-   await page.locator('[data-action="move"][data-id="strike"]').click();await page.locator('[data-action="battle-heal"]').waitFor();
+   await page.locator('[data-action="move"][data-id="strike"]').click();await page.locator('[data-action="battle-heal"]:enabled').waitFor();
    assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 2/);
    await page.waitForTimeout(700);
    await page.locator('[data-action="battle-heal"]').click();await page.locator('#battle-supply-target').selectOption('fixture-1');
@@ -68,7 +68,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
    assert.ok(!/KO|Knocked out/.test(await page.locator('.team-slot[data-id="fixture-1"]').innerText()));
    await page.reload();await page.locator('#practice-button').click();await page.locator('[data-action="ready"]').click();
    assert.equal(await page.locator('[data-action="battle-heal"]').isDisabled(),true,'Reload must retain this round’s supply allowance');
-   await page.locator('[data-action="move"][data-id="strike"]').click();assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 3/);
+   await page.locator('[data-action="move"][data-id="strike"]').click();await page.waitForFunction(()=>document.querySelector('.battle-title .tag')?.innerText.includes('ROUND 3'));assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 3/);
   }
   const size=await page.evaluate(()=>({w:innerWidth,s:document.documentElement.scrollWidth}));assert.ok(size.s<=size.w,'Mobile layout overflow');assert.deepEqual(errors,[]);reports.push({scenario,errors:0,overflow:0});await context.close();
  }}finally{await browser.close();}

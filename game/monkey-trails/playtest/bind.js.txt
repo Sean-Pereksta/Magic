@@ -1,0 +1,52 @@
+// Added to the offline entry module at build time. This file is not loaded by
+// the hosted site. The showcased game uses the same DOM and actions as a walk.
+import {scene as makeScene,scenePicker} from './playtest/showcase.mjs';
+
+$('open-showcase').addEventListener('click',()=>{
+  if(state||busy)return;
+  modal(scenePicker(),'Try a scene','pt-ledger-dialog offline-picker');
+  $('inspect-dialog').scrollTop=0;
+});
+$('dialog-content').addEventListener('click',async event=>{
+  const b=event.target.closest('[data-tour]');
+  if(!b||busy||state)return;
+  const id=b.dataset.tour;
+  closeModal();
+  loginBusy(true);
+  $('login-message').textContent='Preparing this scene…';
+  const status=()=>{
+    $('save-status').textContent='Showcase · resets on exit';
+    $('save-dot').className='save-dot local';
+  };
+  try{
+    const result=await makeScene(id,selected,status);
+    practicePath=id==='bridge'||id==='vote';
+    await showGame(result.next,result.vault);
+    status();
+    if(id==='vote')showQuestBoard(state.world.activeLand);
+    if(id==='mural'){
+      localPuzzle=Events.startEvent(state,state.world.activeLand);
+      localPuzzle.showNotes=true;
+      modal(TrailDesk.renderPuzzle(localPuzzle),localPuzzle.title,'pt-ledger-dialog');
+    }
+    if(id==='evolve'){
+      selectedId=state.run.monkey.id;
+      tab='team';companionDetailOpen=true;companionSection='evolve';
+      detailReturn={tab:'team',scroll:0};
+      render();
+      document.querySelector('.evolution-grid')?.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    if(id==='make'){
+      modal(WorkshopUI.recipeDetail(state,Workshop.RELICS[0].id,state.run.monkey.id,state.world.activeLand,1),'Canopy workshop','pt-workshop-dialog');
+    }
+    if(id==='world')openLands(null);
+  }catch(error){
+    if(state)toast(error.message);else $('login-message').textContent=error.message;
+  }finally{loginBusy(false);}
+});
+$('practice-button').addEventListener('click',()=>{if(!state&&!busy)practicePath=false;},true);
+function showStarter(){
+  $('practice-button').textContent='Play · '+C.SPECIES[selected].name;
+}
+$('starters').addEventListener('click',showStarter);
+showStarter();

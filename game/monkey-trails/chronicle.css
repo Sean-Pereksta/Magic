@@ -1,0 +1,161 @@
+/* The Orchard That Counted Us. Paintings are independent panels on
+   local 2 × 2 atlases. The small inset removes neighboring edge pixels. */
+#inspect-dialog.pt-chronicle-dialog{
+  width:min(94vw,514px);max-height:94dvh;overflow-x:hidden;overscroll-behavior:contain;
+  margin:auto;padding:0;isolation:isolate;border-radius:25px;
+  border:2px solid #f0cb7d!important;background:#102d29!important;
+  box-shadow:0 18px 50px #00120f9e,inset 0 0 0 2px #253828;
+  color:#fff2d0!important;scrollbar-width:thin;scrollbar-color:#cbab63 transparent
+}
+#inspect-dialog.pt-chronicle-dialog::backdrop{background:#031810c9;backdrop-filter:blur(5px)}
+#inspect-dialog.pt-chronicle-dialog .dialog-close{float:none;position:sticky;z-index:9;top:8px;display:grid;margin:0 8px -44px auto;
+  width:44px;height:44px;min-width:44px;min-height:44px;place-items:center;line-height:1;
+  border:1px solid #ffdb88!important;border-radius:50%;
+  color:#ffebae!important;background:#062922e6!important;box-shadow:0 2px 7px #140c0570}
+#inspect-dialog.pt-chronicle-dialog :focus-visible{outline:3px solid #8eeada;outline-offset:2px}
+#inspect-dialog.pt-chronicle-dialog h2:focus{outline:0}
+.pt-saga{isolation:isolate;--gold:#ffe097;--type:#ffffe6;--blue:#cde4d2}
+.pt-saga-art,.pt-saga-mini{position:relative;isolation:isolate;overflow:hidden;display:block;aspect-ratio:3/2;flex:none;background:#164639}
+.pt-saga-art>span[role=img],.pt-saga-mini[style*="--saga"]:before{
+  content:"";position:absolute;inset:-1.5%;z-index:-2;
+  background:var(--saga) var(--qx) var(--qy)/200% 200% no-repeat
+}
+.pt-saga>.pt-saga-art{width:100%;display:flex;align-items:end;justify-content:flex-start;box-shadow:0 2px 0 #d5963e}
+.pt-saga>.pt-saga-art:after{content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(0deg,#041e19 1%,#071b169c 18%,transparent 44%),linear-gradient(12deg,#041e1982,transparent 40%)}
+.pt-saga-caption{width:100%;padding:42px clamp(14px,4.6vw,23px) 13px;text-shadow:0 2px 4px #031b15}
+#inspect-dialog .pt-saga-caption>span{display:block;font:900 clamp(10px,2.65vw,12px)/1.25 var(--pt-body);
+ color:var(--gold)!important;text-transform:uppercase;letter-spacing:.135em}
+#inspect-dialog .pt-saga-caption h2{font:800 clamp(22px,6.6vw,31px)/1.05 var(--pt-display);
+ text-wrap:balance;margin:4px 0 0;color:#fff9da!important}
+.pt-saga-page{padding:14px clamp(14px,4.6vw,23px) 16px;background:
+ radial-gradient(ellipse at 80% -40%,#6f79352b,transparent 70%),linear-gradient(155deg,#144338,#082e29 80%)}
+.pt-saga-chapter{display:flex;align-items:center;gap:10px;justify-content:space-between;
+ padding-bottom:8px;margin-bottom:7px;border-bottom:1px solid #ffdc8945}
+.pt-saga-chapter strong{color:var(--gold);font:800 14px/1.23 var(--pt-body)}
+.pt-saga-chapter span{color:#c3dac5;font:700 12px/1.15 var(--pt-body);letter-spacing:.06em;flex:none}
+.pt-saga-payment{background:#0a2a236b;padding:7px 10px;margin:8px 0;color:#b9f2bd;
+ font:750 12px/1.4 var(--pt-body);border:1px solid #8ccd864f;border-radius:10px}
+#inspect-dialog .pt-saga-prose p,#inspect-dialog .pt-saga-letters p{color:#fff9df!important;
+ font:500 clamp(16px,4.65vw,19px)/1.43 Georgia,'Cambria',serif;
+ margin:0 0 .64em;letter-spacing:.003em;text-wrap:pretty}
+#inspect-dialog .pt-saga-prose p:first-child:first-letter{font-size:1.5em;color:#ffdf87;font-weight:800;line-height:.9}
+#inspect-dialog .pt-saga-prose p:first-child{margin-top:13px}
+#inspect-dialog .pt-saga-row{display:flex;align-items:center;gap:8px;margin:10px 0 0}
+#inspect-dialog .pt-saga-row>button{flex:1;min-height:46px;padding:8px 5px}
+#inspect-dialog .pt-saga-row .pt-saga-text{border-color:#90b89a6e!important;color:#d5e6ce!important;background:#173f35!important}
+.pt-saga-choices{display:grid;gap:7px;padding-top:5px}
+#inspect-dialog .pt-saga-choices button,#inspect-dialog button.pt-saga-quiet{display:flex;align-items:center;gap:9px;
+ justify-content:space-between;min-height:49px;padding:11px 14px;text-align:left;
+ border-color:#deb461!important;background:linear-gradient(150deg,#365c40,#143f30)!important;color:#fff0be!important}
+#inspect-dialog .pt-saga-choices button:hover{background:#3c7655!important}
+#inspect-dialog .pt-saga-choices button>b{font-size:23px;color:var(--gold);line-height:.8}
+#inspect-dialog .pt-saga-choices button small{display:block;margin:5px 0 0;font:550 13px/1.32 var(--pt-body)}
+.pt-saga-answer{border:1px solid #d19752;padding:11px 13px;margin:12px 0 7px;
+ border-radius:14px;background:linear-gradient(150deg,#62491f88,#384129)}
+#inspect-dialog .pt-saga-answer strong{color:var(--type);font:850 16px/1.2 var(--pt-body)}
+#inspect-dialog .pt-saga-answer p{margin:4px 0 0;color:#fff9db!important;font-size:15px;line-height:1.37}
+#inspect-dialog .pt-saga-choices>small,#inspect-dialog .pt-saga-answer>small{display:block;color:var(--gold)!important;
+ font:850 11px/1.3 var(--pt-body);margin:0 0 4px;letter-spacing:.075em;text-transform:uppercase}
+#inspect-dialog .pt-saga :is(summary,details){color:#fff5c6!important;padding:0;border:0;background:none;box-shadow:none}
+#inspect-dialog .pt-saga summary{padding-block:13px;cursor:pointer;min-height:45px;font:800 15px/1.25 var(--pt-body)}
+#inspect-dialog .pt-saga details{border-bottom:1px solid #ffe7a52e;border-radius:0;margin:0}
+#inspect-dialog .pt-saga .pt-volume summary{display:flex;gap:10px;align-items:center;list-style:none}
+#inspect-dialog .pt-saga .pt-volume summary:after{content:"+";flex:none;margin-left:auto;color:var(--gold);font-size:20px}
+#inspect-dialog .pt-saga .pt-volume[open] summary:after{content:"−"}
+#inspect-dialog .pt-volume>summary>span:nth-child(2){display:grid;gap:2px;min-width:0}
+#inspect-dialog .pt-volume>summary :is(small,em){font:750 12px/1.26 var(--pt-body);margin:0;color:#a0d3b5!important}
+#inspect-dialog .pt-volume>summary>span>b{color:#fff5d6;font:800 16px/1.18 var(--pt-body)}
+#inspect-dialog .pt-volume.is-open>summary em{color:var(--gold)!important}
+#inspect-dialog .pt-volume .pt-saga-mini{display:grid;place-items:center;font:800 24px/1 var(--pt-display);color:#f6de9a;
+ width:22%;border:1px solid #deb36f73;border-radius:11px}
+#inspect-dialog .pt-volume>button{display:flex;width:100%;gap:8px;text-align:left;align-items:center;margin:6px 0;padding:8px}
+#inspect-dialog .pt-volume>button>b{color:var(--gold)}
+#inspect-dialog .pt-volume>button>small{margin:0 0 0 auto;font-weight:700;font-size:12px;flex:none}
+#inspect-dialog .pt-volume>p{margin:-3px 0 8px;font-size:14px}
+#inspect-dialog .pt-volume>p.pt-saga-memory{margin:9px 0;color:var(--gold)!important}
+#inspect-dialog button.pt-saga-quiet{width:100%;margin-top:12px;background:none!important;border-color:#8eac8270!important;padding:9px;font-size:13px}
+#inspect-dialog button.pt-saga-quiet b{color:#c6e4bb;background:#153328;border-radius:12px;padding:4px 10px}
+#inspect-dialog button.pt-saga-quiet[aria-pressed=true] b{background:#ffdb83;color:#36240c}
+.pt-saga-cast article{display:grid;grid-template-columns:36% 1fr;gap:12px;margin:0 0 12px}
+.pt-saga-cast article .pt-saga-art{border-radius:11px}
+#inspect-dialog .pt-saga-cast article strong{color:#fff6be;font:800 18px/1 var(--pt-display)}
+#inspect-dialog .pt-saga-cast article small{color:var(--gold)!important;display:block;font-size:12px;margin:1px 0}
+#inspect-dialog .pt-saga-cast article p{margin:4px 0;font-size:14px}
+.pt-saga-link{display:flex;gap:4px;align-items:center;background:linear-gradient(125deg,#1f553e,#0a2f27);border:1px solid #b3955a;
+ border-radius:15px;overflow:hidden;margin:0 0 9px;padding:4px}
+#inspect-dialog .pt-saga-link button,#game #view .pt-saga-link button{flex:1;min-width:0;display:flex;gap:9px;border:0!important;
+ background:transparent!important;text-align:left;align-items:center;justify-content:flex-start;padding:1px;border-radius:9px;box-shadow:none;font:800 15px/1.14 var(--pt-body)}
+.pt-saga-link .pt-saga-mini{width:67px;border-radius:10px}
+#inspect-dialog .pt-saga-link button+button{flex:none;color:#ffdf89!important;border-left:1px solid #ffcd793d!important;border-radius:0;font-size:13px;padding:5px 6px}
+#inspect-dialog .pt-saga-link :is(strong,small),#game #view .pt-saga-link :is(strong,small){color:#fff1c6!important;display:block;margin:0}
+#inspect-dialog .pt-saga-link small,#game #view .pt-saga-link small{font:750 11px/1.3 var(--pt-body);color:#b5dbbe!important;margin:0 0 2px}
+@media(max-width:355px){
+ .pt-saga-link .pt-saga-mini{width:52px}
+ #inspect-dialog .pt-saga-link button{font-size:14px;gap:6px}
+ #inspect-dialog .pt-saga-link button+button{padding-inline:5px}
+}
+@media(min-width:670px) and (max-height:530px){
+ #inspect-dialog.pt-chronicle-dialog{width:min(96vw,850px)}
+ .pt-saga-reader{display:grid;grid-template-columns:46% 54%;align-items:start}
+ .pt-saga-reader>.pt-saga-art{position:sticky;top:0}
+ .pt-saga-caption{padding:30px 14px 9px}
+ #inspect-dialog .pt-saga-caption h2{font-size:21px}
+ .pt-saga-row{padding-bottom:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.reduce-motion,.battery-saver) .pt-saga>.pt-saga-art{animation:pt-story-light .5s ease-out}
+ @keyframes pt-story-light{from{filter:brightness(.74)}to{filter:brightness(1)}}
+}
+
+@media(min-width:670px) and (max-height:530px){
+ .pt-saga-reader .pt-saga-chapter{margin-right:36px;min-height:32px;padding-right:4px}
+ #inspect-dialog .pt-saga-reader .pt-saga-prose p{font-size:16px;line-height:1.34}
+ .pt-saga-reader .pt-saga-page{padding:8px 15px 10px}
+}
+@media(max-width:350px){
+ .pt-saga-reader .pt-saga-page{padding:11px 13px 13px}
+ #inspect-dialog .pt-saga-reader .pt-saga-prose p{font-size:16px;line-height:1.34}
+}
+
+#inspect-dialog.pt-chronicle-dialog{scroll-padding-top:56px}
+#inspect-dialog.pt-chronicle-dialog.is-scrolled:before{content:"Story journal";display:flex;align-items:center;
+ position:sticky;top:0;margin-bottom:-54px;min-height:54px;z-index:7;padding:0 18px;
+ font:800 17px/1.1 var(--pt-display);color:#ffe5a4;background:linear-gradient(#092923 60%,#092923ee);box-shadow:0 1px #bd9953}
+@media(min-width:670px) and (max-height:530px){
+ #inspect-dialog.pt-chronicle-dialog.is-scrolled:has(.pt-saga-reader):before{display:none}
+}
+
+#orchard-invitation:empty,.login-panel:has(#welcome-setup:not([hidden])) #orchard-invitation{display:none}
+#orchard-invitation .pt-saga-invite{
+  width:100%;min-width:0;display:grid;grid-template-columns:clamp(54px,17vw,88px) minmax(0,1fr) 16px;align-items:center;
+  gap:10px;text-align:left;margin:0 0 13px;padding:6px 8px 6px 6px;border-radius:16px;border:1px solid #d3af647d;
+  background:linear-gradient(112deg,#255949 15%,#0b312c 84%);color:#fff5d6;box-shadow:inset 0 1px #fff5c429,0 3px 7px #06181342;
+}
+#orchard-invitation .pt-saga-mini{width:100%;aspect-ratio:1.22;border-radius:11px;border:1px solid #ffe59a8f}
+#orchard-invitation small{display:block;font:850 10.5px/1.35 var(--pt-body);letter-spacing:.08em;text-transform:uppercase;color:#f6d784}
+#orchard-invitation strong{display:block;font:800 clamp(15px,4.6vw,21px)/1.08 var(--pt-display);margin-top:3px;color:inherit;text-wrap:balance}
+#orchard-invitation b{font:600 27px/1 var(--pt-body);color:#ffe093}
+#orchard-invitation button:hover{border-color:#ffe093;filter:brightness(1.08)}
+@media(max-width:360px){#orchard-invitation .pt-saga-invite{gap:6px;margin-bottom:9px}}
+
+/* The same painting serves the walk and the player's letter collection.
+   Here the crop looks up the road at the neighborhood, above the traveler. */
+.pt-postcard{display:block;position:relative;overflow:hidden;isolation:isolate}
+.pt-postcard::before{content:"";position:absolute;inset:-1px -1px auto;aspect-ratio:2/3;background:var(--street) var(--tile)/200% 200% no-repeat}
+.pt-saga-street .pt-postcard{position:absolute;inset:0;z-index:-2}
+#inspect-dialog .pt-volume>button.pt-post-strip,#inspect-dialog .pt-post-strip{
+  display:grid;grid-template-columns:72px minmax(0,1fr) 16px;gap:10px;
+  margin:8px 0;padding:6px;align-items:center;order:-6;border-radius:15px;
+  width:100%;text-align:left;border:1px solid #b59b56!important;
+  background:linear-gradient(120deg,#275c49,#0e3933)!important;color:#ffefbd!important;
+}
+#game .pt-letter-entry{background:linear-gradient(#9d5530,#602819)!important}
+#game .pt-letter-entry svg{filter:drop-shadow(0 2px 1px #3c130acc);transform:rotate(-7deg)}
+#inspect-dialog .pt-post-strip.pt-post-soon{grid-template-columns:72px minmax(0,1fr);border-color:#99c39091!important}
+.pt-post-strip .pt-postcard{width:100%;aspect-ratio:1.34;border-radius:10px;border:1px solid #c4a66e}
+#inspect-dialog .pt-post-strip small{display:block;text-transform:none;color:#d2eec5!important;margin:0 0 3px;font:700 12px/1.16 var(--pt-body)}
+#inspect-dialog .pt-post-strip strong{display:block;color:#ffdd8d!important;font:800 16px/1.12 var(--pt-display)}
+#inspect-dialog .pt-post-strip>b{font-size:24px;color:#ffda86}
+.pt-mailbag{margin-top:12px;border-radius:14px;border:1px solid #cdb57475;padding:0 8px;background:#0b332c}
+.pt-mailbag summary{padding:13px 4px;cursor:pointer;color:#ffe5a0;font:750 14px/1.3 var(--pt-body)}

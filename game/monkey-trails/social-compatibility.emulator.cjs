@@ -7,9 +7,9 @@ const {initializeTestEnvironment,assertFails}=require('@firebase/rules-unit-test
  const [host,port]=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8097').split(':');
  const rulesPath=process.env.MONKEY_TRAILS_RULES_FILE||path.resolve(__dirname,'../../firestore.rules');
  const env=await initializeTestEnvironment({projectId:'demo-monkey-trails-compat',firestore:{host,port:Number(port),rules:fs.readFileSync(rulesPath,'utf8')}});
- const {SocialStore,createFirestoreSocialAdapter}=await import(pathToFileURL(path.join(root,'social-store.mjs'))),C=await import(pathToFileURL(path.join(root,'core.mjs'))),A=await import(pathToFileURL(path.join(root,'social-combat.mjs')));
+ const {SocialStore,createPublishedSocialAdapter}=await import(pathToFileURL(path.join(root,'social-store.mjs'))),C=await import(pathToFileURL(path.join(root,'core.mjs'))),A=await import(pathToFileURL(path.join(root,'social-combat.mjs')));
  let n=0,checks=0;const dbs={};const yes=async(p,label)=>{try{const r=await p;console.log('PASS '+label);checks++;return r;}catch(e){throw Error(label+': '+e.message,{cause:e});}};
- const make=async uid=>{const db=dbs[uid]=env.authenticatedContext(uid).firestore(),s=new SocialStore(createFirestoreSocialAdapter({db,f}),{uid,id:()=>`${uid}-${++n}`});await yes(s.initializeCompatibility(),uid+' capabilities');await yes(s.register({saveId:'save-'+uid,name:'Player '+uid,team:A.snapshotTeam(C.newSave('Player '+uid,'capuchin','gps',22))}),uid+' register');return s;};
+ const make=async uid=>{const db=dbs[uid]=env.authenticatedContext(uid).firestore(),s=new SocialStore(createPublishedSocialAdapter({db,f}),{uid,id:()=>`${uid}-${++n}`});await yes(s.initializeCompatibility(),uid+' capabilities');await yes(s.register({saveId:'save-'+uid,name:'Player '+uid,team:A.snapshotTeam(C.newSave('Player '+uid,'capuchin','gps',22))}),uid+' register');return s;};
  try {
  await env.clearFirestore();const a=await make('alice'),b=await make('bob');
  await yes(a.deposit('fruit',40,'deposit-a'),'deposit alice');await yes(b.deposit('fruit',40,'deposit-b'),'deposit bob');

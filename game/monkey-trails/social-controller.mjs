@@ -1,5 +1,5 @@
 import {socialFirebaseContext} from './social-connection.mjs';
-import {SocialStore,createFirestoreSocialAdapter,nearbyPlayers,SOCIAL_CONFIG,applicationStatus} from './social-store.mjs';
+import {SocialStore,createPublishedSocialAdapter,nearbyPlayers,SOCIAL_CONFIG,applicationStatus} from './social-store.mjs';
 import {snapshotTeam,newRaidAttempt,raidAction,duelStake} from './social-combat.mjs';
 import {tribeWeek,TRIBE_WEEK,weeklyProgress,cleanContribution,recordTribeProgress,applyAdventureClaim} from './tribe-adventures.mjs';
 import {localSocial,availableInPack,depositFromPack,retryPackDeposits,applySocialReceipt} from './social-local.mjs';
@@ -7,7 +7,7 @@ const copy=x=>structuredClone(x);
 // Firestore map key order may differ from the local snapshot. Only confirmed
 // profile snapshots acknowledge a crew; a heartbeat can lose a race to a lock.
 const crewSignature=team=>JSON.stringify(team,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value);
-async function defaultConnection(saveId){const {db,f,auth}=await socialFirebaseContext(saveId);return{adapter:createFirestoreSocialAdapter({db,f}),uid:auth.currentUser.uid};}
+async function defaultConnection(saveId){const {db,f,auth}=await socialFirebaseContext(saveId);return{adapter:createPublishedSocialAdapter({db,f}),uid:auth.currentUser.uid};}
 export class SocialController{
  constructor({getState,getVault,persist,onUpdate=()=>{},onBattle=()=>{},onReturn=()=>{},connect=defaultConnection,now=Date.now}={}){
   Object.assign(this,{getState,getVault,persist,onUpdate,onBattle,onReturn,connect,now});
@@ -18,14 +18,27 @@ export class SocialController{
  get uid(){return this.store?.uid;}
  get locked(){return !!(this.model.me?.activeDuel||this.model.raid||this.model.me?.activeRaid);}
  get busy(){return this.locked||!['trail','camp'].includes(this.getState()?.run.phase);}
+ // On a slow first connection, Firestore may report unavailable before the
+ // first cloud checkpoint is acknowledged. Retry only identity resolution.
+ // Never replay registration, an action, or a wallet write from here.
+ async openSession(saveId,generation,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  for(const pause of [0,1200,3600]){
+   if(pause)await delay(pause);
+   if(generation!==this.generation||this.getVault()?.id!==saveId)return null;
+   try{return await this.connect(saveId);}
+   catch(error){
+    if(!['unavailable','deadline-exceeded'].includes(error?.code)||pause===3600||globalThis.navigator?.onLine===false)throw error;
+   }
+  }
+ }
  async start(){
   const generation=await this.stop(),state=this.getState();if(!state||generation!==this.generation)return;
   if(state.mode==='practice'){this.model.status='practice';this.emit();return;}
   this.model.status='connecting';this.model.error='';this.emit();
   try{
-   const context=await this.connect(this.getVault().id);if(generation!==this.generation)return;
-   this.store=new SocialStore(context.adapter,{uid:context.uid,now:this.now});
-   const me=await this.store.register({saveId:this.getVault().id,name:state.name,team:snapshotTeam(state)});if(generation!==this.generation)return;
+   const context=await this.openSession(this.getVault().id,generation);if(!context||generation!==this.generation)return;
+   this.store=new SocialStore(context.adapter,{uid:context.uid,now:this.now});this.model.combatVersion=this.store.combatVersion;
+   const me=await this.store.register({saveId:this.getVault().id,name:state.name,team:snapshotTeam(state,this.store.combatVersion)});if(generation!==this.generation)return;
    const capabilities=await this.store.initializeCompatibility();if(generation!==this.generation)return;this.model.capabilities=capabilities;
    if(!this.model.capabilities.publicActivity&&this.model.rankingMetric==='weekly')this.model.rankingMetric='bosses';
    this.model.me=me;this.model.status='ready';this.teamSignature=crewSignature(me.team);
@@ -101,7 +114,7 @@ export class SocialController{
  localOptions(){return{state:this.getState(),store:this.store,uid:this.uid,saveId:this.getVault().id,persist:this.persist};}
  async heartbeat(force=false){
   if(!this.store||this.model.status!=='ready')return;
-  const store=this.store,generation=this.generation,online=!document.hidden,busy=this.busy,team=this.locked?null:snapshotTeam(this.getState()),changed=team&&crewSignature(team)!==this.teamSignature;
+  const store=this.store,generation=this.generation,online=!document.hidden,busy=this.busy,team=busy?null:snapshotTeam(this.getState(),this.store.combatVersion),changed=team&&crewSignature(team)!==this.teamSignature;
   if(!force&&!changed&&this.now()-this.lastHeartbeat<25000&&this.lastBusy===busy&&online===this.lastOnline)return;
   if(this.heartbeatTask?.generation===generation){this.heartbeatTask.queued=true;this.heartbeatTask.queuedForce||=force;return this.heartbeatTask.promise;}
   this.lastHeartbeat=this.now();this.lastBusy=busy;this.lastOnline=online;
@@ -177,9 +190,9 @@ export class SocialController{
   if(missing)await depositFromPack({...this.localOptions(),asset,amount:missing});
  }
  requireFree(){if(!this.store||this.model.status!=='ready')throw Error('Connect multiplayer first.');if(this.busy)throw Error('Return from the current battle before beginning another.');}
- async refreshProfile(){if(this.heartbeatTask?.generation===this.generation)await this.heartbeatTask.promise;const me=await this.store.register({saveId:this.getVault().id,name:this.getState().name,team:snapshotTeam(this.getState())});this.teamSignature=crewSignature(me.team);await this.heartbeat(true);}
- async challenge(uid){this.requireFree();await this.refreshProfile();const me=await this.store.getPlayer(),target=Math.min(duelStake(snapshotTeam(this.getState())),availableInPack(this.getState(),'fruit')+me.wallet.fruit);await this.fund('fruit',target);return this.store.challenge(uid);}
- async accept(id){this.requireFree();await this.refreshProfile();const me=await this.store.getPlayer(),target=Math.min(duelStake(snapshotTeam(this.getState())),availableInPack(this.getState(),'fruit')+me.wallet.fruit);await this.fund('fruit',target);const duel=await this.store.acceptChallenge(id);this.onBattle();return duel;}
+ async refreshProfile(){if(this.heartbeatTask?.generation===this.generation)await this.heartbeatTask.promise;const me=await this.store.register({saveId:this.getVault().id,name:this.getState().name,team:snapshotTeam(this.getState(),this.store.combatVersion)});this.teamSignature=crewSignature(me.team);await this.heartbeat(true);}
+ async challenge(uid){this.requireFree();await this.refreshProfile();const me=await this.store.getPlayer(),target=Math.min(duelStake(snapshotTeam(this.getState(),this.store.combatVersion)),availableInPack(this.getState(),'fruit')+me.wallet.fruit);await this.fund('fruit',target);return this.store.challenge(uid);}
+ async accept(id){this.requireFree();await this.refreshProfile();const me=await this.store.getPlayer(),target=Math.min(duelStake(snapshotTeam(this.getState(),this.store.combatVersion)),availableInPack(this.getState(),'fruit')+me.wallet.fruit);await this.fund('fruit',target);const duel=await this.store.acceptChallenge(id);this.onBattle();return duel;}
  async startRaid(){
   this.requireFree();await this.refreshProfile();const ticket=await this.store.startRaid();const attempt=newRaidAttempt(ticket.team,ticket.bossLevel??ticket.level,ticket.seed,ticket.version??1,ticket.patternVersion||0);
   localSocial(this.getState()).raid={ticket,actions:[]};this.model.raid={...attempt,attemptId:ticket.id,actions:[],submitted:false};await this.persist();this.onBattle();await this.heartbeat(true);this.emit();

@@ -163,3 +163,23 @@ test('retired games stay out of the web, desktop, art and pack registries', asyn
     assert.deepEqual([...ids].sort(),[...picks].sort());
   }
 });
+
+test('Monkey Trails uses the same painted cover and description in the launcher and responsive catalog',async()=>{
+  const [game]=(await catalog()).filter(g=>g.key==='monkeytrails');
+  assert.equal(game.route,'/game/monkey-trails.html');
+  assert.match(game.desc,/123 monkeys/);
+  const sandbox={};
+  vm.runInNewContext(read('lobby/assets/game-artwork.js'),sandbox);
+  const manifest=JSON.parse(read('lobby/assets/game-artwork.json'));
+  const art=manifest.games.monkeytrails;
+  assert.equal(JSON.stringify(sandbox.GameHubArtworkManifest.games.monkeytrails),JSON.stringify(art));
+  assert.equal(art.desc,game.desc);
+  assert.equal(game.imagePath,'/lobby/assets/'+art.tile);
+  for(const [variant,width] of Object.entries({thumb:240,tile:640,hero:1280})){
+    const file=art[variant],metadata=manifest.files[file];
+    assert.deepEqual([metadata.width,metadata.height],[width,width*9/16]);
+    const data=fs.readFileSync(path.join(root,'lobby/assets',file));
+    assert.equal(metadata.bytes,data.length);
+    assert.equal(metadata.sha256,require('node:crypto').createHash('sha256').update(data).digest('hex'));
+  }
+});

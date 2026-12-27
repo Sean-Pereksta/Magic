@@ -17,12 +17,12 @@ const root=path.resolve(__dirname,'../..'),mime={'.html':'text/html','.mjs':'tex
   await page.locator('[data-action="move"][data-id="emberJuke"]').click();
   if(scenario==='manual'){await page.locator('.timing-track').waitFor();assert.match(await page.locator('#dialog-content').innerText(),/miss still performs the normal move/);await page.locator('[data-action="timing-skip"]').click();}
   else assert.equal(await page.locator('.timing-track').count(),0);
-  await page.waitForTimeout(700);assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 2/);
+  await page.locator('.battle-title .tag').filter({hasText:/ROUND 2\b/}).waitFor();assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 2/);
   if(scenario==='assisted')assert.match(await page.locator('#view').innerText(),/Perfect Timing/);
   if(scenario==='manual'){
-   await page.locator('[data-action="move"][data-id="crownfireComet"]').click();await page.locator('[data-action="timing-skip"]').click();await page.waitForTimeout(700);assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 3/);
+   await page.locator('[data-action="move"][data-id="crownfireComet"]').click();await page.locator('[data-action="timing-skip"]').click();await page.locator('.battle-title .tag').filter({hasText:/ROUND 3\b/}).waitFor();assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 3/);
    const release=page.locator('[data-action="move"][data-id="crownfireComet"]');assert.equal(await release.isEnabled(),true);assert.match(await release.innerText(),/0 EN/);
-   await page.reload();await page.locator('#practice-button').click();await page.locator('[data-action="ready"]').click();assert.equal(await release.isEnabled(),true);await release.click();await page.locator('[data-action="timing-skip"]').click();await page.waitForTimeout(700);assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 4/);
+   await page.reload();await page.locator('#practice-button').click();await page.locator('[data-action="ready"]').click();assert.equal(await release.isEnabled(),true);await release.click();await page.locator('[data-action="timing-skip"]').click();await page.locator('.battle-title .tag').filter({hasText:/ROUND 4\b/}).waitFor();assert.match(await page.locator('.battle-title .tag').innerText(),/ROUND 4/);
    assert.equal(await release.isDisabled(),true);
   }
   const sizing=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(sizing.scroll<=sizing.width,JSON.stringify(sizing));assert.deepEqual(errors,[]);report.push({scenario,rounds:scenario==='manual'?4:2,errors:0,overflow:0});await context.close();

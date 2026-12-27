@@ -156,7 +156,8 @@
     const artwork = game.paintedTile
       ? '<span class="game-visual game-visual-art has-image" aria-hidden="true"><img src="'+escapeHtml(game.paintedTile)+'" alt="" width="640" height="360" loading="lazy" decoding="async"></span>'
       : isTurncraft ? TURNCRAFT_ART : gameVisual(game, "art");
-    const cover = isFlagCapture ? artwork.replace(/ sizes="[^"]*"/, ' sizes="auto, (max-width:600px) 92vw, (max-width:1000px) 45vw, 320px"') : artwork;
+    const fitCard = isFlagCapture || game.key === "monkeytrails";
+    const cover = fitCard ? artwork.replace(/ sizes="[^"]*"/, ' sizes="auto, (max-width:600px) 92vw, (max-width:1000px) 45vw, 320px"') : artwork;
     card.className = isTurncraft ? "game-card tc-tile" : isFlagCapture ? "game-card fc-tile" : "game-card";
     card.dataset.gameKey = game.key;
     card.style.setProperty("--game", isFlagCapture ? "#8de4d6" : gameColor(game.key));

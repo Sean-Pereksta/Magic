@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {StepDetector,TrailPedometer,STEP_METERS} from './pedometer.mjs';
+import {attachTreadmillControls} from './treadmill-ui.mjs';
+
+test('whole-pixel drags on a fractional stick keep all four axes exact without snapping a diagonal',()=>{
+  const events={},selections=[];
+  const root={
+    addEventListener:(name,fn)=>{events[name]=fn},
+    removeEventListener:name=>{delete events[name]},
+    contains:()=>true,querySelectorAll:()=>[],setPointerCapture(){},releasePointerCapture(){},hasPointerCapture:()=>true,
+  };
+  const stick={getBoundingClientRect:()=>({left:90.921875,top:629.84375,width:104,height:104}),focus(){}};
+  const detach=attachTreadmillControls(root,{onHeading:heading=>selections.push(heading)});
+  const send=(type,clientX,clientY)=>events[type]({pointerId:7,button:0,clientX,clientY,target:{closest:()=>stick},preventDefault(){}});
+  send('pointerdown',142,681);
+  assert.equal(selections.length,0);
+  for(const [x,y] of [[142,637],[187,681],[143,726],[98,682]])send('pointermove',x,y);
+  assert.deepEqual(selections,[{east:0,north:1},{east:1,north:0},{east:0,north:-1},{east:-1,north:0}]);
+  send('pointermove',145,637);
+  assert.ok(selections[4].east>.04&&selections[4].north>.99);
+  send('pointerup',145,637);send('pointermove',98,682);
+  assert.equal(selections.length,5);
+  detach();
+  assert.deepEqual(events,{});
+});
 
 const gravity=(value=9.81)=>({accelerationIncludingGravity:{x:0,y:0,z:value}});
 const linear=value=>({acceleration:{x:value,y:0,z:0}});

@@ -9,6 +9,10 @@ export function delta(a,b){
 export class MotionFilter {
   constructor(){this.reset();}
   reset(){this.raw=null;this.anchor=null;this.warm=0;}
+  reanchor(t){
+    if(this.warm<2||this.raw?.t!==t)return false;
+    this.anchor=this.raw;return true;
+  }
   seed(p){this.raw=p;this.anchor=p;this.warm=1;}
   accept(position,now=Date.now(),visible=true){
     const c=position?.coords,t=position?.timestamp;
@@ -29,8 +33,8 @@ export class MotionFilter {
     const jitter=Math.max(5,Math.min(this.raw.accuracy,p.accuracy)*.7);
     if(rawStep.meters>jitter&&rawStep.meters/dt>MAX_MPS+1e-7){this.reset();return result('GPS jump or excess speed · no distance credited',{mph:rawStep.meters/dt*2.236936292});}
     this.raw=p;
-    if(this.warm<2){this.warm++;this.anchor=p;return result('GPS ready · start walking');}
-    const trustedPosition={positionValid:true,lat:p.lat,lon:p.lon,timestamp:t};
+    if(this.warm<2){this.warm++;this.anchor=p;return result('GPS ready · start walking',{ready:true,timestamp:t});}
+    const trustedPosition={ready:true,positionValid:true,lat:p.lat,lon:p.lon,timestamp:t};
     if(speed!==null&&speed<.4){this.anchor=p;return result('Stationary · filtering GPS drift',{mph:speed*2.236936292,...trustedPosition});}
     const elapsed=(t-this.anchor.t)/1000,step=delta(this.anchor,p),gate=Math.max(5,(p.accuracy+this.anchor.accuracy)*.6);
     if(elapsed>25){this.anchor=p;return result('Filtering slow GPS drift',trustedPosition);}
@@ -53,7 +57,7 @@ export class TrailGPS {
     try{
       this.watch=navigator.geolocation.watchPosition(p=>{
         if(!this.active||generation!==this.generation||document.hidden)return;
-        const fix=this.filter.accept(p);this.onStatus(fix);if(fix.meters>0)this.onFix(fix);else if(fix.positionValid)this.onPosition(fix);
+        const fix=this.filter.accept(p);if(this.onStatus(fix)===false)return;if(fix.meters>0)this.onFix(fix);else if(fix.positionValid)this.onPosition(fix);
       },error=>{
         if(generation!==this.generation)return;
         this.filter.reset();

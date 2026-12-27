@@ -18,7 +18,7 @@ try{for(const width of [320,390,1280]){
  assert.equal(await page.locator('.recap-stat-grid article').count(),8);assert.match(await page.locator('.recap-stat-grid').innerText(),/6,000/);assert.match(await page.locator('.recap-permanent').innerText(),/Trail Wisdom Earned/);
  const before=await saved(page),history=before.meta.history;
  await page.locator('.expedition-complete [data-action="legacy-open"]').click();assert.equal(await page.locator('.legacy-upgrade').count(),5);
- await page.locator('[data-action="legacy-buy"][data-id="trailblazer"]').click();await page.waitForFunction(()=>document.querySelector('.legacy-upgrade')?.innerText.includes('Rank 1 / 4'));
+ await page.locator('[data-action="legacy-buy"][data-id="trailblazer"]').click();await page.waitForFunction(()=>document.querySelector('.legacy-upgrade')?.innerText.includes('Rank 1 / 200'));
  await page.locator('#dialog-content [data-action="close-dialog"]').click();await page.locator('[data-action="legacy-history"]').first().click();assert.equal(await page.locator('.history-expedition').count(),1);assert.match(await page.locator('.history-expedition').innerText(),/2 captures/);await page.locator('.dialog-close').click();
  await page.reload();await page.locator('#practice-button').click();await page.locator('.expedition-complete').waitFor();const reopened=await saved(page);
  assert.deepEqual(reopened.meta.history,history);assert.equal(reopened.meta.trailWisdom.earned,before.meta.trailWisdom.earned);assert.equal(reopened.meta.trailWisdom.spent,3);assert.equal(reopened.meta.trailWisdom.ranks.trailblazer,1);
