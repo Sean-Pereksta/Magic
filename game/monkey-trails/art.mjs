@@ -1,3 +1,4 @@
+import {inventorySprite} from './item-art.mjs';
 import {ELEMENTS,SPECIES,ITEMS,GEAR,MOVES} from './data.mjs';
 // Original lightweight, articulated SVG artwork. 110 authored silhouettes,
 // including fifty individually proportioned expansion rigs. Only mounted portraits move.
@@ -241,7 +242,10 @@ ${path(`M${120-hw*.77} ${hy-4}Q${120-hw*.72} ${hy-hh*.8} 116 ${hy-hh*.35}L120 ${
 }
 
 export function elementIcon(type){const c=ELEMENTS[type]?.color||'#e8dab4',shapes={leaf:leaf(15,28,.5,c),fire:flame(16,28,.5,c),water:path('M16 3Q0 21 9 28Q16 34 24 28Q33 21 16 3Z',c),storm:bolt(10,3,.55,c),earth:path('M4 21l9-18 15 18-4 8H8Z',c),ice:line('M16 2v28M4 9l24 14M4 23L28 9',c,3)+circle(16,16,5,c),light:circle(16,16,7,c)+[0,45,90,135].map(r=>line('M16 2v4m0 20v4',c,3,`transform="rotate(${r} 16 16)"`)).join(''),shadow:path('M22 2Q2 1 2 17Q3 32 22 30Q7 22 12 10Q15 5 22 2Z',c)};return `<svg xmlns="http://www.w3.org/2000/svg" class="element-icon" viewBox="0 0 32 32" role="img" aria-label="${esc(ELEMENTS[type]?.name||'Physical')}">${shapes[type]||path('M7 6h18v20H7Z',c)}</svg>`;}
-export function pickupIcon(id){const shapes={
+export function pickupIcon(id){
+ const painted=inventorySprite(id,76);
+ if(painted)return painted.replace('aria-hidden="true"',()=>`role="img" aria-label="${esc(ITEMS[id]?.name||GEAR[id]?.name||id)}"`);
+ const shapes={
   ingot:path('M12 38l10-18h35l9 18-12 23H23Z','#9baab5')+path('M12 38h54L54 61H23Z','#6f8899')+line('M24 24h29M24 38l6 18','#e6e4cd',3),
   starOre:path('M11 47l9-25 23-9 23 29-12 25H24Z','#b6a0df')+path('m39 21 5 13 14 3-12 8 1 15-11-10-14 5 6-14-8-11 15 1Z','#f5dfab'),
   crownCore:circle(38,43,24,'#d0a65d')+path('m19 47-3-21 14 10 9-20 9 20 14-10-4 21Z','#f6dfa1')+path('M22 53h34v9H22Z','#9b78b8')+circle(39,43,6,'#d5b9ef'),

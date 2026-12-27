@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1918">
-  <meta name="description" content="Turn your walk into an adventure. Collect 110 monkeys, build a visual four-ability strategy, lead a three-monkey team, and hunt extraordinary Ultras.">
+  <meta name="description" content="Turn your walk into an adventure. Collect 123 monkeys, build a visual four-ability strategy, lead a three-monkey team, and hunt extraordinary Ultras.">
   <meta name="referrer" content="same-origin">
   <title>Monkey Trails · Wild Companions</title>
   <link rel="stylesheet" href="./monkey-trails/style.css">
@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./monkey-trails/pack.css">
   <link rel="stylesheet" href="./monkey-trails/adventure.css">
   <link rel="stylesheet" href="./monkey-trails/treadmill.css">
+  <link rel="stylesheet" href="./monkey-trails/paint.css">
 </head>
 <body>
   <header class="topbar">
@@ -34,7 +35,13 @@
   </header>
   <main>
     <section id="welcome" class="welcome">
-      <div class="intro"><span class="eyebrow">A LITTLE WALK. A WILD ADVENTURE.</span><h1>Your next friend<br>is out there.</h1><p>Collect extraordinary monkeys. Bring three companions on the trail, discover supplies, and chase a little wonder on your own safe route.</p><div class="facts"><span><b>123</b>monkey species</span><span><b>3</b>team companions</span><span><b>25</b>Ultras · 4 Mythics</span></div><p class="intro-foot">Every 250 accepted feet brings a discovery. An optional rival encounter becomes ready roughly every 2,000 feet.</p><details class="welcome-location-help"><summary>Optional location setup & help</summary><div id="welcome-location"></div></details></div>
+      <div class="intro">
+        <div class="pt-keyart">
+          <h1 class="pt-logo">Monkey <span>Trails</span></h1>
+          <div id="pt-host" aria-hidden="true"></div>
+          <span class="pt-fireflies" aria-hidden="true"></span>
+        </div>
+        <p>Take your crew on a walk. Find hidden treasures, meet wild rivals and bring new friends home.</p><div class="facts"><span><b>123</b>monkey species</span><span><b>3</b>team companions</span><span><b>25</b>Ultras · 4 Mythics</span></div><p class="intro-foot">Find supplies every 250 ft. Meet a rival about every 2,000 ft.</p><details class="welcome-location-help"><summary>Optional location setup & help</summary><div id="welcome-location"></div></details></div>
       <div class="panel login-panel">
         <section id="remembered-account" aria-labelledby="remembered-account-title" hidden>
           <h2 id="remembered-account-title">Welcome back, <span id="remembered-account-name"></span></h2>
@@ -43,7 +50,7 @@
           <div class="button-row"><button type="button" id="different-account" class="text-button">Use a different account</button><button type="button" id="forget-account" class="text-button">Forget account</button></div>
           <p class="fine">Forgetting removes quick access on this device. Your encrypted saves stay available with your name and password.</p>
         </section>
-        <div class="welcome-choices"><button class="primary" data-action="welcome-new">New Adventure<small>Choose a companion and protect your save</small></button><button data-action="welcome-continue">Continue<small>Reopen your encrypted adventure</small></button></div>
+        <div class="welcome-choices"><button class="primary" data-action="welcome-new">New Adventure<small>Choose your first friend</small></button><button data-action="welcome-continue">Continue<small>Open a saved trail</small></button></div>
         <div id="welcome-setup" hidden><h2 id="welcome-setup-title" tabindex="-1">Choose your first companion</h2><div id="starter-setup"><div id="starters" class="starters"></div><p id="starter-trait" class="muted"></p></div>
         <form id="save-form">
           <label for="creature-name">Creature / save name <small>3–24 letters, numbers, spaces, – or _</small></label>
@@ -56,11 +63,11 @@
         </form>
         </div><button type="button" id="import-button" class="text-button">Restore an encrypted backup</button><input type="file" id="backup-file" accept=".json,application/json" hidden>
         <p id="login-message" role="status" aria-live="polite"></p>
-        <button type="button" id="practice-button" class="text-button">Try a separate practice trail · no location needed</button>
+        <button type="button" id="practice-button" class="text-button">Try Practice · no location needed</button>
       </div>
     </section>
     <section id="game" hidden>
-      <div class="session-bar"><button data-action="cloud" id="cloud-restore" class="small" hidden>Load cloud copy</button><button data-action="legacy-open" class="small legacy-open-button">✦ Legacy · Trail Wisdom</button></div>
+      <div class="session-bar"><button data-action="cloud" id="cloud-restore" class="small" hidden>Load cloud copy</button><button data-action="legacy-open" class="small legacy-open-button" title="Legacy · Trail Wisdom" aria-label="Legacy · Trail Wisdom"><i class="pt-icon" aria-hidden="true" style="--ix:100%;--iy:0%"></i> Legacy · Trail Wisdom</button></div>
       <div id="social-banner" aria-live="polite"></div>
       <div id="social-notices" aria-live="polite"></div>
       <div id="view"></div>

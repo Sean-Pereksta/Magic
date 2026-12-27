@@ -29,7 +29,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
      C.setParty(s,[s.run.activeId,'lead-0','lead-1']);s.collection['lead-0'].hp=17;s.collection['lead-1'].hp=0;
     }
     if(scenario==='pending'||scenario==='lead')C.advance(s,C.ENCOUNTER_STEP,0,C.ENCOUNTER_STEP);
-    if(scenario==='lead'){s.collection['lead-0'].hp=17;for(const p of s.run.pendingEncounter.enemies){p.hp=999;p.energy=0;p.loadout=['breathe'];}}
+    if(scenario==='lead'){s.collection['lead-0'].hp=17;s.collection['lead-1'].hp=0;for(const p of s.run.pendingEncounter.enemies){p.hp=999;p.energy=0;p.loadout=['breathe'];}}
     if(scenario==='evolution'){s.run.monkey.level=3;s.run.essence.leaf=99;s.run.monkey.hp=C.playerStats(s).hp;}
     await v.checkpoint(s,true);window.readAdventureState=async()=>{const reader=new Vault(()=>{});return reader.open('Trail Practice','practice-only-not-ranked',{mode:'practice'});};
     return {runId:s.run.id,pending:structuredClone(s.run.pendingEncounter),id:s.run.activeId,essence:s.run.essence.leaf};
@@ -38,7 +38,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
 if(scenario==='companion-actions'){
     await page.locator('[data-action="tab"][data-id="team"]').click();assert.equal(await page.locator('.companion-controls').count(),0);
     assert.ok(await page.locator(`.team-slot[data-id="${fixture.id}"]`).evaluate(el=>el.classList.contains('is-evolution-ready')));assert.ok(await page.locator('.team-slot[data-id="action-0"]').evaluate(el=>el.classList.contains('is-training-ready')));
-    await page.locator('.team-slot[data-id="action-0"]').click();assert.equal(await page.locator('.companion-quick-actions>button').count(),2);await page.locator('[data-action="companion-swap"]').click();await page.locator('[data-action="lineup-replace"][data-id="action-2"]').click();let s=await saved(page,s=>s.run.party.includes('action-2'));assert.equal(s.collection['action-2'].hp,9);assert.equal(s.run.party[1],'action-2');
+    await page.locator('.team-slot[data-id="action-0"]').click();assert.equal(await page.locator('.companion-quick-actions [data-action="companion-swap"]').count(),1);assert.equal(await page.locator('.companion-quick-actions [data-action="companion-details"]').count(),1);assert.equal(await page.locator('.companion-quick-actions [data-action="active-monkey"]').count(),1);await page.locator('[data-action="companion-swap"]').click();await page.locator('[data-action="lineup-replace"][data-id="action-2"]').click();let s=await saved(page,s=>s.run.party.includes('action-2'));assert.equal(s.collection['action-2'].hp,9);assert.equal(s.run.party[1],'action-2');
     await page.locator('[data-action="tab"][data-id="sanctuary"]').click();assert.equal(await page.locator('.collection-card').count(),4);await page.locator('.collection-card[data-id="action-0"]').click();await page.locator('[data-action="companion-add"]').click();await page.locator('[data-action="lineup-replace"][data-outgoing="action-1"]').click();s=await saved(page,s=>s.run.party[2]==='action-0');assert.equal(s.collection['action-2'].hp,9);
     await page.locator('.collection-card[data-id="action-0"]').click();await page.locator('[data-action="companion-details"]').click();await page.locator('[data-action="train"]').click();s=await saved(page,s=>s.collection['action-0'].level===2);assert.equal(s.run.party.length,3);await page.locator('[data-action="companion-details-back"]').click();assert.equal(await page.locator('.collection-grid').count(),1);
    }else if(scenario==='lead'){

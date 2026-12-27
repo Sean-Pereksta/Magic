@@ -40,8 +40,9 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
   assert.equal(await page.locator('.loadout [data-ability-slot="1"]').getAttribute('data-id'),move);
   await page.locator('[data-action="tab"][data-id="sanctuary"]').click();await page.locator('[data-action="collection-filter"][data-id="all"]').click();
   const identities=new Set();for(let pageIndex=0;pageIndex<12;pageIndex++){for(const id of await page.locator('.collection-card').evaluateAll(cards=>cards.map(card=>card.dataset.speciesId)))identities.add(id);const next=page.locator('[data-action="collection-page"][data-id="1"]');if(await next.isDisabled())break;await next.click();}
-  assert.equal(identities.size,110);
-  await page.locator('#collection-rarity').selectOption('ultra');assert.match(await page.locator('.collection-results').innerText(),/16 matching/);assert.equal(await page.locator('.collection-card').count(),12);await page.locator('[data-action="collection-page"][data-id="1"]').click();assert.equal(await page.locator('.collection-card').count(),4);
+  assert.equal(identities.size,123);
+  await page.locator('#collection-rarity').selectOption('ultra');assert.match(await page.locator('.collection-results').innerText(),/25 matching/);assert.equal(await page.locator('.collection-card').count(),12);await page.locator('[data-action="collection-page"][data-id="1"]').click();assert.equal(await page.locator('.collection-card').count(),12);
+  await page.locator('[data-action="collection-page"][data-id="1"]').click();assert.equal(await page.locator('.collection-card').count(),1);
   await page.locator('#collection-element').selectOption('storm');assert.ok(await page.locator('.collection-card').count()>0);
   await page.locator('[data-action="collection-reset"]').click();await page.locator('#collection-search').fill('lumenmoth');
   assert.equal(await page.locator('.collection-card').count(),1);await page.locator('.collection-card').click();
@@ -65,6 +66,7 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
    await page.locator('.fighter:not(.enemy-fighter) [data-species="chronogibbon"][data-state="signature"]').waitFor();
    assert.equal((await page.locator('.battle-title .tag').innerText()).trim(),'ROUND 1');
    await page.locator('.fighter:not(.enemy-fighter) [data-species="claypot"]').waitFor();
+   await page.waitForFunction(()=>document.querySelector('.battle-title .tag')?.innerText.trim()==='ROUND 2');
    assert.equal((await page.locator('.battle-title .tag').innerText()).trim(),'ROUND 2');
    report.push({relaySignature:'outgoing Chronogibbon',roundsSpent:1});
   }

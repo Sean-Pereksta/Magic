@@ -29,14 +29,17 @@ const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript'
   await page.locator('.practice-tools summary').click();
   await page.locator('[data-action="practice-step"][data-id="N"]').click();
   await page.locator('[data-action="lands"]').first().click();
-  assert.equal(await page.locator('.land-atlas .land-tile').count(),10);
+  assert.equal(await page.locator('.land-atlas .land-tile').count(),13);
   await page.locator('.land-atlas [data-id="moonlit-forest"]').click();
   assert.equal(await page.locator('[data-action="land-select"]').count(),0);
   assert.match(await page.locator('.land-unlock-copy').innerText(),/72 km/);
   assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H2');
   await page.locator('.dialog-close').click();
-  // Seed verified lifetime progress below the new2km gate, then cross it with
-  // an actual accepted15m practice step (without traversing unrelated battles).
+  // Flush the running page's checkpoint before editing the fixture on the
+  // welcome screen. Otherwise its pagehide handler can overwrite the seed.
+  await page.reload();
+  await page.locator('#practice-button').waitFor();
+  // Cross the 2 km gate with an actual 15 m practice step.
   await page.evaluate(async()=>{const {Vault}=await import('/game/monkey-trails/storage.mjs'),v=new Vault(()=>{}),s=await v.open('Trail Practice','practice-only-not-ranked',{mode:'practice'});s.world.totalDistance=1990;s.world.regions['emerald-jungle'].distance=1990;await v.checkpoint(s,true);});
   await enter();await page.locator('[data-action="map-step"][data-id="N"]').click();
   await page.locator('[data-action="lands"]').first().click();
@@ -45,13 +48,16 @@ const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript'
   assert.doesNotMatch(await page.locator('[data-action="land-select"]').innerText(),/>|disabled/);
   await page.locator('[data-action="land-select"]').click();
   assert.equal(await page.locator('.land-heading h2').innerText(),'Sunstone Savannah');
-  await page.waitForFunction(()=>/Practice saved on this device/.test(document.getElementById('save-status').textContent));
+  await page.waitForFunction(()=>/Saved on this device · separate practice/.test(document.getElementById('save-status').textContent));
   await enter();
   assert.equal(await page.locator('.land-heading h2').innerText(),'Sunstone Savannah','selected land survives reload');
-  await page.evaluate(async()=>{const {Vault}=await import('/game/monkey-trails/storage.mjs'),v=new Vault(()=>{}),s=await v.open('Trail Practice','practice-only-not-ranked',{mode:'practice'});s.world.totalDistance=140000;await v.checkpoint(s,true);});
+  await page.reload();await page.locator('#practice-button').waitFor();
+  await page.evaluate(async()=>{const {Vault}=await import('/game/monkey-trails/storage.mjs'),v=new Vault(()=>{}),s=await v.open('Trail Practice','practice-only-not-ranked',{mode:'practice'});s.world.totalDistance=999999;await v.checkpoint(s,true);});
   await enter();
   const visited=[];
-  for(const id of ['emerald-jungle','sunstone-savannah','crystal-caverns','whispering-marsh','frostpeak-mountains','thunder-highlands','ember-volcano','moonlit-forest','celestial-ruins','ancient-monkey-kingdom']){
+  const lands=await page.evaluate(async()=>(await import('/game/monkey-trails/lands.mjs')).LANDS.map(l=>l.id));
+  assert.equal(lands.length,13);
+  for(const id of lands){
    await page.locator('[data-action="lands"]').first().click();
    await page.locator('.land-atlas [data-id="'+id+'"]').click();
    const invalid=await page.locator('.land-preview-art').evaluate(el=>new DOMParser().parseFromString(el.innerHTML,'image/svg+xml').querySelector('parsererror')?.textContent);

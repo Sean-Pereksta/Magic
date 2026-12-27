@@ -1,3 +1,4 @@
+import {inventorySprite} from './item-art.mjs';
 import {FORGE_GEAR,GEAR_RARITIES} from './equipment-data.mjs';
 import {LIVING_EQUIPMENT_OUTLINES} from './living-equipment-icons.mjs';
 
@@ -67,6 +68,8 @@ const outlines={
 };
 const colors={leaf:'#83cf87',earth:'#d2ad7a',fire:'#ff9d65',storm:'#c0a0ff',water:'#75c8e7',ice:'#b4ecf1',shadow:'#b8a0d2',light:'#f9dc88',neutral:'#d7c7a5'};
 export function equipmentIconSvg(id,{size=64}={}){
+ const painted=inventorySprite(id,size);
+ if(painted)return painted;
  const item=FORGE_GEAR[id],color=colors[item?.element]||colors.neutral,border=GEAR_RARITIES[item?.rarity]?.color||'#b8c7b6';
  const path=outlines[id]||LIVING_EQUIPMENT_OUTLINES[id]||({weapon:'M12 43 43 12l10 10-31 31zM16 38l11 11',armor:'M32 9 52 19v21L32 56 12 40V19z',charm:'M16 9q16 19 32 0M32 25l17 15-17 17-17-17z'}[item?.slot]||'M32 9 55 32 32 55 9 32z');
  const safeSize=Math.max(24,Math.min(256,Number(size)||64));

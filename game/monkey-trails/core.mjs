@@ -9,6 +9,10 @@ import {normalizeEquipmentInventory,equipmentLoadout,equipmentSlots,assignEquipm
 import {normalizeEquipmentTrail,equipmentDiscoveryReduction,equipmentEncounterWeight,equipmentCaptureChance,equipmentWalkingRecovery,equipmentTrainingExperience,recordEquipmentDiscovery,awardEquipmentCamp,equipmentCraftRefund,applyEquipmentCraftRefund} from './equipment-trail.mjs';
 import {lockEquipmentBattle,equipmentBattleGear,equipmentBattleStats,equipmentEnter,equipmentSwitch,equipmentAttackMultiplier,equipmentApplyHit,equipmentHealingMultiplier,equipmentAfterAbility,equipmentTurnEnd,equipmentKnockout,equipmentRevivedToReserve,equipmentConsumableHealing,equipmentApplyRecovery} from './equipment-battle.mjs';
 import {validateForgeCheckpoint} from './forge.mjs';
+import {recordJourney} from './journeys.mjs';
+import {normalizeWorkshop,relicBoost} from './workshop.mjs';
+import {normalizeTrail,recordTrail,rootEffects,startRoots} from './trail-ledger.mjs';
+import {startRoundTrace,recordMove,recordSwitch,finishRoundTrace} from './round-trace.mjs';
 import {normalizeLands,advanceLand} from './lands.mjs';
 import {recordRegionEvent} from './challenges.mjs';
 import {normalizeAdventures,regionSpeciesPool,regionalWeight,regionSnapshot,advanceAdventures,recordAdventureEvent,consumeReadyHunt,guardianChallenge,speciesMinimumFeet,huntView} from './regional-adventures.mjs';
@@ -114,6 +118,7 @@ function calculatedStats(p,gear={},legacy=false,equipmentModern=true,options={})
   if(p.elite)for(const key of['hp','atk','def'])out[key]*=1.12;if(p.bossOnly)out.hp*=1.45;
   if(Number.isFinite(p.tutorialHpScale))out.hp*=p.tutorialHpScale;
   // Expedition-only crew preparation is deliberately absent from social copies.
+  if(p.trailRelic&&!legacy)for(const [k,v] of Object.entries(relicBoost(p.trailRelic,p.types)))out[k]+=v;
   if(p.trailCrew&&!legacy){out.hp+=Math.min(200,Math.max(0,Number(p.trailCrew.hp)||0));out.maxEnergy+=Math.min(50,Math.max(0,Number(p.trailCrew.maxEnergy)||0));}
   for(const k in out)out[k]=Math.round(out[k]);return out;
 }
@@ -176,7 +181,7 @@ export function restart(s,species=s.run?.monkey.species||'capuchin'){
     items:Object.fromEntries(Object.keys(ITEMS).map(id=>[id,rareMaterials[id]??({berry:2,tonic:1,salve:1})[id]??0])),
     vector:{east:0,north:0},weights:{N:0,S:0,E:0,W:0},direction:'N',battle:null,pendingEncounter:null,capture:null,camp:null,events:[],
     bonuses:{ribbon:0,scent:0,feather:0,campSeed:0},injuries:{},ultra:null,nextUltra:CONFIG.ultraFirstFeet*FEET,startedAt:Date.now()};
-  s.run.items.charmMaterial=0;const legacyStart=startLegacyExpedition(s);s.run.nextEncounter=Math.max(250,CONFIG.encounterFeet-legacyStart.startingFeet)*FEET;syncActive(s);normalizeExplorer(s);normalizeWalkSessions(s);normalizeCompanions(s);normalizeAdventures(s);for(const p of sanctuary(s)){const maximum=stats(p,equipped(s,p));p.hp=maximum.hp;p.energy=maximum.maxEnergy;}
+  s.run.items.charmMaterial=0;const legacyStart=startLegacyExpedition(s);normalizeWorkshop(s);startRoots(s);s.run.nextEncounter=Math.max(250,CONFIG.encounterFeet-legacyStart.startingFeet)*FEET;syncActive(s);normalizeExplorer(s);normalizeWalkSessions(s);normalizeCompanions(s);normalizeAdventures(s);for(const p of sanctuary(s)){const maximum=stats(p,equipped(s,p));p.hp=maximum.hp;p.energy=maximum.maxEnergy;}
   normalizeRoutes(s);s.log=[];say(s,`Expedition ${s.meta.runs}: choose up to three companions before tracking. Your sanctuary and equipment endure.`);return s;
 }
 export function direction(east,north,fallback='N'){if(Math.hypot(east,north)<2)return fallback;return Math.abs(north)>=Math.abs(east)?north>=0?'N':'S':east>=0?'E':'W';}
@@ -185,7 +190,7 @@ function rollElement(s){if(random(s)<.22)return choose(s,['earth','ice','light',
 export function discoveryInterval(s){const reduction=Math.min(CONFIG.maxDiscoveryAcceleration,equipmentDiscoveryReduction(s)+(s.run.bonuses.ribbon>0?.15:0));return CONFIG.discoveryFeet*FEET*(1-reduction);}
 function updateNextCache(s){s.run.nextCache=s.run.distance+(1-s.run.discoveryProgress)*discoveryInterval(s);}
 function cache(s,discoveryHabitat){
-  const r=s.run;r.discoveries++;Deep.event(s,'find');let roll=random(s);if(r.bonuses.scent>0){r.bonuses.scent--;roll=Math.min(.999,roll+.06);}const w=CONFIG.discoveryWeights,instinct=legacyDiscoveryBonus(s);if(instinct&&roll>=w.essence+w.fruit-instinct&&roll<w.essence+w.fruit)roll=w.essence+w.fruit+(roll-(w.essence+w.fruit-instinct));
+  const r=s.run;r.discoveries++;recordTrail(s,'finds');Deep.event(s,'find');let roll=random(s);if(r.bonuses.scent>0){r.bonuses.scent--;roll=Math.min(.999,roll+.06);}const w=CONFIG.discoveryWeights,instinct=legacyDiscoveryBonus(s);if(instinct&&roll>=w.essence+w.fruit-instinct&&roll<w.essence+w.fruit)roll=w.essence+w.fruit+(roll-(w.essence+w.fruit-instinct));
   const habitat=discoveryHabitat||habitatAt(s),discovery=rollTrailResource(s,roll,habitat,{instinct}),event=eventSnapshot(),worldBonuses=[...routeDiscovery(s,discovery),...worldDiscovery(discovery,event)];awardTrailPickup(s,discovery);for(const bonus of worldBonuses)awardTrailPickup(s,bonus);r.lastDiscovery={...discovery,habitat:habitat.id,habitatName:habitat.name,worldBonuses};
   say(s,`Discovery: ${trailPickupName(discovery)}.`);recordEquipmentDiscovery(s,r.lastDiscovery);deepForage(s,habitat.id);if(discovery.category==='essence')deepForage(s,'essence');
   const bonus=foragePickup(s,random,habitat);r.lastDiscovery.foragingBonuses=bonus?[bonus]:[];
@@ -254,10 +259,12 @@ function advanceSegment(s,meters,east=0,north=0,onDiscovery){
   const r=s.run;if(r.phase!=='trail'||![meters,east,north].every(Number.isFinite)||meters<=0)return 0;
   const next=Math.min(r.pendingEncounter||r.pace?Infinity:r.nextEncounter,r.nextCamp),used=Math.max(0,Math.min(meters,next-r.distance)),ratio=used/meters;
   normalizeLands(s);const route={landId:s.world.activeLand,start:{...s.world.regions[s.world.activeLand].position}};
-  Deep.deepWalk(s,used,east*ratio,north*ratio,random);deepForage(s,'ft',used/FEET);advanceLand(s,used,east*ratio,north*ratio);advanceAdventures(s,used,east*ratio,north*ratio);const friendship=recordCompanionTravel(s,used,s.world.activeLand);recordTribeProgress(s,{meters:used});
+  Deep.deepWalk(s,used,east*ratio,north*ratio,random);deepForage(s,'ft',used/FEET);advanceLand(s,used,east*ratio,north*ratio);recordJourney(s,route.landId,used);advanceAdventures(s,used,east*ratio,north*ratio);const friendship=recordCompanionTravel(s,used,s.world.activeLand);recordTribeProgress(s,{meters:used});
+  const roots=rootEffects(s);
+  recordTrail(s,'metres',used);
   let walkingXp=0;
   for(const p of Deep.travelers(s)){
-    walkingXp+=grantXp(p,used/(CONFIG.xp.walkingFeet*FEET));
+    walkingXp+=grantXp(p,roots.xp*used/(CONFIG.xp.walkingFeet*FEET));
     let healingMeters=used;
     if(!alive(p)){
       const needed=CONFIG.walkingRevival.feet*FEET;
@@ -273,7 +280,7 @@ function advanceSegment(s,meters,east=0,north=0,onDiscovery){
     const foraged=advanceLineupForaging(p,healingMeters);
     if(foraged.length){const event=eventSnapshot(),profile=lineupForageProfile(p),extras=[];for(const pickup of foraged){const reward=profile.rewards.find(row=>row.category===pickup.category&&row.id===pickup.id),occurrences=pickup.amount/reward.amount,extra=worldDiscovery(pickup,event,occurrences);awardTrailPickup(s,pickup);for(const bonus of extra){awardTrailPickup(s,bonus);extras.push(bonus);}}say(s,`${p.nickname||SPECIES[p.species].name} gathered ${[...foraged,...extras].map(trailPickupName).join(' and ')} while walking.`);}
     // Only distance after revival earns normal walking recovery.
-    const max=stats(p,equipped(s,p)).hp;p.hp=Math.min(max,p.hp+max*equipmentWalkingRecovery(s,p,CONFIG.walkingRecovery.fraction)*healingMeters/(CONFIG.walkingRecovery.feet*FEET));
+    const max=stats(p,equipped(s,p)).hp;p.hp=Math.min(max,p.hp+max*equipmentWalkingRecovery(s,p,CONFIG.walkingRecovery.fraction)*roots.recovery*healingMeters/(CONFIG.walkingRecovery.feet*FEET));
   }
   r.vector.east+=east*ratio;r.vector.north+=north*ratio;r.direction=direction(r.vector.east,r.vector.north,r.direction);r.weights[r.direction]+=used;recordWalkSession(s,{distance:used,trainingXp:walkingXp,friendship,landId:s.world.activeLand});route.end={...s.world.regions[s.world.activeLand].position};acceptedDiscoveries(s,used,onDiscovery,route);r.distance+=used;recordLegacyWalking(s,used);
   if(r.ultra?.safeAlternative&&r.ultra.status==='challenge'){r.ultra.challengeRemaining=Math.max(0,r.ultra.challengeRemaining-used);if(r.ultra.challengeRemaining<=1e-7){r.ultra.status='ready';say(s,'Your safe-route Ultra challenge is complete. Stop somewhere safe and begin when ready.');}}
@@ -423,7 +430,7 @@ function victory(s){
     r.battle=null;r.phase='trail';pump(s);return;
   }
   if(b.guardian&&b.originLandId===s.world.activeLand){if(b.deepBlocked)Deep.event(s,'block');if(b.metrics?.interrupts)Deep.event(s,'interrupt');}
-  s.meta.claims[`reward:${b.id}`]=true;recordLivingWorldBattle(s,b);recordLegacyBattle(s,b);r.wins++;if(!b.ultra)r.ordinaryWins++;recordRegionEvent(s,'victories',1,b.originLandId||s.world.activeLand,{battleId:b.id});recordAdventureEvent(s,'victories',1,b.originLandId||s.world.activeLand);recordAdventureEvent(s,'seen',1,b.originLandId||s.world.activeLand,{species:b.enemies.map(p=>p.species)});if(b.guardian&&!b.worldGuardian)recordAdventureEvent(s,'guardian',1,b.originLandId||s.world.activeLand);recordCompanionVictory(s,{guardian:!!b.guardian&&!b.worldGuardian,regionId:b.originLandId||s.world.activeLand});recordWalkSession(s,{victories:1,friendship:team(s).length,landId:b.originLandId||s.world.activeLand});if(!b.ultra&&!b.guardian&&!b.hunt)r.nextEncounter=r.distance+ENCOUNTER_STEP;
+  s.meta.claims[`reward:${b.id}`]=true;recordLivingWorldBattle(s,b);recordLegacyBattle(s,b);recordTrail(s,'wins');r.wins++;if(!b.ultra)r.ordinaryWins++;recordRegionEvent(s,'victories',1,b.originLandId||s.world.activeLand,{battleId:b.id});recordAdventureEvent(s,'victories',1,b.originLandId||s.world.activeLand);recordAdventureEvent(s,'seen',1,b.originLandId||s.world.activeLand,{species:b.enemies.map(p=>p.species)});if(b.guardian&&!b.worldGuardian)recordAdventureEvent(s,'guardian',1,b.originLandId||s.world.activeLand);recordCompanionVictory(s,{guardian:!!b.guardian&&!b.worldGuardian,regionId:b.originLandId||s.world.activeLand});recordWalkSession(s,{victories:1,friendship:team(s).length,landId:b.originLandId||s.world.activeLand});if(!b.ultra&&!b.guardian&&!b.hunt)r.nextEncounter=r.distance+ENCOUNTER_STEP;
   const baseXp=18+b.enemies.reduce((n,e)=>n+e.level*2,0)+b.enemies.length*4,xp=awardXp(s,baseXp);recordWalkSession(s,{trainingXp:xp});r.fruit+=2;const type=b.enemy.types[0]||rollElement(s);r.essence[type]+=2;r.items.charmMaterial=(r.items.charmMaterial||0)+1;
   if(b.trailRoute==='ancient-ruins'&&!b.ultra&&!b.guardian&&!b.hunt){r.items.charmMaterial++;say(s,'Ancient Ruins: recovered one extra charm material.');}
   if(b.worldGuardian&&b.worldEvent?.type==='guardian-stirring'){r.essence.leaf+=3;say(s,'Bloomwatch Guardian: three extra Leaf essence. This event reward is saved.');}
@@ -443,7 +450,7 @@ export function befriend(s,id,{duplicate='keep',nickname=''}={}){
   const free=c.deepMythic||c.ultra&&c.guaranteed;if(!free&&!(r.items.bondCharm>0))throw Error('A Bond Charm is required. Craft one from your consumables.');const chance=captureChance(s,id);if(!free)r.items.bondCharm--;c.attempts++;
   if(chance<1&&random(s)>=chance){s.meta.captureFailures++;say(s,`The charm did not connect. Bad-luck protection: ${s.meta.captureFailures}/${CONFIG.capturePity}.`);return{success:false,chance,remaining:c.maxAttempts-c.attempts};}
   const duplicateFound=sanctuary(s).some(m=>m.species===p.species),level=Math.max(1,Math.min(3,Math.floor(team(s).reduce((n,m)=>n+m.level,0)/team(s).length)-1));
-  const recruit=monkey(s,p.species,level),crew=legacyBonuses(r.legacy?.ranks);if(crew.crewHp||crew.crewEnergy){recruit.trailCrew={hp:crew.crewHp,maxEnergy:crew.crewEnergy};recruit.hp=stats(recruit).hp;recruit.energy=stats(recruit).maxEnergy;}recruit.nickname=String(nickname).trim().slice(0,24);recruit.bond=1;recruit.capturedEncounter=c.id;s.meta.captureFailures=0;s.meta.claims[`capture:${c.id}`]=true;c.claimed=true;s.collection[recruit.id]=recruit;recordCompanionRecruit(s,recruit.id);recordLegacyCapture(s);recordWalkSession(s,{recruited:1});
+  const recruit=monkey(s,p.species,level),crew=legacyBonuses(r.legacy?.ranks);if(crew.crewHp||crew.crewEnergy){recruit.trailCrew={hp:crew.crewHp,maxEnergy:crew.crewEnergy};recruit.hp=stats(recruit).hp;recruit.energy=stats(recruit).maxEnergy;}recruit.nickname=String(nickname).trim().slice(0,24);recruit.bond=1;recruit.capturedEncounter=c.id;s.meta.captureFailures=0;s.meta.claims[`capture:${c.id}`]=true;c.claimed=true;s.collection[recruit.id]=recruit;recordCompanionRecruit(s,recruit.id);recordLegacyCapture(s);recordTrail(s,'captures');recordWalkSession(s,{recruited:1});
   if(r.party.length<CONFIG.partySize){r.party.push(recruit.id);r.injuries[recruit.id]={hp:recruit.hp,energy:recruit.energy};}r.lastCapture={id:recruit.id,species:recruit.species,duplicate:duplicateFound,converted:false};
   if(c.ultra){r.ultra.claimed=true;r.ultra.status='claimed';r.nextUltra=r.distance+CONFIG.ultraRepeatFeet*FEET;}
   const result={success:true,monkey:recruit,duplicate:duplicateFound,bondConverted:false,chance};if(duplicate==='bond'&&duplicateFound){convertDuplicate(s,recruit.id);result.bondConverted=true;}
@@ -467,11 +474,17 @@ function enter(s,p,side){
   const rally=side==='player'?b.pendingRally:b.enemyRally;if(rally&&(!rally.expires||rally.expires>=b.round)){if(rally.shield){p.shield=Math.max(p.shield||0,Math.round(stats(p,combatGear(s,p)).hp*rally.shield));applyStatus(p,'shield',rally.duration||2);}if(rally.prepare){p.prepare=rally.prepare;applyStatus(p,'prepare',rally.duration||2);}if(side==='player')b.pendingRally=null;else b.enemyRally=null;}
 }
 function replacement(s,id,side='player',forced=false){
+  return recordSwitch(s,side,()=>replaceFighter(s,id,side,forced));
+}
+function replaceFighter(s,id,side,forced){
   const b=s.run.battle,actor=side==='player'?s.run.monkey:b.enemy,members=side==='player'?team(s):b.enemies,incoming=members.find(p=>p.id===id);
   if(!incoming||incoming.id===actor.id||!alive(incoming))throw Error('Choose another conscious teammate.');if(!forced&&actor.status.root)throw Error('Rooted Challenge briefly prevents voluntary switching.');delete actor.charging;if(side==='player'&&!forced)metric(b,'switches');equipmentSwitch(b,actor,incoming,members,{voluntary:!forced});enter(s,incoming,side);say(s,`${side==='player'?'You':'Rival'} bring in ${incoming.nickname||SPECIES[incoming.species].name}.`);return incoming;
 }
 const deepBattleFields=['weave','groundwire','arc','curtain','double','whiteNote','soakedBy','peal','deepActed','crownElement','revealedWeakness'];
 function execute(s,actor,target,id,actorStats,targetStats,label,targetId,side='player',timing=null){
+  return recordMove(s,actor,target,id,side,()=>resolveMoveEffect(s,actor,target,id,actorStats,targetStats,label,targetId,side,timing));
+}
+function resolveMoveEffect(s,actor,target,id,actorStats,targetStats,label,targetId,side='player',timing=null){
   const b=s.run.battle,m=MOVES[id],duration=m.duration||2,members=side==='player'?team(s):b.enemies,releasing=actor.charging?.id===id&&actor.charging.resolveRound<=b.round;
   deepSetup(m,actor,target,members,p=>stats(p,combatGear(s,p)).hp,b.round);actor.deepActed=b.round;
   if(!releasing){actor.energy-=equipmentMoveCost(b,actor,m,{consume:true});actor.uses[id]=(actor.uses[id]||0)+1;if(m.cooldown)actor.cooldowns[id]=b.round+m.cooldown;}
@@ -601,6 +614,7 @@ function resolveTurn(s,action){
     if(!p.loadout.includes(action.id)||!pm||!(p.charging?.id===action.id&&p.charging.resolveRound<=b.round)&&p.energy<equipmentMoveCost(b,p,pm)||!moveAvailable(b,p,action.id))throw Error('Ability unavailable, cooling down, or insufficient energy.');if(pm.switch&&p.status.root)throw Error('Rooted Challenge prevents voluntary retreat this round.');if(pm.switch&&!team(s).some(m=>alive(m)&&m.id!==p.id))throw Error('No conscious teammate can receive the relay.');
   }
   if(action.type==='switch'){const incoming=team(s).find(m=>m.id===action.id);if(!incoming||!alive(incoming)||incoming.id===p.id||p.status.root)throw Error('Choose another conscious, unrooted switch.');}
+  startRoundTrace(s);
   b.phase='resolution';b.openingLocked=true;b.hitFeedback=[];b.lastHits=b.hitFeedback;delete b.lastHit;
   const initiative=(actor,st,m)=>(m?.priority||0)*1000+st.speed*(actor.status.slow?.65:1)*(actor.status.speed?1.2:1),playerFirst=action.type!=='move'||initiative(p,ps,pm)>=initiative(e,es,em);
   const playerAction=()=>{if(!alive(p)||p.id!==r.activeId||b.interrupted?.[p.id]===b.round)return;if(action.type==='switch')replacement(s,action.id,'player');else {
@@ -613,6 +627,17 @@ function resolveTurn(s,action){
  }equipmentTurnEnd(b,p,team(s));processEquipmentKnockouts(s);};
   const enemyAct=()=>{if(!alive(e)||e.id!==b.enemy.id||b.interrupted?.[e.id]===b.round)return;const cannotRetreat=e.status.root||!b.enemies.some(m=>m.id!==e.id&&alive(m));if(enemyAction.type==='switch'&&!cannotRetreat)replacement(s,enemyAction.id,'enemy');else{const chosen=enemyAction.type==='switch'||MOVES[enemyAction.id]?.switch&&cannotRetreat||!(e.charging?.id===enemyAction.id&&e.charging.resolveRound<=b.round)&&e.energy<equipmentMoveCost(b,e,MOVES[enemyAction.id]||MOVES.strike)?'strike':e.charging?.id===enemyAction.id&&e.charging.resolveRound>b.round?'brace':enemyAction.id;execute(s,e,r.monkey,chosen,battleStats(s,e),battleStats(s,r.monkey),'Rival',null,'enemy');}equipmentTurnEnd(b,e,b.enemies);processEquipmentKnockouts(s);};
   if(playerFirst){playerAction();enemyAct();}else{enemyAct();playerAction();}b.phase='results';resolveRound(s);
+  for(const action of finishRoundTrace(s).actions){
+    if(action.side!=='player')continue;
+    if(action.kind==='switch')recordTrail(s,'swaps');
+    if(action.id==='brace')recordTrail(s,'blocks');
+    if(action.hit?.damage>0){
+      recordTrail(s,'attacks');
+      const m=MOVES[action.id];
+      if(m?.types?.length||ELEMENTS[m?.type])recordTrail(s,'elements');
+      if(action.hit.perfectTiming)recordTrail(s,'perfect');
+    }
+  }
 }
 export function turn(s,id,isItem=false,options={}){if(isItem)return useItem(s,id,options.targetId);return performTurn(s,{type:'move',id,targetId:options.targetId,timing:options.timing,riderId:options.riderId,riderTarget:options.riderTarget});}
 export function switchMonkey(s,id){return performTurn(s,{type:'switch',id});}
@@ -645,7 +670,7 @@ export function train(s,id){
   const r=s.run,p=getMonkey(s,id);if(!p||!alive(p)||!['trail','camp'].includes(r.phase)||!r.party.includes(p.id))throw Error('Train a conscious expedition companion between encounters.');if(p.level>=CONFIG.maxLevel)throw Error('Maximum level reached.');const cost=trainingCost(p);if(r.fruit<cost.fruit||p.training<cost.xp)throw Error(`Leveling needs ${cost.xp} XP and ${cost.fruit} fruit.`);
   const missing=Object.entries(cost.materials).filter(([id,n])=>(r.items[id]||0)<n);if(missing.length)throw Error(`Leveling needs ${missing.map(([id,n])=>`${n} ${ITEMS[id]?.name||id}`).join(' and ')}. Rare companions need rare trail materials at high levels.`);
   for(const[id,n]of Object.entries(cost.materials))r.items[id]-=n;
-  const before=stats(p,equipped(s,p)).hp;r.fruit-=cost.fruit;p.training-=cost.xp;grantXp(p,(equipmentTrainingExperience(s,p,cost.xp)-cost.xp)/xpMultiplier(p));p.level++;const known=new Set(p.learned||[]);syncProgression(p);const newlyLearned=p.learned.filter(id=>!known.has(id));if(newlyLearned.length){s.run.progressionNotice={monkeyId:p.id,level:p.level,moves:newlyLearned};say(s,`New techniques: ${newlyLearned.map(id=>MOVES[id].name).join(", ")}.`);}p.hp=Math.min(stats(p,equipped(s,p)).hp,p.hp+stats(p,equipped(s,p)).hp-before);say(s,`${p.nickname||SPECIES[p.species].name} reached level ${p.level}.`);return p;
+  const before=stats(p,equipped(s,p)).hp;r.fruit-=cost.fruit;p.training-=cost.xp;grantXp(p,(equipmentTrainingExperience(s,p,cost.xp)-cost.xp)/xpMultiplier(p));p.level++;recordTrail(s,'training');const known=new Set(p.learned||[]);syncProgression(p);const newlyLearned=p.learned.filter(id=>!known.has(id));if(newlyLearned.length){s.run.progressionNotice={monkeyId:p.id,level:p.level,moves:newlyLearned};say(s,`New techniques: ${newlyLearned.map(id=>MOVES[id].name).join(", ")}.`);}p.hp=Math.min(stats(p,equipped(s,p)).hp,p.hp+stats(p,equipped(s,p)).hp-before);say(s,`${p.nickname||SPECIES[p.species].name} reached level ${p.level}.`);return p;
 }
 export function evolutionCost(s,type,id){const p=getMonkey(s,id),next=(p?.stage||0)+1,required=[0,3,6,10][next];if(!p||!ELEMENTS[type]||next>3)return null;
   const native=nativeTypes(p.species);if(next===1&&native.length&&!native.includes(type))return null;
@@ -656,7 +681,7 @@ export function evolutionPreview(s,type,id){const p=getMonkey(s,id),offer=evolut
   return{...offer,monkey:preview,name:formName(preview),stats:afterStats,beforeStats,statGains,abilities:unlocked(preview),newlyUnlocked:unlocked(preview).filter(id=>!unlocked(p).includes(id)),future:abilityCatalogue(preview).filter(a=>!a.eligible),minorPassive:progressionPassive(preview),specialization:mastery?.name,desc:mastery?`Ascendant mastery: ${mastery.desc} Choose which existing element to master for this expedition.`:undefined,passive:mastery?`${mastery.name}: ${mastery.desc}`:offer.types.length===1?'Pure harmony: greater specialization in attack or defense.':'Mixed harmony: broader coverage with combined weaknesses and resistances.',matchups:Object.fromEntries(Object.keys(ELEMENTS).map(t=>[t,effectiveness(t,preview.types)]))};}
 export function evolve(s,type,id){
   const r=s.run,p=getMonkey(s,id),offer=evolutionCost(s,type,id);if(!p||!alive(p)||!['trail','camp'].includes(r.phase)||!offer||!r.party.includes(p.id))throw Error('That evolution is unavailable for a fallen companion.');if(p.level<offer.level)throw Error(`Reach level ${offer.level} first.`);if(Object.entries(offer.cost).some(([t,n])=>r.essence[t]<n))throw Error('Gather the required essence or use the slower resource exchange.');
-  const old=stats(p,equipped(s,p)).hp;for(const[t,n]of Object.entries(offer.cost))r.essence[t]-=n;p.types=[...offer.types];p.stage++;if(p.stage===3)p.mastery=type;p.hp=Math.min(stats(p,equipped(s,p)).hp,p.hp+stats(p,equipped(s,p)).hp-old);const key=`${p.stage}:${[...p.types].sort().join('+')}${p.stage===3?`:mastery=${p.mastery}`:''}`;if(!p.discovered.includes(key))p.discovered.push(key);if(p.stage>=p.highestForm.stage)p.highestForm={stage:p.stage,types:[...p.types],...(p.stage===3?{mastery:p.mastery}:{})};syncProgression(p);s.run.evolutionNotice={monkeyId:p.id,stage:p.stage,name:formName(p),moves:unlocked(p),passive:progressionPassive(p)};say(s,`Evolved into ${formName(p)}${p.stage===3?` with ${CONFIG.masteries[p.mastery].name}`:''}. This branch stays discovered in the sanctuary.`);return p;
+  const old=stats(p,equipped(s,p)).hp;for(const[t,n]of Object.entries(offer.cost))r.essence[t]-=n;p.types=[...offer.types];p.stage++;recordTrail(s,'evolutions');if(p.stage===3)p.mastery=type;p.hp=Math.min(stats(p,equipped(s,p)).hp,p.hp+stats(p,equipped(s,p)).hp-old);const key=`${p.stage}:${[...p.types].sort().join('+')}${p.stage===3?`:mastery=${p.mastery}`:''}`;if(!p.discovered.includes(key))p.discovered.push(key);if(p.stage>=p.highestForm.stage)p.highestForm={stage:p.stage,types:[...p.types],...(p.stage===3?{mastery:p.mastery}:{})};syncProgression(p);s.run.evolutionNotice={monkeyId:p.id,stage:p.stage,name:formName(p),moves:unlocked(p),passive:progressionPassive(p)};say(s,`Evolved into ${formName(p)}${p.stage===3?` with ${CONFIG.masteries[p.mastery].name}`:''}. This branch stays discovered in the sanctuary.`);return p;
 }
 function clampEquipmentVitals(s){
   for(const p of sanctuary(s)){const maximum=stats(p,equipped(s,p));p.hp=Math.min(p.hp,maximum.hp);p.energy=Math.min(p.energy,maximum.maxEnergy);}
@@ -709,6 +734,7 @@ export function migrate(s){
 export function validate(s){
   migrate(s);if(!s||s.version!==VERSION||!['gps','practice'].includes(s.mode)||typeof s.name!=='string'||s.name.length>30)throw Error('Unsupported save.');const r=s.run;
   normalizeLegacy(s);normalizeRoutes(s);normalizeAdventureLife(s);
+  normalizeWorkshop(s);normalizeTrail(s);
   if(!r||!['trail','battle','replacement','befriend','camp','dead'].includes(r.phase)||!s.collection||!Array.isArray(r.party)||r.party.length<1||r.party.length>3||new Set(r.party).size!==r.party.length||r.party.some(id=>!s.collection[id])||!r.party.includes(r.activeId))throw Error('Invalid expedition team.');syncActive(s);normalizeExplorer(s);const finite=n=>Number.isFinite(n)&&n>=0;
   // Earlier v2 checkpoints predate prospecting and legendary training materials.
   if(r.items)for(const id of['ingot','starOre','crownCore'])if(r.items[id]===undefined)r.items[id]=0;

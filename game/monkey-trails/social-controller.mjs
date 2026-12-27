@@ -101,7 +101,7 @@ export class SocialController{
  localOptions(){return{state:this.getState(),store:this.store,uid:this.uid,saveId:this.getVault().id,persist:this.persist};}
  async heartbeat(force=false){
   if(!this.store||this.model.status!=='ready')return;
-  const store=this.store,generation=this.generation,online=!document.hidden,busy=this.busy,team=this.locked?null:snapshotTeam(this.getState()),changed=team&&crewSignature(team)!==this.teamSignature;
+  const store=this.store,generation=this.generation,online=!document.hidden,busy=this.busy,team=busy?null:snapshotTeam(this.getState()),changed=team&&crewSignature(team)!==this.teamSignature;
   if(!force&&!changed&&this.now()-this.lastHeartbeat<25000&&this.lastBusy===busy&&online===this.lastOnline)return;
   if(this.heartbeatTask?.generation===generation){this.heartbeatTask.queued=true;this.heartbeatTask.queuedForce||=force;return this.heartbeatTask.promise;}
   this.lastHeartbeat=this.now();this.lastBusy=busy;this.lastOnline=online;
