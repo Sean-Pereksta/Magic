@@ -28,6 +28,23 @@ header{text-align:center;margin:clamp(14px,4vh,50px) 0 clamp(18px,5vh,55px)}
 header .kicker:last-child{margin-top:12px}
 .folio,.paper,dialog{background:radial-gradient(ellipse at 52% 40%,#fff8dd,#fbe4b2 90%,#e3b061);color:var(--ink);border:5px double #8b5327;outline:3px solid #35201a;box-shadow:0 0 0 5px #dda851,0 14px 50px #091215bc,inset 0 0 24px #a7742533;border-radius:16px}
 .folio{display:grid;grid-template-columns:43% 57%;padding:8px}
+.golfers{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border:0;border-bottom:1px solid #b47f3c88;padding:10px 16px 18px;min-width:0;margin:8px 0 0}
+.golfers legend{margin:auto;font:bold 1.2rem Georgia,serif}
+.golfers label{display:flex;gap:10px;align-items:center;justify-content:center;margin:0;padding:5px;cursor:pointer;border:2px solid #bf8a46;border-radius:10px;background:#fffae14d;font:bold 1.22rem Georgia,serif;position:relative}
+.golfers input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;height:100%}
+.golfers label:has(:checked){background:linear-gradient(#21625a,#0d3536);color:var(--light);border-color:#773d1c;box-shadow:inset 0 0 0 2px #ffdc88}
+.golfers label:has(:focus-visible){outline:3px solid #249aca;outline-offset:2px}
+.golfers svg{height:84px;width:64px;filter:drop-shadow(0 3px 2px #39220e44)}
+.golfers small{display:block;font:600 .82rem/1.25 "Trebuchet MS",sans-serif;margin-top:4px}
+@media(min-width:741px) and (max-height:960px){
+  #rooms{padding-block:8px 16px}
+  header{margin:6px 0 18px}header h1{font-size:clamp(2.5rem,7vh,4rem)}
+  header .kicker:last-child{margin-top:5px}
+  .folio section{padding:16px 22px}
+  .golfers{padding-block:5px 12px;margin:0}
+  .golfers svg{height:68px;width:52px}
+}
+@media(max-width:740px){.golfers{padding:8px 0;gap:4px}.golfers label{flex-direction:column;justify-content:start;text-align:center;font-size:1rem;gap:4px}.golfers small{font-size:.72rem}.golfers svg{height:64px;width:48px}}
 .folio section,.paper,dialog{padding:clamp(18px,3.2vw,32px)}
 .setup{border-right:1px solid #b47f3c88}
 .setup p,.paper p,dialog p{margin:.65rem 0}
@@ -83,7 +100,7 @@ progress:indeterminate{animation:pulse 1.4s ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.flight i,progress:indeterminate{animation:none}}
 #match:not(.solo){container-type:size}
 #bar strong{color:#ffdf86}
-#watchPanel,#shop{position:absolute;grid-area:2/1;z-index:1;inset:0;overflow:auto;text-align:center}
+#watchPanel{position:absolute;grid-area:2/1;z-index:1;inset:0;overflow:auto;text-align:center}
 #watchPanel{display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(90deg,#081e23dd,#06151dee,#081e23dd);padding:1cqh}
 #watchName{color:#7de8d9;overflow-wrap:anywhere}
 #action{font-size:clamp(1.2rem,4.8cqh,2.7rem);margin:1.2cqh}
@@ -91,32 +108,14 @@ progress:indeterminate{animation:pulse 1.4s ease-in-out infinite alternate}
 #plays{display:flex;gap:1.3cqw;margin:2cqh 0;max-width:94%}
 #plays img{height:min(38cqh,18cqw);filter:drop-shadow(0 5px 8px #0006)}
 #spellNames{max-width:90%;font-weight:bold}
-#shop{display:grid;place-items:center;background:linear-gradient(#08262290,#081e24d4),url(/lobby/assets/game-heroes/arcane-open.webp) center/cover;padding:1.6cqh 1.2cqw}
-.stall{width:min(100%,1100px);padding:clamp(8px,2cqh,22px) 1.7cqw;color:var(--ink);background:radial-gradient(ellipse,#fff8d8,#ffe4ad);border:5px double #854a21;box-shadow:0 0 0 3px #ffdb80,0 15px 55px #051f21;border-radius:14px;font-size:clamp(12px,1.9cqh,16px)}
-.stall h2,#seconds,#purse{font:bold clamp(16px,3.7cqh,30px) Georgia,serif}
-#seconds{color:#8e3523;min-width:3.1em;font-variant-numeric:tabular-nums}
-#purse{color:#774113}
-#clock{width:100%;height:9px;margin:1.1cqh auto;background:#173634}
-#stock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.7cqw;margin:1.4cqh auto 2cqh}
-#stock button{display:flex;flex-direction:column;align-items:center;gap:.6cqh;justify-content:space-between;padding:1.2cqh .3cqw;font-size:clamp(12px,1.5cqw,17px)}
-#stock img{width:min(100%,25cqh,138px)}
-#stock small{font:normal .82em/1.15 "Trebuchet MS",sans-serif}
-#stock span{color:#ffdf86}
-#stock button[aria-pressed=true]{background:linear-gradient(#37795a,#12452e);outline:3px solid #308059}
-#stock button[aria-pressed=true] span{color:#b6ffbe}
-#stock button:disabled{cursor:default;opacity:.74}
-.stall .row:last-of-type{text-align:left}
-#ready{min-width:18%;font-size:clamp(15px,2.6cqh,21px)}
-#receipt{font-weight:bold;color:#8e3523}
+#seconds{font-variant-numeric:tabular-nums;margin-left:.6em;color:#b5f6d7}
+#seconds.urgent{color:#ffab86}
+#bar .ready{color:#a6efbe;font-weight:bold}
 #result .paper{width:min(94%,620px)}
 #scorecard table{border-collapse:collapse;width:100%;font-size:clamp(12px,2.1cqw,16px)}
 #scorecard th,#scorecard td{padding:.35em .15em;border-bottom:1px solid #a97243}
 #scorecard th{text-align:left}
 @container (max-height:520px){
-  .stall{padding:1cqh 1.4cqw}#stock{margin:.8cqh 0 1.3cqh}
-  #stock img{width:min(100%,20cqh)}#stock small{display:none}
-  #ready{min-height:32px;padding:5px 10px}
   #spellNames,#watchName{font-size:13px}
   #result .paper{padding:12px 20px}#result .paper button{margin-top:7px;min-height:32px;padding:6px}
 }
-@container (max-width:680px){#stock{grid-template-columns:repeat(3,minmax(0,1fr))}#stock img{width:min(100%,13cqh)}}

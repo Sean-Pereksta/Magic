@@ -2,9 +2,9 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getFirestore,collection,doc,query,where,orderBy,limit,onSnapshot,runTransaction,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import {firebaseConfig} from '../../lobby/firebase-config.mjs';
-import {holes,makeCode,codePattern,ttl,seat,openRoom,joinRoom,commitShot,result,courseIndex,parFor,earned,
-  mayShoot,visibleShots,finished,last,score,stock,price,spend,shopOpens,deadline,choose,advance} from './match.mjs?v=nine-1';
-import {onlinePage} from './golf.mjs?v=nine-1';
+import {holes,golfers,makeCode,codePattern,ttl,seat,openRoom,joinRoom,commitShot,result,courseIndex,parFor,
+  mayShoot,visibleShots,finished,last,score,shopOpens,deadline,readyUp,advance} from './match.mjs?v=glade-1';
+import {onlinePage} from './golf.mjs?v=glade-1';
 
 export async function start({$,frame,game,loading,ready,fail,params}){
   document.title='Arcane Open · Online';
@@ -21,7 +21,7 @@ export async function start({$,frame,game,loading,ready,fail,params}){
   let ref,state,me,engine,unsub,beat,expire,loadingGame=false,connected=false,busy=false,playing=false;
   let watched=0,watching=false,stream=[],submitting=false,failed=false,shopBusy=false;
   let loadedHole=-1,timer,tick,previousPeek='',lastPeek=0,advancing=false,attemptAfter=0;
-  let displayKey='',shopMessage='',seenKey='',scoreKey='';
+  let inGlade=false,shopMessage='',seenKey='',scoreKey='';
   $('name').value=localStorage.getItem('arcane.alias')||'Golfer '+makeCode().slice(0,4);
   for(const [id,title] of holes)$('course').add(new Option(title,id));
   $('code').value=invite;
@@ -44,16 +44,16 @@ export async function start({$,frame,game,loading,ready,fail,params}){
     if(busy)return;
     lock(true);
     try {
-      const name=displayName();
+      const name=displayName(),hero=Number(document.querySelector('input[name="golfer"]:checked').value);
       if(code&&!codePattern.test(code))throw Error('Enter the eight-character lobby code.');
       const target=doc(rooms,code||makeCode());
       if(!code){
-        await setDoc(target,openRoom(uid,name,Number($('course').value),serverTimestamp()));
+        await setDoc(target,openRoom(uid,name,Number($('course').value),serverTimestamp(),hero));
       }else{
         await runTransaction(db,async tx=>{
           const d=(await tx.get(target)).data();
           if(d&&seat(d,uid)>=0)return;
-          tx.update(target,joinRoom(d,uid,name,deleteField()));
+          tx.update(target,joinRoom(d,uid,name,deleteField(),hero));
         });
       }
       open(target);
@@ -65,7 +65,7 @@ export async function start({$,frame,game,loading,ready,fail,params}){
   $('create').onclick=()=>enter('');
   $('join').onsubmit=e=>{e.preventDefault();enter($('code').value.trim().toUpperCase())};
   function refreshList(){
-    const visible=stream.filter(x=>x.a?.shots&&x.listed?.toMillis()>Date.now()-ttl);
+    const visible=stream.filter(x=>x.a?.shots&&!x.a.cart&&x.listed?.toMillis()>Date.now()-ttl);
     $('list').replaceChildren();
     $('count').textContent=visible.length;
     if(!visible.length){
@@ -78,7 +78,7 @@ export async function start({$,frame,game,loading,ready,fail,params}){
       const row=document.createElement('div'),body=document.createElement('div');
       const name=document.createElement('strong'),info=document.createElement('small'),button=document.createElement('button');
       row.className='row';
-      name.textContent=room.hostName;
+      name.textContent=room.hostName+' · '+golfers[room.a.hero];
       info.textContent='9 holes · '+holes.get(room.course).split(' · ')[0]+' · '+room.id;
       button.textContent=room.host===uid?'Resume':'Join';
       button.onclick=()=>enter(room.id);
@@ -123,12 +123,12 @@ export async function start({$,frame,game,loading,ready,fail,params}){
       if(!snap.exists()){back();return}
       state=snap.data();me=seat(state,uid);
       if(me<0){back();return}
-      if(!state.a?.shots)return fail('This older one-hole match has ended. Start a new nine.');
+      if(!state.a?.shots||state.a.cart)return fail('This lobby uses an earlier version. Start a new nine.');
       if(state.phase==='open'){
         ready();
         $('waiting').hidden=false;
         $('roomCode').textContent=ref.id;
-        $('place').textContent='9 holes · '+holes.get(state.course).split(' · ')[0];
+        $('place').textContent=golfers[state.a.hero]+' · '+holes.get(state.course).split(' · ')[0];
         $('waitText').textContent=connected?'Waiting for a second golfer…':'Reconnecting…';
         if(!beat)beat=setInterval(()=>{
           if(state.phase==='open')updateDoc(ref,{listed:serverTimestamp()})
@@ -147,6 +147,15 @@ export async function start({$,frame,game,loading,ready,fail,params}){
   const over=()=>state.phase==='done'||state.phase==='closed';
   const own=()=>state[mine()],other=()=>state[theirs()];
   const shopping=()=>state.phase==='shop'&&Date.now()>=shopOpens(state);
+  const canShop=()=>inGlade&&shopping()&&connected&&!failed&&!shopBusy&&!own().ready&&Date.now()<deadline(state);
+  // Like the current hand and ball, personal inventory stays on the golfer's
+  // device. Never load engine state supplied by an opponent.
+  const carryKey=hole=>savedKey(hole,'glade.'+state.seed);
+  function saveGlade(save){
+    if(!canShop())return;
+    try{localStorage.setItem(carryKey(state.hole),save)}
+    catch{error('Cannot save the Glade. Free some browser storage and reopen the match.')}
+  }
   function details(){
     $('report').textContent='Swing together · Watch the other shot before playing again · Fewest strokes over nine holes wins';
   }
@@ -157,18 +166,22 @@ export async function start({$,frame,game,loading,ready,fail,params}){
     // On reconnect, replay the latest available shot instead of spending the
     // remaining shop time replaying a whole completed hole.
     loadedHole=hole;watched=Math.max(0,visibleShots(state,me).length-1);watching=playing=false;
-    previousPeek=displayKey=shopMessage=seenKey='';
-    $('watchPanel').hidden=$('shop').hidden=true;
+    previousPeek=shopMessage=seenKey='';inGlade=false;
+    $('watchPanel').hidden=true;
     loading('Preparing '+holes.get(course).split(' · ')[0]+'…');
     try{
       const n=own().shots.length;
-      const saved=n&&!finished(own())&&JSON.parse(localStorage.getItem(savedKey(hole,n))||'null');
-      if(n&&!saved&&!finished(own())){
+      const saved=n&&JSON.parse(localStorage.getItem(savedKey(hole,n))||'null');
+      const visit=finished(own())&&JSON.parse(localStorage.getItem(carryKey(hole))||'null');
+      const carry=!n&&hole&&JSON.parse(localStorage.getItem(carryKey(hole-1))||'null');
+      if((n&&!saved&&!visit)||(!n&&hole&&!carry)){
         failed=true;ready();return;
       }
       const link=window.arcaneDuel??={};
       Object.assign(link,{course,seed:(state.seed^Math.imul(hole,0x6c078965))>>>0,
-        saved,gold:own().gold,deck:own().deck,submit,error,canPlay,details,leave,
+        saved:visit||saved,carry,hole,hero:own().hero,next:courseIndex(state,hole+1),first:state.course,
+        submit,error,canPlay,details,leave,canShop,saveGlade,markReady,
+        isReady:()=>own().ready,
         stroke(){playing=true;sync();publishPeek()},
         ready(api){
           engine=api;loadingGame=false;clearInterval(timer);
@@ -214,7 +227,7 @@ export async function start({$,frame,game,loading,ready,fail,params}){
     const current=+hole===state.hole&&+count===rival.shots.length&&['0','1','2'].includes(club)&&+power>=0&&+power<=100;
     $('action').textContent=!current?'Waiting for a shot':mode==='swing'?'Ball in flight':mode==='pick'?'Choosing a ball':'Planning the shot';
     $('club').textContent=current?['Driver','Iron','Wedge'][+club]+' · '+power+'%':'Your shot is in';
-    const ids=current&&cards?cards.split(',').map(Number).filter(id=>Number.isInteger(id)&&(id>=1&&id<=10||stock.includes(id))):[];
+    const ids=current&&cards?cards.split(',').map(Number).filter(engine.playable):[];
     $('plays').replaceChildren(...ids.slice(-5).map(id=>{
       const card=engine.print(id),img=new Image();img.src=card.src;img.alt=card.name;return img;
     }));
@@ -239,7 +252,7 @@ export async function start({$,frame,game,loading,ready,fail,params}){
       const p=d[key],name=i===me?'You':theirName();
       const hidden=i!==me&&shots.length<p.shots.length&&!over();
       const total=hidden?p.scores.slice(0,d.hole).reduce((a,b)=>a+b,0)+(opp?.total||0):score(p);
-      $(key).textContent=name+' · '+total+(hidden?' · Shot in':finished(p)?' ✓':'');
+      $(key).textContent=name+' · '+golfers[p.hero]+' · '+total+(hidden?' · Shot in':finished(p)?' ✓':'');
     }
     if(onCourse&&opp)engine.mark(opp);
     if(onCourse&&shots.length>watched&&!watching&&!submitting&&!playing&&d.phase!=='closed'&&!inShop){
@@ -248,7 +261,16 @@ export async function start({$,frame,game,loading,ready,fail,params}){
     const observing=onCourse&&!watching&&!submitting&&d.phase==='active'&&!mayShoot(d,me);
     $('watchPanel').hidden=!observing;
     if(observing)spectate();
-    $('shop').hidden=!(inShop&&onCourse&&!watching);
+    if(inShop&&onCourse&&!watching&&!submitting&&!inGlade&&!failed){
+      inGlade=true;
+      engine.enterGlade(last(other()).total);
+    }
+    $('seconds').hidden=!inShop;
+    for(const key of ['a','b']){
+      const ready=inShop&&d[key].ready;
+      $(key).classList.toggle('ready',ready);
+      if(inShop)$(key).textContent=(key===mine()?'You':theirName())+(ready?' · Ready ✓':' · Shopping');
+    }
     $('leave').textContent=over()?'Lobbies':'Leave';
     $('replay').disabled=!onCourse||!opp||watching||playing||submitting||d.phase==='shop';
     if(over()&&!watching&&!submitting){
@@ -260,14 +282,14 @@ export async function start({$,frame,game,loading,ready,fail,params}){
       $('result').hidden=false;
     }
     $('turn').textContent=!connected?'Reconnecting…':watching?'Shot replay':over()?'Match over':
-      submitting?'Sending shot…':inShop?'Spell shop':d.phase==='shop'?'Hole complete':
+      submitting?'Sending shot…':inShop?'Glade':d.phase==='shop'?'Hole complete':
       observing?'Watching':playing?'Swinging':'Play shot '+(own().shots.length+1);
-    if(!$('shop').hidden)renderShop();
+    if(inShop)renderGlade();
     else if(onCourse&&opp)$('report').textContent=theirName()+' · '+engine.describe(watching?shots[watched-1]:opp,watching)
       +(watching?'':opp.done?' · Finished':' · '+opp.left+' yd to pin');
     else details();
     const wasLocked=frame.inert;
-    frame.inert=!canPlay();
+    frame.inert=!(canPlay()||canShop());
     if(wasLocked&&!frame.inert)frame.focus();
     if(!connected)$('report').textContent='Reconnecting to Firebase…';
     if(failed&&!over()){
@@ -275,6 +297,12 @@ export async function start({$,frame,game,loading,ready,fail,params}){
       $('report').textContent='Resume on your original device or choose Leave to concede.';
     }
     if(over()||finished(own())){
+      if(!over()&&!localStorage.getItem(carryKey(d.hole))){
+        const end=localStorage.getItem(savedKey(d.hole,own().shots.length));
+        if(end)localStorage.setItem(carryKey(d.hole),end);
+      }
+      if(over())for(let h=0;h<9;h++)localStorage.removeItem(carryKey(h));
+      else if(d.hole)localStorage.removeItem(carryKey(d.hole-1));
       for(let n=1;n<=own().shots.length;n++)localStorage.removeItem(savedKey(d.hole,n));
     }
   }
@@ -296,55 +324,35 @@ export async function start({$,frame,game,loading,ready,fail,params}){
     if(state.phase==='active'){
       if(Date.now()-lastPeek>=750)publishPeek();
     }else if(state.phase==='shop'){
-      if(shopping()&&$('shop').hidden&&!watching&&!loadingGame)sync();
-      if(!$('shop').hidden)renderShop();
+      if(shopping()&&!inGlade&&!watching&&!loadingGame)sync();
+      if(inGlade)renderGlade();
       if(connected&&!advancing&&Date.now()>attemptAfter&&(state.a.ready&&state.b.ready||Date.now()>=deadline(state)))nextTee();
     }
   }
-  function renderShop(){
-    const p=own(),seconds=Math.max(0,(deadline(state)-Date.now())/1000);
-    $('seconds').textContent=Math.ceil(seconds)+'s';
-    $('clock').value=seconds;
-    const key=[state.hole,p.gold,p.cart.join(','),p.ready,other().ready,connected,shopBusy,seconds>0,shopMessage].join('/');
-    if(displayKey===key)return;
-    displayKey=key;
-    $('purse').textContent=(p.gold-spend(p))+' gold';
-    $('payout').textContent=last(p).total+' strokes · +'+earned(last(p).total,parFor(state))+' gold · Select cards to buy. Tap again to undo.';
-    const lock=p.ready||!connected||shopBusy||!seconds;
-    if(!$('stock').children.length){
-      for(const id of stock){
-        const card=engine.print(id),btn=document.createElement('button'),img=new Image();
-        img.src=card.src;img.alt='';btn.dataset.card=id;
-        const name=document.createElement('b'),effect=document.createElement('small'),cost=document.createElement('span');
-        name.textContent=card.name;effect.textContent=card.effect;
-        btn.title=card.focus+' focus · '+card.effect;
-        btn.append(img,name,effect,cost);btn.onclick=()=>order(id);$('stock').append(btn);
-      }
-    }
-    for(const btn of $('stock').children){
-      const picked=p.cart.includes(+btn.dataset.card);
-      btn.setAttribute('aria-pressed',String(picked));btn.disabled=lock||(!picked&&p.gold-spend(p)<price);
-      btn.lastChild.textContent=picked?'✓ Selected':price+' gold';
-    }
-    $('build').textContent='Deck · '+(15+p.deck.length+p.cart.length)+' cards · '+spend(p)+' gold selected';
-    $('next').textContent='Next · '+holes.get(courseIndex(state,state.hole+1));
-    $('ready').disabled=lock;
-    $('ready').textContent=p.ready?'Ready ✓':seconds?'Ready':'Teeing off…';
-    $('receipt').textContent=shopMessage;
-    $('report').textContent=theirName()+(other().ready?' is ready':' is shopping')+' · Selections lock at Ready or when time runs out.';
+  function renderGlade(){
+    const seconds=Math.max(0,Math.ceil((deadline(state)-Date.now())/1000));
+    $('seconds').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    $('seconds').classList.toggle('urgent',seconds<=15);
+    if(!seconds)frame.inert=true;
+    const next=holes.get(courseIndex(state,state.hole+1)).split(' · ')[0];
+    const message=!connected?'Reconnecting…':!seconds||own().ready&&other().ready?'Heading to '+next+'…':
+      shopBusy?'Saving Ready…':own().ready?'Ready for '+next+' · Waiting for '+theirName():
+      shopMessage||'Free card at the marshal   ·   South bridge to ready up   ·   Next tee at '+next;
+    if($('report').textContent!==message)$('report').textContent=message;
   }
-  async function order(id){
-    if(shopBusy||state.phase!=='shop')return;
-    const hole=state.hole;shopBusy=true;shopMessage='';renderShop();
+  async function markReady(){
+    if(!canShop())return;
+    const hole=state.hole;
+    shopBusy=true;shopMessage='';sync();
     try{
       await runTransaction(db,async tx=>{
         const d=(await tx.get(ref)).data();
-        tx.update(ref,choose(d,uid,hole,id));
+        tx.update(ref,readyUp(d,uid,hole));
       });
-    }catch(e){shopMessage='Selection not confirmed. Check your gold and time.'}
-    finally{shopBusy=false;sync()}
+    }catch{
+      if(state.hole===hole)shopMessage='Ready was not saved. Press E on the bridge to retry.';
+    }finally{shopBusy=false;sync()}
   }
-  $('ready').onclick=()=>order(null);
   async function nextTee(){
     const hole=state.hole;advancing=true;
     try{

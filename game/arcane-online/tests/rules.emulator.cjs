@@ -6,7 +6,7 @@ const {collection,doc,query,where,orderBy,limit,getDocs,getDoc,setDoc,updateDoc,
 
 test('nine-hole matches guard seats, simultaneous play, shopping and totals',async t=>{
   const assert=require('node:assert/strict');
-  const {openRoom,makeCode,joinRoom,nextShot,commitShot,ttl,choose,advance,deadline,shopOpens,score}=await import('../match.mjs');
+  const {openRoom,makeCode,joinRoom,nextShot,commitShot,ttl,readyUp,advance,deadline,shopOpens,score}=await import('../match.mjs');
   const endpoint=process.env.FIRESTORE_EMULATOR_HOST;
   if(!endpoint)throw Error('Start the Firestore emulator before running this test');
   const [host,port]=endpoint.split(':');
@@ -15,11 +15,12 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
   const db=uid=>(uid?env.authenticatedContext(uid):env.unauthenticatedContext()).firestore();
   const code=makeCode(),seat=uid=>doc(db(uid),'arcaneDuels',code);
   const a=seat('a'),b=seat('b'),c=seat('c');
-  const room=openRoom('a','Alice',18,serverTimestamp());
+  const room=openRoom('a','Alice',18,serverTimestamp(),2);
   await assertFails(setDoc(seat(null),room));
   await assertFails(setDoc(c,room));
   await assertFails(setDoc(a,{...room,deck:'custom'}));
   await assertFails(setDoc(a,{...room,course:2}));
+  await assertFails(setDoc(a,{...room,a:{...room.a,hero:3}}));
   await assertSucceeds(setDoc(a,room));
   await assertSucceeds(updateDoc(a,{listed:serverTimestamp()}));
   const directory=collection(db('b'),'arcaneDuels');
@@ -27,7 +28,9 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
   await assertSucceeds(getDocs(list));
   await assertFails(getDocs(directory));
   const open=(await getDoc(b)).data();
-  const join=joinRoom(open,'b','Bob',deleteField());
+  const join=joinRoom(open,'b','Bob',deleteField(),1);
+  await assertFails(updateDoc(b,{...join,b:{...join.b,hero:3}}));
+  await assertFails(updateDoc(b,{...join,a:join.b}));
   await assertFails(updateDoc(c,join));
   await assertFails(updateDoc(b,{...join,seed:room.seed+1}));
   await assertFails(updateDoc(b,{...join,listed:serverTimestamp()}));
@@ -37,18 +40,20 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
   await assertFails(updateDoc(c,{phase:'closed',quit:1}));
   await assertFails(updateDoc(b,join));
   const start=(await getDoc(a)).data();
-  const shot={club:0,power:100,cards:'1,10',ball:1,balls:1,aim:'123456',end:'ab1234',trail:'x'.repeat(264),
+  assert.equal(start.a.hero,2);assert.equal(start.b.hero,1);
+  const shot={club:0,power:100,cards:'1,10,99,104,141',ball:1,balls:1,aim:'123456',end:'ab1234',trail:'x'.repeat(264),
     left:153,lie:'Rough',total:1,penalty:0,putts:0,done:false};
   const first=nextShot(start,'a',0,0,shot,serverTimestamp());
   await assertFails(updateDoc(b,first));
   await assertFails(updateDoc(a,{...first,b:first.a}));
-  for(const patch of [{total:0},{cards:'99'},{trail:'invalid'},{done:true},{seq:7},{extra:true}]){
+  for(const patch of [{total:0},{cards:'11'},{cards:'142'},{cards:'1,0'},{trail:'invalid'},{done:true},{seq:7},{extra:true}]){
     const forged={...first.a.shots[0],...patch};
     await assertFails(updateDoc(a,{a:{...first.a,shots:[forged]}}));
   }
   const live=async()=>(await getDoc(a)).data();
   await assertSucceeds(updateDoc(b,{pb:'0/0/2/90/1,3/aim'}));
   await assertFails(updateDoc(a,{pb:'0/0/0/100//aim'}));
+  await assertFails(updateDoc(a,{a:{...first.a,hero:0}}));
   await assertSucceeds(updateDoc(a,first));
   await assertFails(updateDoc(a,{a:{...first.a,shots:[...first.a.shots,{...shot,seq:2,total:2}]}}));
   const second=nextShot(start,'b',0,0,shot,serverTimestamp());
@@ -68,25 +73,25 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
   assert.equal(d.phase,'shop');
   await assertFails(updateDoc(a,advance(d,0,deadline(d))));
   await assertFails(updateDoc(a,{a:{...d.a,cart:[999]}}));
-  await assertFails(updateDoc(a,choose(d,'a',0,12,shopOpens(d))));
+  await assertFails(updateDoc(a,readyUp(d,'a',0,shopOpens(d))));
   const age=async ms=>env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'arcaneDuels',code),
     {shopAt:Timestamp.fromMillis(Date.now()-ms)}));
-  await age(6000);
+  await age(40000);
   d=await live();
-  await assertFails(updateDoc(a,{a:{...d.a,cart:[12,12]}}));
-  await assertFails(updateDoc(a,{a:{...d.a,cart:[12,10,3,16,18,28]}}));
-  await assertFails(updateDoc(a,{a:{...d.a,deck:[12]}}));
-  await assertSucceeds(updateDoc(a,choose(d,'a',0,12)));
-  await assertSucceeds(updateDoc(b,choose(d,'b',0,16)));
-  await assertSucceeds(updateDoc(a,choose(await live(),'a',0,null)));
-  await assertFails(updateDoc(a,{a:{...(await live()).a,cart:[]}}));
+  await assertFails(updateDoc(a,advance(d,0,deadline(d))));
+  await assertFails(updateDoc(a,{a:{...d.a,hero:0,ready:true}}));
+  await assertFails(updateDoc(a,{a:{...d.a,gold:999,ready:true}}));
+  await assertFails(updateDoc(a,readyUp(d,'b',0)));
+  await assertSucceeds(updateDoc(a,readyUp(d,'a',0)));
+  await assertFails(updateDoc(a,{a:d.a}));
   await assertFails(updateDoc(a,advance(await live(),0,deadline(d))));
-  await assertSucceeds(updateDoc(b,choose(await live(),'b',0,null)));
+  await assertSucceeds(updateDoc(b,readyUp(await live(),'b',0)));
   const next=advance(await live(),0);
-  await assertFails(updateDoc(b,{...next,b:{...next.b,gold:999}}));
+  await assertFails(updateDoc(b,{...next,b:{...next.b,hero:0}}));
+  await assertFails(updateDoc(b,{...next,a:{...next.a,scores:[1]}}));
   await assertSucceeds(updateDoc(b,next));
-  assert.deepEqual((await live()).a.deck,[12]);
-  assert.deepEqual((await live()).b.deck,[16]);
+  assert.equal((await live()).a.hero,2);
+  assert.equal((await live()).b.hero,1);
   for(let hole=1;hole<9;hole++){
     d=await live();
     assert.equal(d.hole,hole);
@@ -94,7 +99,7 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
     await assertSucceeds(updateDoc(a,alpha));
     await assertSucceeds(updateDoc(b,nextShot(await live(),'b',hole,0,{...finish,cards:'16',putts:2},serverTimestamp())));
     if(hole<8){
-      await age(36000);
+      await age(126000);
       d=await live();
       await assertFails(updateDoc(b,{b:{...d.b,cart:[12]}}));
       await assertSucceeds(updateDoc(a,advance(d,hole)));
@@ -108,4 +113,24 @@ test('nine-hole matches guard seats, simultaneous play, shopping and totals',asy
   await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'arcaneDuels',expired),{...open,listed:old}));
   await assertFails(updateDoc(doc(db('b'),'arcaneDuels',expired),join));
   await assertSucceeds(deleteDoc(doc(db('a'),'arcaneDuels',expired)));
+
+  // An already-open tab on the previous release must still be able to play.
+  const oldCode=makeCode(),oldHost=doc(db('a'),'arcaneDuels',oldCode),guest=doc(db('b'),'arcaneDuels',oldCode);
+  const oldSeat={shots:[],scores:[],gold:75,deck:[],cart:[],ready:false};
+  await assertSucceeds(setDoc(oldHost,{...room,a:oldSeat,b:oldSeat}));
+  const {b:unused,...oldJoin}=join;
+  await assertFails(updateDoc(guest,join));
+  await assertSucceeds(updateDoc(guest,oldJoin));
+  const before=(await getDoc(oldHost)).data();
+  const oldFinish={...finish,total:2};
+  const firstFinisher=nextShot(before,'a',0,0,oldFinish,serverTimestamp());
+  firstFinisher.a.gold=110;
+  await assertSucceeds(updateDoc(oldHost,firstFinisher));
+  const secondFinisher=nextShot((await getDoc(guest)).data(),'b',0,0,oldFinish,serverTimestamp());
+  secondFinisher.b.gold=110;
+  await assertSucceeds(updateDoc(guest,secondFinisher));
+  await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'arcaneDuels',oldCode),
+    {shopAt:Timestamp.fromMillis(Date.now()-36000)}));
+  const oldMatch=(await getDoc(oldHost)).data();
+  await assertSucceeds(updateDoc(oldHost,advance(oldMatch,0,deadline(oldMatch))));
 });
