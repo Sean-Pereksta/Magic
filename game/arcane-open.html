@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Arcane Open</title>
   <link rel="preload" href="/lobby/assets/game-heroes/arcane-open.webp" as="image">
-  <link rel="stylesheet" href="./arcane-online/course.css">
+  <link rel="stylesheet" href="./arcane-online/course.css?v=nine-1">
 </head>
 <body>
   <main id="rooms" hidden>
-    <nav><a href="/lobby/lobby.html">‹ Game library</a><a href="./arcane-open.html">Play solo ›</a></nav>
+    <nav><a href="/lobby/lobby.html">‹ Game library</a><a href="./arcane-open.html">Main menu ›</a></nav>
     <header><span class="kicker">The</span><h1>Arcane Open</h1><span class="kicker">Online matches</span></header>
     <div class="folio">
       <section class="setup">
-        <h2>Play a hole</h2>
-        <p>Two golfers take turns. Fewest strokes wins.</p>
+        <h2>Briarwatch Nine</h2>
+        <p>Swing together, then watch your opponent. Fewest strokes over nine holes wins.</p>
         <label for="name">Your display name</label>
         <input id="name" maxlength="18" autocomplete="off" required>
-        <label for="course">Choose a hole to host</label>
+        <label for="course">Starting hole</label>
         <select id="course"></select>
         <button id="create" class="gold" disabled>Create lobby</button>
-        <p class="note">Both players use the Dwarf and the same 15-card Classic deck, shuffle and wind. Human opponents only.</p>
+        <p class="note">Two human golfers start with the same Classic deck, Dwarf and wind. Spend gold on your own cards in the 30-second shop between holes.</p>
       </section>
       <section class="directory">
         <div class="row"><h2>Open lobbies</h2><span id="count">—</span></div>
@@ -44,14 +44,30 @@
   <div id="match" hidden>
     <div id="bar">
       <button id="leave">Leave</button>
-      <span id="a"></span><strong id="turn" role="status"></strong><span id="b"></span>
+      <span id="a"></span><strong><span id="round"></span> · <span id="turn" role="status"></span></strong><span id="b"></span>
       <button id="replay" disabled>Replay</button>
     </div>
     <iframe id="courseView" allow="fullscreen; gamepad" title="Arcane Open golf course"></iframe>
+    <aside id="watchPanel" hidden>
+      <span class="kicker" id="watchName"></span>
+      <h2 id="action"></h2><p id="club"></p>
+      <div id="plays"></div><p id="spellNames"></p>
+    </aside>
+    <section id="shop" hidden>
+      <div class="stall">
+        <div class="row"><h2>Spell shop</h2><b id="purse"></b><strong id="seconds" role="timer"></strong></div>
+        <progress id="clock" max="30" aria-label="Shopping time remaining"></progress>
+        <p id="payout"></p>
+        <div id="stock"></div>
+        <div class="row"><div><b id="build"></b><p id="next"></p></div><button class="gold" id="ready">Ready</button></div>
+        <p id="receipt" role="status"></p>
+      </div>
+    </section>
     <div id="report" aria-live="polite"></div>
     <div id="result" class="center" hidden>
       <div class="paper">
         <span class="kicker">Arcane Open</span><h2 id="outcome"></h2><p id="scores"></p>
+        <div id="scorecard"></div>
         <button class="gold" id="again">Back to lobbies</button>
         <button id="last">Watch last shot</button>
       </div>
@@ -71,9 +87,9 @@
     </div>
   </section>
   <dialog id="confirm">
-    <h2>Leave the match?</h2><p>This concedes the hole to your opponent.</p>
+    <h2>Leave the match?</h2><p>This concedes the entire nine to your opponent.</p>
     <form method="dialog" class="row"><button value="stay">Keep playing</button><button value="leave">Concede</button></form>
   </dialog>
-  <script type="module" src="./arcane-online/launch.mjs"></script>
+  <script type="module" src="./arcane-online/launch.mjs?v=nine-1"></script>
 </body>
 </html>
