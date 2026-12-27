@@ -1255,6 +1255,9 @@ document.addEventListener('click',async e=>{
   if(menuLeaving)return;
   const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id;
   if(a==='read-prologue'&&!state&&!busy){
+    // Pointer activation in WebKit may leave focus on the page behind the book.
+    // Save the opener so both Escape and the close button return to it.
+    b.focus({preventScroll:true});
     storyView=null;
     modal(StoryUI.prologue(),Chronicle.opening.title,'pt-chronicle-dialog');
     $('inspect-dialog').scrollTop=0;

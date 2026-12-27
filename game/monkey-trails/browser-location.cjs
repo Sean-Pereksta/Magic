@@ -212,11 +212,13 @@ async function openCompanionDetails(page){if(!await page.locator('.companion-det
         try{
           await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname==='/'?`<!doctype html><iframe id="game-frame" src="${childOrigin}/game/monkey-trails.html" allow="${policy}"></iframe>`:'<!doctype html><p>Game frame</p>'}));
           const page=await context.newPage();await page.goto(`${parentOrigin}/`);const frame=await (await page.locator('#game-frame').elementHandle()).contentFrame();await frame.waitForLoadState();
-          const permitted=await frame.evaluate(()=>document.featurePolicy.allowsFeature('geolocation'));
-          assert.equal(permitted,expected,`${name} iframe policy from ${parentOrigin} to ${childOrigin}`);
+          // WebKit can enforce the frame's permissions without exposing the
+          // policy inspection API. Always exercise geolocation itself below.
+          const permitted=await frame.evaluate(()=>(document.permissionsPolicy||document.featurePolicy)?.allowsFeature?.('geolocation')??null);
+          if(permitted!==null)assert.equal(permitted,expected,`${name} iframe policy from ${parentOrigin} to ${childOrigin}`);
           const result=await frame.evaluate(()=>new Promise(resolve=>navigator.geolocation.getCurrentPosition(()=>resolve('allowed'),error=>resolve(`denied:${error.code}`),{timeout:2000})));
           assert.equal(result,expected?'allowed':'denied:1',`${name} policy must govern the actual geolocation API`);
-          report.push({scenario:`${name} iframe policy ${new URL(parentOrigin).hostname} → ${new URL(childOrigin).hostname}`,permitted});
+          report.push({scenario:`${name} iframe policy ${new URL(parentOrigin).hostname} → ${new URL(childOrigin).hostname}`,permitted:permitted??(result==='allowed')});
         }finally{await context.close();}
       }
     }
