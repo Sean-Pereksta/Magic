@@ -1,17 +1,40 @@
-// Build 102 keeps its simulation in a closure. Attach a small, local adapter to
-// that closure in the online frame only. Never interpolate network/player data.
-export function onlinePage(html, url) {
+// Both frames use the pinned Build 102. Keep the original artwork URLs and
+// require each insertion point to be unique. Never interpolate player data.
+function adaptRelease(html, url, customize) {
   function insert(marker, replacement) {
     if (html.split(marker).length !== 2) throw Error('Unsupported Arcane Open build: '+marker);
     html=html.replace(marker,()=>replacement);
   }
   insert('<meta charset="utf-8">','<meta charset="utf-8"><base href="'+url+'">');
+  customize(insert);
+  return html;
+}
+
+// Use the game's own title buttons and hit testing. Solo keeps its real save
+// storage and never initializes Firebase until the player opens the list.
+export function titlePage(html, url) {
+  return adaptRelease(html, url, insert=>{
+    const keys='function titleKey(k){';
+    insert(keys, "function browseServers(){parent.location.assign('/game/arcane-open.html?online=1')}\n"+
+      keys+"\n if(screen==='title'&&k==='s')return browseServers()");
+    const rows="if(saved)items.unshift(['New run',newRun])";
+    insert(rows, rows+"\n items.unshift(['Online servers',browseServers])");
+    // A save adds New run below Continue. Keep all five secondary rows
+    // clear of the bottom toolbar even at the minimum canvas height.
+    insert('m,top+84+i*61,314,50,false', 'm,top+(saved?78+i*52:84+i*61),314,saved?44:50,false');
+  });
+}
+
+export function onlinePage(html, url) {
+  return adaptRelease(html, url, customizeDuel);
+}
+
+function customizeDuel(insert) {
   // Online practice never reads or updates the player's campaign, options or collection.
   insert('const spriteBook=', 'const localStorage = {getItem(){return null},setItem(){},removeItem(){}};\nconst spriteBook=');
   insert("btn(260,16,141,41,'Practice holes',()=>openMenu('atlas'),false,16,'Choose a different hole   •   P')",
     "btn(260,16,141,41,'Online duel',()=>parent.arcaneDuel.details(),false,16,'Match rules')");
   insert('const assets=new Array(505)', ';('+attach.toString()+')(parent.arcaneDuel);\nconst assets=new Array(505)');
-  return html;
 }
 
 // This function is executed inside Jay's game script, where the engine symbols live.

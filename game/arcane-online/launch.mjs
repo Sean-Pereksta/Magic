@@ -46,12 +46,22 @@ if (online) {
   import('./rooms.mjs').then(m => m.start({ $, frame, game, loading, ready, fail, params }))
     .catch(error => { console.error(error); fail('Could not connect to the clubhouse.'); });
 } else {
-  // Load the unmodified release without delaying the first paint on its large HTML file.
+  // Paint the welcome screen before loading the game and its native title menu.
   $('match').className = 'solo';
   $('match').hidden = false;
   frame.style.visibility = 'hidden';
   loading('Opening the clubhouse…');
-  frame.src = game.href;
+  try {
+    const [{titlePage}, response] = await Promise.all([
+      import('./golf.mjs?v=title-1'), fetch(game)
+    ]);
+    if (!response.ok) throw Error('Game not found');
+    frame.srcdoc = titlePage(await response.text(), game.href);
+  } catch (error) {
+    // A future upstream menu change must not prevent access to solo saves.
+    console.warn('Opening the original Arcane Open title screen.', error);
+    frame.src = game.href;
+  }
   const check = setInterval(() => {
     if (!$('recovery').hidden) return clearInterval(check);
     const w = frame.contentWindow;

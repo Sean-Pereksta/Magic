@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {codePattern,makeCode,seat,joinRoom,nextShot,result,openRoom,ttl} from '../match.mjs';
-import {onlinePage} from '../golf.mjs';
+import {onlinePage,titlePage} from '../golf.mjs';
 
 const stamp={toMillis:()=>Date.now()};
 const host=openRoom('alpha','Al',18,stamp);
@@ -39,11 +39,20 @@ test('turns respect the current sequence, skip finished seats and lock results',
   assert.throws(()=>play(end,'beta',4,true));
 });
 const build=new URL('../../arcane-open/index.html',import.meta.url);
+test('the title offers online servers with and without a campaign save',{skip:!existsSync(build)},()=>{
+  const html=readFileSync(build,'utf8');
+  const page=titlePage(html,'https://example.org/game/arcane-open/index.html');
+  assert.match(page,/parent\.location\.assign\('\/game\/arcane-open\.html\?online=1'\)/);
+  assert.match(page,/if\(saved\)items\.unshift\(\['New run',newRun\]\)\s+items\.unshift\(\['Online servers',browseServers\]\)/);
+  assert.doesNotMatch(page,/parent\.arcaneDuel|const localStorage =/);
+  assert.throws(()=>titlePage(html.replace('function titleKey(k){',''),''),/Unsupported Arcane Open build/);
+});
 test('the pinned release accepts the online adapter and unrelated builds fail closed',{skip:!existsSync(build)},()=>{
   const html=readFileSync(build,'utf8');
   const online=onlinePage(html,'https://example.org/game/arcane-open/index.html');
   assert.match(online,/<base href="https:\/\/example.org\/game\/arcane-open\/index.html">/);
   assert.match(online,/parent\.arcaneDuel/);
+  assert.doesNotMatch(online,/browseServers/);
   assert.doesNotMatch(html,/parent\.arcaneDuel/);
   assert.throws(()=>onlinePage('<html></html>',''),/Unsupported Arcane Open build/);
 });
