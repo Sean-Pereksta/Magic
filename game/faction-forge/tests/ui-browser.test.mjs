@@ -32,9 +32,15 @@ test('collection, deck chooser, draft info, reward reveal and responsive Forge a
     assert.equal(await page.locator('.ff-collection-card').count(),3);
     assert.equal(await page.locator('.ff-locked-card').count(),1);
     const badge=await page.locator('.ff-collection-card').first().locator('.ff-tier-badge').evaluate(e=>({text:e.textContent,position:getComputedStyle(e).position,bottom:getComputedStyle(e).bottom,right:getComputedStyle(e).right}));assert.equal(badge.text,'I');assert.equal(badge.position,'absolute');assert.notEqual(badge.bottom,'auto');assert.notEqual(badge.right,'auto');
+    await page.waitForSelector('.ff-painted-ready .ff-hearth .ff-painted',{state:'visible'});
+    await page.locator('.ff-tier-tab').last().click();
+    assert.equal(await page.locator('.ff-hearth .ff-portrait').getAttribute('aria-label'),'Riflemen, Elite');
+    assert.equal(await page.evaluate(()=>profile.troops.rifleman.forgeTier),1);
+    assert.equal(await page.locator('.ff-strike').count(),0);
     await page.getByRole('button',{name:'Forge Veteran',exact:true}).click();
     await page.getByRole('button',{name:'Confirm upgrade',exact:true}).click();
     await page.waitForFunction(()=>window.upgrades.length===1 && !document.querySelector('.ff-confirm'));
+    assert.equal(await page.locator('.ff-strike-label').textContent(),'Veteran forged');
     const upgraded=await page.evaluate(()=>({tier:profile.troops.rifleman.forgeTier,dust:profile.forgeDust,id:upgrades[0].options.requestId}));assert.equal(upgraded.tier,2);assert.equal(upgraded.dust,350);assert.ok(upgraded.id);
     await page.getByRole('button',{name:'Aesir',exact:true}).click();assert.equal(await page.locator('.ff-collection-card').count(),1);
     await page.evaluate(()=>{window.active=true;ui.showForge('golem');});assert.equal(await page.locator('.ff-upgrade-button').isDisabled(),true);

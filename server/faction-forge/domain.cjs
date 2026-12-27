@@ -13,7 +13,10 @@ const FORGE_PACKS=[
   {id:'aesir',name:'Aesir Reinforcements',faction:'Aesir',dust:50,keys:['phaser','blade','guardian']},
   {id:'helions',name:'Helion Reinforcements',faction:'Helions',dust:50,keys:['hellspawn','roach','defiler']},
   {id:'war-chest',name:'War Chest',faction:null,dust:90,keys:['vrocket','marksman','storm','wardmaker','spitter','viper']}
-].map(({keys,...pack})=>({...pack,cards:keys.map(troopKey=>({troopKey,quantity:5})),totalCards:keys.length*5})).concat([{id:'random-reinforcements',name:'Random Reinforcements',faction:null,dust:50,cards:[],totalCards:15,random:true,draws:3,cardsPerDraw:5}]);
+].map(({keys,...pack})=>({...pack,cards:keys.map(troopKey=>({troopKey,quantity:5})),totalCards:keys.length*5})).concat([
+  {id:'random-reinforcements',name:'Random Reinforcements',faction:null,dust:25,cards:[],totalCards:15,random:true,draws:3,cardsPerDraw:5},
+  {id:'epic',name:'Epic Reinforcements',faction:null,dust:100,cards:[],totalCards:80,random:true,draws:16,cardsPerDraw:5}
+]);
 class ForgeError extends Error {
   constructor(code,message,status=400){super(message);this.name='ForgeError';this.code=code;this.status=status;}
 }

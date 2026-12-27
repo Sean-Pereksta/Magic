@@ -158,7 +158,7 @@ test('browser and server use identical pack definitions, fixed contents, prices 
 });
 
 test('authoritative random purchases keep one retained request outcome and reject a supplied random seed',async()=>{
-  const f=fixture(),p=await f.service.profile(who);p.forgeDust=50;f.db.docs.set('factionForgeProfiles/'+who.uid,p);
+  const f=fixture(),p=await f.service.profile(who);p.forgeDust=25;f.db.docs.set('factionForgeProfiles/'+who.uid,p);
   const [a,b]=await Promise.all([f.service.buyPack(who,{packId:'random-reinforcements',requestId:'server-random'}),f.service.buyPack(who,{packId:'random-reinforcements',requestId:'server-random'})]);
   assert.deepEqual(a.transaction,b.transaction);assert.equal(a.profile.forgeDust,0);assert.equal(a.transaction.cards.length,3);assert.equal(new Set(a.transaction.cards.map(card=>card.troopKey)).size,3);
   assert.ok(a.transaction.cards.every(card=>p.troops[card.troopKey].unlocked&&card.quantity===5));assert.equal(Object.values(a.profile.troops).reduce((n,t)=>n+t.cards,0),15);
@@ -176,4 +176,17 @@ test('losing a completed match keeps rewards for rounds won and the round-card c
   let result=D.settle(p,session,0,{now:200000});assert.equal(result.receipt.won,false);assert.equal(result.receipt.roundCards,6);assert.equal(result.receipt.cards.reduce((n,c)=>n+c.quantity,0),6);assert.equal(result.receipt.forgeDust,0);
   p=result.profile;p.rewardDays['1970-01-01'].round=69;result=D.settle(p,{...session,id:'last-capped-round'},0,{now:200000});assert.equal(result.receipt.roundCards,3);assert.equal(result.profile.rewardDays['1970-01-01'].round,70);
   result=D.settle(result.profile,{...session,id:'over-cap'},0,{now:200000});assert.equal(result.receipt.cards.length,0);assert.equal(result.profile.crowncouncilElo,1500);
+});
+
+test('Epic purchases spend 100 Dust once and grant 80 unlocked cards',async()=>{
+  const f=fixture(),p=await f.service.profile(who);
+  p.forgeDust=100;f.db.docs.set('factionForgeProfiles/'+who.uid,p);
+  const purchase=()=>f.service.buyPack(who,{packId:'epic',requestId:'server-epic'});
+  const [a,b]=await Promise.all([purchase(),purchase()]);
+  assert.deepEqual(a.transaction,b.transaction);
+  assert.equal(a.transaction.dustSpent,100);
+  assert.equal(a.profile.forgeDust,0);
+  assert.equal(new Set(a.transaction.cards.map(c=>c.troopKey)).size,16);
+  assert.ok(a.transaction.cards.every(c=>p.troops[c.troopKey].unlocked&&c.quantity===5));
+  assert.equal(Object.values(a.profile.troops).reduce((n,t)=>n+t.cards,0),80);
 });

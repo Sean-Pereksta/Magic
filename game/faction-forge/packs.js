@@ -1,11 +1,13 @@
 /** Fixed previews and request-seeded random rewards share the same purchase receipts. */
 const pack=(id,name,faction,dust,keys)=>Object.freeze({id,name,faction,dust,cards:Object.freeze(keys.map(troopKey=>Object.freeze({troopKey,quantity:5}))),totalCards:keys.length*5});
+const randomPack=(id,name,dust,draws)=>Object.freeze({id,name,faction:null,dust,cards:Object.freeze([]),totalCards:draws*5,random:true,draws,cardsPerDraw:5});
 export const FORGE_PACKS=Object.freeze([
   pack('vanir','Vanir Reinforcements','Vanir',50,['rifleman','vguard','medic']),
   pack('aesir','Aesir Reinforcements','Aesir',50,['phaser','blade','guardian']),
   pack('helions','Helion Reinforcements','Helions',50,['hellspawn','roach','defiler']),
   pack('war-chest','War Chest',null,90,['vrocket','marksman','storm','wardmaker','spitter','viper']),
-  Object.freeze({id:'random-reinforcements',name:'Random Reinforcements',faction:null,dust:50,cards:Object.freeze([]),totalCards:15,random:true,draws:3,cardsPerDraw:5})
+  randomPack('random-reinforcements','Random Reinforcements',25,3),
+  randomPack('epic','Epic Reinforcements',100,16)
 ]);
 export const ROUND_WIN_CARDS=3;
 export const ROUND_WIN_DAILY_CAP=70;

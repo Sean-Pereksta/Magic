@@ -314,6 +314,17 @@ export function buildSentinel(T,b,type,tier=1) {
       const a=j*PI/5;
       gem(doublet,trim,r*1.11*Math.sin(a),-3,r*1.32*Math.cos(a),.86);
     }
+    if(tier===3&&!blue) {
+      // Stepped outriggers bolt onto each pauldron. The warm vent slits
+      // stay visible from above, even when the weapon hides the breastplate.
+      for(let j=0;j<2;j++) {
+        const fin=mount(doublet,[s*(r-3+j*4),6-j*7,-1],-.24,0,-s*.46);
+        shell(fin,plate,0,0,0,[[-5,5,10],[1,6,12],[9,4,10,-3],[14,2,7,-6]],6);
+        shell(fin,gold,0,0,0,[[9,4.3,10.4,-3],[11,3.7,9,-4]],6);
+        box(fin,dark,0,3,10.6,6,7,1,.26);
+        for(const y of [1,4])box(fin,finish(0xff8835,'glow'),0,y,11.7-y*.22,4.5,1.35,1,.26);
+      }
+    }
     if(titan) {
       for(const j of [0,1,2]) {
         const rock=mount(doublet,[s*(j*5-4),8,0],0,.23,-s*.27);
@@ -441,6 +452,15 @@ export function buildSentinel(T,b,type,tier=1) {
         rod(tool,lumen,[0,9,12],[0,9,12.5],3);
       } else box(tool,edge,0,6.8,1,4,2.1,10);
     }
+    if(tier===3&&type==='rifleman') {
+      for(const s of sides) {
+        rod(tool,gold,[s*4,5,10],[s*4,0,32],1.35);
+        box(tool,enamel,s*4,2,22,3,7,11);
+        for(let j=0;j<3;j++)box(tool,lumen,s*5.6,2,19+j*3,.7,5,1.2);
+      }
+      rod(tool,steel,[0,2,29],[0,2,34],5,4);
+      rod(tool,dark,[0,2,34],[0,2,35],3);
+    }
     box(tool,hide,0,-4,1,5,10,5);
   }
 
@@ -449,8 +469,15 @@ export function buildSentinel(T,b,type,tier=1) {
     rod(f,dark,[0,-9,0],[0,10,0],1.7);
     gem(f,edge,0,-10,0,3.2,3.7,2.7);
     for(const s of sides)rod(f,trim,[0,6,0],[s*10,11,0],3,.74,5);
-    shell(f,bright,0,8,0,[[0,2.2,1.6],[6,5,2.5],[29,3,1.7],[42,.18,.15]],4);
-    for(const s of sides)rod(f,lumen,[0,11,s*2.3],[0,47,s*.48],.96,.3,5);
+    if(tier===3&&swords) {
+      for(const s of sides) {
+        shell(f,ice,0,8,0,[[0,2,2],[8,3,3,0,s*4],[28,2,2,0,s*5],[45,.16,.2,0,s*2]],4);
+        rod(f,white,[s*4,15,3],[s*2,52,0],.95,.2,5);
+      }
+    } else {
+      shell(f,bright,0,8,0,[[0,2.2,1.6],[6,5,2.5],[29,3,1.7],[42,.18,.15]],4);
+      for(const s of sides)rod(f,lumen,[0,11,s*2.3],[0,47,s*.48],.96,.3,5);
+    }
     gem(f,edge,0,9,0,5,6,3.2);
     gem(f,lumen,0,9,3,2.1,3,.95);
   }
@@ -638,6 +665,29 @@ export function buildSentinel(T,b,type,tier=1) {
     }
   }
 
+  // One extra batched joint per Elite design, never one mesh per shard.
+  let crest;
+  if(tier===3) {
+    crest=joint(waist,0,36,-16);
+    if(blue) {
+      for(let j=-2;j<=2;j++) {
+        const shard=mount(crest,[j*17,18-Math.abs(j)*3,0],-.3,0,-j*.37);
+        const h=j===0?15:13;
+        gem(shard,ice,0,0,0,5,h,4);
+        gem(shard,lumen,0,0,1,2.6,h*.89,4);
+        gem(shard,gold,0,-h*.55,0,5.5,4,4.7);
+        if(j!==0)rod(shard,gold,[0,-h,0],[Math.sign(j)*5,h*.6,0],1.65,.38,5);
+      }
+    } else {
+      for(const s of sides) {
+        const vent=mount(crest,[s*21,-8,-3],-.43,0,-s*.32);
+        rod(vent,steel,[0,0,0],[0,17,0],4,5);
+        for(const y of [9,14])rod(vent,gold,[0,y,0],[0,y+2,0],5.4);
+        rod(vent,finish(0xff832c,'glow'),[0,17,0],[0,20,0],4,3);
+      }
+    }
+  }
+
   // Pure pose function. The renderer may reuse this rig for several figures
   // during a single frame, so no phase or joint deltas are accumulated here.
   return function pose({time=0,phase=0,move=0,attack=0,cast=0,hit=0,death=0,reduce=false}) {
@@ -671,6 +721,12 @@ export function buildSentinel(T,b,type,tier=1) {
       }
       arm.rotation.set(-lift*strike+.02*breath+(rifle?.07:s*.22)*gait+.26*death,
         swing*strike,s*(.13*flinch+.38*death));
+    }
+    if(crest) {
+      const power=reduce?0:live*sweep;
+      crest.position.y=.36+(blue?.012*breath+.055*power:.048*power);
+      crest.rotation.set(blue?.56*power:0,blue?-.6*power:0,blue?.32*power:0);
+      crest.scale.set(1+(blue?.21:0)*power,1+(blue?-.18:.34)*power,1);
     }
     if(orbit) {
       const power=strike*sweep;

@@ -244,7 +244,7 @@ function createForgeService({db,auth,now=Date.now,modules,adapterFactory=createC
     D.onlyKeys(request,['packId','requestId']);const {packId,requestId}=request;D.safeId(requestId,'Request');
     const ref=profileRef(who.uid),receipt=ref.collection('purchases').doc(requestId);let transaction;await profile(who);
     // The trusted service owns randomness; retain entropy across transaction retries.
-    const entropy=packId==='random-reinforcements'?randomBytes(32).toString('hex'):undefined;
+    const entropy=D.FORGE_PACKS.find(pack=>pack.id===packId)?.random?randomBytes(32).toString('hex'):undefined;
     await db.runTransaction(async tx=>{const [p,old]=await Promise.all([tx.get(ref),tx.get(receipt)]);if(old.exists){D.fail(old.data().packId===packId,'REQUEST_CONFLICT','Use a new request identifier.',409);transaction=old.data();return;}const result=D.buyPack(p.data(),packId,now(),entropy);transaction={...result.transaction,uid:who.uid,requestId};tx.set(ref,result.profile);tx.create(receipt,transaction);});
     return {profile:await profile(who),transaction};
   }

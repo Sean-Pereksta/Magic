@@ -71,7 +71,7 @@ export class EffectPool {
   clear(){this.free.push(...this.active);this.active.length=0;}
 }
 
-export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=()=>globalThis.performance?.now?.()??Date.now(),audio=createBattleAudio({now}),reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||false,intensity='auto',screenFlash=true,sizeFor=()=>1,positionFor=()=>null,artFor=()=>null,deviceMemory=globalThis.navigator?.deviceMemory,cores=globalThis.navigator?.hardwareConcurrency}={}){
+export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=()=>globalThis.performance?.now?.()??Date.now(),audio=createBattleAudio({now}),reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||false,intensity='auto',screenFlash=true,artTierFor=()=>1,sizeFor=()=>1,positionFor=()=>null,artFor=()=>null,deviceMemory=globalThis.navigator?.deviceMemory,cores=globalThis.navigator?.hardwareConcurrency}={}){
   const pool=new EffectPool(),seen=new Set(),deadlines=new Map(),persistent=new Map(),deferred=new Map(),surfaces=[];
   let destroyed=false,lowQuality=(deviceMemory||8)<=2||(cores||8)<=2,slowFrames=0,lastFrame=0,lastMeasured=0,serial=0,currentSeed=1;
   let settings={intensity:['auto','high','low','off'].includes(intensity)?intensity:'auto',reducedMotion:!!reducedMotion,screenFlash:!!screenFlash,...audio.settings};
@@ -356,7 +356,24 @@ export function createBattleEffects({layer,cell=64,gap=4,columns=8,rows=16,now=(
     if(kind==='hit'){deferred.set(ev.id||`hit:${ev.targetId??++serial}`,{ev,a,b,style,seed:currentSeed,at:now(),kind});return true;}
     if(['rocket-explosion','shockwave','ward-break','rail-impact','shield-hit'].includes(kind)){deferred.set(ev.id||`impact:${++serial}`,{ev,a,b,style,seed:currentSeed,at:now(),kind,ability:true});return true;}
     if(kind==='impact'){spawn('hit',b,b,{duration:180,color:style.color,priority:2});return true;}
-    if(kind==='attack')return ability(style.attack,a,b,ev,style)!==false;
+    if(kind==='attack'){
+      const handled=ability(style.attack,a,b,ev,style)!==false;
+      // Cosmetic accents share the bounded pool and yield to gameplay cues.
+      // A permanent Elite may still be battle rank I. Never change ev.rank.
+      const elite=Math.max(artTierFor(ev.sourceId)||1,ev.rank||ev.battleRank||1)>=3;
+      if(handled&&elite&&!settings.reducedMotion&&quality()==='high'&&pool.active.length<limit()*.7){
+        const at=now()+85;
+        if(style.death==='mechanical')particles(a,'#ffae4d',5,{at,radius:cell*.48,duration:275});
+        else if(style.death==='arcane'){
+          ring(a,'#8beeff',cell*.47,at,280,{priority:0});
+          particles(a,'#cdfaff',3,{at,radius:cell*.46,duration:300});
+        }else if(style.death==='organic'){
+          ring(a,'#ff642e',cell*.39,at,245,{priority:0});
+          particles(a,'#ff8533',4,{at,radius:cell*.4,duration:270});
+        }
+      }
+      return handled;
+    }
     if(kind==='ability')return ability(style.ability,a,b,ev,style)!==false;
     if(ev.type==='beam')return ability(ev.unitType?style.attack:'orb',a,b,ev,style)!==false;
     if(ev.type==='hbeam')return ability('healing',a,b,ev,style)!==false;

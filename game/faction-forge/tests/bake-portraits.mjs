@@ -30,8 +30,11 @@ try{
     for(let tier=1;tier<=3;tier++)for(const [i,key] of keys.entries()){
       const army=createArmies(scene,troops);
       const creature=troops[key].faction==='Helions';
-      camera.position.set(0,creature?1.97:1.22,3.4);camera.lookAt(0,creature?.38:.54,0);
-      camera.zoom=creature?1.095:1.116;camera.updateProjectionMatrix();
+      // Leave headroom for the tallest horns without changing scale between tiers.
+      const highCrest=['spitter','viper','carrion','hiveherald','burrower'].includes(key);
+      camera.position.set(0,creature?1.97:1.22,3.4);
+      camera.lookAt(0,highCrest?.49:creature?.38:.54,0);
+      camera.zoom=highCrest?.98:creature?1.065:1.116;camera.updateProjectionMatrix();
       army.draw(key,tier,{time:0,phase:.4,attack:0,cast:0,move:0,hit:0,death:0,reduce:true},placement,tint);
       army.flush();renderer.render(scene,camera);
       ctx.drawImage(renderer.domElement,(i%8)*n,(Math.floor(i/8)+(tier-1)*4)*n,n,n);

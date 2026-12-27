@@ -88,7 +88,7 @@ export function createBattleRenderer({layer,viewport,assets,cell=64,gap=4,now=()
     if(classic)table?.hide();else prepare();
     return effects.configure(settings);
   }
-  const effects=createBattleEffects({layer,cell,gap,now,reducedMotion,...effectOptions,sizeFor:id=>records.get(id)?.unit.size||troops[records.get(id)?.unit.type]?.size||1,positionFor:id=>{const entry=records.get(id);return entry?.burrow||(entry?.node?entry.motion.sample(clock()):entry?.unit);},artFor:id=>{const entry=records.get(id);return entry?.sheet?{...entry.sheet,frame:animationFrame(entry.sheet.spec,entry.state,clock()-entry.stateAt),flip:entry.motion.facing<0}:null;}});
+  const effects=createBattleEffects({layer,cell,gap,now,reducedMotion,...effectOptions,artTierFor:id=>records.get(id)?.tier,sizeFor:id=>records.get(id)?.unit.size||troops[records.get(id)?.unit.type]?.size||1,positionFor:id=>{const entry=records.get(id);return entry?.burrow||(entry?.node?entry.motion.sample(clock()):entry?.unit);},artFor:id=>{const entry=records.get(id);return entry?.sheet?{...entry.sheet,frame:animationFrame(entry.sheet.spec,entry.state,clock()-entry.stateAt),flip:entry.motion.facing<0}:null;}});
   function record(unit,time){
     let entry=records.get(unit.id);
     if(!entry){entry={id:unit.id,type:unit.type,tier:unitArtTier(unit),unit:{...unit},motion:new MotionTrack(unit.x,unit.y,time),state:"idle",stateAt:time,frame:null,pending:false,loadAttempted:false,loadVersion:0,sheet:null,canvas:null,host:null,lastHp:unit.targetHp??unit.hp,lastActionUntil:unit.animUntil||0};entry.motion.facing=unit.p===1?-1:1;records.set(unit.id,entry);}
