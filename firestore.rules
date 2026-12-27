@@ -1,6 +1,72 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Each Arcane Open duel has a host, one possible guest and a fixed course/seed.
+    // Only open seats carry a listing time. Active games retain the last shot per player.
+    match /arcaneDuels/{code} {
+      function aliasOK(n) {
+        return n is string && n.matches('^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$');
+      }
+      function integer(n, low, high) {
+        return n is int && n >= low && n <= high;
+      }
+      function openSeat(d) {
+        return code.matches('^[A-Z2-9]{8}$')
+          && d.keys().hasOnly(['host','hostName','guest','guestName','course','seed','phase','turn','seq','a','b','created','updated','listed'])
+          && d.host == request.auth.uid && aliasOK(d.hostName)
+          && d.guest == '' && d.guestName == '' && d.phase == 'open'
+          && d.course in [18,21,22] && integer(d.seed,0,4294967295)
+          && d.turn == 0 && d.seq == 0 && d.a == null && d.b == null
+          && d.created == request.time && d.updated == request.time && d.listed == request.time;
+      }
+      function waiting(old,d,keys) {
+        return request.auth.uid == old.host
+          ? keys.hasOnly(['listed','updated']) && d.listed == request.time
+          : keys.hasOnly(['guest','guestName','phase','updated','listed'])
+            && d.guest == request.auth.uid && aliasOK(d.guestName)
+            && d.phase == 'active' && !('listed' in d)
+            && request.time < old.listed + duration.value(120,'s');
+      }
+      function shotOK(s,prev,seq,cap) {
+        let count = (prev == null ? 0 : prev.total) + 1 + s.penalty + s.putts;
+        return s is map && s.keys().hasOnly(['seq','club','power','cards','trail','ball','balls','aim','end','left','penalty','putts','lie','total','done'])
+          && s.seq == seq && integer(s.club,0,2) && integer(s.power,0,100)
+          && s.cards.matches('^(|([1-9]|10)(,([1-9]|10)){0,14})$')
+          && s.trail.matches('^[a-z0-9]{264}$') && s.aim.matches('^[a-z0-9]{6}$') && s.end.matches('^[a-z0-9]{6}$')
+          && integer(s.balls,1,3) && integer(s.ball,1,s.balls) && integer(s.left,0,2000)
+          && integer(s.penalty,0,2) && integer(s.putts,0,3) && s.lie.matches('^[A-Za-z -]{1,22}$')
+          && s.total == (count > cap && s.putts == 0 ? cap : count)
+          && s.done == (s.putts > 0 || s.lie == 'Holed' || count >= cap)
+          && (!s.done || s.left == 0 || s.lie == 'Stroke limit');
+      }
+      function play(old,d,keys,me) {
+        let mine = me == 0 ? 'a' : 'b';
+        let other = me == 0 ? old.b : old.a;
+        let finished = other != null && other.done;
+        let over = finished && d[mine].done;
+        return old.turn == me && (old[mine] == null || !old[mine].done)
+          && keys.hasOnly([mine,'updated','seq','phase','turn']) && d.seq == old.seq + 1
+          && d.turn == (over ? -1 : finished ? me : 1 - me)
+          && d.phase == (over ? 'done' : 'active')
+          && shotOK(d[mine],old[mine],d.seq,old.course == 21 ? 8 : old.course == 18 ? 9 : 10);
+      }
+      function advance(old,d) {
+        let keys = d.diff(old).affectedKeys();
+        let me = old.host == request.auth.uid ? 0 : old.guest == request.auth.uid ? 1 : -1;
+        return d.updated == request.time && (old.phase == 'open'
+          ? waiting(old,d,keys)
+          : old.phase == 'active' && me >= 0 && (d.phase == 'closed'
+            ? keys.hasOnly(['phase','turn','updated']) && d.turn == me
+            : play(old,d,keys,me)));
+      }
+      allow list: if request.auth != null && request.query.limit <= 40
+        && resource.data.listed > timestamp.date(2020,1,1);
+      allow get: if request.auth != null && (resource.data.phase == 'open'
+        || request.auth.uid in [resource.data.host,resource.data.guest]);
+      allow create: if request.auth != null && openSeat(request.resource.data);
+      allow update: if request.auth != null && advance(resource.data,request.resource.data);
+      allow delete: if request.auth != null && resource.data.phase == 'open' && resource.data.host == request.auth.uid;
+    }
 
     function isAuthed() {
       return request.auth != null;

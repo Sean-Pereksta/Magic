@@ -1,0 +1,179 @@
+// Build 102 keeps its simulation in a closure. Attach a small, local adapter to
+// that closure in the online frame only. Never interpolate network/player data.
+export function onlinePage(html, url) {
+  function insert(marker, replacement) {
+    if (html.split(marker).length !== 2) throw Error('Unsupported Arcane Open build: '+marker);
+    html=html.replace(marker,()=>replacement);
+  }
+  insert('<meta charset="utf-8">','<meta charset="utf-8"><base href="'+url+'">');
+  // Online practice never reads or updates the player's campaign, options or collection.
+  insert('const spriteBook=', 'const localStorage = {getItem(){return null},setItem(){},removeItem(){}};\nconst spriteBook=');
+  insert("btn(260,16,141,41,'Practice holes',()=>openMenu('atlas'),false,16,'Choose a different hole   •   P')",
+    "btn(260,16,141,41,'Online duel',()=>parent.arcaneDuel.details(),false,16,'Match rules')");
+  insert('const assets=new Array(505)', ';('+attach.toString()+')(parent.arcaneDuel);\nconst assets=new Array(505)');
+  return html;
+}
+
+// This function is executed inside Jay's game script, where the engine symbols live.
+function attach(link) {
+  const bootGame=launch, prepare=startHole, strike=launchShot, record=commitStroke;
+  const holeEnd=endHole, draw=drawSaveNotice, menu=openMenu, pad=pollPad;
+  let replay=null, opponent=null, ready=false, sent=false, solved=null;
+  const allowed=()=>ready && link.canPlay() && !sent && !replay;
+  const sample=(n,len)=>clamp(round(n),0,36**len-1).toString(36).padStart(len,'0');
+  const xy=p=>sample(p.x*10+10000,3)+sample(p.y*10+10000,3);
+  const decode=s=>({x:(parseInt(s.slice(0,3),36)-10000)/10,y:(parseInt(s.slice(3,6),36)-10000)/10,
+    height:parseInt(s.slice(6,8)||'0',36)/10});
+  const decodeTrail=s=>s.match(/.{8}/g).map(decode);
+  const details=s=>[clubs[s.club]+'  ·  '+s.power+'%',s.cards?s.cards.split(',').map(id=>spells[+id]?.[0]).filter(Boolean).join('  ·  '):'No spells',
+    s.balls>1?'Ball '+s.ball+' of '+s.balls:'',s.lie+(s.penalty?'  +'+s.penalty:'')+(s.putts?'  ·  '+s.putts+' putt'+(s.putts===1?'':'s'):'')].filter(Boolean);
+  launch=()=>{
+    bootGame();
+    link.artProgress=()=>sharedSheets.filter(i=>assets[i]).length/sharedSheets.length;
+    deckStyle=0;
+    // Seed before setupLie, which deals the first hand and computes wind.
+    startHole=()=>{S.seed=link.seed;prepare()};
+    // Separate shuffles from physics randomness. Card play alone changes each discard pile.
+    shuffle=cards=>{
+      S.shuffleCount=(S.shuffleCount||0)+1;
+      const roll=rng(link.seed^Math.imul(S.shuffleCount,0x9e3779b1));
+      for(let i=cards.length-1;i>0;i--){const j=floor(roll()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]]}
+      return cards;
+    };
+    // Practice has no campaign events or computer-controlled golfer.
+    seedCurses=cards=>cards;
+    queueHighlight=()=>{};
+    if(link.saved)resumeTravel(link.saved);
+    else travelTo(link.course,()=>newGame(0,0,true,link.course,[0,1]),'',link.course-firstHole(courseId(link.course)),false);
+    showTitle=leavePractice=()=>link.leave();
+    tryHole=visitTrials=()=>link.details();
+  };
+  openMenu=k=>{
+    if(k==='menu')return link.leave();
+    if(['atlas','trials','hall','new','golfer','circuit','tutorial'].includes(k))return link.details();
+    return menu(k);
+  };
+  pollPad=dt=>{if(allowed())pad(dt)};
+  for(const kind of ['keydown','pointerdown','wheel'])window.addEventListener(kind,e=>{
+    if(!allowed()){e.preventDefault();e.stopImmediatePropagation()}
+  },{capture:true,passive:false});
+  launchShot=()=>{
+    if(!allowed())return;
+    strike();
+    // Capture before finishFlight discards the arcs. Only commitStroke knows
+    // the player's final Scramble choice, after terrain and drop decisions.
+    if(flight?.opts){
+      solved={flight,from:{...P.ball},aim:{...P.aim},cards:[...(P.fx.faces||[])]};
+      link.stroke();
+    }
+  };
+  let latest=null;
+  commitStroke=o=>{
+    if(!solved||sent)return;
+    const {flight:f,from,aim,cards}=solved;
+    const which=shotRecord?.which??0;
+    const take=shotRecord?.takes[which];
+    if(!take)return link.error('The shot recording is missing. Reopen the match.');
+    let trail='';
+    for(let i=0;i<=32;i++){
+      const p=i?boardPos(take.o,take.duration*i/32,f.st):from;
+      trail+=xy(p)+sample((p.height||0)*10,2);
+    }
+    latest={club:f.st.club,power:round(f.st.effort*100),cards:cards.join(','),trail,
+      ball:which+1,balls:f.opts.length,aim:xy(aim),end:xy(o.q),left:round(dist(o.q,pin)),
+      penalty:o.penalty||0,putts:o.putts||0,lie:o.holed?'Holed':o.putts?'Green':
+        o.label==='Beyond'?'Out of bounds':o.label==='Water'?'Water':String(lie(o.q)).slice(0,22)};
+    record(o);
+    if(!sent&&!flight?.putting)send(false);
+  };
+  endHole=(holed,from)=>{
+    holeEnd(holed,from);
+    // Suppress the solo "play again" menu. Both players see the shared scorecard.
+    screen='';buttons=[];overview=false;
+    if(holed){latest.end=xy(pin);latest.left=0}
+    else latest.lie='Stroke limit';
+    send(true);
+  };
+  function send(done){
+    sent=true;
+    const shot={...latest,total:P.strokes,done};
+    solved=null;
+    link.submit(shot,JSON.stringify({S,screen:'',courseTime}));
+  }
+  function dot(x,y,r,fill,edge){
+    c.beginPath();c.arc(x,y,r,0,PI*2);c.fillStyle=fill;c.fill();
+    if(edge){c.strokeStyle=edge;c.lineWidth=2;c.stroke()}
+  }
+  function replayFrame(){
+    const {points,shot,start,name}=replay;
+    const duration=reduceIdle.matches ? .01 : 2.75;
+    const age=clock-start;
+    const f=clamp((age-.45)/duration,0,1);
+    const b=map.bounds,w=620,h=H-112,x=W/2-548,y=56;
+    const l=min((w-92)/(b.right-b.left),(h-100)/(b.bottom-b.top));
+    const cx=(b.left+b.right)/2,cy=(b.top+b.bottom)/2;
+    const pos=p=>({x:x+w/2+(p.x-cx)*l,y:y+h/2+(p.y-cy)*l});
+    c.save();
+    rect(0,0,W,H,'#071b22e8');
+    if(!replay.bg||replay.bg.height!==h){
+      replay.bg=make(w,h,()=>{drawSmallMap(0,0,w,h,l,cx,cy,[]);c.restore()});
+    }
+    c.drawImage(replay.bg,x,y);
+    const target=pos(pin);
+    c.save();c.translate(target.x,target.y);flag(0,0,shotWind());c.restore();
+    const aimAt=pos(decode(shot.aim)),src=pos(points[0]);
+    c.lineWidth=2;c.setLineDash([7,7]);c.strokeStyle='#feffcadb';
+    c.beginPath();c.moveTo(src.x,src.y);c.lineTo(aimAt.x,aimAt.y);c.stroke();c.setLineDash([]);
+    dot(aimAt.x,aimAt.y,10,'#00000035','#fff1a8');
+    const at=f*32,n=min(31,floor(at)),blend=at-n,a=points[n],b2=points[n+1];
+    const p={x:a.x+(b2.x-a.x)*blend,y:a.y+(b2.y-a.y)*blend,height:a.height+(b2.height-a.height)*blend};
+    const ground=pos(p),elev=q=>pos(q).y-min(60,q.height*.88);
+    c.beginPath();c.moveTo(src.x,src.y);
+    for(let i=1;i<=n;i++)c.lineTo(pos(points[i]).x,elev(points[i]));
+    c.lineTo(ground.x,elev(p));c.lineCap='round';c.lineJoin='round';
+    c.lineWidth=8;c.strokeStyle='#06141baa';c.stroke();c.lineWidth=4;c.strokeStyle='#ffdf7c';c.stroke();
+    dot(ground.x,ground.y+4,7,'#12142988');
+    dot(ground.x,elev(p),10+min(p.height/10,5),'#fffdeb','#62432a');
+    if(f===1){
+      const rest=pos(decode(shot.end));
+      dot(rest.x,rest.y,17,'#0834436b','#8bfff6');dot(rest.x,rest.y,7,'#fffdee');
+    }
+    const tx=x+w+49,base=H/2-215;
+    function caption(s,dy,size,color='#fff1c9'){
+      c.font='bold '+size+'px Georgia';c.fillStyle=color;c.textAlign='left';c.fillText(s,tx,base+dy,445)
+    }
+    caption('OPPONENT SHOT',0,19,'#84ebd6');caption(name,55,40);
+    caption(map.name+'  ·  Par '+par,96,22);
+    caption(clubs[shot.club]+'   '+shot.power+'%',166,34,'#ffda82');
+    caption(shot.balls>1?'Ball '+shot.ball+' of '+shot.balls:'Single ball',200,21);
+    const spellsUsed=details(shot)[1].split('  ·  ');
+    for(let j=0;j<min(3,spellsUsed.length);j++)caption(spellsUsed.slice(j*3,j*3+3).join(' · '),249+j*29,21);
+    caption(f===1?details(shot).at(-1):'In flight',370,28,'#84ebd6');
+    caption(f===1?(shot.done?shot.total+' strokes':shot.left+' yd to pin'):round(dist(points[0],p))+' yd',410,24);
+    c.restore();
+    if(age>duration+1.95){replay=null;link.replayEnded()}
+  }
+  drawSaveNotice=()=>{
+    draw();
+    if(!S?.practice||travel||titleOpen)return;
+    if(!ready){
+      if(S.mode!==0||S.players.length!==1||S.challenge||S.trial||layoutIndex()!==link.course||
+        S.deckStyle!==0||P.deck.map(a=>a.id).join()!==starter.join())return link.error('Unexpected online round. Please reopen the lobby.');
+      ready=true;
+      link.ready({
+        resume(){sent=false},
+        describe:(s,inFlight)=>details(s).slice(0,inFlight?-1:undefined).join(' · '),
+        watch(shot,name){replay={shot,name,start:clock,points:decodeTrail(shot.trail)}},
+        mark(shot){opponent=shot?decode(shot.end):null}
+      });
+    }
+    if(replay)return replayFrame();
+    if(opponent&&!flight&&!journey&&!screen&&!overview){
+      const v=screenPos(opponent);
+      if(v.x>20&&v.x<W-20&&v.y>75&&v.y<H-150){
+        c.save();dot(v.x,v.y,13,'#08344388','#8bfff6');dot(v.x,v.y,5,'#9ffff7');
+        c.restore();
+      }
+    }
+  };
+}

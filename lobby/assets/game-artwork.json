@@ -1307,15 +1307,22 @@
       "title": "Arcane Open",
       "emoji": "⛳",
       "imagePath": "/lobby/assets/game-tiles/arcane-open.webp",
-      "desc": "Shape shots with spell cards in Jay Johnson’s fantasy golf game.",
-      "route": "/game/arcane-open/index.html",
+      "desc": "Cast spells on Jay Johnson’s fairways, solo or in a head-to-head match.",
+      "route": "/game/arcane-open.html",
+      "multiplayerRoute": "/game/arcane-open.html?online=1",
       "category": "Sports",
       "modes": [
-        "single"
+        "single",
+        "multi"
       ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
       "singleLabel": "Play Solo",
+      "joinLabel": "Online Lobbies",
+      "maxPlayers": 2,
       "badges": [
-        "Jay Johnson"
+        "Jay Johnson",
+        "1v1 online"
       ],
       "featured": false,
       "tier": "playable",
