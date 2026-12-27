@@ -3,7 +3,7 @@
   if (typeof window !== 'undefined' && window.CatnmiceServers) return;
   const titles = Object.freeze({
     acornrally: 'Acorn Rally', bannerlands: 'Bannerlands', trashtactics: 'Trash Tactics',
-    cat: 'Cat & Mouse', lastsignal: 'Last Signal', mobamania: 'MOBA Mania', orbitbloom: 'Orbit Bloom', historyrush: 'History Rush', stonefall: 'Stonefall'
+    cat: 'Cat & Mouse', lastsignal: 'Last Signal', mobamania: 'MOBA Mania', orbitbloom: 'Orbit Bloom', historyrush: 'History Rush', stonefall: 'Stonefall', pixelshooter: 'Pixel Shooter'
   });
   const projectId = 'magic-servers-1ca0c';
   const documents = 'projects/' + projectId + '/databases/(default)/documents';
@@ -29,6 +29,7 @@
     const acorn = game === 'acornrally';
     if (game === 'mobamania' && (capacity !== 6 || queued !== 0)) return false;
     if (game === 'orbitbloom' && (capacity !== 4 || queued !== 0)) return false;
+    if (game === 'pixelshooter' && (capacity !== 8 || queued !== 0)) return false;
     if (game === 'stonefall' && (![2, 4, 8].includes(capacity) || queued !== 0)) return false;
     if (game === 'historyrush' && (capacity < 2 || capacity > 4 || queued > 12)) return false;
     return Number.isInteger(capacity) && capacity >= (acorn ? 2 : 1) && capacity <= (acorn ? 8 : 256) &&
@@ -123,6 +124,7 @@
       const queued = acorn ? live.waiting : live.queued;
       if (live.visibility !== server.visibility || !phaseValid(server.game, live.phase) ||
           !countsValid(server.game, live.players, live.capacity, queued)) return null;
+      if (server.game === 'pixelshooter' && live.phase === 'finished') return null;
       if (server.game === 'stonefall' && live.phase !== 'waiting') return null;
       if (acorn) {
         if (live.game !== 'acorn-rally' || live.queueEnabled !== true || queued >= 128) return null;

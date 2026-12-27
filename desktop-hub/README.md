@@ -54,6 +54,10 @@ For **Stonefall**, select **Open local lobby**, enter your fighter name, and cho
 
 The Stonefall pack runs the Truth match engine behind Magic’s gateway on port 8799. Firebase stores only the directory listing. Build with the matching Truth revision and run `node --test test/stonefall.test.cjs` from `desktop-hub` to exercise the packed server and clients.
 
+For **Pixel Shooter by Jay**, install the game pack and select **Hosting → Pixel Shooter**. Start a public or four-digit lobby and select **Open local lobby** to play. Share the link or code with friends. The free-for-all starts with two players and admits up to eight. Players can also find a game through **Live Lobbies** or use the game's online menu. **Play Offline** runs the bundled Godot browser export on loopback.
+
+Pixel Shooter uses port 8800 for the gateway. The host runs the match on loopback and sends game updates through the gateway's `/ws` route. The browser export, match engine and adapter come from `Truth/games/pixel-shooter`. After building the catalog and packs, run `node --test test/pixelshooter.test.cjs` to verify the installed files, offline streaming, private code and two clients on a local gateway.
+
 Each game can run its own server on the same laptop. Other laptops can host additional servers for the same game. Stop an individual server from its panel. Closing the Windows launcher stops all of its managed servers.
 
 The laptop needs to stay on and awake. Run the standalone lobby launcher from Acorn Rally’s PC edition with `--no-open` for a Windows Task Scheduler setup that can run outside the Catnmice launcher. Set the task's execution time limit to indefinite.

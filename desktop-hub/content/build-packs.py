@@ -357,6 +357,27 @@ build('stonefall', truth, 'game/index.html', edition=stonefall,
       hosting=('manager/adapter.mjs', 'hub-runtime') if args.cloudflared else None,
       adapter=magic/'game/stonefall/adapter.mjs' if args.cloudflared else None)
 
+def pixel_shooter(root):
+    source = truth/'games/pixel-shooter'
+    game = root/'game'
+    # The browser export and the match server live in separate trees. Only
+    # the export is served through the public gateway.
+    for name in ('index.html', 'play.css', 'play.js', 'cover.webp', 'licenses.txt',
+                 'index.js', 'index.wasm', 'index.pck', 'index.audio.worklet.js',
+                 'index.audio.position.worklet.js'):
+        if not (source/name).is_file() or not (source/name).stat().st_size:
+            raise ValueError('Incomplete Pixel Shooter web export: '+name)
+        copy(source/name, game/name)
+    copy(magic/'shared/managed-servers.js', game/'managed-servers.js')
+    if args.cloudflared:
+        copy_tree(source/'server', root/'server', skip={'manager-adapter.mjs'})
+        copy_tree(truth/'games/acorn-rally/server/vendor/ws', root/'server/vendor/ws')
+        bundle_host_runtime(root)
+
+build('pixelshooter', truth, 'game/index.html', edition=pixel_shooter,
+      hosting=('server/server.mjs', 'hub-runtime') if args.cloudflared else None,
+      adapter='games/pixel-shooter/server/manager-adapter.mjs' if args.cloudflared else None)
+
 def orbit_bloom(root):
     source = truth/'games/orbit-bloom'
     copy_tree(source, root/'game')

@@ -35,16 +35,18 @@ function createGames({library,root,icon,played,resolveGame,onClosed}) {
     const safe=raw=>{try{const u=new URL(raw);return !u.username&&!u.password&&
       (guestOrigin?u.protocol==='https:'&&u.origin===guestOrigin:offline?u.protocol==='http:'&&u.origin===localOrigin:u.protocol==='https:');}catch{return false;}};
     const fromLocal=()=>offline&&URL.canParse(wc.getURL())&&new URL(wc.getURL()).origin===localOrigin;
+    const fromShooter=()=>game?.id==='pixelshooter' && guestOrigin && URL.canParse(wc.getURL()) &&
+      new URL(wc.getURL()).origin===guestOrigin && new URL(wc.getURL()).pathname===new URL(url).pathname;
     let openingGuest=false;
     const openGuest=target=>{
-      if(!fromLocal())return;
+      if(!fromLocal()&&!fromShooter())return;
       const managed=managedInvite(game?.id,target);
       if(managed){
         if(openingGuest)return;
         openingGuest=true;
         const isolated=electronSession.fromPartition('catnmice-guest-'+randomUUID(),{cache:false});
         const origin=new URL(managed).origin;
-        restrictGuestSession(isolated,origin);
+        restrictGuestSession(isolated,origin,game.id);
         void open({title:game.title+' Multiplayer',url:managed,session:isolated,mode:'join',guestOrigin:origin,returnTo:w,returnLabel:'Back to '+game.title})
           .catch(()=>status('Could not open the selected game server.'))
           .finally(()=>{openingGuest=false;});
@@ -82,6 +84,15 @@ function createGames({library,root,icon,played,resolveGame,onClosed}) {
     });
     wc.on('will-navigate',(e,href)=>{
       href=e.url||href;
+      // Leave the isolated match window instead of navigating its guest
+      // session out to the main site's lobby or the game's public menu.
+      if((guestOrigin && mode==='join' && href==='https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1') ||
+          ((guestOrigin || game?.id==='pixelshooter') && href==='https://catnmice.com/')){
+        e.preventDefault();w.close();return;
+      }
+      if(game?.id==='pixelshooter' && href==='https://catnmice.com/hub/download.html'){
+        e.preventDefault();void shell.openExternal(href).catch(()=>status('Use Hosting in the library to start a lobby.'));return;
+      }
       if(requestHost && fromLocal() && href===new URL('/__catnmice/start-host',url).href){
         e.preventDefault();
         w.close();

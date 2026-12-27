@@ -31,7 +31,7 @@ function listing(game, code, label, players = 0, visibility = 'public', phase = 
   const fields = Object.fromEntries(Object.entries(info).map(([key, val]) => [key, { stringValue: val }]));
   fields.players = { integerValue: String(players) };
   fields.queued = { integerValue: '0' };
-  const capacity = game === 'mobamania' ? 6 : 4;
+  const capacity = game === 'pixelshooter' ? 8 : game === 'mobamania' ? 6 : 4;
   fields.joinable = { booleanValue: players < capacity && phase === 'waiting' };
   fields.capacity = { integerValue: String(capacity) };
   fields.updatedAt = { timestampValue: new Date().toISOString() };
@@ -81,11 +81,11 @@ function setup(game, docs, statuses = {}) {
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-for (const game of ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'stonefall']) {
+for (const game of ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'stonefall', 'pixelshooter']) {
   test(game + ' Live Join verifies the host and prefers an available lobby', async () => {
     const docs = [listing(game, '0001', 'expired'), listing(game, '0002', 'wrong-host'),
       listing(game, '0003', 'playing', 0, 'public', 'playing'), listing(game, '0004', 'locked'),
-      listing(game, '0005', 'offline'), listing(game, '0006', 'full', game === 'mobamania' ? 6 : 4),
+      listing(game, '0005', 'offline'), listing(game, '0006', 'full', game === 'pixelshooter' ? 8 : game === 'mobamania' ? 6 : 4),
       listing(game, '0007', 'waiting', 2), listing(game, '0008', 'private', 0, 'code')];
     docs[0].fields.expiresAt.timestampValue = new Date(0).toISOString();
     const app = setup(game, docs, { 'wrong-host': { hostId: 'other' }, locked: { joinable: false }, offline: false });
@@ -94,6 +94,23 @@ for (const game of ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobaman
     assert.ok(!app.requests.some(url => /\/\/(private|expired)\./.test(url)));
   });
 }
+
+test('Pixel Shooter accepts an eight-seat match in progress and skips invalid lobbies', async () => {
+  const game = 'pixelshooter';
+  const wrong = listing(game, '0177', 'wrong-capacity');
+  wrong.fields.capacity.integerValue = '4';
+  const queue = listing(game, '0178', 'queued');
+  queue.fields.queued.integerValue = '1';
+  const match = listing(game, '0179', 'pier', 3, 'public', 'playing');
+  match.fields.joinable.booleanValue = true;
+  const app = setup(game, [wrong, queue, match, listing(game, '0180', 'closed')], {
+    closed:{phase:'finished', joinable:true}
+  });
+  app.open({live:true});
+  await settle();
+  assert.deepEqual(app.navigations, ['https://pier.trycloudflare.com/__catnmice/join']);
+  assert.ok(!app.requests.some(url => /\/\/(wrong-capacity|queued)\./.test(url)));
+});
 
 test('Orbit Bloom Live Join admits a four-seat shift in progress and rejects unsupported listings', async () => {
   const game = 'orbitbloom';

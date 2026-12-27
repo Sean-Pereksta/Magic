@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Cat’N Mice · Arcade Nexus</title>
   <script src="./lobby-showcase.js?v=10-orchard"></script>
-  <script src="./lobby-library.js?v=17"></script>
+  <script src="./lobby-library.js?v=18"></script>
   <script src="./lobby-flagships.js?v=5"></script>
   <script src="./lobby-arcade.js?v=4"></script>
 </head>
@@ -29,6 +29,7 @@
         };
         const catEdition={title:"Cat & Mouse",hostRoute:"/game/catandmouse/edition/?host=1",localEditionRoute:"/game/catandmouse/edition/download.html"};
         const truthGames=[
+          {"key":"pixelshooter","title":"Pixel Shooter","creator":"Jay","emoji":"🎯","imagePath":"/lobby/assets/game-tiles/pixelshooter.webp","desc":"Take on bots, survive a zombie siege or join a free-for-all with up to eight players.","route":"https://sean-pereksta.github.io/Truth/games/pixel-shooter/","multiplayerRoute":"https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1","category":"Action","modes":["single","multi"],"launchMode":"matchmaking","guestMultiplayer":true,"singleLabel":"Local play","joinLabel":"Servers & codes","liveLobbyGame":"pixelshooter","liveJoinLabel":"Live Join","localEditionRoute":"/hub/download.html","onlineStatus":"Public & private servers","minPlayers":2,"maxPlayers":8,"badges":["By Jay","2–8 online"],"featured":false},
           {"key":"stonefall","title":"Stonefall","emoji":"🪨","imagePath":"/lobby/assets/game-tiles/stonefall-v2.webp","desc":"Explore ten arenas with 12 armor sets and 18 weapons. Play solo, fight the undead, share a screen with up to four players or join public and private servers.","route":"https://sean-pereksta.github.io/Truth/games/stonefall/","multiplayerRoute":"https://sean-pereksta.github.io/Truth/games/stonefall/?online=1","category":"Action","modes":["single","multi"],"launchMode":"matchmaking","guestMultiplayer":true,"singleLabel":"Solo / Split-screen","joinLabel":"Rooms & codes","liveLobbyGame":"stonefall","liveJoinLabel":"Live Join","localEditionRoute":"/hub/download.html","onlineStatus":"Public & private servers","maxPlayers":8,"badges":["2–4 split-screen","Controllers","Up to 8 online"],"featured":false},
           {"key":"underwritten","title":"Underwritten","emoji":"💼","imagePath":"/lobby/assets/game-tiles/underwritten.webp","desc":"Take McGoofy from trainee to chief underwriter in a 3D Bangkok office. Learn on the job, upgrade your desk, hire an assistant and juggle endless client deadlines.","route":"https://sean-pereksta.github.io/Truth/games/underwritten/","category":"Adventure","modes":["single"],"singleLabel":"Play Underwritten","featured":false},
           {"key":"triplefrontier","title":"Triple Frontier","emoji":"🃏","imagePath":"/lobby/assets/game-tiles/triple-frontier.webp","desc":"Command three painted fronts in Jay Johnson’s tactical card game. Play solo, duel online, or race a rival to five battle wins in Campaign, drafting a new card between battles.","route":"/lobby/triple-frontier.html","singleRoute":"/lobby/triple-frontier.html?solo=1","multiplayerRoute":"/lobby/triple-frontier.html?online=1","category":"Strategy","modes":["single","multi"],"launchMode":"matchmaking","guestMultiplayer":true,"singleLabel":"Solo Campaign","joinLabel":"Ranked Multiplayer","maxPlayers":2,"badges":["Jay Johnson","1–2 players"],"featured":false},
@@ -126,6 +127,7 @@
           {key:"orbitbloom",name:"Orbit Bloom"},
           {key:"historyrush",name:"History Rush"},
           {key:"stonefall",name:"Stonefall"},
+          {key:"pixelshooter",name:"Pixel Shooter"},
           {key:"catandmouse",name:"Cat & Mouse",hostRoute:catEdition.hostRoute}
         ];
         const liveLobbies=`<section id="view-livelobbies" class="view" aria-labelledby="live-lobbies-title">
@@ -155,7 +157,7 @@
         if(!html.includes('id="live-lobbies"')){
           html=html.replace(main,main+liveLobbies)
             .replace(/<nav class="(?:main|mobile)-nav"[^>]*>[\s\S]*?<\/nav>/g, nav=>nav.replace('</nav>','<button class="nav-btn" type="button" data-view="livelobbies"><span aria-hidden="true">◎</span>Live Lobbies</button></nav>'))
-            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=9"><\/script></head>');
+            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=10"><\/script></head>');
         }
         const desktopDownload=`<aside class="desktop-hub-download" aria-labelledby="desktop-hub-heading">
           <img src="/lobby/assets/catnmice-mark.svg" alt="" width="52" height="52">

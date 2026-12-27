@@ -38,7 +38,7 @@ const multiplayer = (game) => (game.modes || []).includes('multi') || (game.acti
 const packs = () => games().filter(game => game.offline);
 const supported = (g) => g.offline && (installed(g.id) || g.offline.available !== false);
 const playsLocally = (game) => localLobbyGames.includes(game.id) || game.offline?.type === 'native-windows';
-const usesSeparateOnlineEdition = (game) => ['mobamania','stonefall'].includes(game.id) && Boolean(game.multiplayerRoute);
+const usesSeparateOnlineEdition = (game) => ['mobamania','stonefall','pixelshooter'].includes(game.id) && Boolean(game.multiplayerRoute);
 const normalize = (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
 function mediaPath(path) {
@@ -192,7 +192,7 @@ function gameControls(game) {
   return out.join('');
 }
 function card(game) {
-  const subtitle = game.category || 'Game';
+  const subtitle = game.creator ? 'By '+game.creator : game.category || 'Game';
   const mode = installed(game.id) ? 'Installed' : game.offline ? 'Offline Ready' : 'Online only';
   return `<article class="game-card tone-${accentFor(game.id)}"><button class="art-button" data-action="detail" data-id="${attr(game.id)}" aria-label="${attr(title(game))} details"><img loading="lazy" src="${attr(imageFor(game))}" alt=""><span class="card-body"><span class="card-title">${esc(title(game))}</span><span class="card-meta"><span class="category">${esc(subtitle)}</span><span class="separator">·</span>${mode}</span></span></button><button class="card-play" data-action="quickplay" data-id="${attr(game.id)}" title="Play ${attr(title(game))}" aria-label="Play ${attr(title(game))}">${icon('play')}</button></article>`;
 }
@@ -208,7 +208,7 @@ function filteredGames() {
   };
   return games().filter(game => {
     const valid = filter === 'All games' || (filter === 'Installed' && installed(game.id)) || (filter === 'Offline Ready' && supported(game)) || (filter === 'Multiplayer' && multiplayer(game)) || (filter === 'Favorites' && favorite(game.id));
-    return valid && normalize([game.title, game.description,game.category,game.id,game.tier].join(' ')).includes(normalize(query.trim()));
+    return valid && normalize([game.title, game.creator,game.description,game.category,game.id,game.tier].join(' ')).includes(normalize(query.trim()));
   }).sort((a,b) => index(a)-index(b) || a.title.localeCompare(b.title));
 }
 function lifetime(record, asOf, scope) {
@@ -425,6 +425,7 @@ function serverManager() {
       ${server.running?`<div id="metrics-${id}" class="room-report"><p>Reading host activity…</p></div>`:''}
       ${server.message ? `<p class="server-message" role="status">${esc(server.message)}</p>` : ''}${invitation}
       ${server.id==='stonefall' && ready ? '<p class="server-message">Open the local lobby to play. The first player to join picks the map and starts the match.</p>' : ''}
+      ${server.id==='pixelshooter' && ready ? '<p class="server-message">Open the local lobby to play. Invite 1–7 friends for a free-for-all.</p>' : ''}
       <div class="host-actions">${setup}${diagnostics}</div></section>`;
   }).join('')+'</div>';
 }

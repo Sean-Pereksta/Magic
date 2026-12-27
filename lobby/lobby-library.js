@@ -167,6 +167,7 @@
       ? `<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>Download</a>` : "";
     const trailer = game.trailer
       ? `<a class="watch-trailer" href="${escapeHtml(game.trailer.src)}" aria-haspopup="dialog" aria-label="Watch ${escapeHtml(game.title)} trailer, ${escapeHtml(game.trailer.duration)}">Trailer <span>${escapeHtml(game.trailer.duration)}</span></a>` : "";
+    const credit = game.creator ? `<span class="game-credit">By ${escapeHtml(game.creator)}</span>` : "";
     const host = hostButton(game, escapeHtml);
     const localEdition = localEditionButton(game, escapeHtml);
     const buttons = actions.map((action, index) => action.href
@@ -174,7 +175,7 @@
       : `<button type="button" class="btn small play-game-btn${index === 0 && actions.length > 1 ? " secondary" : ""}" data-game-action="${action.type}" aria-label="${escapeHtml(`${action.label}: ${game.title}`)}">${escapeHtml(action.label)}</button>`
     ).join("");
     card.innerHTML = `
-      <div class="game-art">${cover}${trailer}${isFlagCapture ? '<span class="fc-art-badge">COOLDOWN TACTICS</span>' : ""}<button type="button" class="favorite-btn ${favorite ? "active" : ""}" title="Favorite" aria-label="Favorite ${escapeHtml(game.title)}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button></div>
+      <div class="game-art">${cover}${credit}${trailer}${isFlagCapture ? '<span class="fc-art-badge">COOLDOWN TACTICS</span>' : ""}<button type="button" class="favorite-btn ${favorite ? "active" : ""}" title="Favorite" aria-label="Favorite ${escapeHtml(game.title)}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button></div>
       <div class="game-content">${isTurncraft ? '<p class="tc-card-kicker">Build. Command. Conquer.</p>' : ""}<div class="game-name">${escapeHtml(game.title)}</div>${isFlagCapture ? FLAG_FACTIONS : ""}<div class="game-description">${escapeHtml(game.desc)}</div>${isFlagCapture ? '<p class="fc-features">21 troops <span>·</span> formations <span>·</span> living ground</p>' : ""}${isTurncraft ? TURNCRAFT_FACTIONS : ""}<div class="game-meta"><span class="tag">${escapeHtml(game.category)}</span>${modeTags}${game.hotseatRoute ? '<span class="tag">Hot Seat</span>' : ""}</div>
       <div class="game-bottom"><span class="play-count">🎮 ${Number(gamePlayCounts[game.key]) || 0} plays</span><span class="game-actions">${download}${buttons}${host}${localEdition}</span></div></div>`;
     if (game.trailer) {
@@ -215,6 +216,8 @@
   const MARKER = "<!-- game-hub-library:v1 -->";
   const COPY = "Every game in one place. Play solo, create a multiplayer lobby, or enter a shared online world.";
   const STYLES = `<style id="gameLibraryStyles">
+    .game-card .game-art:has(.game-credit){position:relative}
+    .game-card .game-credit{position:absolute;left:10px;bottom:10px;z-index:4;background:#101924ed;color:#fff3d3;padding:4px 10px;font:700 13px/1.3 system-ui,sans-serif;border:1px solid #ffcf73;border-radius:5px;pointer-events:none}
     .game-card[data-has-trailer] .game-art{position:relative;isolation:isolate}
     .game-card .game-art .watch-trailer{position:absolute;left:12px;bottom:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 13px;color:#fff4d9;background:#101911ec;border:1px solid #d4a153;border-radius:20px;box-shadow:0 3px 14px #070a06a6;font:750 13px/1.1 'Segoe UI',sans-serif;letter-spacing:.1px;text-decoration:none;cursor:pointer;pointer-events:auto;white-space:nowrap}
     .game-card .watch-trailer::before{content:"";border-left:10px solid #ffd576;border-top:6px solid transparent;border-bottom:6px solid transparent}

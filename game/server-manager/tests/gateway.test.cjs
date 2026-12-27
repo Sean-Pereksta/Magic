@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { createGateway, snapshot, responseHeaders } = require('../host/gateway.cjs');
-const { advertise, runHost } = require('../host/supervisor.cjs');
+const { advertise, runHost, readConfig } = require('../host/supervisor.cjs');
 
 function socketPath() {
   const id = 'catnmice-' + randomUUID();
@@ -164,14 +164,22 @@ test('the supervisor gives actionable directory errors and preserves same-Wi-Fi 
 });
 
 test('the supervisor monitors the right game instance, publishes a private code and stops its native game', async t => {
+  await verifyManagedHost(t, 'trashtactics', 8793);
+});
+
+test('Pixel Shooter reserves its own directory, checks tunnel identity and releases the lease', async t => {
+  await verifyManagedHost(t, 'pixelshooter', 8800);
+});
+
+async function verifyManagedHost(t, gameId, publicPort) {
   const pipe = socketPath(), original = net.Server.prototype.listen, stop = new AbortController();
   t.mock.method(net.Server.prototype, 'listen', function (port, bind) {
-    assert.equal(port,8793); assert.equal(bind,'0.0.0.0'); return original.call(this,pipe);
+    assert.equal(port,publicPort); assert.equal(bind,'0.0.0.0'); return original.call(this,pipe);
   });
   let closed = 0, removed = 0;
   const statuses = [], samples = [], leased = {code:'0050',updateTime:'r1'}, tunnelAbort = new AbortController();
-  const config = {gameId:'trashtactics',name:'Paper Cup',visibility:'code',publicPort:8793,
-    packRoot:__dirname,dataDir:__dirname,cloudflared:process.execPath};
+  const config = readConfig({CATNMICE_GAME_ID:gameId,CATNMICE_PORT:String(publicPort),CATNMICE_SERVER_NAME:'Game Night',
+    CATNMICE_VISIBILITY:'code',CATNMICE_PACK_ROOT:__dirname,CATNMICE_DATA_DIR:__dirname,CATNMICE_CLOUDFLARED:process.execPath});
   const dependencies = {
     adapterModule:{ async start(opts) {
       assert.equal(opts.name,config.name);
@@ -190,7 +198,7 @@ test('the supervisor monitors the right game instance, publishes a private code 
         close:()=>tunnelAbort.abort()};
     },
     directoryFactory(opts) {
-      assert.equal(opts.listingCollection,'managedGameDirectories/trashtactics/lobbies');
+      assert.equal(opts.listingCollection,'managedGameDirectories/'+gameId+'/lobbies');
       assert.equal(opts.joinPath,'/__catnmice/join');
       return {async reserve(record) {
         assert.ok(!JSON.stringify(record).includes('Alex'));
@@ -223,4 +231,4 @@ test('the supervisor monitors the right game instance, publishes a private code 
   assert.equal(samples[0].tunnelRttMs, 129);
   assert.equal(samples[0].tunnelProbeSamples, 7);
   assert.equal(closed,1); assert.equal(removed,1);
-});
+}

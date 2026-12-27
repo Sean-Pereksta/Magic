@@ -9,13 +9,14 @@ const {portFor,startOffline,offlineLaunchUrl}=require('./offline.cjs');
 const {usesLocalHost,hasLocalHostPack,startLocalHost,catGuestInvite,joinGuestInvite}=require('./local-host.cjs');
 const {createServerManager,hasServerManagerDescriptor,hasServerManagerPack,supportsServerManager}=require('./server-manager.cjs');
 const {randomUUID}=require('node:crypto');
-const {managedInvite,restrictGuestSession}=require('./managed-invite.cjs');
+const {managedInvite,restrictGuestSession,gamePermissions}=require('./managed-invite.cjs');
 const {supportsSaveSync,configureSaveSession}=require('./save-sync.cjs');
 const {gameOnPage}=require('./gameplay.cjs');
 const {authorizeDesktop}=require('./verified.cjs');
 const {createGames,busy,focusGame}=require('./windows.cjs');
 const {getFeed,stageItem,isRejectedUpdate,markRejectedUpdate,prepareSaveDirectory,stagedReleaseSequence,canUseReleaseOverlay}=require('./updates.cjs');
 const importLocal=filename=>import(pathToFileURL(filename).href);
+const optionalHosting = new Set(['mobamania','orbitbloom','historyrush','stonefall','pixelshooter']);
 protocol.registerSchemesAsPrivileged([{scheme:'catnmice',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 function start({root,bundled,data,ready,startupFailed}){
   const state=readState(data),save=()=>writeJson(path.join(data,'library.json'),state);
@@ -50,7 +51,7 @@ function start({root,bundled,data,ready,startupFailed}){
         ['Last Signal.exe','Hosting/cloudflared.exe','Assets/models.bin','Mobile/index.html']
           .every(file=>fs.statSync(path.join(folder,file),{throwIfNoEntry:false})?.isFile());
     }
-    if(supportsServerManager(id)&&!['mobamania','orbitbloom','historyrush','stonefall'].includes(id))return hasServerManagerPack(id,spec,folder);
+    if(supportsServerManager(id)&&!optionalHosting.has(id))return hasServerManagerPack(id,spec,folder);
     // These solo packs can be built without an optional hosting runtime.
     return typeof spec?.entry==='string' && fs.statSync(inDir(folder,spec.entry.split(/[?#]/)[0]),{throwIfNoEntry:false})?.isFile();
   }
@@ -264,6 +265,15 @@ function start({root,bundled,data,ready,startupFailed}){
   async function playWeb(game,p,action,mode='online'){
     const chosen=action||game.actions.find(a=>['lobby','online','live'].includes(a.type))?.type||game.actions[0].type;
     if(!game.actions.some(a=>a.type===chosen))throw Error('The website does not support this action.');
+    if(game.id==='pixelshooter' && ['single','online'].includes(chosen)){
+      const url=new URL(chosen==='online'?game.multiplayerRoute:game.route,SITE);
+      const expected='https://sean-pereksta.github.io/Truth/games/pixel-shooter/'+(chosen==='online'?'?online=1':'');
+      if(url.href!==expected)throw Error('Invalid Pixel Shooter game route.');
+      const browser=session.fromPartition('persist:pixelshooter-'+p.id);
+      gamePermissions(browser,url);
+      await open({title:game.title,game,mode,player:p,url:url.href,session:browser,action:chosen,guestOrigin:url.origin});
+      return;
+    }
     if(game.id==='mobamania'&&chosen==='online'&&game.multiplayerRoute){
       const url=new URL(game.multiplayerRoute,SITE);
       if(url.origin!==SITE||url.pathname!=='/game/CatLanes.html'||url.searchParams.get('online')!=='1')throw Error('Invalid MOBA Mania online route.');
@@ -273,15 +283,15 @@ function start({root,bundled,data,ready,startupFailed}){
     }
     await open({title:game.title,game,mode,player:p,url:LOBBY,session:session.fromPartition(p.partition),action:chosen,initial:cardScript(game.id,chosen),onProfile:s=>{if(p.username===s.username)profileChangedIfNeeded(p,s);}});
   }
-  async function openManagedGuest(title,url){
+  async function openManagedGuest(title,url,gameId){
     const origin=new URL(url).origin;
     const isolated=session.fromPartition('catnmice-guest-'+randomUUID(),{cache:false});
-    restrictGuestSession(isolated,origin);
+    restrictGuestSession(isolated,origin,gameId);
     await open({title,url,session:isolated,mode:'join',guestOrigin:origin});
   }
   async function play({id,mode,action,invite}){
     const game=known(id),p=profile();
-    const distinctActions=game.hotseatRoute||id==='mobamania'||id==='stonefall';
+    const distinctActions=game.hotseatRoute||id==='mobamania'||id==='stonefall'||id==='pixelshooter';
     const requestedAction=distinctActions ? action || (mode==='offline' ? 'single' : game.actions.find(a=>['lobby','online','live'].includes(a.type))?.type || 'single') : undefined;
     if(focusGame(id,mode,requestedAction)||launching.has(id))return;
     launching.add(id);
@@ -354,11 +364,12 @@ function start({root,bundled,data,ready,startupFailed}){
           rollback(id);row(id,'restored','Restored the previous game pack and its saves');
         }
         if(!installed(game))await install(id);
-        const pack=['mobamania','orbitbloom','historyrush','stonefall'].includes(id)?localPack(id):null;
+        const pack=optionalHosting.has(id)?localPack(id):null;
         const ses=saveSession(game,p,pack?.version);
         server=await startOffline({...game,offline:pack?.spec??packSpec(id)},pack?.root??installedDir(id),undefined,{sync:mode==='save-sync'});
         const origin=new URL(server.url).origin;
         disconnect=configureSaveSession(ses,{gameId:id,origin,sync:mode==='save-sync'});
+        if(id==='pixelshooter')gamePermissions(ses,new URL(server.url));
         await open({title:mode==='save-sync'?game.title+' · Cloud saves':game.title,game,mode,player:p,url:offlineLaunchUrl(game,server.url,action||'single'),session:ses,offline:true,action:requestedAction,close:closeLocal});
       }else if(mode==='host'){
         if(!game.hostRoute)throw Error('This game does not have a Host Lobby action.');
@@ -430,7 +441,7 @@ function start({root,bundled,data,ready,startupFailed}){
         if(!server)throw Error('This server has no seat available or has gone offline.');
         const url=managedInvite(d.id,directory.joinUrl(server));
         if(!url)throw Error('Invalid game server invitation.');
-        await openManagedGuest(directory.titles[d.id]+' Multiplayer',url);
+        await openManagedGuest(directory.titles[d.id]+' Multiplayer',url,d.id);
         return;
       }
       case 'serverStart':return manager.start(known(d.id),d);

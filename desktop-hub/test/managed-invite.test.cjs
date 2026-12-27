@@ -5,7 +5,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
-const { managedInvite } = require('../desktop/managed-invite.cjs');
+const { managedInvite, gamePermissions } = require('../desktop/managed-invite.cjs');
 const { configureSaveSession } = require('../desktop/save-sync.cjs');
 
 function windowsHarness() {
@@ -39,7 +39,7 @@ function windowsHarness() {
     shell: { async openExternal(url) { external.push(url); } },
     session: { fromPartition(partition) {
       const entry = { partition, webRequest:{ onBeforeRequest(callback) { entry.filter=callback; } },
-        setPermissionRequestHandler(callback) { entry.permit=callback; }, setPermissionCheckHandler() {} };
+        setPermissionRequestHandler(callback) { entry.permit=callback; }, setPermissionCheckHandler(callback) { entry.check=callback; } };
       sessions.push(entry);
       return entry;
     } },
@@ -66,7 +66,7 @@ function allowed(session,url,resourceType='xhr',method='GET') {
 
 test('desktop game handoffs open only scoped multiplayer invitations in an isolated guest session', async () => {
   const origin='https://chosen-host.trycloudflare.com', join=origin+'/__catnmice/join';
-  for (const id of ['bannerlands','trashtactics','cat','acornrally','mobamania','orbitbloom','stonefall']) {
+  for (const id of ['bannerlands','trashtactics','cat','acornrally','mobamania','orbitbloom','stonefall','pixelshooter']) {
     const { open,views,sessions,external,windows,ipc }=windowsHarness();
     const local='http://127.0.0.1:43125/', localSession={persisted:true};
     let hostStarts=0;
@@ -101,6 +101,11 @@ test('desktop game handoffs open only scoped multiplayer invitations in an isola
     assert.equal(allowed(guest,'wss://chosen-host.trycloudflare.com/socket','webSocket'),true);
     assert.equal(allowed(guest,'wss://evil.example/socket','webSocket'),false);
     assert.equal(allowed(guest,'file:///C:/private','mainFrame'),false);
+    const shooter = {isMainFrame:true, requestingUrl:origin+'/index.html?server=1&name=Jay'};
+    assert.equal(guest.check(remote,'pointerLock',origin,shooter),id==='pixelshooter');
+    assert.equal(guest.check(remote,'pointerLock',origin,{...shooter,isMainFrame:false}),false);
+    assert.equal(guest.check(remote,'pointerLock',origin,{...shooter,requestingUrl:join}),false);
+    assert.equal(guest.check(remote,'media',origin,shooter),false);
     assert.equal(hostStarts,0);
     assert.equal(external.length,0);
     assert.deepEqual(wc.popup({url:pub}),{action:'deny'});
@@ -119,6 +124,30 @@ test('desktop game handoffs open only scoped multiplayer invitations in an isola
       assert.equal(hostStarts,1);
     }
   }
+});
+
+test('Pixel Shooter web play isolates code joins and limits mouse capture to the game', async () => {
+  const {open,views,sessions,windows}=windowsHarness();
+  const url=new URL('https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1');
+  const ses={setPermissionRequestHandler(cb){this.request=cb;},setPermissionCheckHandler(cb){this.check=cb;}};
+  gamePermissions(ses,url);
+  const permits=target=>{
+    let answer;
+    ses.request(null,'pointerLock',value=>answer=value,{isMainFrame:true,requestingUrl:target});
+    return answer;
+  };
+  assert.equal(permits(url.href),true);
+  assert.equal(permits(url.origin+'/Truth/'),false);
+  assert.equal(permits('https://evil.example'+url.pathname),false);
+  await open({url:url.href,game:{id:'pixelshooter',title:'Pixel Shooter'},session:ses,guestOrigin:url.origin});
+  const invite='https://chosen-host.trycloudflare.com/__catnmice/join#code=0007';
+  assert.equal(navigate(views[0].webContents,invite),false);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(views[1].webContents.getURL(),invite);
+  assert.equal(views[1].prefs.session,sessions[0]);
+  assert.notEqual(views[1].prefs.session,ses);
+  assert.equal(navigate(views[1].webContents,url.href),false);
+  assert.equal(windows[1].focused,true);
 });
 
 test('invite validation keeps game-specific routes, leading zeroes and bounded names', () => {
@@ -188,18 +217,18 @@ test('MOBA Mania’s local menu can read its directory and probe lobby status in
   assert.equal(allowed(ses, moba + ':runQuery', 'xhr', 'POST'), false);
 });
 
-test('Orbit Bloom can browse and verify lobbies from its installed solo pack', () => {
+for (const gameId of ['orbitbloom','pixelshooter']) test(gameId+' can browse and verify lobbies from its installed solo pack', () => {
   const directory = 'https://firestore.googleapis.com/v1/projects/magic-servers-1ca0c/databases/(default)/documents';
-  const orbit = directory + '/managedGameDirectories/orbitbloom';
+  const base = directory + '/managedGameDirectories/'+gameId;
   const host = 'https://one-host.trycloudflare.com';
   const ses = { webRequest: { onBeforeRequest(callback) { ses.filter = callback; } } };
-  const close = configureSaveSession(ses, { gameId: 'orbitbloom', origin: 'http://127.0.0.1:43127' });
-  assert.ok(allowed(ses, orbit + ':runQuery', 'xhr', 'POST'));
-  assert.ok(allowed(ses, orbit + '/lobbies/0007'));
+  const close = configureSaveSession(ses, { gameId, origin: 'http://127.0.0.1:43127' });
+  assert.ok(allowed(ses, base + ':runQuery', 'xhr', 'POST'));
+  assert.ok(allowed(ses, base + '/lobbies/0007'));
   assert.ok(allowed(ses, host + '/__catnmice/status'));
-  assert.equal(allowed(ses, orbit + '/lobbies/0007', 'xhr', 'PATCH'), false);
+  assert.equal(allowed(ses, base + '/lobbies/0007', 'xhr', 'PATCH'), false);
   assert.equal(allowed(ses, directory + '/managedGameDirectories/mobamania:runQuery', 'xhr', 'POST'), false);
   assert.equal(allowed(ses, host + '/__catnmice/join'), false);
   close();
-  assert.equal(allowed(ses, orbit + '/lobbies/0007'), false);
+  assert.equal(allowed(ses, base + '/lobbies/0007'), false);
 });

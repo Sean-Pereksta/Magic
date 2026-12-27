@@ -1,6 +1,6 @@
 'use strict';
 
-const managedGames = new Set(['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'stonefall']);
+const managedGames = new Set(['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'stonefall', 'pixelshooter']);
 const tunnel = /^[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com$/;
 const nameOK = name => typeof name === 'string' && name.length <= 22 && !/[\x00-\x1f\x7f]/.test(name);
 const codeOK = code => /^\d{4}$/.test(code);
@@ -26,12 +26,28 @@ function managedInvite(id, raw) {
   } catch { return null; }
 }
 
+// A first-person game needs mouse capture. Limit that grant to the main
+// document in the selected game window, never the code prompt or a subframe.
+function gamePermissions(session, pointerPage) {
+  const capture = (permission, details) => {
+    if (!pointerPage || permission !== 'pointerLock' || !details?.isMainFrame ||
+        !URL.canParse(details.requestingUrl)) return false;
+    const url = new URL(details.requestingUrl);
+    return url.origin === pointerPage.origin && url.pathname === pointerPage.pathname &&
+      (!pointerPage.searchParams.has('server') || url.searchParams.get('server') === '1');
+  };
+  session.setPermissionRequestHandler((_wc, permission, reply, details) =>
+    reply(permission === 'fullscreen' || capture(permission, details)));
+  session.setPermissionCheckHandler((_wc, permission, _origin, details) => capture(permission, details));
+}
+
 // The local player's save session, host credentials and application permissions
 // must never follow an invitation into somebody else's server.
-function restrictGuestSession(session, origin) {
+function restrictGuestSession(session, origin, gameId) {
   const host = new URL(origin).host;
-  session.setPermissionRequestHandler((_wc, permission, reply) => reply(permission === 'fullscreen'));
-  session.setPermissionCheckHandler(() => false);
+  // A pasted invitation carries no game identifier.
+  const shooter = gameId === 'pixelshooter' || gameId === undefined;
+  gamePermissions(session, shooter ? new URL('/index.html?server=1', origin) : null);
   session.webRequest.onBeforeRequest((details, reply) => {
     let allow = false;
     try {
@@ -47,4 +63,4 @@ function restrictGuestSession(session, origin) {
   });
 }
 
-module.exports = { managedInvite, restrictGuestSession, acornHost };
+module.exports = { managedInvite, restrictGuestSession, gamePermissions, acornHost };

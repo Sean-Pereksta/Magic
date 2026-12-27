@@ -1326,6 +1326,43 @@
       "tile": "game-tiles/arcane-open.webp",
       "thumb": "game-thumbnails/arcane-open.webp",
       "hero": "game-heroes/arcane-open.webp"
+    },
+    "pixelshooter": {
+      "key": "pixelshooter",
+      "title": "Pixel Shooter",
+      "creator": "Jay",
+      "emoji": "🎯",
+      "imagePath": "/lobby/assets/game-tiles/pixelshooter.webp",
+      "desc": "Take on bots, survive a zombie siege or join a free-for-all with up to eight players.",
+      "route": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/",
+      "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "singleLabel": "Local play",
+      "joinLabel": "Servers & codes",
+      "liveLobbyGame": "pixelshooter",
+      "liveJoinLabel": "Live Join",
+      "localEditionRoute": "/hub/download.html",
+      "onlineStatus": "Public & private servers",
+      "minPlayers": 2,
+      "maxPlayers": 8,
+      "badges": [
+        "By Jay",
+        "2–8 online"
+      ],
+      "featured": false,
+      "tier": "playable",
+      "provenance": "game-artwork",
+      "sourceArtwork": "Jay’s Pixel Shooter • Red Mesa scenery and operator from the game menu",
+      "ready": true,
+      "hero": "game-heroes/pixelshooter.webp",
+      "tile": "game-tiles/pixelshooter.webp",
+      "thumb": "game-thumbnails/pixelshooter.webp"
     }
   },
   "files": {
@@ -2283,6 +2320,24 @@
       "height": 720,
       "bytes": 205044,
       "sha256": "a1af4248be0cb3ade8a07cb25ce56ddfeaa47214be6fe1e3a8ecbf3f03a63c0c"
+    },
+    "game-thumbnails/pixelshooter.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 10700,
+      "sha256": "a6d2aa0af01a99531b99b1238226593e9f00dbcf4ef7cd690335c0f648873f2e"
+    },
+    "game-tiles/pixelshooter.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 44604,
+      "sha256": "7d8ee97eb76f38222e3f7d9d5834fcd9871a40fde44282368b0f09c4e5b4b229"
+    },
+    "game-heroes/pixelshooter.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 104358,
+      "sha256": "b2ea10ffa56ee1b5461ef9d2990d1d27d7cef3df23b2f5a4fb2d56403590b3b4"
     }
   },
   "interfaceFiles": {

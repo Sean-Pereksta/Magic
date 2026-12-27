@@ -28,9 +28,10 @@ test('every effective catalog route points to a tracked file or its explicit Tru
     // Pages checks out submodules. The parent tree stores only their commit.
     return entry.startsWith('160000 commit ') ? name+'/index.html' : name;
   }));
-  const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
+  const truthGames = {pixelshooter:'pixel-shooter',stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
     operationwhiskerfall: {route:'crossing.html'},
+    pixelshooter: {multiplayerRoute:'?online=1'},
     stonefall: {multiplayerRoute:'?online=1'},
     acornrally: {multiplayerRoute:'?room=join'},
     lastsignal: {singleRoute:'#play', multiplayerRoute:'#lobbies'}
@@ -48,6 +49,29 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   }
   assert.equal(new Set(games.map(game => game.key)).size, games.length);
   for (const key of ['circuitbound','fantasyfootball','mtgcatalog']) assert.ok(games.some(game => game.key===key));
+});
+
+test('Pixel Shooter credits Jay on the card and separates local, code and live play', async () => {
+  const games = (await catalog()).filter(game => game.key === 'pixelshooter');
+  assert.equal(games.length, 1);
+  const [game] = games;
+  assert.equal(game.creator, 'Jay');
+  assert.equal(game.liveLobbyGame, game.key);
+  assert.equal(game.guestMultiplayer, true);
+  assert.deepEqual([game.minPlayers,game.maxPlayers], [2,8]);
+  assert.deepEqual(library.getActions(game), [
+    {type:'single',label:'Local play'},
+    {type:'online',label:'Servers & codes'},
+    {type:'live',label:'Live Join',href:'#live-lobbies'}
+  ]);
+  const card = library.createGameCard(game, {
+    document:{createElement:()=>({dataset:{},style:{setProperty(){}},
+      querySelector:()=>({addEventListener(){}}),querySelectorAll:()=>[]})},
+    escapeHtml:String, gameVisual:()=>'', favorites:new Set(), gamePlayCounts:{}, gameColor:()=>''
+  });
+  assert.match(card.innerHTML, /class="game-credit">By Jay<\/span>/);
+  assert.match(card.innerHTML, /data-live-game="pixelshooter"/);
+  assert.equal(game.localEditionRoute, '/hub/download.html');
 });
 
 test('Stonefall keeps Truth friend rooms alongside managed Game Hub lobbies', async () => {

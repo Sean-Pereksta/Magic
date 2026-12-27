@@ -1927,6 +1927,56 @@
       "screenshots": [],
       "offline": null,
       "tier": "flagship"
+    },
+    {
+      "id": "pixelshooter",
+      "title": "Pixel Shooter",
+      "creator": "Jay",
+      "emoji": "🎯",
+      "imagePath": "/lobby/assets/game-tiles/pixelshooter.webp",
+      "route": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/",
+      "multiplayerRoute": "https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "singleLabel": "Local play",
+      "joinLabel": "Servers & codes",
+      "liveLobbyGame": "pixelshooter",
+      "liveJoinLabel": "Live Join",
+      "localEditionRoute": "/hub/download.html",
+      "onlineStatus": "Public & private servers",
+      "minPlayers": 2,
+      "maxPlayers": 8,
+      "badges": [
+        "By Jay",
+        "2–8 online"
+      ],
+      "featured": false,
+      "description": "Take on bots, survive a zombie siege or join a free-for-all with up to eight players.",
+      "tier": "playable",
+      "actions": [
+        {
+          "type": "single",
+          "label": "Local play"
+        },
+        {
+          "type": "online",
+          "label": "Servers & codes"
+        },
+        {
+          "type": "live",
+          "label": "Live Join",
+          "href": "#live-lobbies"
+        }
+      ],
+      "art": "art/pixelshooter.webp",
+      "hero": "art/pixelshooter-hero.webp",
+      "screenshots": [],
+      "offline": null
     }
   ]
 }

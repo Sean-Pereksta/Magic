@@ -20,6 +20,8 @@ test('managed games use their own pack, port, settings and join endpoint', async
     ['orbitbloom','game/index.html','game/server/host.cjs','hub-runtime','adapter.cjs','game/sim.mjs'],
     ['stonefall','game/index.html','manager/adapter.mjs','hub-runtime','vendor/ws/index.js','game/match.js'],
     ['historyrush','game/historyrush.html','game/history-rush/host/adapter.mjs','hub-runtime','adapter.mjs','game/history-rush/engine.mjs'],
+    ['pixelshooter','game/index.html','server/server.mjs','hub-runtime','adapter.mjs','server/arena.mjs','server/vendor/ws/wrapper.mjs',
+      'game/index.js','game/index.wasm','game/index.pck','game/play.js','game/managed-servers.js'],
   ];
   const children = new Map(), packs = new Map(), ports = new Set();
   const manager = createServerManager({
@@ -34,6 +36,7 @@ test('managed games use their own pack, port, settings and join endpoint', async
       if (env.CATNMICE_GAME_ID === 'orbitbloom') assert.equal(env.CATNMICE_PORT, '8797');
       if (env.CATNMICE_GAME_ID === 'historyrush') assert.equal(env.CATNMICE_PORT, '8798');
       if (env.CATNMICE_GAME_ID === 'stonefall') assert.equal(env.CATNMICE_PORT, '8799');
+      if (env.CATNMICE_GAME_ID === 'pixelshooter') assert.equal(env.CATNMICE_PORT, '8800');
       ports.add(env.CATNMICE_PORT);
       const child = new EventEmitter();
       child.connected = true;
@@ -42,11 +45,11 @@ test('managed games use their own pack, port, settings and join endpoint', async
       return child;
     },
   });
-  for (const [id,entry,server,folder,adapter,gameFile] of fixtures) {
+  for (const [id,entry,server,folder,adapter,...gameFiles] of fixtures) {
     const packRoot = path.join(root, id);
     const spec = { type: id === 'lastsignal' ? 'native-windows' : 'static', hosting: true,
       manager: 'manager/supervisor.cjs', entry, server, runtime: folder+'/node.exe', tunnel: folder+'/cloudflared.exe' };
-    for (const rel of [entry, server, spec.runtime, spec.tunnel, spec.manager, gameFile, 'manager/'+adapter,
+    for (const rel of [entry, server, spec.runtime, spec.tunnel, spec.manager, ...gameFiles, 'manager/'+adapter,
       'manager/gateway.cjs','manager/community-tunnel.cjs','manager/community-directory.cjs']) {
       const file = path.join(packRoot, rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -63,7 +66,7 @@ test('managed games use their own pack, port, settings and join endpoint', async
     assert.equal(manager.status(game).code, visibility === 'code' ? '0007' : undefined);
     assert.equal(new URL(manager.localLink(id)).pathname, '/__catnmice/join');
     assert.equal(manager.diagnostics(game).diagnosticsState, 'starting');
-    const maxPlayers = id === 'mobamania' ? 6 : 4;
+    const maxPlayers = id === 'pixelshooter' ? 8 : id === 'mobamania' ? 6 : 4;
     children.get(id).emit('message', { type:'game-host-diagnostics', diagnostics: {
       playerCount: 3, maxPlayers, tunnelRttMs: 121.4, directoryStatus: 'listed', joinable: true,
       players:[{name:'Host',host:true,connected:true,ready:true,token:'private',id:'private-id'},

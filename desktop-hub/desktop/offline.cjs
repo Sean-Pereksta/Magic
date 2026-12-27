@@ -59,6 +59,11 @@ async function startOffline(game,root,port=portFor(game.id),{sync=false}={}) {
 // Preserve the loopback origin and installed entry; copy only the trusted mode
 // query, so an online lobby ID can never leak into an offline session.
 function offlineLaunchUrl(game, serverUrl, action='single') {
+  if (game.id==='pixelshooter') {
+    const target = new URL(serverUrl);
+    target.search = '?local=1';
+    return target.href;
+  }
   if (!game.hotseatRoute) return serverUrl;
   if (!['single','hotseat'].includes(action) || !game.actions?.some(item=>item.type===action)) {
     throw Error('Choose Solo or Hot Seat for local play.');

@@ -5,14 +5,14 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { inDir, writeJson } = require('./storage.cjs');
 
-function managedEdition(port, type, entry, server, runtimeDir, adapter, nativeServer) {
+function managedEdition(port, type, entry, server, runtimeDir, ...resources) {
   return {
     type, port, statusType: 'game-host-status', diagnosticsType: 'game-host-diagnostics', joinPath: '/__catnmice/join',
     files: {
       entry, server, manager: 'manager/supervisor.cjs',
       runtime: runtimeDir + '/node.exe', tunnel: runtimeDir + '/cloudflared.exe',
     },
-    required: [adapter, nativeServer, 'manager/gateway.cjs', 'manager/community-directory.cjs', 'manager/community-tunnel.cjs'],
+    required: [...resources, 'manager/gateway.cjs', 'manager/community-directory.cjs', 'manager/community-tunnel.cjs'],
   };
 }
 
@@ -44,6 +44,9 @@ const editions = {
     'hub-runtime', 'manager/vendor/ws/index.js', 'game/match.js'),
   historyrush: managedEdition(8798, 'static', 'game/historyrush.html', 'game/history-rush/host/adapter.mjs',
     'hub-runtime', 'manager/adapter.mjs', 'game/history-rush/engine.mjs'),
+  pixelshooter: managedEdition(8800, 'static', 'game/index.html', 'server/server.mjs',
+    'hub-runtime', 'manager/adapter.mjs', 'server/arena.mjs', 'server/vendor/ws/wrapper.mjs',
+    'game/index.wasm', 'game/index.pck', 'game/index.js', 'game/play.js', 'game/managed-servers.js'),
 };
 const supportsServerManager = id => Object.hasOwn(editions, id);
 
