@@ -96,13 +96,13 @@ test('Triple Frontier offers its credited solo campaign and guest ranked duels',
   assert.equal(game.maxPlayers, 2);
 });
 
-test('Arcane Open launches Jay Johnson’s game for solo and local play as a guest', async () => {
+test('Arcane Open launches Jay Johnson’s game for solo play as a guest', async () => {
   const game = (await catalog()).find(game => game.key === 'arcaneopen');
   assert.equal(game.category, 'Sports');
   assert.match(game.desc, /Jay Johnson/);
   assert.equal(game.route, '/game/arcane-open/index.html');
   assert.notEqual(game.requiresUser, true);
-  assert.deepEqual(library.getActions(game), [{type:'single', label:'Solo / Local 2P'}]);
+  assert.deepEqual(library.getActions(game), [{type:'single', label:'Play Solo'}]);
   const origin = execFileSync('git', ['config','--blob','HEAD:.gitmodules','--get','submodule.game/arcane-open.url'], {cwd:root,encoding:'utf8'});
   assert.equal(origin.trim(), 'https://github.com/jayjohnson1372-dot/Arcane-Open.git');
   // Sparse lobby CI skips game assets. Check the entry point and its relative art in a full checkout.
