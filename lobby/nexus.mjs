@@ -56,13 +56,14 @@ function setupNav(api){
     const button=action(icon(symbol,18)+title,()=>document.querySelector('[data-view="'+key+'"]').click());
     button.dataset.lobbyTab=key;strip.append(button);
   }
-  strip.insertAdjacentHTML('beforeend','<a href="/hub/download.html" target="_top">'+icon('MonitorDown',19)+'<span>Host on Windows</span></a>');
+  const download=document.querySelector('.desktop-hub-download');
   $('mainContent').prepend(strip);
   const mine=action(icon('Heart',18)+' My games',()=>api.showView('mygames'),'nx-outline');
   $('view-singleplayer').querySelector('.section-head')?.append(mine);
   return view=>{
     hideSearch();close();
     strip.hidden=!['livelobbies','multiplayer'].includes(view);
+    if(download)download.hidden=view!=='discover'&&strip.hidden;
     strip.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',view===b.dataset.lobbyTab));
     for(const btn of document.querySelectorAll('.main-nav button,.mobile-nav button')){
       const on=btn.dataset.view===({multiplayer:'livelobbies',mygames:'singleplayer'}[view]||view);
@@ -124,8 +125,6 @@ function setupHome(api){
     tile.append(btn,heart(g));tiles.append(tile);
   }
   hero.after(offer,featured);
-  const download=document.querySelector('.desktop-hub-download');
-  if(download)$('cnmRecent').after(download);
   $('cnmFlagshipTitle').textContent='Flagship games';
   const intro=$('accountModal').querySelector('.player-intro');
   intro.innerHTML='<div><strong>Choose your player name.</strong><p>After you verify your email, pick a permanent name for rankings and the forum. Your display name and portrait can change anytime.</p></div>';
