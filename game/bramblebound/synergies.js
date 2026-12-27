@@ -49,7 +49,7 @@
       timers.bramble_circuit=1.5;
       for(const foe of r.enemies)if(foe!==e&&foe.hp>0)foe.poison=Math.max(foe.poison,Math.min(foe.maxHp*.08,e.poison*(circuit>=3?.65:.4)));
       for(const it of r.active)if(C().items[it.id].element==='leaf')it.cd=Math.max(0,it.cd-(circuit>=3?.55:.3));
-      emit(ev,'bramble_circuit','storm','leaf','Poison circuit',e,{strength:circuit>=3?2:1});
+      emit(ev,'bramble_circuit','storm','leaf','Poison circuit',e,{spreadUids:r.enemies.filter(foe=>foe!==e&&foe.hp>0).map(foe=>foe.uid),strength:circuit>=3?2:1});
     }
     const soul=get('soulstone');if(!soul)return;
     if(d.element==='stone'&&timers.soulstone_stone===0){

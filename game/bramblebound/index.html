@@ -17,23 +17,24 @@
   <link rel="stylesheet" href="legacy.css?v=3">
   <link rel="stylesheet" href="camp.css?v=1">
   <link rel="stylesheet" href="title.css?v=2">
+  <link rel="stylesheet" href="loadout.css?v=1">
   <script defer src="catalog.js?v=5"></script>
   <script defer src="titans.js?v=1"></script>
   <script defer src="icons.js?v=4"></script>
-  <script defer src="epic-art.js?v=1"></script>
-  <script defer src="world.js?v=6"></script>
+  <script defer src="epic-art.js?v=2"></script>
+  <script defer src="world.js?v=7"></script>
   <script defer src="progression.js?v=5"></script>
   <script defer src="legacy.js?v=2"></script>
   <script defer src="living-combat.js?v=1"></script>
   <script defer src="ancient-artifacts.js?v=1"></script>
-  <script defer src="synergies.js?v=1"></script>
+  <script defer src="synergies.js?v=2"></script>
   <script defer src="provisions.js?v=1"></script>
   <script defer src="engine.js?v=6"></script>
   <script defer src="sound.js?v=2"></script>
   <script defer src="journal.js?v=5"></script>
   <script defer src="cloud-save.js?v=1"></script>
   <script defer src="camp.js?v=1"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=10"></script>
 </head>
 <body class="on-expedition title-open">
   <section id="title-screen" class="title-screen" aria-labelledby="title-heading">
@@ -84,8 +85,8 @@
             <div id="gear-comparison" hidden role="region" aria-label="Selected backpack relic compared with equipped relics"></div>
             <section class="gear-panel"><div class="section-heading"><h3><i data-glyph="swords"></i> Equipped</h3><span class="count" id="gear-count"></span></div><div id="equipped" class="equipped"></div></section>
             <button id="synergies-btn" class="set-summary" data-dialog="synergies"><i data-glyph="spark"></i><span>Element sets</span><b id="synergies-count">Explore combinations</b><span aria-hidden="true">›</span></button>
-            <section class="pack-panel"><div class="section-heading"><h3><i data-glyph="pack"></i> Pack slots</h3><span class="count" id="pack-count"></span></div>
-              <div class="pack-tools"><input type="search" id="pack-search" placeholder="Find gear…" aria-label="Search backpack by item, element or effect"><select id="pack-tier" aria-label="Filter backpack by rarity"><option value="all">All tiers</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="epic">Epic</option><option value="mythic">Mythic</option><option value="ancient">Ancient</option></select></div>
+            <section class="pack-panel"><div class="section-heading"><h3><i data-glyph="pack"></i> Pack slots</h3><button id="clear-filters" hidden>Clear filters</button><span class="count" id="pack-count"></span></div>
+              <div class="pack-tools"><input type="search" id="pack-search" placeholder="Find gear…" aria-label="Search backpack by item, element or effect"><select id="pack-tier" aria-label="Filter backpack by rarity"><option value="all">All tiers</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="epic">Epic</option><option value="mythic">Mythic</option><option value="ancient">Ancient</option></select><select id="pack-element" aria-label="Filter by element"></select><select id="pack-effect" aria-label="Filter by effect"></select></div>
               <div class="pack-filterbar"><button id="pack-combinable" aria-pressed="false" title="Show relics with a valid fusion or matching-level copy anywhere in your kit"><i data-glyph="merge"></i>Combinable</button><select id="pack-sort" aria-label="Sort backpack" title="Strongest first ranks sustained damage or utility, including level and build bonuses"><option value="slots">Slot order</option><option value="strongest">Strongest first</option></select><div class="page-controls"><button data-pack-step="-1" aria-label="Previous backpack page" title="Previous page">‹</button><select id="pack-page" aria-label="Choose backpack page"></select><button data-pack-step="1" aria-label="Next backpack page" title="Next page">›</button></div></div>
               <div id="pack" class="pack-grid" aria-label="Backpack relics. Select a relic, then drag it; hold a glowing match to combine. Swipe unselected or empty slots to turn pages."></div><span id="pack-page-status" class="sr-only" role="status"></span></section>
             <div class="workbench"><div id="drag-note" class="drag-note" role="status">Select, then drag · Hold a glowing match to combine · Swipe pages.</div><div class="workbench-actions"><button id="recipe-btn" class="text-link"><i data-glyph="book"></i> Recipes</button><button id="discard-zone" class="discard-zone" data-dialog="discard-picker"><i data-glyph="trash"></i> Discard</button></div></div>

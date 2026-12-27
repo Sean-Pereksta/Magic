@@ -11,10 +11,148 @@
   function ring(g,c,x,y,rx,ry,clock=0){let px=x+rx*C(clock),py=y+ry*S(clock);for(let i=1;i<=48;i++){const q=clock+i*TAU/48,xx=x+rx*C(q),yy=y+ry*S(q);line(g,c,px,py,xx,yy);px=xx;py=yy;}}
   const diamond=(g,c,x,y,r)=>poly(g,c,[x,y-r,x+r*.65,y,x,y+r,x-r*.65,y]);
   function crown(g,x,y,c){poly(g,ink,[x-13,y+5,x-15,y-7,x-6,y-3,x,y-12,x+6,y-3,x+15,y-7,x+13,y+5]);poly(g,c,[x-11,y+3,x-12,y-4,x-5,y,x,y-8,x+5,y,x+12,y-4,x+10,y+3]);diamond(g,white,x,y-2,3);}
+  const haloes=new Map();
+  function halo(el,rage){
+    const key=el+'/'+rage;
+    if(haloes.has(key))return haloes.get(key);
+    const tile=document.createElement('canvas');tile.width=tile.height=128;
+    const b=tile.getContext('2d'),c=colors[el];
+    b.globalAlpha=.11;
+    for(const r of [57,48,39])oval(b,c,64,64,r,r);
+    b.globalAlpha=.7;
+    if(rage)for(let j=0;j<12;j++){
+      const a=j*TAU/12,r=j%2?52:61;
+      line(b,c,64+C(a)*42,64+S(a)*42,64+C(a)*r,64+S(a)*r);
+      diamond(b,white,64+C(a)*r,64+S(a)*r,2);
+    }
+    haloes.set(key,tile);
+    return tile;
+  }
+  function stage(g,z,entry,reduced){
+    const el=globalThis.Titans.byId(z.e.titanId).element,c=colors[el];
+    const k=z.size,w=g.canvas.width,h=g.canvas.height,x=R(.67*w),y=z.y;
+    const u=reduced?1:Math.min(1,Math.max(0,entry)),rise=Math.sin(u*Math.PI);
+    const rage=z.e.titan?.phase===2;
+    g.save();
+    g.globalAlpha=(rage?.42:.26)+rise*.18;
+    rect(g,'#111329',0,0,w,h);
+    g.globalAlpha=1;
+    g.drawImage(halo(el,rage),z.x-R(64*k),z.center-R(64*k),R(128*k),R(128*k));
+    if(!rise||u===1){g.restore();return;}
+    g.globalAlpha=rise;
+    if(el==='leaf'){
+      for(let j=0;j<6;j++){
+        const xx=x-24-j*17,yy=y-4+S(j*3)*5;
+        line(g,ink,xx,yy,xx-19,yy+S(j)*6,6);
+        line(g,'#ffd071',xx,yy-1,xx-18,yy+S(j)*6-1,2);
+        poly(g,'#6b503e',[xx-6,yy,xx+6,yy,xx-9,yy-36*rise]);
+        const px=x-72+j*21,py=12+u*105+j*5;
+        poly(g,c,[px-5,py,px+1,py-5,px+6,py-4,px+2,py+2]);
+      }
+    }else if(el==='fire'){
+      oval(g,'#ff773d',x,56,42*rise,42*rise);oval(g,ink,x-5,50,37*rise,37*rise);
+      for(let i=0;i<7;i++)line(g,white,x-66+i*20,y,x-81+i*20,y-58*rise,2);
+    }else if(el==='frost'){
+      for(let i=-4;i<=4;i++){const xx=x+i*19;poly(g,i%2?white:c,[xx-12,y,xx+4,y-rise*(104-12*Math.abs(i)),xx+12,y]);}
+    }else if(el==='storm'){
+      for(let i=-1;i<=1;i++){const xx=x+i*58;poly(g,white,[xx-9,0,xx+10,0,xx-9,75,xx+12,70,xx-24,y,xx-6,88,xx-24,91]);}
+    }else if(el==='stone'){
+      for(let i=-5;i<=5;i++){
+        const xx=x+i*17,yy=y-rise*(64+S(i*3.5)*42);
+        rect(g,ink,xx-6,yy,13,y-yy);rect(g,c,xx-6,yy,13,4);
+      }
+    }else for(let i=0;i<4;i++)ring(g,i%2?white:c,x,z.center,(38+i*15)*rise,72*rise);
+    g.restore();
+  }
+
+  // Draw the live warning last, including when a large spell covers the lane.
+  function telegraph(g,z,hx,ground){
+    const warning=z.e.titan?.warning;
+    if(!warning)return;
+    const d=globalThis.Titans.byId(z.e.titanId),pattern=d.moves[warning.move].pattern;
+    const self=['titan-canopy','titan-mirrors','titan-bastion'].includes(pattern);
+    const x=self?z.x:hx,y=self?z.y:ground,c=colors[d.element];
+    const progress=Math.max(0,Math.min(1,1-warning.left/warning.duration));
+    const r=self?37:21;
+    for(const side of [-1,1]){
+      const xx=x+side*r;
+      poly(g,ink,[xx,y,xx+side*10,y-7,xx+side*10,y+7]);
+      poly(g,c,[xx+side*2,y,xx+side*8,y-4,xx+side*8,y+4]);
+    }
+    rect(g,ink,x-r,y+6,2*r,5);rect(g,c,x-r+1,y+7,(2*r-2)*progress,3);
+    for(let j=-1;j<=1;j++)rect(g,ink,x+j*r/2,y+6,1,5);
+  }
+  // Rasterize each phase at native resolution. Scaling the finished sprite
+  // avoids seams between scan lines at fractional camera zoom.
+  const bosses=new Map();
   function boss(g,z,time,reduced){
-    const e=z.e,t=reduced?0:time,el=globalThis.Titans?.definitions?.find(d=>d.id===e.titanId)?.element||e.element||e.resist,c=colors[el]||e.color;
-    g.save();g.translate(R(z.x),R(z.bodyY));g.scale(z.size,z.size);
-    const bob=reduced?0:R(S(t*2)*1.2);g.translate(0,bob);
+    const e=z.e,el=globalThis.Titans?.byId(e.titanId)?.element||e.element||e.resist;
+    const angry=e.titan?.phase===2,key=el+'/'+angry,c=colors[el]||e.color;
+    let tile=bosses.get(key);
+    if(!tile){
+      tile=document.createElement('canvas');tile.width=112;tile.height=90;
+      const b=tile.getContext('2d');b.translate(56,83);
+      if(angry)for(const s of [-1,1]){
+        for(let j=0;j<4;j++){
+          const x=s*(21+j*6),y=-48+j*10;
+          if(el==='fire')poly(b,j%2?'#ffa932':'#ff683b',[x,y+14,x-s*6,y-10,x,y-23,x+s*6,y-4,x+s*8,y-16,x+s*9,y+6]);
+          if(el==='frost')poly(b,j%2?'#a7f3ff':'#648ed4',[x-s*9,y+14,x+s*12,y-22,x+s*5,y+7]);
+          if(el==='stone'){poly(b,ink,[x,y-14,x+s*9,y-7,x+s*5,y+6,x-s*9,y+8]);line(b,'#ff994c',x,y-9,x+s*3,y,2);}
+          if(el==='leaf'){
+            line(b,ink,s*16,-18,x,y,6);line(b,'#b67a42',s*16,-18,x,y,3);
+            poly(b,'#508359',[x-11,y,x-6,y-11,x+5,y-17,x+12,y-6,x+6,y+2]);
+            line(b,c,x-5,y-5,x+5,y-13,2);
+          }
+          if(el==='storm')poly(b,white,[x,y,x+s*12,y-17,x+s*9,y-4,x+s*14,y-6,x,y+16]);
+          if(el==='spirit'){diamond(b,ink,x,y,9);diamond(b,c,x,y,6);diamond(b,'#631f8e',x,y,4);}
+        }
+      }
+      paintBoss(b,el,c);
+      // Eyes, armor and a readable core on top of the elemental silhouette.
+      if(el==='leaf'){
+        poly(b,ink,[-20,-47,-11,-51,-6,-47,3,-51,5,-45,-8,-40,-17,-41]);
+        for(const x of [-14,-5]){rect(b,'#ffae3f',x,-48,5,3);rect(b,white,x+1,-48,2,2);}
+        for(const s of [-1,1])for(let i=0;i<4;i++){
+          const x=s*(17+i*5),y=-59-i*2;
+          poly(b,i%2?'#50834a':'#70a54e',[x-9,y,x-6,y-6,x,y-8,x+7,y-4,x+9,y+2,x-3,y+4]);
+          rect(b,'#c6ed78',x-3,y-6,5,2);
+        }
+      }
+      if(el==='fire'||el==='storm')for(const s of [-1,1])for(let j=0;j<3;j++){
+        const x=s*(18+j*6),y=-41+j*5;
+        line(b,el==='fire'?'#ffaf58':'#fff9d4',x,y,x+s*6,y-8,2);
+        diamond(b,white,x,y,1);
+      }
+      if(el==='frost'||el==='spirit')for(const s of [-1,1]){
+        line(b,c,s*4,-52,s*14,-68,2);diamond(b,white,s*14,-68,3);
+        line(b,white,s*12,-36,s*21,-29);
+      }
+      if(angry){
+        for(const s of [-1,1]){
+          line(b,ink,0,-28,s*8,-20,4);line(b,ink,s*8,-20,s*13,-24,3);
+          line(b,lightCore(el),0,-28,s*8,-20,2);line(b,white,s*8,-20,s*13,-24);
+        }
+      }
+      diamond(b,ink,0,-28,angry?8:5);diamond(b,lightCore(el),0,-28,angry?6:3);diamond(b,white,0,-28,angry?3:1);
+      bosses.set(key,tile);
+    }
+    const t=reduced?0:time,charge=e.titan?.warning;
+    const k=z.size,x=R(z.x),y=R(z.bodyY+S(t*2)*k);
+    g.save();g.imageSmoothingEnabled=false;
+    g.drawImage(tile,x-R(56*k),y-R(83*k),R(112*k),R(90*k));
+    if(angry||charge){
+      const radius=charge?9+charge.left/charge.duration*12:10;
+      for(let j=0;j<6;j++){
+        const a=t*1.7+j*TAU/6;
+        diamond(g,j%2?white:c,x+C(a)*radius*k,y+(-28+S(a)*radius)*k,1.5*k);
+      }
+    }
+    g.restore();
+  }
+  function lightCore(el){return el==='leaf'||el==='stone'?'#ffad44':colors[el];}
+  function paintBoss(g,el,c){
+    const t=0;
+    g.save();
     if(el==='leaf'){
       for(const side of [-1,1]){
         line(g,ink,side*9,-40,side*24,-61,6);line(g,'#705447',side*9,-40,side*24,-61,3);
@@ -50,7 +188,6 @@
       poly(g,ink,[-13,-49,0,-59,13,-49,12,-32,7,-25,15,-10,5,-13,0,1,-6,-12,-17,-7,-9,-25,-13,-34]);poly(g,'#8b6cad',[-10,-48,0,-55,10,-48,9,-33,4,-25,10,-14,3,-17,0,-5,-4,-17,-12,-12,-6,-25,-10,-34]);oval(g,'#302d4c',0,-42,8,10);rect(g,c,-6,-44,4,2);rect(g,c,3,-44,4,2);diamond(g,white,0,-28,4);crown(g,0,-59,c);
       for(let j=0;j<4;j++){const q=t*.7+j*TAU/4;diamond(g,j%2?white:c,C(q)*31,-34+S(q)*27,3);}
     }
-    if(e.titan?.phase===2){for(let j=0;j<6;j++){const q=t*.8+j*TAU/6;diamond(g,j%2?white:c,C(q)*39,-35+S(q)*30,2);}}
     g.restore();
   }
   function bossAura(g,z,time,reduced){
@@ -106,7 +243,7 @@
     }
   }
   function cast(g,ev,hx,ground,z,reduced){
-    const age=ev.age||0,ancient=ev.kind==='ancient',c=colors[ev.element]||cyan,u=Math.min(1,age/.8),fade=Math.max(0,1-age/1.1),x=ev.hero?hx:ancient?z.x:hx,y=ev.hero?ground-29:ancient?z.center:ground-24;
+    const age=ev.age||0,ancient=ev.kind==='ancient',c=colors[ev.element]||cyan,u=reduced?.52:Math.min(1,age/.8),fade=Math.max(0,1-age/1.1),x=ev.hero?hx:ancient?z.x:hx,y=ev.hero?ground-29:ancient?z.center:ground-24;
     g.save();g.globalAlpha=fade*(reduced?.6:.9);
     if(ev.kind==='boss'&&['titan-warning','titan-arrival'].includes(ev.pattern)){ring(g,c,z.x,z.center,25+u*24,29+u*22);g.restore();return;}
     if(ev.kind==='boss'&&ev.pattern==='titan-enrage'){for(let j=0;j<8;j++){const q=j*TAU/8;line(g,c,z.x+C(q)*15,z.center+S(q)*15,z.x+C(q)*(20+u*38),z.center+S(q)*(20+u*38),2);}g.restore();return;}
@@ -158,5 +295,5 @@
     }else ring(g,white,z.x,z.center,15+u*40,15+u*40);
     g.restore();
   }
-  globalThis.EpicArt={boss,bossAura,ancientAura,cast};
+  globalThis.EpicArt={stage,telegraph,boss,bossAura,ancientAura,cast};
 })();

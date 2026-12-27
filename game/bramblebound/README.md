@@ -6,6 +6,12 @@ Guide Pip through 35 regions and repeating circuits, build a loadout from 441 el
 
 Profiles autosave under `bramblebound.profile.v1`. Existing standalone saves remain compatible; the profile menu exports/imports JSON, including prepared starting kits. Saves are device/browser local. Corrupt saves enter recovery without overwriting the original. No account is required.
 
+## Comparing and equipping relics
+
+Choose one backpack relic and one equipped slot in either order. Check the current and proposed effects, activation stats and set tiers before confirming. An empty slot accepts the selected pack relic. If the two items also form a recipe, choose Fuse or Upgrade to see the ingredients and result before spending them. Select Matches to isolate partners across the entire kit. Show all restores the previous page and filters. Existing quick holds and drag gestures still combine compatible relics directly.
+
+Element and effect filters stack with search, tier, Combinable and Strongest first. The new browser checks in `tests/loadout-browser.cjs` cover full packs and empty slots at desktop and phone sizes. The artwork uses cached regional landmarks and Titan sprites. Set effects follow combat events, and turning off ambient motion keeps the feedback stationary.
+
 ## Firebase cloud journeys
 
 Use **Firebase cloud saves** on the title screen, or the cloud section of **Profile & settings**. Assign a save name and password for a new journey; on another device choose **Reopen journey**, enter the same name/password, review it, and confirm the restore. Complete expeditions, Legacy progress, discoveries, prepared starting kits, and settings are included. A restore keeps the replaced local data at `bramblebound.cloud.backup.v1`. Only the cloud save name is remembered at `bramblebound.cloud.name.v1`; the password stays in memory for this session. Once connected, changed progress syncs about every 30 seconds while the game is visible and no dialog is open. Use **Save to Firebase** for an immediate confirmed checkpoint before switching devices. Local autosaves continue independently and work offline.

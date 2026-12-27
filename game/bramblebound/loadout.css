@@ -1,0 +1,75 @@
+/* The equipment strip stays reachable while the backpack scrolls. */
+.kit-col{background:#12251f}
+.kit-head,.scene-head{background:linear-gradient(110deg,#254333,#162e26 75%);border-color:#526249}
+.kit-content{scroll-padding-top:116px;overflow-anchor:none;gap:10px;padding:12px 15px}
+.gear-panel{position:sticky;top:-12px;z-index:4;flex:1 0 114px;background:#12251f;box-shadow:0 -6px 0 6px #12251f,0 6px 0 #12251f}
+.pack-panel{flex:3 0 347px}
+.kit-content .gear-slot[data-uid]:not(.is-selected,.fusion-partner){
+  background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--el) 17%,transparent),transparent 67%),
+    linear-gradient(160deg,color-mix(in srgb,var(--tier-light,#b1c29d) 10%,#13261f),#0f201d);
+}
+.kit-content .gear-slot[data-uid]{border-radius:9px}
+.gear-slot .affinity{position:absolute;left:6px;top:32%;color:var(--el);opacity:.9}
+.affinity svg{width:14px;height:14px}
+.gear-slot.empty{background:linear-gradient(140deg,#122720,#101f1a);border-color:#344d40}
+.gear-slot.empty.ready{border-color:#83ddbf;color:#9de6c2;font:bold 12px system-ui;background:#1b3830}
+.gear-slot.returned{outline:2px solid #ffdb83;outline-offset:-2px}
+.gear-slot[data-uid]:focus-visible,.kit-col button:focus-visible{outline:2px solid #fff2bf;outline-offset:-2px}
+#synergies-btn{min-height:33px;font-size:12px}
+#synergies-count{font-weight:600;font-size:11px}
+#clear-filters{margin:0 8px 0 auto;color:var(--gold);font-size:12px;text-decoration:underline}
+.pack-tools select,.pack-tools input,#pack-tier{min-width:0;max-width:23%;height:32px;border-radius:6px;border:1px solid #435e4e;background:#1c3329;color:#f5eacf;font:12px system-ui;padding:2px 5px}
+.pack-tools input{max-width:none;flex:1}
+#pack-tier{max-width:18%}
+.pack-tools select:has(option:checked:not([value=all])){border-color:var(--gold);color:var(--gold)}
+.exchange-dialog{width:min(470px,95vw);padding:0 20px 12px;background:linear-gradient(#233c32,#11261f 70%);border:1px solid #81976e}
+.exchange-dialog::backdrop{background:#03151091;backdrop-filter:blur(2px)}
+.exchange-dialog .dialog-title{margin:0 0 16px;font:normal 30px Georgia,serif}
+.exchange-dialog #close-btn{width:44px;height:44px}
+.exchange-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;position:relative}
+.exchange-pair::after{content:"→";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:29px;height:29px;display:grid;place-items:center;color:#172a21;background:#f3d794}
+.exchange-pair>div{display:flex;align-items:center;text-align:center;flex-direction:column;justify-content:center;gap:6px;border:1px solid color-mix(in srgb,var(--el,#b9c789) 42%,#122620);border-radius:12px;padding:13px 8px;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--el,#a7c78d) 28%,#162923),#10221d 72%)}
+.exchange-pair small{font:700 10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px;color:#c9d4bf}
+.exchange-pair b{font:600 16px Georgia,serif;overflow-wrap:anywhere}
+.exchange-pair span{font:12px system-ui;color:var(--el)}
+.exchange-pair svg{width:58px;height:58px;filter:drop-shadow(0 3px 6px #08150e)}
+.exchange-sets,.exchange-stats,.exchange-info{font:13px/1.4 system-ui;color:#c7d6ca;margin:12px 0}
+.outcome,.change,.change>span:first-child{display:flex;gap:8px;align-items:center}
+.outcome{padding:7px 9px;background:#284235;border-radius:5px;color:#fff2cd;margin-top:4px}
+.outcome b{margin-left:auto}
+.change{display:grid;grid-template-columns:1.25fr .8fr 1.2fr;padding:7px 4px;border-bottom:1px solid #355143;font-variant-numeric:tabular-nums;text-align:right}
+.column-labels{color:#d6c691;font-size:11px}
+.change svg{color:#eac983;width:15px;height:15px}
+.exchange-dialog .better{color:#94efbe}.exchange-dialog .worse{color:#ffad96}
+.exchange-info summary{color:#efd89c;cursor:pointer;padding:10px 0}
+.exchange-actions{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:-12px;background:#11261f;padding:10px 0 12px}
+.exchange-actions button{min-height:44px;flex:auto;justify-content:center}
+@media(orientation:landscape) and (min-width:1020px){
+  .exchange-dialog{margin:auto max(3vw,calc((100vw - 1480px)/2)) auto auto}
+}
+@media(orientation:portrait),(max-height:680px),(max-width:880px){
+  .kit-content{gap:6px;padding:6px 8px;scroll-padding-top:86px}
+  .gear-panel{flex:1 0 82px;top:-6px}
+  .pack-panel{flex:2 0 222px}
+  .gear-slot .affinity{left:3px;top:30%}.affinity svg{width:11px;height:11px}
+  #synergies-btn,#synergies-count,#clear-filters{font-size:10px}
+  .pack-tools select,.pack-tools input,#pack-tier{height:29px;padding:1px 2px;font:10px system-ui}
+  .kit-head.has-selection{min-height:51px}
+  .kit-head .selected-actions button{min-height:44px;min-width:44px;font-size:10px;padding:3px}
+  .selected-name span{letter-spacing:0}
+  .exchange-dialog .dialog-title{font-size:24px;margin-bottom:10px}
+  .exchange-dialog{padding-inline:14px}
+}
+@media(orientation:portrait){
+  .exchange-dialog{width:100%;max-width:100%;max-height:90dvh;margin:auto auto 0;border-radius:20px 20px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .exchange-pair b{font-size:14px}
+  .exchange-actions{bottom:calc(-12px - env(safe-area-inset-bottom));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+@media(pointer:coarse){
+  .pack-tools select,.pack-tools input,#pack-tier,.pack-filterbar>button,.pack-filterbar>select,.pack-filterbar .page-controls :is(button,select),#synergies-btn{height:44px}
+  .pack-panel{flex-basis:258px}
+}
+@media(max-height:430px) and (orientation:landscape){
+  .gear-panel{position:static}
+  .kit-content{scroll-padding-top:0}
+}
