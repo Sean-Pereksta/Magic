@@ -41,20 +41,21 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(()=>window.RunnerGraphics?.ready && document.getElementById('runnerLoadOverlay').hidden,{timeout:90000});
       await page.evaluate(() => {startGame(2); gameStarted = false;});
       assert.equal(await page.evaluate(() => players.length), 2);
-      for (const realm of process.env.RUNNER_TEST_REALMS ? process.env.RUNNER_TEST_REALMS.split(',') : process.env.RUNNER_TEST_ROOT ? ['forest', 'dream'] : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork']) {
+      for (const realm of process.env.RUNNER_TEST_REALMS ? process.env.RUNNER_TEST_REALMS.split(',') : process.env.RUNNER_TEST_ROOT ? ['forest', 'dream'] : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork','aurora','reef','solar','sakura']) {
         const metrics = await page.evaluate(realm => {
           for (const objects of [enemies, dogs, spiritDogs, policeOfficers, desertStalkers]) for (const actor of objects) disposeRunnerObject(actor.rig);
           for (const c of worldChunks) disposeRunnerObject(c);
           worldChunks = []; walls = []; pickups = []; grassPatches = []; enemies = []; dogs = []; spiritDogs = []; policeOfficers = []; desertStalkers = []; dreamHazards = []; fallingStars = [];
           if (typeof resetRunnerEvolution === 'function') resetRunnerEvolution(271);
           setReplaySeed(271);
-          const route = typeof runnerRealmForIndex === 'function' ? Array.from({length:16}, (_, i) => runnerRealmForIndex(i)) : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream'];
+          const route = typeof runnerRealmForIndex === 'function' ? Array.from({length:20}, (_, i) => runnerRealmForIndex(i)) : ['forest', 'city', 'rooftops', 'construction', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'dream'];
           const start = route.indexOf(realm) * CHUNK_LENGTH * 6;
-          distance = start; player.rig.position.set(0, 0, start); players[1].rig.position.set(2.6, 0, start);
+          distance = start+26; player.rig.position.set(0, 0, distance); players[1].rig.position.set(2.6, 0, distance);
           for (let i = 0; i < 9; i++) generateChunk(start + i * CHUNK_LENGTH);
           if (realm === 'dream') {const dog = createSpiritDog(-3, start + 12); dog.heading = Math.PI; dog.rig.rotation.y = Math.PI; spiritDogs.push(dog);}
           if (typeof updateRunnerWorld === 'function') updateRunnerWorld(.016);
           for (const actor of enemies) animateRunner(actor, .016, false, true);
+          if (!runnerFinishes.size) throw Error("Missing surface textures");
           snapCameraToPlayers(); updateEnvironmentSky(2); updateHUD();
           renderer.render(scene, camera);
           const timings = [];
@@ -98,8 +99,23 @@ const server = http.createServer((req, res) => {
           await page.evaluate(() => {renderer.render = window.runnerCaptureRender; disposeRunnerObject(window.runnerCaptureStage); for (const id of ['hud','twoPlayerScoreboard','roundToast','mobileControls']) document.getElementById(id).style.visibility = '';});
         }
       }
-      // Exercise real key events, live animation, resize, and five abilities.
-      for (const key of ['chris', 'dawit', 'jay', 'anthony', 'kevon']) {
+      for (const key of ['tyler','justin','severing']) {
+        const result=await page.evaluate(key=>{
+          selectedCharacterKey=key;startGame(1);gameStarted=false;
+          player.rig.position.z=24; distance=24;
+          if(key==='tyler') enemies.push(createEnemy(0,27));
+          const ok=useRunnerAbility(player,player,new THREE.Vector3(0,0,1));
+          if(key==='justin') for(let f=0;f<40;f++) updatePlayerActor(player,1/60,{});
+          updateTempEffects(.32); updateRunnerWorld(.016);updateEnvironmentSky(2);
+          snapCameraToPlayers();updateHUD();renderer.render(scene,camera);
+          return {ok,cooldown:player.abilityCooldown,ride:!!player.parts.scooter?.visible};
+        },key);
+        assert.ok(result.ok && result.cooldown>0);
+        if(key==='justin') assert.ok(result.ride);
+        if(output) await page.screenshot({path:path.join(output,(mobile?'mobile-':'desktop-')+key+'.png')});
+      }
+      // Exercise real key events, live animation, resize, and eight abilities.
+      for (const key of ['chris', 'dawit', 'jay', 'anthony', 'kevon','tyler','justin','severing']) {
         await page.evaluate(key => {selectedCharacterKey = key; startGame(1);}, key);
         await page.keyboard.down('w'); await page.keyboard.down('Shift');
         await page.waitForTimeout(120); await page.keyboard.press('Space');

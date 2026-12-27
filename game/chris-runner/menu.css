@@ -310,3 +310,27 @@
 @media (prefers-reduced-motion: reduce) {
   #menuOverlay *, #runnerLoadOverlay * { animation: none !important; transition: none !important; }
 }
+
+/* Prism season */
+#menuOverlay .characterCard[data-character="tyler"] { --runner-accent: #ff9ad6; }
+#menuOverlay .characterCard[data-character="justin"] { --runner-accent: #ffc276; }
+#menuOverlay .characterCard[data-character="severing"] { --runner-accent: #52fca7; }
+#menuOverlay .characterCard {
+  background: linear-gradient(152deg, color-mix(in srgb,var(--runner-accent) 10%,#091225),#0b1426 74%);
+  border-top: 2px solid color-mix(in srgb,var(--runner-accent) 60%,#101928);
+}
+#menuOverlay .characterCard.selected { background: linear-gradient(140deg,color-mix(in srgb,var(--runner-accent) 24%,#101928),#112338); }
+#menuCard { overflow-y: auto; }
+#characterPreviewCanvas {
+  background: radial-gradient(ellipse at 50% 90%,#50ffef55 0%,transparent 33%),repeating-radial-gradient(circle at 50% 46%,transparent 0 42px,#7ce4ff16 43px 44px),linear-gradient(160deg,#152e4d,#261643);
+}
+@media(min-width:1100px) {
+  #characterGrid {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #menuOverlay .characterCard {padding:12px 10px}
+  #menuOverlay .runnerCardRole {letter-spacing:.3px}
+}
+
+@media(max-width:760px) {
+  #roundToast {top:124px;width:max-content;max-width:85vw;padding:6px 12px;font-size:12px;text-align:center}
+  #hud.twoPlayerHud ~ #roundToast {top:240px}
+}

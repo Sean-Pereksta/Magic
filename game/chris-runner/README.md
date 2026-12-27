@@ -1,4 +1,4 @@
-# Chris Runner — cartoon graphics and chases
+# Chris Runner — Prism expansion
 
 The existing `game/chrisrunner.html` entry point remains buildless. Deploy its `chris-runner/` scripts, stylesheet, and `asset-manifest.json` together. Three.js remains pinned to 0.160.0.
 
@@ -12,11 +12,11 @@ The public R2 bucket must allow cross-origin GET/HEAD requests from the game dom
 
 ## Menu and model integration
 
-The responsive menu shows five runner roles, abilities, strengths, and weaknesses; a live GLB preview; clear solo/local-versus choices; saved replay loading; and expandable controls. Cards support keyboard navigation and visible focus. Reduced-motion settings pause preview movement. Touch controls stay hidden until play begins.
+The responsive menu shows eight runner roles, abilities, strengths, and weaknesses; a live GLB preview; clear solo/local-versus choices; saved replay loading; and expandable controls. Cards support keyboard navigation and visible focus. Reduced-motion settings pause preview movement. Touch controls stay hidden until play begins.
 
 `art-actors.js` maps authored joint names to the existing movement animation, keeps character proportions and second-player coloring, and preserves police lasers, stalker warnings, torch attacks, and spirit-dog outlines. The GLBs also contain Idle/Run/Sprint/Jump clips; gameplay drives the named pivots rather than mixing both systems. `art-world.js` instances repeated terrain/scenery while preserving obstacle collision envelopes, route logic, and moving hazard warnings.
 
-The cache owns shared geometry/materials. Cleanup skips resources marked `runnerAssetShared`; actor recolors use private materials. Preview switching, pickups, restarts, and chunk cleanup release only instance-owned resources. The generation build is `chris-runner-cartoon-v1`; older builds' replays are rejected because cosmetic generation consumes a different random sequence.
+The cache owns shared geometry/materials. Cleanup skips resources marked `runnerAssetShared`; actor recolors use private materials. Preview switching, pickups, restarts, and chunk cleanup release only instance-owned resources. The generation build is `chris-runner-prism-v2`; older builds' replays are rejected because cosmetic generation consumes a different random sequence.
 
 ## Controls and characters
 
@@ -28,6 +28,9 @@ Movement and the upright follow camera are retained. Player 1 uses Space for the
 | Dawit | Dash: fast, collision-checked movement | 30 | Fastest runner; higher sprint drain |
 | Jay | Sidestep: directional dodge with a brief shield | 20 | Excellent lateral movement; slower forward pace |
 | Anthony | Parkour: animated vault over marked obstacles | 50 | Athletic, agile; expensive ability |
+| Tyler | Love, 12s cooldown | 0 | Hug the nearest human within 12 yards. The ally clears a path and falls after five seconds. |
+| Justin | Scooter, 20s cooldown from activation | 0 | Five seconds of protected automatic steering along the open route |
+| Severing | Matrix, 10s cooldown | 0 | Blink toward movement input or the last heading, up to 25 yards |
 | Kevon | Smash: destroy marked terrain and surge through | 25 | Heavy build and afro; slowest runner |
 
 Amber braces mark breakable/vaultable obstacles. Solid capped obstacles remain impassable. Invalid targets or blocked landings spend no energy. Low hurdles in optional parkour routes automatically vault for every runner; Anthony traverses faster and can clear taller marked barriers. Specials activate once per press, with per-player cooldowns.
@@ -36,12 +39,22 @@ Amber braces mark breakable/vaultable obstacles. Solid capped obstacles remain i
 
 The active `planRunnerSection` / `addRunnerSection` pipeline carries each exit into the next entry. Corridors can travel through the left, center, or right. The planner reserves the complete swept route, including two runners at ±1.3 units and a 1-unit collision radius, across neighboring obstacle rows and chunk boundaries. It supports parkour, slalom, pursuit encounters, narrowing passages, shortcuts, S-curves, zigzags, alternating gates, splits, rare gauntlets, sprinting stretches, and recovery. Around half of challenge sections block the center. Complexity increases gradually without raising enemy caps. Consecutive challenge kinds differ.
 
+Gold orbs move the runner forward, aiming for 25 yards and choosing nearby clear ground when blocked. Both warps check loaded terrain, closed and moving walls, fire, dream hazards and the other player. They clear nearby AI threats and guard against capture for two seconds. If no landing exists the orb stays available. Distance comes from actual movement.
+
+Roads and obstacles use six cached surface finishes including asphalt, pavers, rock, terrain, timber and metal. The renderer generates them locally, adds UVs to the shared meshes and uses mipmaps to keep the distant surface stable. A gradient sky, layered ridges, contact shadows and luminous route arrows carry across all worlds.
+
+The three new runners customize the existing Dawit rig with private materials, adjusted proportions and accessories. No new downloads are required. Scenery is instanced, distant obstacles switch to simple proxies, and sustained slow frames lower pixel density. Mobile skips dynamic shadows and ambient particles.
+
 Optional edge routes offer gold behind obstacle rows; the wider cyan corridor remains usable by ordinary movement. Amber obstacles retain Smash, Parkour, and automatic low-hurdle traversal. Recovery occurs at least every seventh section, offers energy, and spawns no new enemies. Pursuit waves warn on approach. Existing pursuers can still follow into a recovery section.
 
-All ten original environments remain, with six additional realms:
+All ten original environments remain, with ten additional realms:
 
 | Realm | Scenery and situation |
 | --- | --- |
+| Aurora Pass | Luminous ice curtains and timed gates |
+| Petal Shrine | Flowering cherry trees and swinging barriers |
+| Solar Foundry | Solar rings and flare vents |
+| Sunken Reef | Coral fans and rising tidal gates |
 | Haunted Carnival | Broken booths, carousel platforms, occasional Ferris wheels, warm eerie lights, swinging panels, ambushers |
 | Volcanic Rift | Dark crags, lava fissures, rising embers, amber warning rings before vent eruptions, heavy/ranged threats |
 | Crystal Caverns | Faceted crystals, overhead cavern ribs, narrow routes, warning-before-collapse shards, jumpers |
@@ -49,7 +62,7 @@ All ten original environments remain, with six additional realms:
 | Storm Harbor | Dock containers, cranes, pier debris, slanting rain and wind, shifting cargo, heavy blockers |
 | Clockwork Citadel | Brass towers, rotating gears, timed piston doors, mechanical pursuers |
 
-Realm transitions align to six chunks (252 yards), with open entrance arches and blended sky, fog, and lighting. The five-realm introduction reaches Dream at 1,008 yards. Seeded selection then visits the remaining realms in varied order before using absence-weighted selection with a four-realm repeat exclusion. The schedule is independent of query order and cosmetic animation. Every realm appears in the first sixteen visits.
+Realm transitions align to six chunks (252 yards), with open entrance arches and blended sky, fog, and lighting. The five-realm introduction reaches Dream at 1,008 yards. Seeded selection then visits the remaining realms in varied order before using absence-weighted selection with a four-realm repeat exclusion. The schedule is independent of query order and cosmetic animation. Every realm appears in the first twenty visits.
 
 New moving situations remain inside conservative collision envelopes outside the reserved route. Energy gates and piston doors stay open while either runner occupies their clearance area. Dream eruption placement also excludes the entire swept corridor and skips a hazard when no fair placement exists. The safe route guarantees terrain clearance, not immunity from pursuing enemies or voluntarily entering hazards.
 
@@ -92,7 +105,7 @@ THREE_SOURCE=/tmp/chris-runner-three.js node game/chris-runner/browser-smoke.cjs
 
 Set `PLAYWRIGHT_PATH` if Playwright is outside the project's dependency path, `CHROME_PATH` to use an installed Chromium browser, and `RUNNER_CAPTURE_DIR` to save screenshots and rendering metrics. `RUNNER_TEST_REALMS=dream,carnival` limits a targeted rerun. `RUNNER_TEST_ROOT` can point to an unmodified checkout for the forest/Dream comparison.
 
-Headless Chromium checks desktop and mobile rendering across all sixteen realms, real keyboard input, all five character selections, and both player modes. Startup tests hold one model at 261/262 to prove the gate, verify missing-file retry downloads only that model, and check responsive menu controls and reduced motion. A separate live run reads all 262 models from the public Cloudflare host with browser CORS enforcement. Screenshots were visually inspected. Software-renderer submission timings are not hardware frame-rate benchmarks; physical-phone frame rate remains manual QA.
+Headless Chromium checks desktop and mobile rendering across all twenty realms, real keyboard input, all five character selections, and both player modes. Startup tests hold one model at 261/262 to prove the gate, verify missing-file retry downloads only that model, and check responsive menu controls and reduced motion. A separate live run reads all 262 models from the public Cloudflare host with browser CORS enforcement. Screenshots were visually inspected. Software-renderer submission timings are not hardware frame-rate benchmarks; physical-phone frame rate remains manual QA.
 
 Additional asset and startup tests:
 

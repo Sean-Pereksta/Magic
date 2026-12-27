@@ -8,7 +8,7 @@
 
   const REALMS = new Set(['forest', 'city', 'rooftops', 'construction', 'dream', 'industrial', 'tunnel', 'ruins', 'snow', 'desert', 'carnival', 'volcanic', 'crystal', 'neon', 'harbor', 'clockwork']);
   const TILE = 6;
-  const realmName = value => REALMS.has(value) ? value : 'forest';
+  const realmName = value => REALMS.has(value) ? value : ({sakura:'ruins',solar:'desert',aurora:'snow',reef:'harbor'}[value] || 'forest');
   const graphics = () => global.RunnerGraphics;
   const dimensions = () => ({
     road: typeof ROAD_WIDTH === 'number' ? ROAD_WIDTH : 32,
@@ -39,6 +39,7 @@
       const THREE = global.THREE, matrix = new THREE.Matrix4();
       for (const {path, matrices, castShadow} of this.paths.values()) {
         for (const primitive of graphics().primitives(path)) {
+          if(path.startsWith('tiles/')) textureRunnerSurface(primitive,path);
           primitive.geometry.userData.runnerAssetShared = true;
           for (const material of (Array.isArray(primitive.material) ? primitive.material : [primitive.material])) material.userData.runnerAssetShared = true;
           const mesh = new THREE.InstancedMesh(primitive.geometry, primitive.material, matrices.length);
@@ -243,6 +244,7 @@
     const result = group(biome + (breakable ? ' breakable' : ' solid') + ' obstacle');
     const path = biome==='clockwork' && shape===0 ? 'props/clockwork-piston.glb' : `obstacles/${biome}-${breakable ? 'breakable' : 'solid'}-${shape}.glb`;
     const art = graphics().create(path);
+    art.traverse(mesh=>{if(mesh.isMesh) textureRunnerSurface(mesh,path);});
     art.userData.runnerObstacleVisual = true;
     if(biome==='clockwork' && shape===0){const bounds=graphics().asset(path).bounds;art.scale.y=(breakable?2.1:3.4)/(bounds.max[1]-bounds.min[1]);}
     result.add(art);
@@ -253,3 +255,92 @@
   function decor(chunk,models){const result=group('outer terrain decor'),batch=new Batches(result);for(const model of models){const a=model.userData.runnerAsset;batch.add(a.path,model.position.x,model.position.y,model.position.z,model.scale.toArray(),model.rotation.y,true);}chunk.add(batch.finish());return result;}
   global.RunnerWorldArt = Object.freeze({ground, road, architecture, realmScenery, obstacle, decor});
 })(window);
+
+// Generated once per finish. Shared UVs live alongside the cached GLB primitives.
+// Mipmaps replace tiny geometric scratches that shimmered at running speed.
+const runnerFinishes = new Map();
+function runnerFinish(kind) {
+  if (runnerFinishes.has(kind)) return runnerFinishes.get(kind);
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  let seed=173;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const base=ctx.createImageData(256,256);
+  const wood=kind==='timber', field=kind==='ground', metal=kind==='metal';
+  for(let y=0;y<256;y++) for(let x=0;x<256;x++){
+    const i=(y*256+x)*4, a=x*Math.PI/128,b=y*Math.PI/128;
+    const mottling=11*Math.sin(a*3+Math.cos(b*2))+7*Math.cos(b*5+Math.sin(a*4));
+    const fiber=wood?22*Math.sin(b*29+2*Math.sin(a*2+b*3))+13*Math.cos(b*64+a):0;
+    const value=211+mottling+fiber+(random()-.5)*(metal?23:field?70:54);
+    base.data[i]=base.data[i+1]=base.data[i+2]=value;
+    base.data[i+3]=255;
+  }
+  ctx.putImageData(base,0,0);
+  function strip(x,y,w,h){
+    ctx.fillStyle='rgba(18,17,25,.48)';ctx.fillRect(x,y,w,h);
+    ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillRect(x+(w<h?1.5:0),y+(w<h?0:1.5),w,h);
+  }
+  if(kind==='paving'||metal||wood){
+    const pitch=wood?32:metal?128:64;
+    for(let y=0;y<256;y+=pitch){
+      strip(0,y,256,1.5);
+      if(!wood) for(let x=(y/pitch%2 && !metal)?64:0;x<256;x+=128){
+        strip(x,y,1.5,pitch);
+        if(metal) for(const dx of [7,121]) for(const dy of [7,121]){
+          ctx.fillStyle='#555';ctx.fillRect(x+dx-2,y+dy-2,4,4);
+          ctx.fillStyle='#eee';ctx.fillRect(x+dx-1,y+dy-2,2,2);
+        }
+      }
+    }
+  }
+  if(kind==='asphalt'){
+    for(const x of [14,174]){
+      const track=ctx.createLinearGradient(x,0,x+60,0);
+      track.addColorStop(0,'#0000');track.addColorStop(.5,'#18193028');track.addColorStop(1,'#0000');
+      ctx.fillStyle=track;ctx.fillRect(x,0,60,256);
+    }
+  }
+  for(let i=0;i<(metal?70:440);i++){
+    const x=random()*256,y=random()*256;
+    ctx.fillStyle=i%3?'rgba(33,28,44,.21)':'rgba(255,255,255,.65)';
+    ctx.fillRect(x,y,(wood||metal?10:field?5:2)*random()+1,random()*2+.6);
+  }
+  if(kind==='rock'||kind==='asphalt'){
+    for(let i=0;i<4;i++){
+      let x=48+random()*160, y=16+random()*140;
+      ctx.beginPath();ctx.moveTo(x,y);
+      for(let j=0;j<9;j++) ctx.lineTo(x+=random()*20-10,y+=random()*8);
+      ctx.strokeStyle='rgba(23,23,35,.32)';ctx.lineWidth=1.2;ctx.stroke();
+    }
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.anisotropy=2;
+  runnerFinishes.set(kind,texture);
+  return texture;
+}
+
+function textureRunnerSurface({geometry,material},path) {
+  if(!material || material.map || !['body','road','ground','side'].includes(material.name)) return;
+  const tile=path.startsWith('tiles/');
+  const kind=tile ? material.name!=='road' ? 'ground' :
+    /ruins|clockwork|carnival|crystal|rooftops/.test(path)?'paving':
+    /snow|desert|volcanic/.test(path)?'rock':'asphalt' :
+    /forest|harbor|carnival|construction/.test(path)?'timber':
+    /ruins|snow|desert|volcanic|crystal/.test(path)?'rock':'metal';
+  if(!geometry.getAttribute('uv')){
+    const pos=geometry.getAttribute('position'), normal=geometry.getAttribute('normal');
+    const uv=new Float32Array(pos.count*2);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      const top=tile || Math.abs(normal.getY(i))>.65;
+      uv[i*2]=.5+(top?x:Math.abs(normal.getX(i))>.65?z:x)/(tile?6:3);
+      uv[i*2+1]=.5+(top?z:y)/(tile?6:3);
+    }
+    geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  }
+  material.map=runnerFinish(kind);
+  material.color.multiplyScalar(1.1);
+  material.needsUpdate=true;
+}

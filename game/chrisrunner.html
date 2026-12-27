@@ -932,6 +932,9 @@ const CHARACTER_PROFILES = {
   }
 };
 Object.assign(CHARACTER_PROFILES, {
+  tyler: {...CHARACTER_PROFILES.dawit, id:'tyler', name:'Tyler', skin:0xffd6b4, modelScale:[.64,1.07,.8], trait:'Recruit a human chaser with Love'},
+  justin: {...CHARACTER_PROFILES.chris, id:'justin', name:'Justin', skin:0xffcaa5, beard:false, modelScale:[.93,.82,.93], trait:'Scoot along the open route'},
+  severing: {...CHARACTER_PROFILES.jay, id:'severing', name:'Severing', modelScale:[.96,1,.96], trait:'Blink in the direction you face'},
   anthony: { ...CHARACTER_PROFILES.chris, id:"anthony", name:"Anthony", skin:0xb67c53, beard:false, modelScale:[.9,1.02,.9], roundness:.9, forwardSpeed:1.04, sprintSpeed:1.04, lateralSpeed:1.35, energyRegenMultiplier:1, trait:"Parkour · 50 energy. Agile terrain traversal; costly special ability." },
   kevon: { ...CHARACTER_PROFILES.jay, id:"kevon", name:"Kevon", skin:0x42281f, hair:0x101014, afro:true, modelScale:[1.28,1.12,1.22], roundness:1.4, forwardSpeed:.78, sprintSpeed:.8, lateralSpeed:.9, trait:"Smash · 25 energy. Break amber barriers; slowest runner." }
 });
@@ -958,7 +961,7 @@ let roundEnding = false;
 let roundToastTimer = null;
 
 const CHRIS_REPLAY_VERSION = 2;
-const GAME_BUILD_VERSION = "chris-runner-cartoon-v1";
+const GAME_BUILD_VERSION = "chris-runner-prism-v2";
 
 let replayRecorder = null;
 let replayPlayback = null;
@@ -1343,7 +1346,8 @@ bootRunnerPage();
 function init() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf8fbff);
-  scene.fog = new THREE.Fog(0xf8fbff, 70, 210);
+  scene.fog = new THREE.Fog(0xf8fbff, 45, 145);
+  createPrismSky();
 
   camera = new THREE.PerspectiveCamera(
     70,
@@ -1359,7 +1363,7 @@ function init() {
   renderer = new THREE.WebGLRenderer({ antialias: !detectMobileDevice(), powerPreference:"high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detectMobileDevice() ? 1.15 : 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !detectMobileDevice();
   renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
 
@@ -1424,7 +1428,7 @@ function init() {
   const grid = document.getElementById("characterGrid");
   grid.innerHTML = Object.values(CHARACTER_PROFILES).map(profile => {
     const ability = RUNNER_ABILITIES[profile.id];
-    return `<button class="characterCard" type="button" data-character="${profile.id}" aria-pressed="false"><span class="characterName">${profile.name}</span><span class="characterBuild">${ability.name} · ${ability.cost} energy</span><span class="characterStats">${ability.description}<br>+ ${ability.strength}<br>− ${ability.weakness}</span></button>`;
+    return `<button class="characterCard" type="button" data-character="${profile.id}" aria-pressed="false"><span class="characterName">${profile.name}</span><span class="characterBuild">${ability.name} · ${ability.cost ? ability.cost+' energy' : ability.cooldown+'s cooldown'}</span><span class="characterStats">${ability.description}<br>+ ${ability.strength}<br>− ${ability.weakness}</span></button>`;
   }).join("");
   grid.addEventListener("click", e => { const card = e.target.closest("[data-character]"); if (card) selectCharacter(card.dataset.character); });
   setupMobileControls();
@@ -1589,8 +1593,8 @@ function updateEnvironmentSky(dt) {
   if (scene.background && scene.background.isColor) scene.background.lerp(new THREE.Color(cfg.skyColor), blend);
   if (scene.fog && scene.fog.color) {
     scene.fog.color.lerp(new THREE.Color(cfg.fogColor), blend);
-    scene.fog.near += ((biome === "dream" ? 48 : 70) - scene.fog.near) * blend;
-    scene.fog.far += ((biome === "dream" ? 165 : 210) - scene.fog.far) * blend;
+    scene.fog.near += ((isMobileDevice ? 32 : 48) - scene.fog.near) * blend;
+    scene.fog.far += ((isMobileDevice ? 109 : 149) - scene.fog.far) * blend;
   }
   if (hemiLight) {
     hemiLight.color.lerp(new THREE.Color(cfg.hemiSky), blend);
@@ -1638,7 +1642,7 @@ function selectCharacter(key) {
   const name = document.getElementById("previewCharacterName");
   const trait = document.getElementById("previewCharacterTrait");
   if (name) name.textContent = profile.name;
-  if (trait) { const ability = RUNNER_ABILITIES[profile.id]; trait.textContent = `${ability.name} · ${ability.cost} energy. ${ability.description}. ${ability.strength}; ${ability.weakness.toLowerCase()}.`; }
+  if (trait) { const ability = RUNNER_ABILITIES[profile.id]; trait.textContent = `${ability.name} · ${ability.cost ? ability.cost+' energy' : ability.cooldown+'s cooldown'}. ${ability.description}. ${ability.strength}. ${ability.weakness}.`; }
   refreshCharacterPreview();
 }
 
@@ -1818,6 +1822,13 @@ function createPlayer(index = 1, x = 0, z = START_Z) {
   scene.add(playerRig);
   created.arrow = createPlayerArrow(index === 1 ? 0x3b82f6 : 0xf97316);
   scene.add(created.arrow);
+  if (window.RunnerGraphics?.ready) {
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1,16),new THREE.MeshBasicMaterial({
+      color:0x10132c,transparent:true,opacity:.38,depthWrite:false
+    }));
+    shadow.rotation.x=-Math.PI/2; shadow.scale.set(1.04,.73,1); shadow.position.y=.112;
+    playerRig.add(shadow);
+  }
   return created;
 }
 
@@ -2241,14 +2252,14 @@ function addReadableObstacleTreatment(obstacle, biome, options = {}) {
     new THREE.MeshBasicMaterial({ color:0x020617, transparent:true, opacity:isDream ? .48 : .34, depthWrite:false, side:THREE.DoubleSide })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = .035;
+  contactShadow.position.y = .104;
   contactShadow.scale.set(rx * 1.28, rz * 1.28, 1);
   contactShadow.renderOrder = 1;
   contactShadow.userData.isReadabilityEffect = true;
   obstacle.add(contactShadow);
 
   const baseRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1, isDream ? .07 : .045, 8, 44),
+    new THREE.TorusGeometry(1, isDream ? .07 : .045, 4, 20),
     new THREE.MeshBasicMaterial({ color:colors.base, transparent:true, opacity:isDream ? .92 : .56, depthWrite:false })
   );
   baseRing.rotation.x = Math.PI / 2;
@@ -2361,7 +2372,10 @@ function createBiomeRoadBlock(biome) {
 }
 
 function addRoadSurface(chunk,zStart,biome) {
-  if (window.RunnerGraphics?.ready) { window.RunnerWorldArt.road(chunk,zStart,biome); addRoadWear(chunk,zStart,biome); return; }
+  if (window.RunnerGraphics?.ready) { window.RunnerWorldArt.road(chunk,zStart,biome);
+    // The textured track replaces individual scratch meshes. Preserve seeded draws.
+    for(let i=0;i<30+(biome==='dream'?12:0);i++) gameRandom();
+    return; }
   const cfg=getBiomeConfig(biome);
   const road=new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH,.16,CHUNK_LENGTH),new THREE.MeshStandardMaterial({ color:cfg.roadColor, roughness:biome==="dream"?.34:.86, metalness:biome==="dream"?.18:0 }));
   road.position.set(0,.015,zStart+CHUNK_LENGTH/2); road.receiveShadow=true; chunk.add(road);
@@ -2575,6 +2589,12 @@ function generateChunk(zStart) {
   const biomeConfig = getBiomeConfig(biome);
   chunk.userData.biome = biome;
 
+  if (zStart === 0 && window.RunnerGraphics?.ready) {
+    // Carry the road under the camera at the start line.
+    const apron=createBiomeGround(WORLD_WIDTH,CHUNK_LENGTH,biome);
+    apron.position.set(0,.02,-CHUNK_LENGTH/2);chunk.add(apron);
+    window.RunnerWorldArt.road(chunk,-CHUNK_LENGTH,biome);
+  }
   const ground = createBiomeGround(WORLD_WIDTH, CHUNK_LENGTH, biome);
 
   ground.position.set(0, window.RunnerGraphics?.ready ? .02 : -.23, zStart + CHUNK_LENGTH / 2);
@@ -2597,9 +2617,9 @@ function generateChunk(zStart) {
   }
 
   if (zStart > 84 && !section.recovery && enemies.length < MAX_ENEMIES) {
-    const desiredEnemyCount = 1 + Math.floor(distance / 230);
+    const desiredEnemyCount = 1 + Math.floor(zStart / 360);
     const availableSlots = MAX_ENEMIES - enemies.length;
-    const spawnCount = Math.min(desiredEnemyCount, section.kind === "encounter" ? 3 : 1, availableSlots);
+    const spawnCount = Math.min(desiredEnemyCount, section.kind === "encounter" ? 3 : zStart >= 1050 && section.kind === "gauntlet" ? 2 : 1, availableSlots);
 
     for (let i = 0; i < spawnCount; i++) {
       const ex = rand(-WORLD_WIDTH / 2 + 4, WORLD_WIDTH / 2 - 4);
@@ -2885,7 +2905,7 @@ function removeEnemyActor(enemy, list) {
 function createBurstEffect(pos, colorA, colorB, count = 18) { const group = new THREE.Group(); group.position.copy(pos); group.position.y += 1.5; const matA = new THREE.MeshBasicMaterial({ color: colorA }); const matB = new THREE.MeshBasicMaterial({ color: colorB }); for (let i = 0; i < count; i++) { const particle = new THREE.Mesh(new THREE.SphereGeometry(rand(0.08, 0.18), 6, 6), Math.random() > 0.5 ? matA : matB); particle.userData.velocity = new THREE.Vector3(rand(-8, 8), rand(2, 10), rand(-8, 8)); group.add(particle); } group.userData.life = 0.45; scene.add(group); if (!window.burstEffects) window.burstEffects = []; window.burstEffects.push(group); }
 function createRedImpactBurst(pos) { createBurstEffect(pos, 0xef4444, 0x7f1d1d, 24); }
 function createShieldBreakEffect(p) { const actor = p.isChaser && p.controlledChaser ? p.controlledChaser : p; if (!actor || !actor.rig) return; createBurstEffect(actor.rig.position, 0x38bdf8, 0xfacc15, 18); }
-function tryShieldBlock(targetPlayer, attacker) { if (targetPlayer?.abilityShield > 0 || targetPlayer?.traversal) return true; if (!targetPlayer || !targetPlayer.shieldActive || targetPlayer.shieldCharges <= 0) return false; recordReplayEvent("shield_block", { playerId: targetPlayer?.id || 1, attackerType: attacker?.type || "unknown" }); targetPlayer.shieldCharges--; targetPlayer.shieldActive = false; if (targetPlayer.shieldMesh) targetPlayer.shieldMesh.visible = false; createShieldBreakEffect(targetPlayer); if (attacker) { if (attacker.type === "enemy") removeEnemyActor(attacker, enemies); else if (attacker.type === "dog") removeEnemyActor(attacker, dogs); else if (attacker.type === "desertStalker") removeEnemyActor(attacker, desertStalkers); else if (attacker.type === "police") removeEnemyActor(attacker, policeOfficers); else if (attacker.type === "spiritDog") removeEnemyActor(attacker, spiritDogs); } return true; }
+function tryShieldBlock(targetPlayer, attacker) { if (targetPlayer?.warpGuard > 0 || targetPlayer?.rideTime > 0 || targetPlayer?.abilityShield > 0 || targetPlayer?.traversal) return true; if (!targetPlayer || !targetPlayer.shieldActive || targetPlayer.shieldCharges <= 0) return false; recordReplayEvent("shield_block", { playerId: targetPlayer?.id || 1, attackerType: attacker?.type || "unknown" }); targetPlayer.shieldCharges--; targetPlayer.shieldActive = false; if (targetPlayer.shieldMesh) targetPlayer.shieldMesh.visible = false; createShieldBreakEffect(targetPlayer); if (attacker) { if (attacker.type === "enemy") removeEnemyActor(attacker, enemies); else if (attacker.type === "dog") removeEnemyActor(attacker, dogs); else if (attacker.type === "desertStalker") removeEnemyActor(attacker, desertStalkers); else if (attacker.type === "police") removeEnemyActor(attacker, policeOfficers); else if (attacker.type === "spiritDog") removeEnemyActor(attacker, spiritDogs); } return true; }
 function handleShieldBlockControlledChaser(targetPlayer, chaserOwner) { if (!targetPlayer || !chaserOwner || !chaserOwner.controlledChaser) return false; if (!targetPlayer.shieldActive || targetPlayer.shieldCharges <= 0) return false; targetPlayer.shieldCharges = 0; targetPlayer.shieldActive = false; if (targetPlayer.shieldMesh) targetPlayer.shieldMesh.visible = false; createShieldBreakEffect(targetPlayer); const runnerActor = targetPlayer; const chaserActor = chaserOwner.controlledChaser; chaserActor.rig.position.z = runnerActor.rig.position.z + 100; chaserActor.rig.position.x = clamp(runnerActor.rig.position.x + rand(-8, 8), -WORLD_WIDTH / 2 + 3, WORLD_WIDTH / 2 - 3); chaserActor.velocity.set(0, 0, 0); showRoundToast("Shield blocked the chaser! Chaser warped ahead!"); return true; }
 function spawnDangerBehindPlayer(owner) { const actor = owner.isChaser && owner.controlledChaser ? owner.controlledChaser : owner; if (!actor || !actor.rig) return; const spawnZ = Math.max(START_Z + 8, actor.rig.position.z - 28); const spawnX = clamp(actor.rig.position.x + rand(-10, 10), -WORLD_WIDTH / 2 + 4, WORLD_WIDTH / 2 - 4); if (enemies.length < MAX_ENEMIES) enemies.push(createEnemy(spawnX, spawnZ)); }
 function getBlackGlobeTargets(owner, maxTargets = 5) { const actor = owner.isChaser && owner.controlledChaser ? owner.controlledChaser : owner; if (!actor || !actor.rig) return []; const all = []; function addTarget(e, list) { if (!e || e.dead || e.removed || e.disabled) return; if (!e.rig || e.rig.visible === false) return; all.push({ actor: e, list }); } for (const e of enemies) addTarget(e, enemies); for (const d of dogs) addTarget(d, dogs); for (const s of desertStalkers) addTarget(s, desertStalkers); for (const p of policeOfficers) addTarget(p, policeOfficers); for (const spirit of spiritDogs) addTarget(spirit, spiritDogs); all.sort((a, b) => flatDistance(actor.rig.position, a.actor.rig.position) - flatDistance(actor.rig.position, b.actor.rig.position)); return all.slice(0, maxTargets); }
@@ -2914,7 +2934,13 @@ function showRoundToast(text, duration = 1400) {
     toast.style.display = "none";
   }, duration);
 }
-function applyPickupEffect(owner, actor, pickup) { const type = pickup.userData.pickupType || "green"; if (type === "green") { owner.energy = clamp((owner.energy || 0) + 35, 0, 100); pickupCount++; return; } if (type === "blue") { givePlayerShield(owner); owner.energy = clamp((owner.energy || 0) + 15, 0, 100); pickupCount++; showRoundToast("Shield Globe!"); return; } if (type === "gold") { owner.energy = clamp((owner.energy || 0) + 15, 0, 100); if (gameMode === 2 && twoPlayerScores[owner.id]) { twoPlayerScores[owner.id].roundYards += 25; twoPlayerScores[owner.id].totalYards += 25; } else distance += 25; pickupCount++; showRoundToast("Gold Globe! +25 yards!"); return; } if (type === "red") { owner.energy = clamp((owner.energy || 0) + 60, 0, 100); spawnDangerBehindPlayer(owner); pickupCount++; showRoundToast("Red Globe! Big energy, new danger!"); return; } if (type === "black") { fireBlackGlobeAttack(owner); pickupCount++; showRoundToast("Black Globe! Enemy wipeout!"); } }
+function applyPickupEffect(owner, actor, pickup) { const type = pickup.userData.pickupType || "green"; if (type === "green") { owner.energy = clamp((owner.energy || 0) + 35, 0, 100); pickupCount++; return; } if (type === "blue") { givePlayerShield(owner); owner.energy = clamp((owner.energy || 0) + 15, 0, 100); pickupCount++; showRoundToast("Shield Globe!"); return; } if (type === "gold") {
+    if (!runnerWarp(owner, actor, new THREE.Vector3(0,0,1), false)) return false;
+    owner.energy = clamp(owner.energy + 15, 0, 100);
+    pickupCount++;
+    showRoundToast("Gold warp · Landing clear!");
+    return true;
+  } if (type === "red") { owner.energy = clamp((owner.energy || 0) + 60, 0, 100); spawnDangerBehindPlayer(owner); pickupCount++; showRoundToast("Red Globe! Big energy, new danger!"); return; } if (type === "black") { fireBlackGlobeAttack(owner); pickupCount++; showRoundToast("Black Globe! Enemy wipeout!"); } }
 
 function addGrassPatches(chunk, zStart, biome) {
   const skipChance = biome === "desert" ? 0.5 : biome === "snow" ? 0.35 : 0.28;
@@ -3148,7 +3174,9 @@ function updatePlayerActor(p, dt, controlSet) {
 
   p.energy = clamp(p.energy, 0, 100);
 
+  p.warpGuard = Math.max(0, (p.warpGuard || 0) - dt);
   p.abilityCooldown = Math.max(0, (p.abilityCooldown || 0) - dt);
+  if(p.abilityCooldown < 1e-8) p.abilityCooldown=0;
   p.abilityShield = Math.max(0, (p.abilityShield || 0) - dt);
   p.abilityTime = Math.max(0, (p.abilityTime || 0) - dt);
   const queued = p.id === 1 && mobileDodgeQueued;
@@ -3156,6 +3184,10 @@ function updatePlayerActor(p, dt, controlSet) {
   if ((pressed && !p.abilityHeld) || queued) useRunnerAbility(p, actor, move);
   p.abilityHeld = pressed;
   if (queued) mobileDodgeQueued = false;
+  if (p.rideTime > 0) {
+    rideRunnerScooter(p, actor, dt);
+    return;
+  }
   if (p.traversal) {
     animateRunner(actor, dt, true, false);
     updateRunnerTraversal(p, actor, dt);
@@ -3874,12 +3906,13 @@ function updatePickups(dt) {
 
       if (flatDistance(actor.rig.position, pickup.position) < collectRadius) {
         const pickupPos = pickup.position.clone();
+        if (pickupType === "gold" && !applyPickupEffect(owner, actor, pickup)) continue;
         pickup.userData.collected = true;
         removePickupObject(pickup);
 
         try {
           recordReplayEvent("pickup_collected", { pickupType, playerId: owner?.id || 1, x: Number(pickup.position.x.toFixed(2)), z: Number(pickup.position.z.toFixed(2)) });
-          applyPickupEffect(owner, actor, pickup);
+          if (pickupType !== "gold") applyPickupEffect(owner, actor, pickup);
         } catch (err) {
           console.error("Pickup effect failed for", pickupType, err);
         }
@@ -4001,7 +4034,7 @@ function isPlayerInGrass() {
 function collidesWithWall(pos, radius) { return !!getCollidingWall(pos,radius); }
 
 function updateSpeedScaling() {
-  const newTier = Math.floor(distance / 200);
+  const newTier = Math.min(12,Math.floor(distance / 200));
 
   if (newTier === currentSpeedTier) return;
 
@@ -4081,6 +4114,7 @@ function snapCameraToPlayers() {
 }
 
 function updateCamera(dt) {
+  const boost = players.some(p => p.rideTime > 0);
   let focusRig = null;
   let focusPoint = null;
   let desired = null;
@@ -4145,7 +4179,7 @@ function updateCamera(dt) {
   orientCameraUpright(cameraLookTarget);
 
   // Keep the speed-based widening effect without movement-based camera tilt.
-  const targetFov = 70 + speedRatio * 8;
+  const targetFov = boost && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 87 : 70 + speedRatio * 8;
   if (Math.abs(camera.fov - targetFov) > 0.02) {
     camera.fov += (targetFov - camera.fov) * (1 - Math.pow(0.018, dt));
     camera.updateProjectionMatrix();
@@ -4204,7 +4238,7 @@ function manageWorld() {
 function updateHUD() {
   const ability = RUNNER_ABILITIES[player?.characterKey] || RUNNER_ABILITIES.chris;
   const indicator = document.getElementById("abilityIndicator");
-  if (indicator) indicator.textContent = `${ability.name} · ${ability.cost} ⚡ · ${(player?.abilityCooldown || 0) > 0 ? player.abilityCooldown.toFixed(1) + "s" : energy < ability.cost ? "Recharge" : "Ready"}`;
+  if (indicator) indicator.textContent = `${ability.name} · ${ability.cost ? ability.cost+' ⚡ · ' : ''}${(player?.abilityCooldown || 0) > 0 ? player.abilityCooldown.toFixed(1) + "s" : energy < ability.cost ? "Recharge" : "Ready"}`;
   document.getElementById("energyWarning").style.opacity = gameStarted && !gameOver && energy < 25 ? String((25 - energy) / 25) : "0";
 
   const energyBar=document.getElementById("energyBar");
@@ -4836,14 +4870,16 @@ function animate() {
   if (replayHud) replayHud.style.display = replayMode ? "block" : "none";
 
   if (gameOver || !gameStarted) {
-    if (gameStarted) renderer.render(scene, camera);
+    if (gameStarted) renderer.render(scene,camera);
     return;
   }
 
-  const dt = Math.min(clock.getDelta(), 0.04);
+  const elapsed = clock.getDelta();
+  const dt = Math.min(elapsed, 0.04);
+  tuneRunnerResolution(elapsed);
 
   if (replayMode && replayPaused) {
-    renderer.render(scene, camera);
+    renderer.render(scene,camera);
     return;
   }
 
@@ -4853,6 +4889,7 @@ function animate() {
   if (gameMode === 2 && players[1]) {
     updatePlayerActor(players[1], dt, { forwardA: "i", backA: "k", leftA: "l", rightA: "j", sprint: "enter", dodge: "o" });
   }
+  updatePickups(dt);
   updateControlledChaserRespawns();
   updatePlayerChaserTags();
   updatePlayerArrows();
@@ -4872,7 +4909,6 @@ function animate() {
   updateDreamHazards(dt);
   updateRunnerWorld(dt);
   updateFallingStars(dt);
-  updatePickups(dt);
   updateBlackGlobeProjectiles(dt);
   updateBurstEffects(dt);
   updatePlayerShieldVisuals(dt);
@@ -5038,7 +5074,9 @@ function resetPlayerMovementStats(p) {
   p.speed = playerBaseSpeed * (p.forwardSpeedMultiplier || 1);
   p.sprintSpeed = playerBaseSprintSpeed * (p.sprintSpeedMultiplier || 1);
   p.energy = 100;
-  p.exhausted = false; p.traversal = null; p.abilityCooldown = 0; p.abilityShield = 0; p.abilityTime = 0; p.abilityHeld = false;
+  if (p.parts.scooter) p.parts.scooter.visible=false;
+  if (p.characterKey==='severing' && p.rig.children[0]) p.rig.children[0].visible=true;
+  p.warpGuard = p.rideTime = 0; p.exhausted = false; p.traversal = null; p.abilityCooldown = 0; p.abilityShield = 0; p.abilityTime = 0; p.abilityHeld = false;
   p.runnerMotion = null; p.targetHeading = 0; p.isSprinting = false; p.rig.rotation.y = 0;
   p.velocity.set(0, 0, 0);
   p.dodgeCooldown = 0;
@@ -5074,7 +5112,7 @@ function updatePlayerChaserTags() {
     const chaserRig = chaserOwner.controlledChaser.rig;
 
     for (const runner of runners) {
-      if (!runner || runner.id === chaserOwner.id || runner.isChaser) continue;
+      if (!runner || runner.warpGuard > 0 || runner.rideTime > 0 || runner.id === chaserOwner.id || runner.isChaser) continue;
       if (flatDistance(chaserRig.position, runner.rig.position) < 1.9) {
         if (handleShieldBlockControlledChaser(runner, chaserOwner)) return;
         swapChaserAndRunner(chaserOwner, runner);
@@ -5084,6 +5122,7 @@ function updatePlayerChaserTags() {
   }
 }
 function handlePlayerCaught(p, reason) {
+  if (p?.warpGuard > 0 || p?.rideTime > 0) return;
   if (!p || p.isChaser || p.eliminated || gameOver || roundEnding) return;
   recordReplayEvent("player_caught", { playerId: p?.id || 1, reason: reason || "caught", x: Number(p.rig.position.x.toFixed(2)), z: Number(p.rig.position.z.toFixed(2)) });
 
