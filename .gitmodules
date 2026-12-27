@@ -1,0 +1,3 @@
+[submodule "game/arcane-open"]
+	path = game/arcane-open
+	url = https://github.com/jayjohnson1372-dot/Arcane-Open.git

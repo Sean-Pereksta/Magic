@@ -22,7 +22,12 @@ async function catalog() {
 
 test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
   const games = await catalog();
-  const tracked = new Set(execFileSync('git', ['ls-tree','-r','--name-only','HEAD'], {cwd:root,encoding:'utf8'}).trim().split('\n'));
+  const tree = execFileSync('git', ['ls-tree','-r','HEAD'], {cwd:root,encoding:'utf8'});
+  const tracked = new Set(tree.trim().split('\n').map(line => {
+    const [entry, name] = line.split('\t');
+    // Pages checks out submodules. The parent tree stores only their commit.
+    return entry.startsWith('160000 commit ') ? name+'/index.html' : name;
+  }));
   const truthGames = {stonefall:'stonefall',underwritten:'underwritten',cinderrelay:'cinder-relay',orbitbloom:'orbit-bloom',critteratlas:'critter-atlas',lastsignal:'last-signal',acornrally:'acorn-rally',bannerlands:'bannerlands',monstermallexpanded:'monster-mall-expanded',pacmanblackout:'pacman',pirates:'pirates',academystandards:'academy-standards',operationwhiskerfall:'operation-whiskerfall'};
   const truthSuffixes = {
     operationwhiskerfall: {route:'crossing.html'},
@@ -89,6 +94,34 @@ test('Triple Frontier offers its credited solo campaign and guest ranked duels',
   assert.equal(game.guestMultiplayer, true);
   assert.notEqual(game.requiresUser, true);
   assert.equal(game.maxPlayers, 2);
+});
+
+test('Arcane Open launches Jay Johnson’s game for solo and local play as a guest', async () => {
+  const game = (await catalog()).find(game => game.key === 'arcaneopen');
+  assert.equal(game.category, 'Sports');
+  assert.match(game.desc, /Jay Johnson/);
+  assert.equal(game.route, '/game/arcane-open/index.html');
+  assert.notEqual(game.requiresUser, true);
+  assert.deepEqual(library.getActions(game), [{type:'single', label:'Solo / Local 2P'}]);
+  const origin = execFileSync('git', ['config','--blob','HEAD:.gitmodules','--get','submodule.game/arcane-open.url'], {cwd:root,encoding:'utf8'});
+  assert.equal(origin.trim(), 'https://github.com/jayjohnson1372-dot/Arcane-Open.git');
+  // Sparse lobby CI skips game assets. Check the entry point and its relative art in a full checkout.
+  if (fs.existsSync(path.join(root,'game/arcane-open/.git'))) {
+    const html = read('game/arcane-open/index.html');
+    assert.match(html, /<canvas id="game"/);
+    const images = [...html.matchAll(/arcaneImage\(\d+,"(work\/art\/[^"]+)"\)/g)];
+    assert.ok(images.length > 0);
+    for (const [,file] of images) {
+      assert.ok(fs.existsSync(path.join(root,'game/arcane-open',file)), file);
+    }
+  }
+  const art = JSON.parse(read('lobby/assets/game-artwork.json')).games.arcaneopen;
+  const sandbox = {};
+  vm.runInNewContext(read('lobby/assets/game-artwork.js'),sandbox);
+  assert.equal(JSON.stringify(sandbox.GameHubArtworkManifest.games.arcaneopen), JSON.stringify(art));
+  assert.equal(game.desc, art.desc);
+  assert.equal(game.imagePath, '/lobby/assets/'+art.tile);
+  assert.equal(game.route, art.route);
 });
 
 test('Last Signal opens both browser modes for guests', async () => {
