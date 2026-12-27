@@ -4,6 +4,9 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const lineLimit = 2000;
+// Cap the width of joined boolean expressions separately from the deployment
+// line budget. The current game library needs some continuations over 200.
+const joinedWidth = 256;
 const documentsScope = 'match /databases/{database}/documents {';
 const official = 'match /acornRallyService/public {';
 const lobbyValidator = 'function validAcornRallyLobby(code) {';
@@ -29,7 +32,7 @@ function fitLineLimit(lines) {
     const continuation = line.trimStart();
     // Keep line comments intact, even when a URL makes this check conservative.
     if (excess > 0 && previous && !previous.includes('//') && /^(?:&&|\|\|)\s/.test(continuation) &&
-        previous.length + continuation.length < 200) {
+        previous.length + continuation.length < joinedWidth) {
       result[result.length - 1] = previous.trimEnd() + ' ' + continuation;
       excess--;
     } else {

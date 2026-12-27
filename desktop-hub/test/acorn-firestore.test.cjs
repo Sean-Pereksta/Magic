@@ -47,6 +47,10 @@ test('fits the checked-in rules within the deployment limit', () => {
   const result = prepareRules(repositoryRules, repositoryRules);
   assert.equal(result.split('\n').length, 2000);
   assert.equal(result.replace(/\s+/g, ' '), repositoryRules.trimEnd().replace(/\s+/g, ' '));
+  assert.equal(prepareRules(result, repositoryRules), result);
+  // A continuation after a line comment must still be active code.
+  const code = rules => rules.replace(/\/\/[^\r\n]*/g, '').trim().replace(/\s+/g, ' ');
+  assert.equal(code(result), code(repositoryRules));
 });
 
 test('reports an already partial lobby policy or an uncompressible ruleset', () => {
