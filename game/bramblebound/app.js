@@ -297,8 +297,9 @@
       const a=before[key]||0,b=after[key]||0;
       if(Math.abs(a-b)<.0001)return '';
       const gain=!target||((key==='cooldown')?b<a:b>a);
-      const mark=key==='cooldown'?(gain?' faster':' slower'):(gain?' ↑':' ↓');
-      return '<div class="change"><span>'+icon(glyph)+labels[key]+'</span><span>'+(target?display(key,a):'—')+'</span><b class="'+(gain?'better':'worse')+'">'+display(key,b)+(target?mark:'')+'</b></div>';
+      const mark=key==='cooldown'?(gain?'Faster':'Slower'):(gain?'↑':'↓');
+      const proposed=display(key,b);
+      return '<div class="change"><span>'+icon(glyph)+labels[key]+'</span><span>'+(target?display(key,a):'—')+'</span><b class="'+(gain?'better':'worse')+'">'+(target&&key==='cooldown'?mark+' · '+proposed:proposed+(target?' '+mark:''))+'</b></div>';
     }).join('');
     const current=Synergies.describe(r),next=Synergies.describe({active});
     const rank=t=>t===3?'III':t===2?'II':'Off';

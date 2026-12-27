@@ -57,6 +57,7 @@ async function main(){
       await press(slot(4));await page.waitForSelector('[data-commit-exchange]');
       const summary=await page.innerText('.exchange-sets');
       assert.match(summary,/Bramble Circuit/);assert.match(summary,/Off → II/);assert.match(summary,/Keep II/);
+      assert.match(await page.innerText('.exchange-stats'),/Faster · 2.45s/);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.querySelector('dialog').scrollWidth>document.querySelector('dialog').clientWidth),false);
       await capture(page,'exchange-'+width);
       await page.keyboard.press('Escape');await page.locator('#modal').waitFor({state:'hidden'});
