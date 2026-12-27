@@ -124,6 +124,7 @@ function checkScreen() {
   const selected = document.querySelector('[data-live-filter="catandmouse"][aria-pressed="true"]');
   const catSection=document.querySelector('[data-live-section="catandmouse"]');
   return {
+    pixelDirectory:Boolean(visible(document.querySelector('dialog[open][aria-label="Pixel Shooter multiplayer servers"]'))),
     playable:Boolean(visible(document.querySelector('#btnPlay')) && visible(document.querySelector('#target')) &&
       document.querySelector('#hand .card')),
     catDirectorySelected:Boolean(selected && visible(catSection)),
@@ -191,7 +192,9 @@ async function main() {
     await checkRoutes(state.catalog.games);
     await checkGuest(app,lib,'balatlesolo','single',row => row.url.startsWith(official+'/game/balatlesolo.html') && row.value.playable);
     await checkGuest(app,lib,'cat','live',row => row.url.startsWith(official+'/lobby/lobby.html') && row.value.catDirectorySelected,['community',{section:'lobbies',id:'cat'}]);
-    await checkGuest(app,lib,'village','single',row => row.url.startsWith(official+'/lobby/lobby.html') && row.value.gated && row.value.login);
+    await checkGuest(app,lib,'pixelshooter','online',row => row.url==='https://sean-pereksta.github.io/Truth/games/pixel-shooter/?online=1' && row.value.pixelDirectory);
+    // Quip Clash still requires a profile. Guests must see the sign-in prompt before entering.
+    await checkGuest(app,lib,'quipclash','online',row => row.url.startsWith(official+'/lobby/lobby.html') && row.value.gated && row.value.login);
   } finally {await app.close();}
 }
 main().catch(error => report.errors.push(error.message)).finally(() => {
