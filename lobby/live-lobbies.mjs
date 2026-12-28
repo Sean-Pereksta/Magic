@@ -22,7 +22,9 @@ function mount(section, directory) {
   const search = section.querySelector("[data-live-search]");
   const filters = [...section.querySelectorAll("[data-live-filter]")];
   const refreshButton = section.querySelector("[data-live-refresh]");
-  const results = new Map(Object.keys(directory.titles).map(game => [game, {rooms: [], failed: false}]));
+  // Keep All Games and hash navigation scoped to the lobby's visible games.
+  const visible = new Set(filters.map(button => button.dataset.liveFilter === "catandmouse" ? "cat" : button.dataset.liveFilter));
+  const results = new Map(Object.keys(directory.titles).filter(game => visible.has(game)).map(game => [game, {rooms: [], failed: false}]));
   let activeGame = "all";
   let activeRows = new Map();
   let refreshing = false;

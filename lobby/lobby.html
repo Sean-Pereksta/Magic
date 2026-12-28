@@ -17,6 +17,15 @@
         if(!response.ok)throw new Error(`Could not load Game Hub core (${response.status}).`);
         let html=await response.text();
         const gamesMarker='const GAMES = [';
+        // Lobby visibility only. Keep game files, direct links and saved data intact.
+        const hiddenGameKeys=new Set([
+          "neonbreach","arcanewilds","spacetyrants","matchwars","mountonline",
+          "cheesehold","gridbound","roguecards","dwarfworld","gateguard",
+          "circuitbound","critteratlas","crownlands","deepsea","fantasyfootball",
+          "balatlesolo","balatle","flag","forgeflight","goofywizard","grass",
+          "historyrush","mountain","mtgcatalog","cardrealmsmulti","pdfreader",
+          "rogueworld","spelltower","versemem"
+        ]);
         const orbitalRivalsArtwork="/lobby/assets/game-tiles/orbital-rivals.webp";
         const orbitalRivalsEditions={
           cardrealms:{title:"Orbital Rivals",desc:"Build a painted starship fleet, watch rival plays, and battle AI, the solo Gauntlet, or a friend in local two-player hotseat.",singleLabel:"Solo / Hotseat",imagePath:orbitalRivalsArtwork},
@@ -84,6 +93,8 @@
           html=html.replace(gamesMarker,`${gamesMarker}\n      ${quipClashEntry}`);
         }
         html=html.replace(/const GAMES = \[([\s\S]*?)\n\s*\];/,gamesBlock=>{
+          // Filter the combined array before the core builds indexes and shelves.
+          gamesBlock=gamesBlock.replace(/\];$/, `].filter(game=>!${JSON.stringify([...hiddenGameKeys])}.includes(game.key));`);
           return gamesBlock.replace(/\{key:"([^"]+)"[^\n]*\}/g,(entry,key)=>{
             // Keep existing routes, matchmaking IDs, and saved favorites while
             // applying game identities before the library draws tiles.
@@ -129,7 +140,7 @@
           {key:"stonefall",name:"Stonefall"},
           {key:"pixelshooter",name:"Pixel Shooter"},
           {key:"catandmouse",name:"Cat & Mouse",hostRoute:catEdition.hostRoute}
-        ];
+        ].filter(game=>!hiddenGameKeys.has(game.key));
         const liveLobbies=`<section id="view-livelobbies" class="view" aria-labelledby="live-lobbies-title">
           <div id="live-lobbies" class="card live-lobbies">
             <div class="live-lobbies-head">
@@ -157,7 +168,7 @@
         if(!html.includes('id="live-lobbies"')){
           html=html.replace(main,main+liveLobbies)
             .replace(/<nav class="(?:main|mobile)-nav"[^>]*>[\s\S]*?<\/nav>/g, nav=>nav.replace('</nav>','<button class="nav-btn" type="button" data-view="livelobbies"><span aria-hidden="true">◎</span>Live Lobbies</button></nav>'))
-            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=10"><\/script></head>');
+            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=11"><\/script></head>');
         }
         const desktopDownload=`<aside class="desktop-hub-download" aria-labelledby="desktop-hub-heading">
           <img src="/lobby/assets/catnmice-mark.svg" alt="" width="52" height="52">
