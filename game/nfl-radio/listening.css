@@ -1,0 +1,23 @@
+.installRadio,.mixHeader,.mixFooter,.mixRow{display:flex;align-items:center;gap:12px}
+.installRadio,.mixHeader,.mixFooter{justify-content:space-between}
+.installRadio{padding:14px 16px;margin:0 0 16px;background:linear-gradient(110deg,var(--soft),var(--panel));border:1px solid var(--line);border-radius:18px;color:var(--ink);text-decoration:none}
+.installRadio span{flex:1;min-width:0}
+.installRadio small,.mixRow small{display:block;font-size:.8rem;color:var(--muted);font-weight:500}
+.installRadio svg{color:var(--accent);width:26px;height:26px}
+.installRadio strong{color:var(--accent);font-size:.87rem}
+html[data-android] .installRadio{display:none}
+#savedMix{margin:14px 0 0;border-top:1px solid var(--line);padding-top:14px}
+#savedMix h3{font-size:1rem;margin:0}
+#mixChoices{display:grid;gap:6px;margin:10px 0;max-height:240px;overflow-y:auto}
+#savedMix .mixRow{background:var(--bg);border-radius:12px;min-height:52px;padding:8px 12px;cursor:pointer;border:1px solid var(--line)}
+#savedMix .mixRow:has(:checked){background:var(--soft);border-color:var(--accent)}
+#savedMix input{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
+#savedMix .mixRow span{overflow-wrap:anywhere;min-width:0;font-weight:650;flex:1}
+#savedMix .mixRow small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#savedMix .mixRow b{color:var(--muted);font-size:.84rem}
+#mixStatus{flex:1;margin:0;overflow-wrap:anywhere}
+#mixPlay{flex:none}
+#mixPlay:disabled{opacity:.48}
+#mixPlay[aria-pressed=true]{background:var(--soft);color:var(--accent);border-color:var(--accent)}
+@media(max-width:420px){.mixFooter,.installRadio{flex-wrap:wrap}.mixFooter #mixStatus{flex-basis:100%}#mixPlay{width:100%}.installRadio strong{font-size:.8rem}}
+html[data-android] .webDownload{display:none}

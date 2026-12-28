@@ -239,3 +239,59 @@ Validation: `node --test game/nfl-radio/*.test.mjs` and
 fixture covers stats navigation, scoring switches, filters, responsive layout,
 latest-total footers and a failed optional voice download, alongside radio and
 voice-queue regressions.
+
+## Android and saved fantasy lists
+
+Open NFL Radio directly at /game/nfl-radio.html and choose **Download APK** on
+Home or Settings. On Android 9+ with an up-to-date Android System WebView,
+open NFL-Radio.apk to install. Live play calls and stations need internet.
+The app and the website keep separate local settings. Updates signed with the
+same key keep the app's profiles and groups.
+
+1. Follow games in Games. In Players use **+ Group** to name each roster and
+   add players with the plus buttons.
+2. Go to Listen, select one or more fantasy lists and tap **Hear lists only**.
+   It follows current matchups by saved team and includes each player ID once.
+   If a player changes teams, follow the new game in Games. Muted games and
+   the option to skip the on-air game are respected. This mode silences
+   unrelated picks, game alerts, scheduled scores and automatic recaps.
+3. Say or type “Play lists Starters and Bench” using your own group names.
+   Change the checked lists during playback, or select Every Play to leave
+   list-only mode. A station has its own controls. Use Announcer only for
+   calls without a station underneath.
+4. Listen → Choose voice opens the device voices, commentary styles and tuning.
+   Test voice works without a live game. Android requests microphone access
+   when you use hold-to-talk. Typed commands need no microphone permission.
+5. Use Stop in the media notification to end playback. A session ends after
+   12 hours at most. Play calls alone also stop after the tracked slate ends.
+
+The app checks the scoreboard every five seconds during listening. That interval
+does not include upstream reporting or network delays. It skips initial history
+and tries the newest scoreboard play if drive detail runs late. Spoken play calls
+come from reported game data. Station programming remains broadcaster controlled.
+
+Settings also offers NFL-Radio-API.zip. See API.md for the standalone JS client.
+Rebuild that archive with game/nfl-radio/package-api.sh.
+
+### Building and testing the APK
+
+The service owns the bundled interface and shared JS play tracker, network
+requests for live play calls, foreground media session, clock, station player,
+Android speech synthesis and microphone commands. The interface loads from a
+private origin in the APK. Browser-only fallback speech and optional neural
+voices remain available. Only local assets can load as the main document.
+
+From the repo root, set ANDROID_HOME to an SDK with platform 35 and build tools
+36.1.0. Use a JDK 17+ and zip, then run android/nfl-radio/build.sh. With no
+signing configuration it writes work/NFL-Radio-unsigned.apk. For an update,
+increment versionCode and set RADIO_KEYSTORE and RADIO_PASS_FILE to absolute
+paths outside the repository for the existing radio alias. Do not check in the
+keystore or its password. The script verifies the signed APK and its alignment
+before replacing the download in game/nfl-radio.
+
+Run the unit and browser tests above. To test the adapter against the packaged
+assets, unzip the APK to a new temporary folder and set RADIO_ASSETS to its
+assets subdirectory when running node game/nfl-radio/android-smoke.mjs.
+That test simulates device callbacks. On an Android device, also check a live
+game with the screen locked, Bluetooth disconnection, notification Stop,
+an incoming call, microphone permissions, and switching from Wi-Fi to cellular.

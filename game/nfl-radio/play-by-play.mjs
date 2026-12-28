@@ -6,7 +6,8 @@ import {installAnnouncerControls,gameRules} from './announcer-controls.mjs';
 import {createCallLog} from './call-log.mjs?v=voice3';
 import {installListenLog} from './listen-log.mjs?v=voice3';
 import {installTranscript} from './transcript.mjs?v=voice3';
-import {installStatsView,playerVoiceIds,fantasyPoints} from './stats-view.mjs';
+import {mixGames,mixRule} from './list-mix.mjs';
+import {installStatsView,listIds,listRoster,playerVoiceIds,fantasyPoints} from './stats-view.mjs';
 import {installFieldView} from './field-view.mjs';
 import {leagueName,storagePrefix,API,SCOREBOARD_URL} from './league.mjs';
 import {browserSpeechAvailable,usableDeviceVoices,retryDeviceVoice,cancelBrowserSpeech,enqueueBrowserSpeech,getBrowserSpeechQueueState,playBrowserSpeechNow,removeQueuedSpeech,resumeBrowserSpeech,unlockBrowserSpeech,onBrowserSpeechQueueState} from './speech-queue.mjs?v=voice3';
@@ -82,6 +83,7 @@ export function buildScoreUpdateSpeech(events,{selectedIds=[],scope='rotation'}=
 }
 
 async function fetchJson(url){
+  if(globalThis.RadioDevice)return RadioDevice.json(url);
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
   try{const response=await fetch(url,{cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error(`HTTP ${response.status}`);return await response.json();}finally{clearTimeout(timer);}
 }
@@ -104,7 +106,7 @@ export function installLivePlayByPlay(){
   const emit=(name,detail)=>window.dispatchEvent(new CustomEvent('nfl-radio:'+name,{detail}));
   const callLog=createCallLog();
   const tracker=createPlayTracker(),summaries=new Map(),rosters=new Map(),playersByGame=new Map(),historyStatus=new Map();
-  const liveGames=new Set(),gameRequests=new Set();
+  const liveGames=new Set(),gameRequests=new Map();
   const fields=installFieldView();
   const statsView=installStatsView(),statsByGame=new Map();
   const paintFields=()=>fields?.render(events,targetIds(),id=>tracker.history(id).at(-1),{stale:dataFailed,focusedGame:viewedGame,getSummary:id=>summaries.get(String(id))?.data,isStale:id=>!!summaries.get(String(id))?.failed,getFooter:id=>playStatFooter(tracker.history(id).at(-1),statsByGame.get(id)||[])});
@@ -115,11 +117,12 @@ export function installLivePlayByPlay(){
   const selectedPlayers=id=>settings.selectedPlayersByGame[String(id)]||[];
   const rule=id=>{
     const options=settingsForGame(settings,id);
+    if(settings.listOnly)return mixRule(options,listIds());
     options.selectedPlayerIds=[...new Set([...options.selectedPlayerIds,...playerVoiceIds()])];
     return options;
   };
   const playerPicks=id=>{
-    const selected=selectedPlayers(id),ids=new Set(playerVoiceIds());
+    const selected=settings.listOnly?[]:selectedPlayers(id),ids=new Set(settings.listOnly?listIds():playerVoiceIds());
     return [...selected,...(playersByGame.get(id)||[]).filter(p=>ids.has(p.id)&&!selected.some(s=>s.id===p.id))];
   };
   const targetIds=()=>{
@@ -132,12 +135,17 @@ export function installLivePlayByPlay(){
     return ids;
   };
   const currentBoard=()=>outsideEvent?events.filter(e=>e!==outsideEvent):events;
+  const followLists=()=>{
+    if(settings.enabled&&settings.listOnly)emit('follow-lists',mixGames(currentBoard(),listRoster()));
+  };
   const targets=()=>{const ids=new Set(targetIds());return events.filter(event=>ids.has(String(event.id)));};
   const rotationEvents=()=>{const ids=new Set(monitored());return currentBoard().filter(event=>ids.has(String(event.id)));};
   const gameName=event=>eventMatchup(event).join(' vs ')||event?.shortName||'Game';
   const canHear=event=>{
-    const id=String(event.id),mode=rule(id).mode;
-    return mode!=='off'&&(mode!=='players'||playerPicks(id).length>0||rule(id).alerts.length)&&(settings.includeRadioGame||onAirGame()!==id);
+    const id=String(event.id),options=rule(id);
+    if(options.mode==='off'||(!settings.includeRadioGame&&onAirGame()===id))return false;
+    if(options.mode!=='players'||options.alerts.length)return true;
+    return playerPicks(id).length>0||(settings.listOnly&&mixGames([event],listRoster()).length>0);
   };
   const currentEvent=()=>events.find(e=>String(e.id)===viewedGame);
   const renderLiveUpdates=()=>{
@@ -189,7 +197,9 @@ export function installLivePlayByPlay(){
   const allowed=entry=>{
     const event=events.find(e=>String(e.id)===entry.gameId);
     const latest=tracker.history(entry.gameId).find(play=>play.key===entry.key)||entry;
-    return !!event&&event!==outsideEvent&&automatic()&&monitored().includes(entry.gameId)&&canHear(event)&&
+    const directListHit=settings.listOnly&&listIds().length&&rule(entry.gameId).mode!=='off'&&
+      (settings.includeRadioGame||onAirGame()!==entry.gameId);
+    return !!event&&event!==outsideEvent&&automatic()&&monitored().includes(entry.gameId)&&(directListHit||canHear(event))&&
       shouldAnnouncePlay(latest.raw,rule(entry.gameId),{event,players:playersByGame.get(entry.gameId)||[],formatted:latest});
   };
   const status=message=>{$('playByPlayStatus').textContent=message;};
@@ -208,11 +218,11 @@ export function installLivePlayByPlay(){
   const paintVoiceState=(state=getBrowserSpeechQueueState())=>{
     const ready=rotationEvents().filter(canHear),live=ready.filter(event=>gameState(event)==='in').length;
     const silent=voiceSettings.volume===0;
-    const pending=!state.activated&&!state.starting&&!state.speaking&&(settings.enabled||recapsEnabled);
+    const pending=!globalThis.RadioDevice&&!state.activated&&!state.starting&&!state.speaking&&(settings.enabled||recapsEnabled);
     $('resumeVoice').hidden=silent||!state.available||(!state.blocked&&!pending);
     const backup=state.usingBackup||voiceSettings.engine==='backup';
     for(const id of ['fixSound','fixSoundSettings']){
-      $(id).textContent=silent?'Unmute voice':backup||!backupVoiceAvailable()?'Use browser voice':'Use backup voice';
+      $(id).textContent=silent?'Unmute voice':backup||!backupVoiceAvailable()?(globalThis.RadioDevice?'Use Android voice':'Use browser voice'):'Use backup voice';
       $(id).title='Switch voices and play a sound check at full announcer volume';
     }
     const candidate=events.find(e=>String(e.id)===currentRadioId())||currentEvent();
@@ -310,19 +320,19 @@ export function installLivePlayByPlay(){
     $('listenToFollowed').disabled=!count;
     const overrides=games.filter(event=>settings.modeByGame[String(event.id)]||settings.overrides[String(event.id)]).length;
     const types=settings.playTypes.map(type=>PLAY_TYPES[type]);
-    const detail=settings.mode==='scores'?'Alerts only':settings.mode==='touchdowns'?'Touchdowns only':[settings.mode==='players'?'Followed players':'All players',types.length?types.join(', '):'Every play type'].join(' · ');
+    const detail=settings.listOnly?'Fantasy lists only · All play types':settings.mode==='scores'?'Alerts only':settings.mode==='touchdowns'?'Touchdowns only':[settings.mode==='players'?'Followed players':'All players',types.length?types.join(', '):'Every play type'].join(' · ');
     $('announcementHint').textContent=!browserSpeechAvailable()?'Voice is unavailable in this browser. Live transcripts still work.':
-      `${detail}${overrides?` · ${overrides} ${overrides===1?'game has':'games have'} custom settings`:''}`;
+      `${detail}${overrides&&!settings.listOnly?` · ${overrides} ${overrides===1?'game has':'games have'} custom settings`:''}`;
     controls.render(muted());
     configureRadioMix(settings);
     paintListeningGames();paintVoiceState();paintLog();
-    emit('voice-state',{enabled:settings.enabled,muted:muted()});
+    emit('voice-state',{enabled:settings.enabled,muted:muted(),listOnly:settings.listOnly});
   };
   function showVoiceName(state=getBrowserSpeechQueueState()){
     const voice=chooseVoice(usableDeviceVoices(),voiceSettings.voiceURI);
     const useModel=voiceSettings.engine==='natural'&&naturalVoiceReady();
     const backup=state.usingBackup||voiceSettings.engine==='backup';
-    const name=backup?'Backup · US English':useModel?(voiceSettings.naturalVoice==='af_heart'?'Heart':'Fenrir'):voice?.name||'Browser default · US English';
+    const name=backup?'Backup · US English':useModel?(voiceSettings.naturalVoice==='af_heart'?'Heart':'Fenrir'):voice?.name||(globalThis.RadioDevice?'Android · US English':'Browser default · US English');
     const label='Voice · '+name;
     if($('voiceName').textContent!==label)$('voiceName').textContent=label;
   }
@@ -411,7 +421,7 @@ export function installLivePlayByPlay(){
   function cachePlayers(event,summary){
     const id=String(event.id);
     const lists=competitors(event).map(c=>rosters.get(String(c.team.id))?.players||[]);
-    const saved=selectedPlayers(id).map(p=>({id:p.id,displayName:p.name,team:competitors(event).find(c=>c.team.abbreviation===p.team)?.team||{abbreviation:p.team}}));
+    const saved=[...selectedPlayers(id),...listRoster().filter(p=>competitors(event).some(c=>c.team.abbreviation===p.team))].map(p=>({id:p.id,displayName:p.name,team:competitors(event).find(c=>c.team.abbreviation===p.team)?.team||{abbreviation:p.team}}));
     const players=mergePlayers(saved,...lists,summaryPlayers(summary,event));playersByGame.set(id,players);
     return players;
   }
@@ -585,7 +595,7 @@ export function installLivePlayByPlay(){
       onStart:()=>{if(settings.duckRadio)setRadioDucked(true);},onEnd:()=>setRadioDucked(false),onError:()=>setRadioDucked(false)});
   }
   function enqueueAlert(text,id=''){
-    if(!text||!automatic())return;
+    if(!text||!automatic()||settings.listOnly)return;
     const start=Date.now();
     const shouldPlay=()=>automatic()&&Date.now()-start<60000&&(!id||
       rotationEvents().some(event=>String(event.id)===id&&canHear(event)));
@@ -601,21 +611,58 @@ export function installLivePlayByPlay(){
     const speech=gameAlert(before,now,rule(id).alerts);
     if(speech)enqueueAlert(speech,id);
   }
+  function processPlays(event,last,summary,complete,players){
+      const id=String(event.id),state=gameState(event),options=rule(id);
+      const lastKey=last?playIdentity(last):'';
+      const plays=playsFromSummary(summary,last);
+      if(plays.length){
+        const result=tracker.ingest(event,plays,{players,settings:{mode:'every'},complete});
+        const arrivals=state==='in'||liveGames.has(id)?result.announcements:[];
+        const clock=competition(event)?.status||event.status;
+        const calls=callLog.update(id,result.history,arrivals,callFormatter,{
+          lastKey,period:clock?.period,clock:clock?.displayClock
+        });
+        for(const row of calls){
+          const entry=row.entry;
+          const spoken=enqueuePlay(row);
+          if(!spoken&&options.alerts.includes('injury')&&entry.playerIds.some(id=>options.selectedPlayerIds.includes(id))&&/\binjur(?:y|ies|ed)\b/i.test(entry.raw.text))enqueueAlert(entry.text,id);
+        }
+      }
+  }
   async function updateGame(event){
     const id=String(event.id),state=gameState(event),last=competition(event)?.situation?.lastPlay;
-    if(gameRequests.has(id))return;
+    const lastKey=last?playIdentity(last):'';
+    if(gameRequests.has(id)){
+      // A slow drive response must not stall the next scoreboard update.
+      const previous=tracker.history(id).at(-1);
+      if(last&&state==='in'&&previous&&lastKey!==previous.key&&lastKey!==gameRequests.get(id)){
+        processPlays(event,last,null,false,cachePlayers(event,summaries.get(id)?.data));
+        renderLiveUpdates();
+      }
+      return;
+    }
     if(state==='pre'){
       tracker.ingest(event,[],{complete:true});
       statsByGame.set(id,gamePlayerStats(null,cachePlayers(event,null)));
       return;
     }
-    gameRequests.add(id);
+    gameRequests.set(id,lastKey);
     try{
-      const old=summaries.get(id),lastKey=last?playIdentity(last):'';
+      const old=summaries.get(id);
       let snapshot=old,failed=false;
       if(!old||old.failed||old.key!==lastKey||Date.now()-old.at>(state==='post'?300000:30000)){
         try{
-          const data=await fetchJson(`${API}/summary?event=${encodeURIComponent(id)}`);
+          // Prefer the complete drive for ordered multi-play bursts. If it
+          // stalls, call the scoreboard play using the already primed roster.
+          let fallback;
+          if(last&&old&&state==='in'&&old.key!==lastKey&&tracker.history(id).length){
+            fallback=setTimeout(()=>{
+              if(disposed||!targetIds().includes(id))return;
+              processPlays(event,last,null,false,cachePlayers(event,old.data));
+              renderLiveUpdates();
+            },900);
+          }
+          const data=await fetchJson(`${API}/summary?event=${encodeURIComponent(id)}`).finally(()=>clearTimeout(fallback));
           if(!data||typeof data!=='object')throw new Error('Invalid ESPN summary');
           snapshot={data,key:lastKey,at:Date.now()};
         }catch{failed=true;snapshot=old?{...old,failed:true}:undefined;}
@@ -632,20 +679,7 @@ export function installLivePlayByPlay(){
         enqueueAlert(playerAlerts(previous,rows,options.selectedPlayerIds,options.alerts,fantasyPoints),id);
       }
       historyStatus.set(id,complete?'Latest 60 plays · updated from ESPN':'Latest play only · retrying ESPN play history.');
-      const plays=playsFromSummary(summary,last);
-      if(plays.length){
-        const result=tracker.ingest(event,plays,{players,settings:{mode:'every'},complete});
-        const arrivals=state==='in'||liveGames.has(id)?result.announcements:[];
-        const clock=competition(event)?.status||event.status;
-        const calls=callLog.update(id,result.history,arrivals,callFormatter,{
-          lastKey,period:clock?.period,clock:clock?.displayClock
-        });
-        for(const row of calls){
-          const entry=row.entry;
-          const spoken=enqueuePlay(row);
-          if(!spoken&&options.alerts.includes('injury')&&entry.playerIds.some(id=>options.selectedPlayerIds.includes(id))&&/\binjur(?:y|ies|ed)\b/i.test(entry.raw.text))enqueueAlert(entry.text,id);
-        }
-      }
+      processPlays(event,last,summary,complete,players);
       if(state==='in')liveGames.add(id);
     }catch{
       if(!disposed&&targetIds().includes(id))historyStatus.set(id,'Could not read play history · retrying ESPN.');
@@ -663,13 +697,13 @@ export function installLivePlayByPlay(){
       events=board.events.slice();
       if(outsideEvent&&!events.some(e=>String(e.id)===viewOnly))events.push(outsideEvent);
       else outsideEvent=null;
-      dataFailed=false;paintGameOptions();paintControls();
+      dataFailed=false;followLists();paintGameOptions();paintControls();
       $('liveDataStatus').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`;
       for(const event of rotationEvents())checkGameAlerts(event);
       const games=targets();
       loadRosters(games);
       for(const event of games)void updateGame(event);
-      if(automatic()&&settings.scoreIntervalMinutes&&Date.now()>=nextScoreAt){enqueueScores();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;}
+      if(automatic()&&!settings.listOnly&&settings.scoreIntervalMinutes&&Date.now()>=nextScoreAt){enqueueScores();nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;}
       paintHero();if($('playByPlayDialog').open)paintPlayers();
     }catch{dataFailed=true;$('liveDataStatus').textContent='Live data interrupted · retrying';status('ESPN is unavailable. Saved plays remain visible; live updates will retry.');paintHero();paintVoiceState();}
     finally{polling=false;}
@@ -687,7 +721,7 @@ export function installLivePlayByPlay(){
     paintControls();
   }
   function choosePreset(preset){
-    applyPreset(settings,preset);
+    settings.listOnly=false;applyPreset(settings,preset);
     nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;
     listeningGamesKey='';saveFilters();
   }
@@ -699,7 +733,7 @@ export function installLivePlayByPlay(){
       const state=getBrowserSpeechQueueState();
       // Enabling the announcer must work with no station selected and no
       // previous rotation. Never start the radio or replace existing picks.
-      emit('ensure-speech-game');
+      if(settings.listOnly)followLists();else emit('ensure-speech-game');
       if(!wasEnabled||state.blocked||(!state.activated&&!state.starting)||
          (checkSound&&!onAirGame()&&!state.speaking&&!state.starting))confirmVoice();
       nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;void poll();
@@ -721,15 +755,16 @@ export function installLivePlayByPlay(){
     choice.append(input,document.createTextNode(text));$('playTypes').append(choice);
   }
   for(const button of document.querySelectorAll('[data-play-mode]'))button.onclick=()=>{
-    settings.preset='custom';settings.mode=button.dataset.playMode;settings.alerts=[];listeningGamesKey='';
+    settings.listOnly=false;settings.preset='custom';settings.mode=button.dataset.playMode;settings.alerts=[];listeningGamesKey='';
     if(settings.mode!=='touchdowns')settings.playTypes=[];
     saveFilters();setEnabled(true,{checkSound:settings.mode==='every'});
     if(settings.mode==='players')openSettings('players');
   };
+  $('changeVoice').onclick=()=>openSettings('voice');
   $('fieldVoiceToggle').onclick=()=>setEnabled(!settings.enabled);
   $('announcementsToggle').onclick=()=>setEnabled(!settings.enabled);$('playByPlayEnabled').onchange=()=>setEnabled($('playByPlayEnabled').checked);
-  $('defaultPlayMode').onchange=()=>{settings.preset='custom';settings.mode=$('defaultPlayMode').value;listeningGamesKey='';saveFilters();};
-  $('listenToFollowed').onclick=()=>{settings.preset='custom';settings.mode='players';saveFilters();setEnabled(true);$('playerSearch').focus();};
+  $('defaultPlayMode').onchange=()=>{settings.listOnly=false;settings.preset='custom';settings.mode=$('defaultPlayMode').value;listeningGamesKey='';saveFilters();};
+  $('listenToFollowed').onclick=()=>{settings.listOnly=false;settings.preset='custom';settings.mode='players';saveFilters();setEnabled(true);$('playerSearch').focus();};
   $('playByPlayButton').onclick=()=>openSettings();$('choosePlayers').onclick=()=>openSettings('players');$('editPlayFilters').onclick=()=>openSettings('filters');$('closePlayByPlay').onclick=()=>$('playByPlayDialog').close();
   $('playByPlayDuckRadio').onchange=()=>{settings.duckRadio=$('playByPlayDuckRadio').checked;save();const state=getBrowserSpeechQueueState();setRadioDucked(settings.duckRadio&&state.speaking&&state.current?.source!=='voice-command');};
   $('includeRadioGame').onchange=()=>{settings.includeRadioGame=$('includeRadioGame').checked;saveFilters();};
@@ -783,7 +818,7 @@ export function installLivePlayByPlay(){
     const {enabled,mode,preset,repeat,muteMinutes,section}=detail;
     if(preset)choosePreset(preset);
     if(['every','players','touchdowns'].includes(mode)){
-      settings.mode=mode;settings.playTypes=[];settings.alerts=[];settings.preset='custom';
+      settings.listOnly=false;settings.mode=mode;settings.playTypes=[];settings.alerts=[];settings.preset='custom';
       if(mode==='touchdowns'){
         settings.modeByGame=Object.create(null);settings.overrides=Object.create(null);listeningGamesKey='';
         settings.scoreIntervalMinutes=0;
@@ -798,7 +833,20 @@ export function installLivePlayByPlay(){
   });
   window.addEventListener('nfl-radio:player-announcement',e=>enqueueAlert(e.detail.text));
   window.addEventListener('nfl-radio:players-mode',()=>emit('announcer',{mode:'players',enabled:true}));
-  window.addEventListener('nfl-radio:player-voice',()=>{paintControls();paintTranscript();});
+  window.addEventListener('nfl-radio:list-mode',event=>{
+    if(event.detail?.stop){setEnabled(false);return;}
+    stopAutomatic();
+    settings.listOnly=true;settings.mode='players';settings.preset='custom';
+    setEnabled(true,{checkSound:true});
+  });
+  window.addEventListener('nfl-radio:player-voice',()=>{
+    if(settings.listOnly){
+      if(!listIds().length&&settings.enabled){setEnabled(false);return;}
+      removeQueuedSpeech(item=>item.source==='play-by-play'&&!item.shouldPlay?.());
+      followLists();
+    }
+    paintControls();paintTranscript();
+  });
   window.addEventListener('nfl-radio:preferences',()=>{
     stopAutomatic();settings=readPlayByPlaySettings();voiceSettings=readVoiceSettings();
     nextScoreAt=Date.now()+settings.scoreIntervalMinutes*60000;
@@ -809,7 +857,9 @@ export function installLivePlayByPlay(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect();});
   window.addEventListener('online',reconnect);
   window.addEventListener('pageshow',event=>{if(event.persisted)reconnect();});
-  const timer=setInterval(poll,PLAY_POLL_MS);
+  // Android owns the clock even when Chromium throttles background timers.
+  const timer=globalThis.RadioDevice?null:setInterval(poll,PLAY_POLL_MS);
+  window.addEventListener('nfl-radio:tick',()=>void poll());
   window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;clearInterval(timer);setRadioDucked(false);});
   paintControls();paintVoiceList();paintGameOptions();paintHero();void poll();
 }

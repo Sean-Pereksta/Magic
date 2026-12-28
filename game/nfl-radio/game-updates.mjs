@@ -200,9 +200,10 @@ export function installSpokenUpdates(){
   document.body.append(dialog);
 
   let settings=readSettings();
+  globalThis.RadioDevice&&window.dispatchEvent(new CustomEvent('nfl-radio:recaps',{detail:{enabled:settings.enabled}}));
   let timer=null;
   let fetching=false,muted=false;
-  window.addEventListener('nfl-radio:voice-state',e=>{muted=!!e.detail.muted;});
+  window.addEventListener('nfl-radio:voice-state',e=>{muted=!!e.detail.muted||!!(e.detail.enabled&&e.detail.listOnly);});
   window.addEventListener('nfl-radio:preferences',()=>{
     cancelBrowserSpeech(item=>item.key?.startsWith('game-update:auto:'));
     settings=readSettings();hydrate();paint();schedule();

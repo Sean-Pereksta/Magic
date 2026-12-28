@@ -1,3 +1,4 @@
+import {mixPlayers,listCommand} from './list-mix.mjs';
 import {el as node,icon,button,emit} from './dial-ui.mjs';
 import {storagePrefix,college} from './league.mjs';
 import {fantasyBreakdown,scoringRules,scoringWeights,stat} from './player-stats.mjs';
@@ -21,6 +22,9 @@ export function readScoring(){return scoring;}
 export function fantasyPoints(row){return row?.hasStats?fantasyBreakdown(row,scoring).total:null;}
 export function readPlayerDashboard(){return dashboard;}
 export function playerVoiceIds(){return voiceIds;}
+let mixIds=[],mixRoster=[];
+export function listIds(){return mixIds;}
+export function listRoster(){return mixRoster;}
 
 const ids=value=>Array.isArray(value)?[...new Set(value.map(String))]:[];
 const points=value=>value==null?'—':value.toFixed(2);
@@ -93,10 +97,56 @@ export function installStatsView(){
   groups=groups.filter(g=>g!==current);current=groups[0];resetGroup();
  });
  const announce=control('Include this group in play calls','checkbox'),lead=control('Announce matchup lead changes','checkbox');
- const hear=button('Hear these players',()=>{current.announce=true;sync();save();paint();emit('players-mode');});
+ const hear=button('Hear only this group',()=>playLists([current.id]));
+ const mix=document.getElementById('mixChoices'),play=document.getElementById('mixPlay');
+ const statusLine=document.getElementById('mixStatus');
+ let listKey='',mixActive=false;
+ document.getElementById('mixEdit').onclick=()=>document.querySelector('#mainNav [data-go="players"]').click();
+ function playLists(ids){
+  if(!groups.some(g=>ids.includes(g.id)&&g.players.length))return;
+  for(const g of groups)g.announce=ids.includes(g.id);
+  sync();save();emit('list-mode');
+ }
+ play.onclick=()=>emit('list-mode',{stop:mixActive});
+ window.addEventListener('nfl-radio:voice-state',({detail})=>{
+  mixActive=detail.enabled&&detail.listOnly;
+  play.setAttribute('aria-pressed',String(mixActive));
+  play.textContent=mixActive?'Stop list calls':'Hear lists only';
+  paintMix();
+ });
+ window.addEventListener('nfl-radio:list-command',e=>{
+  const ids=listCommand(e.detail.text,groups);
+  if(!ids)return;
+  e.preventDefault();
+  if(ids.length)playLists(ids);
+  else e.detail.error='Choose a saved, non-empty list. Try “Play list Sunday starters”.';
+ });
+ function paintMix(){
+  const count=mixIds.length;
+  play.disabled=!count&&!mixActive;
+  hear.disabled=!current.players.length;
+  const ready=new Set(list.filter(p=>mixIds.includes(p.id)).map(p=>p.id)).size;
+  const summary=count?(mixActive?'Listening · ':'')+count+' unique player'+(count===1?'':'s')+(ready<count?' · '+(count-ready)+' awaiting games or rosters':''):'Pick one or more lists. Add players in Edit lists.';
+  if(statusLine.textContent!==summary)statusLine.textContent=summary;
+  const key=JSON.stringify(groups.map(g=>[g.id,g.name,g.announce,g.players.map(id=>known.get(id)?.name||id)]));
+  if(listKey===key)return;
+  listKey=key;
+  const focused=document.activeElement?.dataset.mix;
+  mix.replaceChildren(...groups.map(g=>{
+   const check=control(g.name,'checkbox');check.dataset.mix=g.id;
+   check.checked=g.announce;check.disabled=!g.players.length&&!g.announce;
+   check.onchange=()=>{g.announce=check.checked;announce.checked=current.announce;save();};
+   const label=node('label',null,'mixRow'),copy=node('span',g.name);
+   copy.append(node('small',g.players.map(id=>known.get(id)?.name).filter(Boolean).join(' · ')||'Add players in Edit lists'));
+   label.append(check,copy,node('b',String(g.players.length)));return label;
+  }));
+  if(focused)[...mix.querySelectorAll('input')].find(c=>c.dataset.mix===focused)?.focus({preventScroll:true});
+  const example=groups.find(g=>g.announce&&g.players.length)||groups.find(g=>g.players.length);
+  document.getElementById('mixHelp').textContent=example?'Follows matching games this week. Say “Play list '+example.name+'” or join names with “and”.':'Follow games first, then save your starters and bench as separate groups.';
+ }
  const editActions=node('div',null,'groupBar');editActions.append(rename,remove,confirm);
  editor.append(create,editActions,labeled('Include group in player alerts',announce),hear,
-  node('p','Use the speaker buttons to add individual alerts. “Hear these players” also enables followed-player calls.','settingHint'));
+  node('p','Combine groups in Listen. Individual speaker picks stay separate from list-only calls.','settingHint'));
  const scoreStrip=node('div',null,'playerScore'),versus=fold('Compare groups','groupMatch');
  const matchup=node('div',null,'matchScore');versus.append(compare,matchup,labeled('Announce lead changes with voice on',lead));
  const feed=fold('Point changes','pointHistory'),timeline=node('ol');feed.append(timeline);
@@ -164,8 +214,11 @@ export function installStatsView(){
  }
  function publish(){
   const selected=list.filter(p=>current.players.includes(p.id));
-  const next=[...new Set([...individual,...groups.filter(g=>g.announce).flatMap(g=>g.players)])];
-  if(next.join(',')!==voiceIds.join(',')){voiceIds=next;emit('player-voice');}
+  const previous=mixIds.join(',');
+  mixIds=mixPlayers(groups);mixRoster=mixIds.map(id=>known.get(id)).filter(Boolean);
+  const next=[...new Set([...individual,...mixIds])];
+  paintMix();
+  if(next.join(',')!==voiceIds.join(',')||previous!==mixIds.join(',')){voiceIds=next;emit('player-voice');}
   dashboard={rows:list,selected,mode:scoring.mode,leaders:playerLeaders(list),...groupTotals(selected)};
   emit('player-dashboard',dashboard);
  }

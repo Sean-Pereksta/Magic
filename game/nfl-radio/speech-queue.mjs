@@ -20,6 +20,8 @@ export function createBrowserSpeechQueue({
   naturalStartTimeoutMs=8000,
   minimumSpeechTimeoutMs=15000
 }={}){
+  // Native callbacks should start the next item without a background page timer.
+  const nextCall=()=>globalThis.RadioDevice?queueMicrotask(drain):setTimeout(drain,0);
   const queue=[];
   const keys=new Set();
   const listeners=new Set();
@@ -105,7 +107,7 @@ export function createBrowserSpeechQueue({
       else item.onError?.(error||'speech-error');
     }catch{}
     notify();
-    setTimeout(drain,0);
+    nextCall();
   };
 
   function recover(item,error){
@@ -137,7 +139,7 @@ export function createBrowserSpeechQueue({
     }
     try{item.onError?.(blocked?'speech-blocked':error);}catch{}
     notify();
-    if(!blocked)setTimeout(drain,0);
+    if(!blocked)nextCall();
   }
 
   function drain(){
@@ -173,7 +175,7 @@ export function createBrowserSpeechQueue({
       // Never mute the radio, mark a call as spoken or build a backlog for a muted listener.
       if(item.key)keys.delete(item.key);
       try{item.onSkip?.();}catch{}
-      notify();setTimeout(drain,0);
+      notify();nextCall();
       return;
     }
     // Resolve corrected text once per attempt, before notifying the log.

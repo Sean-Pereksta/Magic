@@ -31,7 +31,7 @@ export function readPlayByPlaySettings(storage=globalThis.localStorage){
     alerts:filters(saved.alerts,known),overrides,
     radioMix:saved.duckRadio===false?'over':saved.radioMix==='pause'?'pause':'lower',
     radioLevel:Number.isFinite(saved.radioLevel)?Math.max(0,Math.min(1,saved.radioLevel)):.18,
-    enabled:!!saved.enabled,mode:normalizeAnnouncementMode(saved.mode),modeByGame,playTypes,selectedPlayersByGame,
+    enabled:!!saved.enabled,listOnly:saved.listOnly===true&&saved.mode==='players',mode:normalizeAnnouncementMode(saved.mode),modeByGame,playTypes,selectedPlayersByGame,
     duckRadio:saved.duckRadio!==false,includeRadioGame:saved.includeRadioGame!==false,
     scoreIntervalMinutes:normalizeScoreInterval(saved.scoreIntervalMinutes??DEFAULT_SCORE_INTERVAL_MINUTES),
     scoreScope:saved.scoreScope==='all'?'all':'rotation'
