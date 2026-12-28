@@ -225,7 +225,7 @@ try{
   await page.locator('#clearGameFilters').click();await page.locator('#gameSort').selectOption('title');
   const titles=await page.locator('#singleGameGrid .game-name').allTextContents();
   check('title sort is honored across development statuses',titles.every((title,index)=>index===0||titles[index-1].replace(/\s*\(Incomplete\)\s*/gi,' ').trim().localeCompare(title.replace(/\s*\(Incomplete\)\s*/gi,' ').trim())<=0));
-  check('all three original downloads retain their exact targets',JSON.stringify(await page.locator('#singleGameGrid .download-game-btn').evaluateAll(links=>links.map(link=>link.getAttribute('href')).sort()))===JSON.stringify(['/game/apes-together-strong.html','/game/hearthmouse/Hearthmouse-Browser.zip','/game/ironfield/IRONFIELD.html'].sort()));
+  check('all three original downloads and NFL Radio retain their exact targets',JSON.stringify(await page.locator('#singleGameGrid .download-game-btn').evaluateAll(links=>links.map(link=>link.getAttribute('href')).sort()))===JSON.stringify(['/game/apes-together-strong.html','/game/hearthmouse/Hearthmouse-Browser.zip','/game/ironfield/IRONFIELD.html','/game/nfl-radio/NFL-Radio.apk?v=2'].sort()));
   await page.locator('#gameMode').selectOption('multi');
   await page.locator('#categoryPills .category-btn').filter({hasText:/^Strategy$/}).click();
   check('genre and multiplayer filters combine',(await keys(page)).includes('chesswarlord')&&!(await keys(page)).includes('arcanewilds')&&!(await keys(page)).includes('cat'));

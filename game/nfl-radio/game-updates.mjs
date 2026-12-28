@@ -119,6 +119,7 @@ export function buildGameUpdate(event,summary=null,options={}){
 }
 
 async function fetchJson(url,{timeout=10000}={}){
+  if(globalThis.RadioDevice)return RadioDevice.json(url);
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeout);
   try{
@@ -201,7 +202,7 @@ export function installSpokenUpdates(){
 
   let settings=readSettings();
   globalThis.RadioDevice&&window.dispatchEvent(new CustomEvent('nfl-radio:recaps',{detail:{enabled:settings.enabled}}));
-  let timer=null;
+  let timer=null,nextRecap=0,revision=0;
   let fetching=false,muted=false;
   window.addEventListener('nfl-radio:voice-state',e=>{muted=!!e.detail.muted||!!(e.detail.enabled&&e.detail.listOnly);});
   window.addEventListener('nfl-radio:preferences',()=>{
@@ -257,24 +258,43 @@ export function installSpokenUpdates(){
   const schedule=()=>{
     clearInterval(timer);
     timer=null;
-    if(settings.enabled)timer=setInterval(()=>announce(false),settings.minutes*60000);
+    nextRecap=0;
+    if(!settings.enabled)return;
+    if(globalThis.RadioDevice)nextRecap=Date.now()+settings.minutes*60000;
+    else timer=setInterval(()=>announce(false),settings.minutes*60000);
   };
+  window.addEventListener('nfl-radio:tick',()=>{
+    if(!nextRecap||Date.now()<nextRecap)return;
+    nextRecap=Date.now()+settings.minutes*60000;
+    void announce(false);
+  });
+  window.addEventListener('nfl-radio:device-stop',()=>{
+    // Also invalidate a pending "Speak now" request, even when automatic
+    // recaps were off, or if the user immediately starts a new session.
+    revision++;
+    fetching=false;
+    enabled.checked=false;
+    saveSettings();
+    cancelBrowserSpeech(item=>item.source==='game-update');
+  });
 
   const announce=async manual=>{
     if(fetching||(!manual&&(!settings.enabled||muted)))return;
     const ids=selectedGameIds();
     if(!ids.length){paint('Add games to your rotation first.');return;}
+    const started=revision;
     fetching=true;
     paint('Getting live game updates…');
     try{
       const board=await fetchJson(SCOREBOARD_URL,{timeout:10000});
+      if(started!==revision)return;
       const events=(board.events||[]).filter(event=>ids.includes(String(event.id)));
       const live=events.filter(event=>(competition(event)?.status?.type?.state||event.status?.type?.state)==='in');
       const targets=live.length?live:(manual?events:[]);
       if(!targets.length){paint('None of your selected games are live right now.');return;}
 
       const summaries=await Promise.all(targets.map(event=>settings.scoring?summaryFor(event.id):Promise.resolve(null)));
-      if(!manual&&(!settings.enabled||muted))return;
+      if(started!==revision||(!manual&&(!settings.enabled||muted)))return;
       const liveSettings=readPlayByPlaySettings();
       const onAir=document.getElementById('nowGame')?.dataset.playingGameId;
       let queued=0;
@@ -302,9 +322,9 @@ export function installSpokenUpdates(){
         paint('Those recaps may already be queued. Check the voice status above the games.');
       }
     }catch{
-      paint('Could not load live game updates. The next scheduled update will retry.');
+      if(started===revision)paint('Could not load live game updates. The next scheduled update will retry.');
     }finally{
-      fetching=false;
+      if(started===revision)fetching=false;
     }
   };
 

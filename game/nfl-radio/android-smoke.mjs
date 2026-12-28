@@ -35,6 +35,10 @@ try{
   }
   const plays=[{id:'10',text:'Other Runner runs for 9 yards.'}];
   window.calls=[];window.sessions=[];
+  const start=Date.now();
+  let elapsed=0;
+  Date.now=()=>start+elapsed;
+  window.minute=()=>{elapsed+=61000;RadioDevice.receive('tick');};
   window.addPlay=(id,who,text)=>{plays.push({id,text,participants:[{athlete:{id:who}}]});RadioDevice.receive('tick');};
   window.CatnmiceAndroid={
     playback:(radio,voice)=>sessions.push({radio,voice}),
@@ -49,7 +53,9 @@ try{
       const result=url.endsWith('/scoreboard')?{events:[event]}:url.includes('summary?')?{plays}:
         {athletes:url.includes('/8/')?players.map(p=>({id:p.id,displayName:p.name})):[]};
       const encoded=JSON.stringify(result);
-      queueMicrotask(()=>RadioDevice.receive('data',id,encoded));
+      const respond=()=>RadioDevice.receive('data',id,encoded);
+      if(window.holdBoard&&url.endsWith('/scoreboard'))window.resumeBoard=respond;
+      else queueMicrotask(respond);
     }
   };
  });
@@ -80,8 +86,36 @@ try{
  assert.match(heard[0].text,/Jahmyr Gibbs.*4 yards/);
  await page.fill('#command','Play list Starters');await page.press('#command','Enter');
  assert.equal(await page.locator('#mixChoices input:checked').count(),1);
- await page.evaluate(()=>RadioDevice.receive('device-stop'));
- await page.waitForFunction(()=>!window.sessions.at(-1).voice);
+ const stop=()=>page.evaluate(()=>{
+  const before=sessions.length;
+  RadioDevice.receive('device-stop');
+  return sessions.slice(before);
+ });
+ await page.click('#gameRecapShortcut');
+ await page.check('#updatesEnabled');
+ assert.deepEqual(await stop(),[{radio:false,voice:false}]);
+ assert.equal(await page.isChecked('#updatesEnabled'),false);
+ // A recap-only session uses the native clock, even without live calls.
+ await page.check('#updatesEnabled');
+ const count=await page.evaluate(()=>{const count=calls.length;minute();return count;});
+ await page.waitForFunction(count=>calls.length>count,count);
+ assert.match(await page.evaluate(()=>calls.at(-1).text),/Lions/);
+ // Even a manually requested recap must not speak after device Stop.
+ await page.evaluate(()=>{window.holdBoard=true;});
+ await page.click('#speakUpdateNow');
+ await page.waitForFunction(()=>!!window.resumeBoard);
+ assert.deepEqual(await stop(),[{radio:false,voice:false}]);
+ await page.evaluate(async()=>{
+   window.holdBoard=false;resumeBoard();
+   await new Promise(r=>setTimeout(r,0));
+   minute();
+   await new Promise(r=>setTimeout(r,0));
+ });
+ assert.equal(await page.evaluate(()=>calls.length),count+1);
+ await page.reload();
+ assert.equal(await page.isChecked('#updatesEnabled'),false);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nfl-dial:spokenUpdates')).enabled),false);
+ assert.equal(await page.evaluate(()=>sessions.some(s=>s.voice||s.radio)),false);
  assert.deepEqual(errors,[]);
  console.log('Android adapter passed. Heard once:',heard[0].text);
 }finally{await browser.close();}
