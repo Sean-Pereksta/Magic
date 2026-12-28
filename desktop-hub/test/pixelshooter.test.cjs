@@ -83,8 +83,8 @@ test('the private Pixel Shooter lobby waits for its leader, applies votes and tr
   assert.ok(!JSON.stringify(lobby).includes('Jay'));
   assert.deepEqual(adapter.getRoster().map(p=>p.name), ['Jay','Guest']);
   assert.deepEqual(adapter.getRoster().map(p=>p.host),[true,false]);
-  async function until(socket, check) {
-    const signal=AbortSignal.timeout(3000);
+  async function until(socket, check, timeout=3000) {
+    const signal=AbortSignal.timeout(timeout);
     while (true) {
       const state=JSON.parse((await once(socket,'message',{signal}))[0]);
       if (state.type==='state' && check(state)) return state;
@@ -106,6 +106,9 @@ test('the private Pixel Shooter lobby waits for its leader, applies votes and tr
   const match=await until(guest,s=>s.phase==='playing');
   assert.equal(match.mode,'tdm');
   assert.equal(match.map,'yard');
+  // The host enters the playing phase before it accepts movement.
+  assert.ok(match.countdown>0);
+  await until(guest,s=>s.phase==='playing' && s.countdown===0,5500);
   leader.send(JSON.stringify({type:'input',x:0,z:-1,yaw:0,pitch:0,seq:9}));
   await until(guest,s=>s.players.some(p=>p.name==='Jay' && p.seq===9));
   leader.close();
