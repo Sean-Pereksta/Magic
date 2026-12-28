@@ -242,8 +242,9 @@ voice-queue regressions.
 
 ## Android and saved fantasy lists
 
-Open NFL Radio directly at /game/nfl-radio.html and choose **Download APK** on
-Home or Settings. On Android 9+ with an up-to-date Android System WebView,
+Choose **Android APK** on the NFL Radio Dial card in the Catnmice lobby, or
+open /game/nfl-radio.html and choose **Download APK** on Home or Settings.
+Choose **Listen** on the card to keep using the web version. On Android 9+ with an up-to-date Android System WebView,
 open NFL-Radio.apk to install. Live play calls and stations need internet.
 The app and the website keep separate local settings. Updates signed with the
 same key keep the app's profiles and groups.
@@ -262,7 +263,9 @@ same key keep the app's profiles and groups.
 4. Listen → Choose voice opens the device voices, commentary styles and tuning.
    Test voice works without a live game. Android requests microphone access
    when you use hold-to-talk. Typed commands need no microphone permission.
-5. Use Stop in the media notification to end playback. A session ends after
+5. Use Stop in the media notification to end playback. It disables automatic
+   recaps and live calls and cancels pending speech, including any recap still
+   loading. Your saved groups and preferred recap interval remain. A session ends after
    12 hours at most. Play calls alone also stop after the tracked slate ends.
 
 The app checks the scoreboard every five seconds during listening. That interval
@@ -270,7 +273,9 @@ does not include upstream reporting or network delays. It skips initial history
 and tries the newest scoreboard play if drive detail runs late. Spoken play calls
 come from reported game data. Station programming remains broadcaster controlled.
 
-Settings also offers NFL-Radio-API.zip. See API.md for the standalone JS client.
+Settings also offers NFL-Radio-API.zip. See API.md for the standalone JS client
+and the optional loopback HTTP service for games, summaries and team rosters.
+With Node 22+, extract the ZIP and run `node api/local.mjs` in the extracted folder.
 Rebuild that archive with game/nfl-radio/package-api.sh.
 
 ### Building and testing the APK

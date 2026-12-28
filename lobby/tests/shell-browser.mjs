@@ -145,7 +145,10 @@ try{
     const page=await open(390,{android}),hub=page.frameLocator('#contentFrame');
     await hub.locator('.mobile-nav [data-view="singleplayer"]').click();
     await hub.locator('#gameSearch').fill('NFL Radio');
-    await hub.locator('#singleGameGrid [data-game-key="nflradio"] [data-game-action="single"]').click();
+    const radio=hub.locator('#singleGameGrid [data-game-key="nflradio"]');
+    const apk=radio.getByRole('link',{name:'Android APK'});
+    check('Android installer is separate from Listen',await apk.isVisible()&&await apk.getAttribute('download')!==null&&await apk.getAttribute('href')==='/game/nfl-radio/NFL-Radio.apk?v=2');
+    await radio.locator('[data-game-action="single"]').click();
     const target=origin+'/game/nfl-radio.html?v=voice3';
     if(android){
       await page.locator('#launched').waitFor();

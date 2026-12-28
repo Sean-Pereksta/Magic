@@ -485,7 +485,13 @@ function hold(){
  try{session.start();}catch{release(true);notice('Voice could not start. Type a team below.');}
 }
 window.addEventListener('nfl-radio:device-stop',()=>{
- stopBroadcast({turnOff:true});cancelBrowserSpeech();
+ // Invalidate command continuations before canceling their speech. An
+ // interrupted "switch to ..." confirmation must not start a new station.
+ commandSerial++;
+ cancelRadioResume();
+ stopBroadcast({turnOff:true});
+ cancelBrowserSpeech();
+ release(true);
  window.dispatchEvent(new CustomEvent('nfl-radio:announcer',{detail:{enabled:false}}));
 });
 window.addEventListener('nfl-radio:stop-listening',()=>release(true));

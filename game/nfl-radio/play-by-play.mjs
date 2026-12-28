@@ -1,5 +1,5 @@
 import {loadNaturalVoice,onNaturalVoiceStatus,naturalVoiceReady,backupVoiceAvailable} from './natural-voice.mjs?v=voice3';
-import {readSettings as readRecapSettings} from './game-updates.mjs?v=voice3';
+import {readSettings as readRecapSettings} from './game-updates.mjs?v=android2';
 import {gamePlayerStats,playStatFooter} from './player-stats.mjs';
 import {gameAlert,gameSnapshot,playerAlerts,commentary,applyPreset} from './announcer.mjs';
 import {installAnnouncerControls,gameRules} from './announcer-controls.mjs';
@@ -615,7 +615,7 @@ export function installLivePlayByPlay(){
       const id=String(event.id),state=gameState(event),options=rule(id);
       const lastKey=last?playIdentity(last):'';
       const plays=playsFromSummary(summary,last);
-      if(plays.length){
+      if(plays.length||complete){
         const result=tracker.ingest(event,plays,{players,settings:{mode:'every'},complete});
         const arrivals=state==='in'||liveGames.has(id)?result.announcements:[];
         const clock=competition(event)?.status||event.status;
@@ -650,7 +650,7 @@ export function installLivePlayByPlay(){
     try{
       const old=summaries.get(id);
       let snapshot=old,failed=false;
-      if(!old||old.failed||old.key!==lastKey||Date.now()-old.at>(state==='post'?300000:30000)){
+      if(!old||old.failed||(state==='in'&&!lastKey)||old.key!==lastKey||Date.now()-old.at>(state==='post'?300000:30000)){
         try{
           // Prefer the complete drive for ordered multi-play bursts. If it
           // stalls, call the scoreboard play using the already primed roster.

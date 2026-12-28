@@ -809,7 +809,7 @@
       {key:"quipclash",title:"Quip Clash",emoji:"💬⚡",imagePath:"/game/quip-clash/assets/quip-clash.svg",desc:"Write outrageous answers, vote for your favorites, and battle for the biggest laugh. Two prompts each, double-point round two, and a triple-point finale. Play together on your phones with 4–12 account holders.",route:"/game/quip-clash.html",multiplayerRoute:"/game/quip-clash.html",joinLabel:"Play with Friends",category:"Party",modes:["multi"],launchMode:"lobby",minPlayers:4,maxPlayers:12,autoRedirect:true,autoUsername:true,requiresUser:true,featured:false},
       {key:"apestogetherstrong",title:"Apes Together Strong",emoji:"🦍👑",imagePath:"/graphics/titlegraphics/apestogetherstrong.png",desc:"Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",trailer:{src:"/lobby/assets/trailers/apes-together-strong.mp4",poster:"/lobby/assets/trailers/apes-together-strong.webp",captions:"/lobby/assets/trailers/apes-together-strong.vtt",duration:"1:00",summary:"Kingdoms & Conquest · From five followers to the siege of Wheelwater Port."},route:"/game/apes-together-strong.html",downloadRoute:"/game/apes-together-strong.html",category:"Survival",modes:["single"],featured:true},
       {key:"ironthrone",title:"Iron Thrones",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/iron_thrones.png",desc:"Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",route:"/game/iron-throne/index.html",category:"Strategy",modes:["single","multi"],launchMode:"lobby",minPlayers:1,maxPlayers:6,autoRedirect:true,autoUsername:true,featured:true},
-      {key:"nflradio",title:"NFL Radio Dial",emoji:"🏈📻",desc:"Choose an NFL game rotation, switch authorized game audio with a tap, and hold to talk for team or broadcast selection.",route:"/game/nfl-radio.html?v=voice3",category:"Apps",modes:["single"],featured:false},
+      {key:"nflradio",title:"NFL Radio Dial",emoji:"🏈📻",desc:"Follow live games and hear plays for your saved fantasy lists. Install on Android for background audio.",route:"/game/nfl-radio.html?v=voice3",singleLabel:"Listen",downloadRoute:"/game/nfl-radio/NFL-Radio.apk?v=2",downloadLabel:"Android APK",category:"Apps",modes:["single"],featured:false},
       {key:"cat",title:"Cat & Mouse",emoji:"🐭",imagePath:"/graphics/titlegraphics/cat and mouse.png",desc:"Classic multiplayer chase.",route:"/game/catandmouse.html",category:"Party",modes:["multi"],autoRedirect:true,featured:true},
       {key:"grass",title:"Grass Realms",emoji:"🌿",imagePath:"/graphics/titlegraphics/grass realms.png",desc:"Battle for a growing multiplayer realm.",route:"/game/grassrealms.html",category:"Strategy",modes:["multi"],autoRedirect:true},
       {key:"warrealms",title:"War Realms",emoji:"◆⚔️",imagePath:"/graphics/titlegraphics/warrealms.png",desc:"Build a 50-card command deck, enter the shared War Market, and battle rival realms or challenge a Warbot alone.",route:"/game/warrealms.html",singleRoute:"/game/warrealms.html?mode=singleplayer",category:"Cards",modes:["single","multi"],launchMode:"lobby",minPlayers:2,maxPlayers:4,autoRedirect:true,autoUsername:true,featured:false},
@@ -1467,7 +1467,7 @@
     function gameCard(game,compact=false){
       const card=document.createElement("article");card.className="game-card";card.style.setProperty("--game",gameColor(game.key));
       const modeTags=game.modes.map(m=>`<span class="tag">${m==="single"?"Solo":"Multiplayer"}</span>`).join("");
-      const downloadButton=game.downloadRoute?`<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>Download</a>`:"";
+      const downloadButton=game.downloadRoute?`<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>${escapeHtml(game.downloadLabel || "Download")}</a>`:"";
       card.innerHTML=`
         <div class="game-art">${gameVisual(game,"art")}<button class="favorite-btn ${favorites.has(game.key)?"active":""}" title="Favorite">${favorites.has(game.key)?"★":"☆"}</button></div>
         <div class="game-content"><div class="game-name">${escapeHtml(game.title)}</div><div class="game-description">${escapeHtml(game.desc)}</div><div class="game-meta"><span class="tag">${escapeHtml(game.category)}</span>${modeTags}</div>
@@ -1639,7 +1639,7 @@
             <p class="hero-desc">${escapeHtml(game.desc)}</p>
             <div class="hero-actions">
               <button class="btn featured-play" type="button" data-featured-key="${escapeHtml(game.key)}">▶ Play</button>
-              ${game.downloadRoute?`<a class="btn ghost-light download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>↓ Download ZIP</a>`:""}
+              ${game.downloadRoute?`<a class="btn ghost-light download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>↓ ${escapeHtml(game.downloadLabel || "Download ZIP")}</a>`:""}
               <button class="btn ghost-light featured-favorite" type="button" data-featured-key="${escapeHtml(game.key)}">${favorites.has(game.key)?"★ Favorited":"☆ Favorite"}</button>
             </div>
           </div>

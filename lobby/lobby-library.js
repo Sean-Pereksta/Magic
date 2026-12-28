@@ -164,7 +164,7 @@
     const favorite = favorites.has(game.key);
     const modeTags = isFlagCapture ? '<span class="tag fc-mode">AI / local 2P</span><span class="tag">5-mission campaign</span>' : game.modes.map(mode => `<span class="tag">${mode === "single" ? "Solo" : "Multiplayer"}</span>`).join("");
     const download = game.downloadRoute
-      ? `<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>Download</a>` : "";
+      ? `<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>${escapeHtml(game.downloadLabel || "Download")}</a>` : "";
     const trailer = game.trailer
       ? `<a class="watch-trailer" href="${escapeHtml(game.trailer.src)}" aria-haspopup="dialog" aria-label="Watch ${escapeHtml(game.title)} trailer, ${escapeHtml(game.trailer.duration)}">Trailer <span>${escapeHtml(game.trailer.duration)}</span></a>` : "";
     const credit = game.creator ? `<span class="game-credit">By ${escapeHtml(game.creator)}</span>` : "";

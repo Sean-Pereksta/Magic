@@ -195,7 +195,8 @@ export function formatPlay(play,{event=null,players=[]}={}){
   if(spoken)text=`${spoken}. ${text}`;
   const heading=touchdown?'TOUCHDOWN':turnover?'TURNOVER':sack?'SACK':penalty?'PENALTY':fieldGoal?'FIELD GOAL':down||kind.toUpperCase();
   const {all,ids,usable}=playerContext(play,players);
-  const playerIds=all.filter(p=>ids.has(p.id)||p.aliases.some(a=>usable(p,a)&&nameMatches(raw,a))).map(p=>p.id).filter(Boolean);
+  // Some feed participants only carry an ID until the roster arrives.
+  const playerIds=[...new Set([...all.filter(p=>ids.has(p.id)||p.aliases.some(a=>usable(p,a)&&nameMatches(raw,a))).map(p=>p.id).filter(Boolean),...ids])];
   return {text,kind,...(result?{result}:{}),touchdown,turnover:!!turnover,important:!!(touchdown||turnover||sack||(yards!==null&&yards>=20)),yards,firstDown:!!firstDown,team:teamName,teamAbbr,label:[heading,teamAbbr].filter(Boolean).join(' — '),playerIds};
 }
 export function matchesPlayType(play,formatted,types){

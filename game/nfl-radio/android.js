@@ -4,16 +4,28 @@
   if(!device)return;
   document.documentElement.dataset.android='true';
   let sequence=0,utterance,station,recognition,radio=false,calls=false,recaps=false;
-  const requests=new Map(),speech=new EventTarget();
+  const requests=new Map(),pending=new Map(),speech=new EventTarget();
+  let stopping=false;
   let endedAt=0;
   addEventListener('nfl-radio:live',({detail})=>{
     if(!calls||radio||detail.stale){endedAt=0;return;}
     const selected=detail.events.filter(e=>detail.histories.has(String(e.id)));
     const final=selected.length&&selected.every(e=>(e.competitions?.[0]?.status||e.status)?.type?.state==='post');
     endedAt=final?(endedAt||Date.now()):0;
-    if(endedAt&&Date.now()-endedAt>120000&&!utterance)emit('device-stop');
+    if(endedAt&&Date.now()-endedAt>120000&&!utterance)stop();
   });
-  const update=()=>device.playback(radio,calls||recaps);
+  // Stop listeners disable each source in turn. Never restart the native
+  // service while another source is still processing the same Stop event.
+  const update=()=>{if(!stopping)device.playback(radio,calls||recaps);};
+  function stop(){
+    stopping=true;
+    try{emit('device-stop');}
+    finally{
+      endedAt=0;
+      radio=calls=recaps=stopping=false;
+      update();
+    }
+  }
   const emit=name=>window.dispatchEvent(new Event('nfl-radio:'+name));
   addEventListener('nfl-radio:voice-state',({detail})=>{calls=detail.enabled;update();});
   addEventListener('nfl-radio:recaps',({detail})=>{recaps=detail.enabled;update();});
@@ -59,12 +71,18 @@
     audio:()=>new Station(),
     broadcast(value){radio=value;update();},
     json(url){
-      return new Promise((resolve,reject)=>{
-        const id=++sequence;requests.set(id,{resolve,reject});device.fetchGame(id,url);
-      });
+      // Recaps and the live tracker often request the same feed on one tick.
+      if(pending.has(url))return pending.get(url);
+      const id=++sequence;
+      const request=new Promise((resolve,reject)=>{
+        requests.set(id,{resolve,reject});device.fetchGame(id,url);
+      }).finally(()=>{pending.delete(url);requests.delete(id);});
+      pending.set(url,request);
+      return request;
     },
     receive(type,id,data){
-      if(type==='tick'||type==='device-stop'){emit(type);return;}
+      if(type==='device-stop'){stop();return;}
+      if(type==='tick'){emit(type);return;}
       if(type==='data'){
         const request=requests.get(id);
         requests.delete(id);
