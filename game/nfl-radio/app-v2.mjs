@@ -35,6 +35,10 @@ function setRotation(ids){
  selected=new Set(ids);
  save('rotation',[...selected]);renderGames();renderRotation();warmRotation();
 }
+window.addEventListener('nfl-radio:follow-lists',({detail})=>{
+ const additions=detail.filter(id=>games.some(g=>g.id===id)&&!selected.has(id));
+ if(additions.length)setRotation([...selected,...additions]);
+});
 function followFavorites(){
  const ids=new Set(selected);
  for(const g of games)if(favorites().some(t=>t===g.home||t===g.away))ids.add(g.id);
@@ -106,6 +110,7 @@ function inAppQueue(g,target,role,preferred){
 
 function paintBroadcast(){
  const playing=radioEnabled&&phase==='playing';
+ globalThis.RadioDevice?.broadcast(radioEnabled&&canPauseBroadcast());
  queueMicrotask(()=>dial?.paintRadio());
  const labels={playing:'BROADCAST ON AIR',paused:'BROADCAST PAUSED',searching:'FINDING A STATION',loading:'CONNECTING BROADCAST',buffering:'BROADCAST BUFFERING',fallback:'TRYING ANOTHER STATION',blocked:'BROADCAST NEEDS A TAP',unavailable:'BROADCAST UNAVAILABLE'};
  $('radioState').textContent=radioEnabled?(labels[phase]||'BROADCAST READY'):'BROADCAST OFF';
@@ -122,7 +127,7 @@ function paintBroadcast(){
  }
  if('mediaSession' in navigator)navigator.mediaSession.playbackState=playing?'playing':radioEnabled?'paused':'none';
 }
-const player=new RadioPlayer(()=>registerRadioAudio(new Audio()),(state,feed)=>{
+const player=new RadioPlayer(()=>registerRadioAudio(globalThis.RadioDevice?RadioDevice.audio():new Audio()),(state,feed)=>{
  if(state==='unavailable'&&finishDiscovery){
   const finish=finishDiscovery;finishDiscovery=null;void finish();return;
  }
@@ -346,7 +351,7 @@ function stations(includeExternal=false){
  if(!$('stationDialog').open)$('stationDialog').showModal();
 }
 
-async function json(url){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});if(!r.ok)throw new Error(`HTTP ${r.status}`);return await r.json();}finally{clearTimeout(timer);}}
+async function json(url){if(globalThis.RadioDevice&&url===SCOREBOARD_URL)return RadioDevice.json(url);const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});if(!r.ok)throw new Error(`HTTP ${r.status}`);return await r.json();}finally{clearTimeout(timer);}}
 async function refresh(){
  if(scheduleBusy)return;scheduleBusy=true;$('refresh').disabled=true;
  try{
@@ -379,7 +384,14 @@ function speak(text,then){
 let commandSerial=0;
 function cancelSpeech(){commandSerial++;cancelBrowserSpeech(item=>item.source==='voice-command');}
 function handleCommand(text){
- cancelSpeech();if(auto.command(text))return;const token=commandSerial;const result=resolveVoice(text,games,currentGame());notice(`Heard: “${text}”`);
+ cancelSpeech();
+ const command=new CustomEvent('nfl-radio:list-command',{detail:{text},cancelable:true});
+ if(!window.dispatchEvent(command)){
+  if(command.detail.error){notice(command.detail.error);speak(command.detail.error);}
+  else dial.go('listen');
+  return;
+ }
+ if(auto.command(text))return;const token=commandSerial;const result=resolveVoice(text,games,currentGame());notice(`Heard: “${text}”`);
  if(result.kind==='game'){
   pauseBroadcast();const phrase=result.matchup?`${team(result.team).name} versus ${team(result.game.home===result.team?result.game.away:result.game.home).name}`:team(result.team).name;
   speak(phrase,()=>{if(token===commandSerial){enableBroadcast();selectGame(result.game.id,result.team,true);}});
@@ -472,6 +484,10 @@ function hold(){
  voiceTimer=setTimeout(()=>release(),15000);
  try{session.start();}catch{release(true);notice('Voice could not start. Type a team below.');}
 }
+window.addEventListener('nfl-radio:device-stop',()=>{
+ stopBroadcast({turnOff:true});cancelBrowserSpeech();
+ window.dispatchEvent(new CustomEvent('nfl-radio:announcer',{detail:{enabled:false}}));
+});
 window.addEventListener('nfl-radio:stop-listening',()=>release(true));
 if(!Recognition||!window.isSecureContext){mic.disabled=true;mic.textContent='VOICE UNAVAILABLE · TYPE BELOW';}
 else{

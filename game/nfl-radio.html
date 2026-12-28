@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="nfl-radio/announcer.css">
 <link rel="stylesheet" href="nfl-radio/rotation.css">
 <link rel="stylesheet" href="nfl-radio/listen-log.css?v=voice3">
+<link rel="stylesheet" href="nfl-radio/listening.css">
+<script src="nfl-radio/android.js"></script>
 </head>
 <body>
 <header class="dialHeader">
@@ -26,6 +28,7 @@
  <div id="offline" role="status" hidden></div>
  <section id="homePage" data-page="home">
   <div class="pageTitle"><div><small id="weekName" class="eyebrow"></small><h1 id="homeTitle">Game day</h1></div><button id="customize"><span data-icon="sliders"></span>Customize</button></div>
+  <a class="installRadio" href="nfl-radio/NFL-Radio.apk" download="NFL-Radio.apk"><span data-icon="radio" style="flex:none"></span><span><b>NFL Radio for Android</b><small>Listen with the screen off · Android 9+</small></span><strong>Download APK ↓</strong></a>
   <div id="welcome" hidden><button id="setupStart">Personalize your dial <span>Choose teams, audio and alerts</span></button><button id="skipSetup">Skip</button></div>
   <div id="dashboard"></div>
  </section>
@@ -80,12 +83,18 @@
     <section class="block" id="announcements">
      <div class="sectionTitle"><h2>Announcer</h2><button id="fieldVoiceToggle" aria-pressed="false">Enable voice</button></div>
      <div class="voiceQueueBar"><span id="speechIndicator" role="status" aria-live="polite">Play calls off</span><button id="resumeVoice" hidden>Resume voice</button><span id="lastSpoken"></span></div>
-     <div class="voiceHelp"><button id="testVoice">Test voice</button><button id="fixSound">Use backup voice</button><button id="followForSpeech" hidden></button></div>
+     <div class="voiceHelp"><button id="changeVoice">Choose voice</button><button id="testVoice">Test voice</button><button id="fixSound">Use backup voice</button><button id="followForSpeech" hidden></button></div>
      <p id="voiceName" class="settingHint"></p><p class="voiceHelpNote settingHint" role="status" hidden></p>
      <div class="listenActions"><button id="voiceOnly">Announcer only</button><button id="voiceBoth">Radio + updates</button></div>
      <div class="announcementControls"><div class="modeChips" role="group" aria-label="Announcement mode"><button data-play-mode="every" aria-pressed="true">Every Play</button><button data-play-mode="touchdowns" aria-pressed="false">Touchdowns</button><button data-play-mode="players" aria-pressed="false">Selected Players</button></div><button id="announcementsToggle" hidden aria-pressed="false">Enable voice</button></div>
  <p id="announcementHint" class="settingHint"></p><div class="listenActions"><button id="choosePlayers">Follow players <span id="selectedPlayerCount"></span></button><button id="editPlayFilters">What to hear</button><button id="gameRecapShortcut">Game recaps</button></div>
- <p id="selectedPlayerSummary" class="settingHint" hidden></p>
+ <section id="savedMix" aria-labelledby="mixTitle">
+      <div class="mixHeader"><h3 id="mixTitle">My fantasy lists</h3><button id="mixEdit">Edit lists</button></div>
+      <div id="mixChoices"></div>
+      <div class="mixFooter"><p id="mixStatus" class="settingHint" role="status"></p><button id="mixPlay" class="cta" disabled>Hear lists only</button></div>
+      <p class="settingHint" id="mixHelp"></p>
+     </section>
+     <p id="selectedPlayerSummary" class="settingHint" hidden></p>
 
     </section>
     <section class="block" id="listenLog" aria-label="Play log" tabindex="-1"></section>
@@ -102,7 +111,9 @@
  </section>
  <section id="settingsPage" data-page="settings" hidden>
   <div class="pageTitle"><h1>Settings</h1><button id="setupAgain">Quick setup</button></div>
+  <a class="installRadio" href="nfl-radio/NFL-Radio.apk" download="NFL-Radio.apk"><span data-icon="radio" style="flex:none"></span><span><b>NFL Radio for Android</b><small>Listen with the screen off · Android 9+</small></span><strong>Download APK ↓</strong></a>
   <div id="settingsList"></div>
+  <a class="back webDownload" href="nfl-radio/NFL-Radio-API.zip" download="NFL-Radio-API.zip">Download JavaScript API (.zip) ↓</a>
   <p class="availability">Live data from ESPN. Public stations may air different programming online. Game availability varies by broadcaster.</p>
   <a class="back" href="/lobby/lobby.html">← Back to Catnmice</a>
  </section>
@@ -142,4 +153,4 @@
 </dialog>
 <dialog id="stationDialog"><div class="sectionTitle"><h2>Broadcasts</h2><button id="closeStations" aria-label="Close stations">✕</button></div><p id="stationHint"></p><div id="stationList"></div><p class="availability">IN APP means the station exposes a public direct audio stream the browser can try without a login or navigation. It does not mean every football game is permitted on that internet stream.</p></dialog>
 <dialog id="listeningDialog"><div class="sectionTitle"><h2>How playback works</h2><button id="closeListening" aria-label="Close listening options">✕</button></div><p>Catnmice now treats “Play” literally: audio must play inside this app. It searches mapped flagship and alternate station names in a public radio directory, keeps healthy HTTPS streams, and tries them one by one after any verified game-specific feed.</p><p>If every in-app candidate fails, a separate glowing <strong>External options</strong> button appears. Provider pages such as iHeartRadio, Audacy, SiriusXM or NFL+ are never opened by the Play button and remain hidden until that point.</p><p class="availability">No provider credentials, subscriber sessions, protected stream URLs, geographic restrictions or blackouts are bypassed.</p></dialog>
-<script type="module" src="nfl-radio/app-v2.mjs?v=voice3"></script><script type="module" src="nfl-radio/game-updates.mjs?v=voice3"></script><script type="module" src="nfl-radio/play-by-play.mjs?v=voice3"></script></body></html>
+<script type="module" src="nfl-radio/app-v2.mjs?v=android1"></script><script type="module" src="nfl-radio/game-updates.mjs?v=voice3"></script><script type="module" src="nfl-radio/play-by-play.mjs?v=android1"></script></body></html>
