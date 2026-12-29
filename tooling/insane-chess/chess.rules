@@ -1,0 +1,45 @@
+    // Invite-only 1v1. Each random code identifies one game. All fields required:
+    // white (creator uid), black (null -> guest uid), created (server timestamp),
+    // plies (append-only list of UCI moves), resigned (null -> resigning seat).
+    // No profiles, ratings or rewards. Each client replays moves with chess.js.
+    match /chessRoomsV1/{code} {
+      function signedIn() {
+        return request.auth != null && code.matches('^[A-HJ-NP-Z2-9]{10}$');
+      }
+      function isSeat(uid) { return request.auth.uid == uid; }
+      function validUid(uid) { return uid is string && uid.size() > 0 && uid.size() <= 128; }
+      function validRoom(d) {
+        let fields = ['white','black','created','plies','resigned'];
+        return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+          && validUid(d.white)
+          && (d.black == null || (validUid(d.black) && d.black != d.white))
+          && d.created is timestamp && d.created <= request.time
+          && d.plies is list && d.plies.size() <= 18000
+          && (d.resigned == null || (d.resigned is int && d.resigned in [0,1]));
+      }
+      function legalAppend(o,d) {
+        let n = o.plies.size();
+        return d.plies.size() == n + 1 && isSeat(n % 2 == 0 ? o.white : o.black)
+          && d.plies[n] is string && d.plies[n].size() <= 5
+          && d.plies[n].matches('^[a-h][1-8][a-h][1-8][qrbn]?$')
+          && d.plies == o.plies.concat([d.plies[n]]);
+      }
+      function validChange(o,d) {
+        let changed = d.diff(o).affectedKeys();
+        return validRoom(d) && o.resigned == null && (
+          (o.black == null && changed.hasOnly(['black']) && isSeat(d.black)) ||
+          (o.black != null && changed.hasOnly(['plies']) && legalAppend(o,d)) ||
+          (changed.hasOnly(['resigned']) && d.resigned != null &&
+            isSeat(d.resigned == 0 ? o.white : o.black))
+        );
+      }
+      // Joining requires knowing the full code. Only seated players can reconnect.
+      allow get: if signedIn() && (resource == null || isSeat(resource.data.white)
+        || isSeat(resource.data.black) || (resource.data.black == null && resource.data.resigned == null));
+      allow create: if signedIn() && validRoom(request.resource.data)
+        && isSeat(request.resource.data.white) && request.resource.data.black == null
+        && request.resource.data.plies.size() == 0 && request.resource.data.resigned == null
+        && request.resource.data.created == request.time;
+      allow update: if signedIn() && validChange(resource.data,request.resource.data);
+      allow list, delete: if false;
+    }

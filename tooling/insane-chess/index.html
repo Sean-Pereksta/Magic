@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#110d35">
+  <title>Insane Chess • Cat’N Mice</title>
+  <meta name="description" content="Command 100 squads on a 300×300 chessboard or play an 8×8 duel with a friend.">
+  <link rel="preload" href="./siege.webp" as="image">
+  <link rel="icon" href="./crown.svg" type="image/svg+xml">
+</head>
+<body>
+  <main id="front">
+    <div class="art"></div>
+    <div id="embers" aria-hidden="true"></div>
+    <header>
+      <a class="arcade" id="arcade" href="/" aria-label="Return to Cat’N Mice"><span data-icon="ArrowLeft"></span><span id="mascot"></span> CAT’N MICE</a>
+      <nav id="utilities"></nav>
+    </header>
+    <section class="menu" aria-label="Game modes">
+      <h1 id="logo" aria-label="Insane Chess"></h1>
+      <div id="modes">
+        <button class="strip gold" data-go="conquest"><span class="sprite" id="swords"></span><span><b>CONQUEST</b><small>Up to 100 squads per side</small></span><i></i></button>
+        <button class="strip purple" data-go="classic"><span class="sprite" id="chessmen"></span><span><b>CLASSIC 1V1</b><small>Online, local or vs. AI</small></span><i></i></button>
+      </div>
+      <button class="learn" data-go="guide"><span data-icon="BookOpen"></span> HOW TO PLAY</button>
+    </section>
+  </main>
+  <div id="battle" hidden>
+    <div id="stage"></div>
+    <div id="hud"></div>
+  </div>
+  <dialog id="modal"></dialog>
+  <div role="status" id="toast" hidden></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

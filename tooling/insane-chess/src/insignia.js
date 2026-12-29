@@ -1,0 +1,26 @@
+// Seven-bit pixel rows shared by the in-world pennants and selected squad HUD.
+const motifs=[
+  ['Crown',0x08,0x49,0x6b,0x7f,0x3e,0x00,0x3e],
+  ['Heart',0x36,0x7f,0x7f,0x7f,0x3e,0x1c,0x08],
+  ['Crystal',0x08,0x1c,0x36,0x63,0x36,0x1c,0x08],
+  ['Shield',0x08,0x7f,0x77,0x77,0x3e,0x1c,0x08],
+  ['Blade',0x03,0x07,0x0e,0x5c,0x38,0x34,0x42],
+  ['Wings',0x00,0x41,0x63,0x77,0x3e,0x1c,0x08],
+  ['Skull',0x3e,0x7f,0x7f,0x49,0x7f,0x3e,0x2a],
+  ['Bolt',0x06,0x0c,0x18,0x3e,0x0c,0x18,0x30],
+  ['Pawn',0x1c,0x1c,0x08,0x1c,0x08,0x1c,0x3e],
+  ['Star',0x08,0x1c,0x7f,0x3e,0x1c,0x36,0x22]
+]
+const colors=['#ffe465','#ff829c','#76f8ff','#9aff71','#fff6e0','#ffad52','#dea2ff','#53fbd9','#89b6ff','#ff83eb']
+export function insignia(squad=0) {
+  const index=squad%10
+  const [name,...rows]=motifs[index]
+  const color=colors[(index+Math.floor(squad/10))%10]
+  return {name,color,rows}
+}
+export function insigniaSVG(squad,size=24) {
+  const {name,color,rows}=insignia(squad)
+  let d=''
+  for(let y=0;y<7;y++) for(let x=0;x<7;x++) if(rows[y]&(64>>x)) d+='M'+(1+x)+' '+(1+y)+'h1v1h-1Z'
+  return '<svg class="insignia" xmlns="http://www.w3.org/2000/svg" aria-label="'+name+'" width="'+size+'" height="'+size+'" viewBox="0 0 9 9" style="width:'+size+'px;height:'+size+'px;stroke:none;shape-rendering:crispEdges"><rect width="9" height="9" fill="#1f163c"/><path d="'+d+'" fill="'+color+'"/></svg>'
+}
