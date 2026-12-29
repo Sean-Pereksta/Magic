@@ -7,7 +7,10 @@ import { Classic } from './classic.js'
 import { Atlas } from './minimap.js'
 import { firebaseConfig } from './config.js'
 import { Score } from './score.js'
-import { insigniaSVG } from './insignia.js'
+import { insigniaSVG, squadName, bannerSVG } from './insignia.js'
+import { attackName, attacks } from './attacks.js'
+import { showSquads } from './roster.js'
+import './extras.css'
 
 const $=id=>document.getElementById(id)
 const dialog=$('modal'), hud=$('hud')
@@ -18,7 +21,7 @@ const boards=[[48,'Sunspire',12,9],[120,'Frostfang',40,16],[300,'Crownfields',10
 const params=new URLSearchParams(location.search)
 const opts={sound:true,effects:!matchMedia('(prefers-reduced-motion:reduce)').matches,lite:false}
 try{Object.assign(opts,JSON.parse(localStorage.getItem('insaneChessPrefs1')||'{}'))}catch{}
-let world,game,atlas,selected,moves=[],paused=false,mapSize=300,difficulty='normal',left=ROUND_MS,last=0,dialogBack='',page='',mode='',lastMessage,overTimer,loading,focusIndex=0,plan=null,fxTimer,attack='p',attackType=0
+let world,game,atlas,selected,moves=[],paused=false,mapSize=300,difficulty='normal',left=ROUND_MS,last=0,dialogBack='',page='',mode='',lastMessage,overTimer,focusIndex=0,plan=null,fxTimer,attack='p',attackType=4
 let generation=0, connecting, busyUntil=0, score
 const isConquest=()=>mode==='war'
 const done=()=>isConquest()?game.winner!==null:game?.over
@@ -52,11 +55,11 @@ function panel(name,title,svg,contents,back='',wide=false){
 function dismiss(){page='';dialog.close();last=performance.now()}
 function guide(){
  panel('guide','How to play','BookOpen',`<h3>Conquest</h3>
-  <p>Lead the <strong>ivory army with blue flags</strong>. Land on the enemy capital three times to win. Each hit costs one heart. After a hit, guards return and the capital gets a shield for two waves.</p>
+  <p>You lead <strong>White with blue flags</strong>. Black moves first. Teams alternate every five seconds. Take the enemy capital three times to win. After each hit, guards return and a shield blocks the next two enemy turns.</p>
   <h3>Command a squad</h3>
-  <p>Click a piece, then a cyan move or red capture. Each flag number is one squad. Your order replaces that squad’s AI move for the next five-second wave. Pause with <strong>Space</strong> to plan. Both armies act every wave.</p>
+  <p>Click a piece, then a cyan move or red capture. Queue one order per squad, even during Black’s turn. White executes legal orders first. Bots move the other squads. Press <strong>Space</strong> to pause and plan.</p>
   <h3>Hold the crowns</h3>
-  <p>Land on a crown to claim its forge. It sends a new queen every four waves until retaken. Kings can fall. Pawns promote to queens. Conquest skips check, castling and en passant.</p>
+  <p>Land on a crown to claim its forge. Hold it for four of your turns to produce a queen. Kings can fall. Pawns promote to queens. Conquest skips check, castling and en passant.</p>
   <h3>Classic 1v1</h3>
   <p>Play standard chess on an 8×8 board. Checkmate the king. Choose a bot, share a screen or invite a friend with a private room link.</p>
   <div class="tip">${icon('Move')} Drag to pan, scroll or pinch to zoom, and use Q / E to rotate. Click the map to travel.</div>
@@ -67,11 +70,11 @@ function settings(){
  panel('settings','Settings','Settings',toggle('sound','Volume2','Sound effects','Clicks, shots and explosions')+toggle('effects','Sparkles','Capture effects','Weapons, debris and shock waves')+toggle('lite','Cpu','Performance mode','Lower resolution and fewer particles')+action('back','Done','Check'),game?'menu':'')
 }
 function conquest(){
- panel('conquest','Conquest','Swords',`<p>Take the enemy capital three times. Hold crown forges to raise an army of queens.</p>
+ panel('conquest','Conquest','Swords',`<p>Black moves first. You command White. Take the enemy capital three times and hold forges to recruit queens.</p>
  <h3>Choose a battlefield</h3>
  <div class="choices">${boards.map(([n,name,,r],i)=>pick('size-'+n,`${mapPic(i)}<b>${name}</b><small>${n} × ${n}</small><small>${r} regions</small>${n===mapSize?'<span class="check">'+icon('Check')+'</span>':''}`,n===mapSize,'map')).join('')}</div>
  ${tier()}
- <div class="tip">${icon('Flag')}${boards.find(([n])=>n===mapSize)[2]} squads per side · ${(boards.find(([n])=>n===mapSize)[2]*32).toLocaleString('en-US')} pieces · 5s waves</div>
+ <div class="tip">${icon('Flag')}${boards.find(([n])=>n===mapSize)[2]} squads per side · ${(boards.find(([n])=>n===mapSize)[2]*32).toLocaleString('en-US')} pieces · 5s turns</div>
  ${action('war','Start conquest','Swords')}`,'',true)
 }
 function classic(){
@@ -96,7 +99,8 @@ function menu(){
  const match=isConquest()
  panel('menu',match?'Battle menu':'Match menu','Menu',
  `<p>${match?mapSize+' × '+mapSize+' · '+game.squads+' squads per side · '+choices[difficulty]:modes[mode]+(mode==='bot'?' · '+choices[difficulty]:'')+(mode==='online'?' · Room '+game.roomCode:'')}</p>`+
- row('resume','Play','Return to board',match?'Continue planning the next wave':'Return to the match')+
+ row('resume','Play','Return to board',match?'Continue planning the next turn':'Return to the match')+
+ (match?row('roster','Flag','Squads','Find a banner and jump to its troops'):'')+
  row('results','Crown',done()?'Final standings':'Scoreboard','Team totals and individual rankings')+
  row('settings','Settings','Settings','Sound, capture effects and performance')+
  row('guide','BookOpen','How to play','Rules and camera controls')+
@@ -107,13 +111,13 @@ function finish(){
  const war=isConquest(), final=done(),book=war?score:Score.classic(game)
  const title=!final?'Scoreboard':war?(game.winner?'Defeat':'Victory'):game.winner==null?'Game over':(game.winner?'Black wins':'White wins')
  const {teams,mvp}=book.result(game.winner)
- const badge=r=>war?insigniaSVG(r.id,22):icon('Crown')
+ const badge=r=>war?insigniaSVG(r.id,26,r.side):icon('Crown')
  const team=t=>`<section class="rankings t${t.side}"><h4>${t.label}<span>${t.score} pts</span></h4>
  <small>${t.captures} captures · ${war?t.hits+' hits':t.moves+' moves'}</small>
  ${war?`<small>${t.claims} forges · ${t.queens} queens</small>`:''}
- <div class="players">${t.list.map((r,i)=>`<div><em>${i+1}</em>${badge(r)}<span>${r.label}</span><b>${r.score}</b></div>`).join('')}</div></section>`
- panel('finish',title,'Crown',`<p>${war?`${game.round} waves · ${mapSize} × ${mapSize} · ${choices[difficulty]}${final?' · '+teams[game.winner].label+' took the capital':''}`:game.result||game.round+' moves'}</p>
- ${mvp?`<div class="mvp" role="status">${icon('Crown')}<div><h3>${final?'Match MVP':'Current leader'}</h3><b>${book.sides[mvp.side]} · ${mvp.label}</b></div><strong>${mvp.score} pts</strong></div>`:''}
+ <div class="players">${t.list.map((r,i)=>`<div><em>${i+1}</em>${badge(r)}<span>${r.label}${war?` <small>#${r.id+1}</small>`:''}</span><b>${r.score}</b></div>`).join('')}</div></section>`
+ panel('finish',title,'Crown',`<p>${war?`${game.round} turns · ${mapSize} × ${mapSize} · ${choices[difficulty]}${final?' · '+teams[game.winner].label+' took the capital':''}`:game.result||game.round+' moves'}</p>
+ ${mvp?`<div class="mvp" role="status">${war?bannerSVG(mvp.id,84,mvp.side):icon('Crown')}<div><h3>${final?'Match MVP':'Current leader'}</h3><b>${book.sides[mvp.side]} · ${mvp.label}</b></div><strong>${mvp.score} pts</strong></div>`:''}
  <div class="teams">${teams.map(team).join('')}</div>
  <details><summary>How points work</summary><p>Captures earn 1 for a pawn, 3 for a knight or bishop, 5 for a rook and 9 for a queen. Promotion earns 5. ${war?'Earn 10 for a king, 5 for a forge, 3 per forged queen and 25 per capital hit. Three hits win the game.':'Checkmate earns 25. Pieces are listed by starting square.'}</p></details>`+
  (final?action(mode==='online'?'newOnline':'restart',mode==='online'?'New room':'Play again','RotateCcw')+
@@ -129,6 +133,7 @@ async function share(){
 }
 function stop(){
  silence();busyUntil=0
+ $('battle').classList.remove('theater')
  generation++;clearTimeout(overTimer);clearTimeout(fxTimer);clearTimeout(lastMessage)
  if(connecting)connecting.destroy()
  connecting=null;game?.destroy?.();game=null;atlas=null;mode='';selected=null;moves=[];plan=null
@@ -159,6 +164,7 @@ async function start(next,code){
   }
   if(task!==generation)return
   $('front').hidden=true;$('battle').hidden=false
+  $('battle').classList.toggle('theater',next==='gallery')
   game=fresh;mode=next;focusIndex=0;paused=false;left=ROUND_MS
   score=isConquest()?new Score(game):null
   world??=new World($('stage'),{onClick:clickBoard,onView:viewChanged})
@@ -183,16 +189,16 @@ async function start(next,code){
 
 function drawHUD(){
  const war=isConquest()
- const team=(side)=>`<button class="plate team t${side}" data-go="base-${side}" title="Visit ${side?'enemy':'your'} capital">${icon('Castle')}<div><b>${side?'CRIMSON':'IVORY'}</b><span id="hearts${side}"></span></div><div class="stats" id="stats${side}"></div></button>`
+ const team=(side)=>`<button class="plate team t${side}" data-go="base-${side}" title="Visit ${side?'enemy':'your'} capital">${icon('Castle')}<div><b>${side?'BLACK':'WHITE'}</b><span id="hearts${side}"></span></div><div class="stats" id="stats${side}"></div></button>`
  hud.className=war?'war':'duel'
  hud.innerHTML=`<div class="topbar">${tool('menu','Menu','Game menu')}
 
- ${war?`<div class="score">${team(0)}<div class="clock plate"><b id="wave"></b><span id="sec"></span><i id="bar"></i></div>${team(1)}</div>`:
+ ${war?`<div class="score">${team(0)}<div class="clock plate"><b id="wave" aria-live="polite"></b><span id="sec"></span><i id="bar"></i></div>${team(1)}</div>`:
  `<div class="score classicTitle plate"><div id="turn"></div><span id="opponent"></span></div>`}
  ${war?tool('pause','Pause','Pause to plan','id="halt"'):tool('history','List','Move history')}
  </div>
  ${war?`<aside class="plate radar" id="radar"><button class="region" data-go="mapToggle">${icon('Map')}<b id="region"></b>${icon('Minus')}</button><canvas id="map" aria-label="Navigate the battlefield"></canvas><button class="region small" data-go="site">${icon('Crown')}<span id="forge"></span>${icon('ChevronRight')}</button></aside>`:''}
- <div class="camera">${tool('in','Plus','Zoom in')+tool('out','Minus','Zoom out')+tool('center','Crosshair','Reset view')+tool('rotate','RotateCw','Rotate camera (E)')}</div>
+ <div class="camera">${(war?tool('roster','Flag','Find a squad'):'')+tool('in','Plus','Zoom in')+tool('out','Minus','Zoom out')+tool('center','Crosshair','Reset view')+tool('rotate','RotateCw','Rotate camera (E)')}</div>
  <div id="info" class="plate"></div>`
 }
 function viewChanged(v){
@@ -218,18 +224,18 @@ function updateInfo(){
    $('hearts'+s).setAttribute('aria-label',(3-cap.hits)+' hearts remaining')
    $('stats'+s).innerHTML=`<b>${c.counts[s]}</b>${cap.shield?'Shield '+cap.shield:'Pieces'}`
   }
-  $('wave').textContent='WAVE '+(c.round+1)
+  hud.dataset.turn=c.turn; $('wave').textContent=done()?'FINAL':(c.turn?'BLACK':'WHITE')+' TURN'
   $('forge').textContent=`Forges ${c.sites.filter(s=>s.owner===0).length}/${c.sites.length}`
   $('halt').innerHTML=icon(paused?'Play':'Pause')
   $('halt').classList.toggle('active',paused)
-  $('halt').title=paused?'Resume waves':'Pause to plan'
+  $('halt').title=paused?'Resume turns':'Pause to plan'
   $('halt').setAttribute('aria-label',$('halt').title)
-  text=paused?'Planning paused':'Command the ivory army'
+  text=paused?'Planning paused':c.turn?'Plan your next move':'White to move'
   label=c.orders.size?`${c.orders.size} squad order${c.orders.size===1?'':'s'} queued`:'Pick a piece with a blue flag'
   if(c.orders.size)extra=tool('cancelLast','Undo2','Undo last order')
   if(plan){
-   if(plan.hits!=null){text=plan.side?'Crimson capital':'Ivory capital';label=`${3-plan.hits} hearts · ${plan.shield?'Shield for '+plan.shield+' waves':'Open to attack'}`}
-   else{text=plan.name+' forge';label=plan.owner==null?'Neutral · Land here to claim':`${plan.owner?'Crimson':'Ivory'} · Queen in ${4-plan.progress} waves`}
+   if(plan.hits!=null){text=plan.side?'Black capital':'White capital';label=`${3-plan.hits} hearts · ${plan.shield?'Shield for '+plan.shield+' enemy turns':'Open to attack'}`}
+   else{text=plan.name+' forge';label=plan.owner==null?'Neutral · Land here to claim':`${plan.owner?'Black':'White'} · Queen in ${4-plan.progress} turns`}
   }
   tickBar()
  }else{
@@ -242,12 +248,12 @@ function updateInfo(){
   else if(c.round)extra=tool('undo','Undo2','Take back move')
  }
  if(selected){
-  text=(war?'Squad '+(selected.squad+1)+' · ':'')+units[selected.type]+' · '+coord(selected.x,selected.y)
-  label=(war&&selected.side?'Enemy · ':'')+moves.length+' move'+(moves.length===1?'':'s')+' · '+moves.filter(m=>m.capture).length+' captures'
+  text=war?`#${selected.squad+1} · ${squadName(selected.squad,selected.side)}`:units[selected.type]+' · '+coord(selected.x,selected.y)
+  label=(war?(selected.side?'Enemy ':'')+units[selected.type]+' · '+coord(selected.x,selected.y)+' · ':'')+moves.length+' move'+(moves.length===1?'':'s')+' · '+moves.filter(m=>m.capture).length+' captures'
   extra=tool('clear','X','Deselect')
   if(war&&c.orders.has(selected.squad)&&!selected.side)extra=tool('cancel','Undo2','Cancel squad order')+extra
  }
- $('info').innerHTML=`${selected&&war?insigniaSVG(selected.squad,28):icon(selected?'MousePointerClick':war?'Flag':'Crown')}<div><b>${text}</b><small>${label}</small></div>${extra}`
+ $('info').innerHTML=`${selected&&war?`<button data-go="roster" title="Browse squad banners">${bannerSVG(selected.squad,66,selected.side)}</button>`:icon(selected?'MousePointerClick':war?'Flag':'Crown')}<div><b>${text}</b><small>${label}</small></div>${extra}`
 }
 function clickBoard(x,y){
  if(!game||mode==='gallery'||done()||dialog.open)return
@@ -257,7 +263,7 @@ function clickBoard(x,y){
  if(dest&&selected){
   const mover=selected
   if(isConquest()&&!mover.side){
-   if(game.queue(mover,x,y)){sound('order');clear();toast('Squad '+(mover.squad+1)+' → '+coord(x,y),1050)}
+   if(game.queue(mover,x,y)){sound('order');clear();toast(squadName(mover.squad,mover.side)+' → '+coord(x,y),1050)}
    return
   }else if(!isConquest()){
    if(dest.promotion){
@@ -270,7 +276,7 @@ function clickBoard(x,y){
  const site=isConquest()&&[...game.sites,...game.capitals].find(s=>s.x===x&&s.y===y)
  if(piece&&piece!==selected&&(isConquest()||piece.side===game.turn)){
   selected=piece;moves=game.moves(piece);plan=null;sound('tap');mark()
-  if(site)toast(site.hits!=null?'Capital · '+(3-site.hits)+' hearts':site.name+' forge · '+(site.owner==null?'Neutral':4-site.progress+' waves to queen'))
+  if(site)toast(site.hits!=null?'Capital · '+(3-site.hits)+' hearts':site.name+' forge · '+(site.owner==null?'Neutral':4-site.progress+' turns to queen'))
  }else{
   plan=site||null;selected=null;moves=[];mark()
  }
@@ -280,13 +286,10 @@ function changed(events){
  let wait=0
  if(page==='invite'&&!game.waiting)dismiss()
  if(events.length){
-  world.sync(events)
-  const visible=events.filter(e=>e.kind==='move'&&e.captured&&world.visible(e.x,e.y))
-  const capture=visible.find(e=>world._motions.get(e.piece.id)?.style!=null)
-  if(capture&&opts.effects){
-    const style=world._motions.get(capture.piece.id).style
-    sound('boom',style)
-    wait=[2470,3440,800][style]||0
+  const capture=world.sync(events)
+  if(capture){
+    sound('boom',capture.style,capture.impact)
+    wait=Math.ceil(1000*capture.impact)+985
   }
   else sound('step')
  }else {world.sync();if(!isConquest()&&game.mode!=='online')silence()}
@@ -297,12 +300,12 @@ function changed(events){
   const breach=events.find(e=>e.kind==='capital')
   if(breach){
    const cap=breach.capital
-   toast((cap.side?'Crimson':'Ivory')+' capital hit! '+(3-cap.hits)+' hearts left',3000)
+   toast(squadName(breach.piece.squad,breach.piece.side)+' hit the '+(cap.side?'Black':'White')+' capital! '+(3-cap.hits)+' hearts left',3000)
   }else{
    const spawn=events.filter(e=>e.kind==='spawn'&&e.site&&!e.piece.side).length
    const claim=events.find(e=>e.kind==='site'&&!e.piece.side)
    if(spawn)toast('+'+spawn+' new queen'+(spawn===1?'':'s')+' from your forges')
-   else if(claim)toast(claim.site.name+' forge captured')
+   else if(claim)toast(squadName(claim.piece.squad,0)+' took the '+claim.site.name+' forge')
   }
   if(selected&&!selected.dead)moves=game.moves(selected)
   else {selected=null;moves=[]}
@@ -326,7 +329,11 @@ setInterval(()=>{
  left-=dt
  if(left<=0){
   left=ROUND_MS+Math.max(left,-250)
-  changed(game.step())
+  const planned=game.turn===1?game.orders.size:0
+  const events=game.step()
+  const dropped=planned-game.orders.size
+  if(dropped>0&&!done()&&!events.some(e=>e.kind==='capital'))toast(dropped===1?'One blocked order cleared':dropped+' blocked orders cleared')
+  changed(events)
  }
  tickBar()
 },50)
@@ -336,21 +343,29 @@ function showcaseBoard(){
 }
 function gallery(){
  hud.className='show'
- const special={p:'Bomb toss',r:'Meteor drop',n:'Lightning',b:'Violet storm',q:'Crown crash',k:'Royal strike'}
- hud.innerHTML=`<div class="topbar">${tool('quit','ArrowLeft','Main menu')}<strong class="plate">ATTACK GALLERY</strong>${tool('replay','RotateCcw','Replay attack')}</div>
- <div id="gallery"><div class="pieces">${Object.entries(units).map(([k,n])=>pick('piece-'+k,n,k===attack)).join('')}</div><div class="choices">${['Uzi','Machete',special[attack]].map((n,i)=>pick('style-'+i,n,i===attackType)).join('')}</div></div>`
+ hud.innerHTML=`<div class="topbar">${tool('quit','ArrowLeft','Main menu')}<strong class="plate">${icon('Flame')} ATTACK GALLERY</strong>${tool('replay','RotateCcw','Replay attack')}</div>
+ <div id="gallery"><div class="pieces">${Object.entries(units).map(([k,n])=>pick('piece-'+k,n,k===attack)).join('')}</div><div class="choices">${attacks.map(i=>pick('style-'+i,attackName(i,attack),i===attackType)).join('')}</div></div>`
  replay()
 }
+function framing(){
+ if(mode!=='gallery')return
+ const high=attackType>=4||attackType===2
+ const ratio=$('stage').clientWidth/Math.max(1,$('stage').clientHeight)
+ world.insets={top:0,bottom:0}
+ world.tilt(29)
+ world.focus(4,attackType===8?1.02:high?1.95:3.26,high?Math.max(5.1,ratio*(attackType===8?4.45:3.8)):Math.max(4.6,ratio*2.98),true)
+}
+new ResizeObserver(framing).observe($('stage'))
 function replay(){
  silence()
  clearTimeout(fxTimer)
  const piece={id:10,x:3,y:4,side:0,squad:0,type:attack},victim={id:21,x:5,y:4,side:1,squad:0,type:'r'}
  game.pieces=[piece,victim]
- world.setGame(game);world.tilt?.(29);world.focus(4,3.3,Math.max(4.25,innerWidth/innerHeight*3.05),true)
+ world.setGame(game);framing()
  fxTimer=setTimeout(()=>{
   game.pieces=[piece];piece.x=victim.x
-  world.sync([{piece,kind:'move',from:{x:3,y:4},x:5,y:4,captured:victim,style:attackType}])
-  sound('boom',attackType)
+  const capture=world.sync([{piece,kind:'move',from:{x:3,y:4},x:5,y:4,captured:victim,style:attackType}])
+  if(capture)sound('boom',attackType,capture.impact)
  },400)
 }
 function goto(p,span){
@@ -377,6 +392,11 @@ function go(key){
   case 'size':mapSize=+arg;conquest();return
   case 'level':difficulty=arg;return page==='ai'?ai():conquest()
   case 'war':case 'local':case 'bot':case 'gallery':return start(id)
+  case 'attacks':return start('gallery')
+  case 'squads':case 'roster':return showSquads({panel,game,selected,score:game?score:null,back:page==='menu'?'menu':'',jump:p=>{
+   if(!p)return
+   dismiss();plan=null;selected=p;moves=game.moves(p);goto(p,10);mark()
+  }})
   case 'host':return start('online')
   case 'enter':return start('online',params.get('room'))
   case 'newOnline':stop();return online()
@@ -426,7 +446,15 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&document.activeElement===document.body)conquest()
   return
  }
- if(mode==='gallery'){if(e.key==='Escape')stop();return}
+ if(mode==='gallery'){
+  if(e.key==='Escape')stop()
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   const dir=e.key==='ArrowLeft'?-1:1
+   attackType=attacks[(attacks.indexOf(attackType)+dir+attacks.length)%attacks.length];gallery()
+  }
+  if(e.key===' '&&document.activeElement===document.body){e.preventDefault();if(!e.repeat)replay()}
+  return
+ }
  const key=e.key.toLowerCase()
  if(key==='escape')return selected?clear():menu()
  if(key===' '&&isConquest()){e.preventDefault();if(!e.repeat)pause();return}
@@ -453,4 +481,8 @@ if(params.has('room')){
  $('code').value=params.get('room').slice(0,10)
  $('code').focus()
 }else if(params.get('online'))online()
-else if(params.get('gallery'))start('gallery')
+else if(params.get('squads'))go('squads')
+else if(params.get('gallery')){
+ if(params.has('attack')&&attacks.includes(+params.get('attack')))attackType=+params.get('attack')
+ start('gallery')
+}

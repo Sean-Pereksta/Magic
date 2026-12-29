@@ -1,3 +1,4 @@
+import { squadName } from './insignia.js'
 const value={p:1,b:3,n:3,r:5,q:9,k:10}
 const names={p:'Pawn',b:'Bishop',n:'Knight',r:'Rook',q:'Queen',k:'King'}
 const rank=(a,b)=>b.score-a.score||b.hits-a.hits||b.captures-a.captures||b.claims-a.claims||a.id-b.id
@@ -5,10 +6,10 @@ const line=(side,id,label)=>({side,id,label,score:0,captures:0,hits:0,claims:0,q
 export class Score {
  constructor(game){
   this.war=!game.classic
-  this.sides=this.war?['Ivory','Crimson']:['White','Black']
+  this.sides=['White','Black']
   this.roster=[new Map(),new Map()]
   if(this.war) for(const [side,rows] of this.roster.entries()){
-   for(let i=0;i<game.squads;i++)rows.set(i,line(side,i,'Squad '+(i+1)))
+   for(let i=0;i<game.squads;i++)rows.set(i,line(side,i,squadName(i,side)))
   }
  }
  record(events){

@@ -2,6 +2,9 @@ import * as T from 'three'
 import { Batches } from './batches.js'
 import { Sculpt, TAU, crown, sides, heights } from './models.js'
 import { fracture, disintegrate, splitAt } from './shatter.js'
+import { setupStunts, drawStunt, victimStunt, stuntTimes } from './stunts.js'
+import { setupMayhem, drawMayhem, victimMayhem, mayhemTimes } from './mayhem.js'
+import { setupGrapples, drawGrapple, victimGrapple, grappleTimes } from './grapples.js'
 
 const cap=n=>Math.min(1,Math.max(0,n))
 const frac=n=>n-Math.floor(n)
@@ -10,8 +13,21 @@ const magic={p:0xffaa00,r:0xff492e,b:0xc94cff,n:0x62fdff,q:0xff70ee,k:0xffda29}
 const ash=[0x36274f,0x59415f,0x846a84,0x9f7d86]
 const smooth=x=>cap(x)**2*(3-2*cap(x))
 const mix=(a,b,t)=>a+(b-a)*t
-export const hitTime=style=>style===0?2.15:style===1?3.12:style===2?.467:style===3?.029:.301
-export const approachDistance=style=>style===1?1.581:1.927
+const times={0:2.15,1:3.12,2:.467,3:.029,...stuntTimes,...mayhemTimes,...grappleTimes}
+export const hitTime=style=>times[style]??.301
+export const victimPose=(e,t,angle)=>e.style<7?victimStunt(e,t,angle):e.style<9?victimMayhem(e,t,angle):victimGrapple(e,t,angle)
+const flashColors={4:0xff364c,5:0x52ffbd,6:0xdf67ff,7:0x18cbff,8:0xff5279,9:0xb267ff,10:0x0ddfff}
+export const approachDistance=style=>style===1?1.581:style===2?1.481:1.927
+
+// For nearby captures, the performer sidesteps to the open side of the
+// target. The body, hands and weapons share this camera-relative basis.
+export function faceTarget(e,c,s) {
+  if (!e.stageSide) return
+  e.d=approachDistance(e.style)
+  e.dx=c*e.stageSide
+  e.dz=-s*e.stageSide
+  e.a=Math.atan2(-e.dz,e.dx)
+}
 
 function machinePistol() {
   return new Sculpt()
@@ -62,6 +78,9 @@ export class Fireworks {
     b.add('arm',new T.CylinderGeometry(1,1,1,8).rotateZ(-Math.PI/2),solid)
     b.add('mitt',new T.SphereGeometry(1,8,6),solid)
     b.add('crown',crown(null),material)
+    setupStunts(b,material)
+    setupMayhem(b,material)
+    setupGrapples(b,material)
   }
   clear() {
     this.jobs.length=0
@@ -78,16 +97,24 @@ export class Fireworks {
       if(!this.shards.has(key)) this.shards.set(key,fracture(this.batch,victim))
       shards=this.shards.get(key)
     }
-    this.jobs.push({x,z,type,side,style,time,major,a,d,dx:dx/d,dz:dz/d,preview,shards})
+    const job={x,z,type,side,style,time,major,a,d,dx:dx/d,dz:dz/d,preview,shards,victim}
+    this.jobs.push(job)
     if(this.jobs.length>48) this.jobs.shift()
+    return job
   }
-  draw(time,lite,angle) {
+  draw(time,lite,angle,view) {
     const b=this.batch
     b.begin()
     for(let i=this.jobs.length-1;i>=0;i--) {
       const e=this.jobs[i], t=time-e.time
       const delay=e.major?hitTime(e.style):.301
       if(t>delay+1.35) { this.jobs.splice(i,1); continue }
+      if(view&&!view.visible(e.x,e.z,4.5)) continue
+      if(e.major&&e.style>=4) {
+        if(e.style<7) drawStunt(this,e,t,angle,lite)
+        else if(e.style<9) drawMayhem(this,e,t,angle,lite)
+        else drawGrapple(this,e,t,angle,lite)
+      }
       if(e.major&&t<delay+.065) {
         if(e.style===2) this._special(e,t/delay)
         if(e.style===0||e.style===1) this._drawWeapon(e,t,angle)
@@ -236,7 +263,7 @@ export class Fireworks {
   _impact(e,t,lite) {
     const {x,z,side,style,type,major}=e,b=this.batch
     const k=major?(style===3?1.24:1):.36
-    const color=style===3?sides[side].glow:style===2?magic[type]:0xff5621
+    const color=style===3?sides[side].glow:style===2?magic[type]:flashColors[style]??0xff5621
     const flash=cap(1-t*3.7)
     // Radial shock fronts with an expanding core.
     if(flash) {

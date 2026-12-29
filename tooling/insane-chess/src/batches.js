@@ -1,6 +1,5 @@
 import * as T from 'three'
-import { sides } from './models.js'
-import { insignia } from './insignia.js'
+import { pennantPaths } from './insignia.js'
 
 const pose=new T.Object3D()
 const ink=new T.Color()
@@ -99,22 +98,14 @@ export function shadowMaterial() {
 // and side color are one screen-facing, alpha-tested quad per piece.
 export function pennants(batch) {
   const map=drawTexture(1400,1440,ctx=>{
-    ctx.lineJoin='round'
-    ctx.font='900 44px Arial, sans-serif'
-    ctx.textAlign='center';ctx.textBaseline='middle'
     for(let side=0;side<2;side++) for(let i=0;i<100;i++) {
       ctx.save();ctx.translate(i%10*140,(side*10+Math.floor(i/10))*72)
-      ctx.beginPath();ctx.moveTo(4,4);ctx.lineTo(135,4);ctx.lineTo(123,34)
-      ctx.lineTo(135,66);ctx.lineTo(4,66);ctx.closePath()
-      ctx.fillStyle=sides[side].banner;ctx.fill()
-      ctx.lineWidth=5;ctx.strokeStyle=side?'#491530':'#09335a';ctx.stroke()
-      ctx.fillStyle=side?'#ffa454':'#66ecff';ctx.fillRect(6,7,122,5)
-      const {color,rows}=insignia(i)
-      ctx.fillStyle='#1f163c';ctx.fillRect(10,14,48,48)
-      ctx.fillStyle=color
-      for(let y=0;y<7;y++) for(let x=0;x<7;x++) if(rows[y]&(64>>x)) ctx.fillRect(13+x*6,17+y*6,6,6)
-      ctx.fillStyle='#fff9dc'
-      ctx.fillText(String(i+1),90,38,56)
+      for(const [fill,d,x,y,scale] of pennantPaths(i,side)) {
+        if(scale) {ctx.save();ctx.translate(x,y);ctx.scale(scale,scale)}
+        ctx.fillStyle=fill
+        ctx.fill(new Path2D(d))
+        if(scale) ctx.restore()
+      }
       ctx.restore()
     }
   })

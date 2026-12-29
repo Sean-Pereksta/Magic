@@ -2,7 +2,8 @@ import * as T from 'three'
 import { Batches, disposeTree, shadowMaterial, pennants } from './batches.js'
 import { sides, soldier, heights, crown, castle } from './models.js'
 import { landscape, sky, cullLandscape } from './terrain.js'
-import { Fireworks, hitTime, approachDistance } from './fireworks.js'
+import { Fireworks, hitTime, approachDistance, victimPose, faceTarget } from './fireworks.js'
+import { attackDeck } from './attacks.js'
 import { splitAt } from './shatter.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
@@ -86,6 +87,7 @@ export class World {
     this._resize(true)
   }
   setGame(game,flipped=false) {
+    this._resize()
     if(this.land) disposeTree(this.land,this.material)
     this.game=game
     this.classic=game.size===8
@@ -113,8 +115,8 @@ export class World {
     const {left=0,right=0,top=0,bottom=0}=this.insets
     const spaceX=Math.max(this.w*.5,this.w-left-right)
     const spaceY=Math.max(this.h*.5,this.h-top-bottom)
-    const x=this.classic?9.66:this.packed?10.74:11.68
-    const y=this.classic?9.9:this.packed?11.14:9.3
+    const x=this.classic?9.66:this.packed?12.74:11.68
+    const y=this.classic?9.9:this.packed?23.5:9.3
     return Math.max(x*this.w/spaceX,y*this.w*this.sine/spaceY)
   }
   home(immediate=false) {
@@ -124,7 +126,7 @@ export class World {
     this.target.angle=this.flipped?PI:0
     const {x,y}=this.game.focus
     this.packed=this.game.size===300&&y>this.game.size*.8
-    if(this.packed) this.focus(x-.5,this.game.capitals[0].y-4.71,this._fit(),immediate)
+    if(this.packed) this.focus(x-.5,(this.game.capitals[0].y+y)/2-1.04,this._fit(),immediate)
     else this.focus(x,y-(this.flipped?-1:1)*(this.classic?.214:.47),this._fit(),immediate)
     this.atHome=true
   }
@@ -321,6 +323,7 @@ export class World {
   }
   sync(events=[]) {
     if(!this.game) return
+    let featured=null
     if(this._dirty&&events?.length) this._camera()
     if(this.classic&&this._round>this.game.round) {
       this._motions.clear()
@@ -341,26 +344,41 @@ export class World {
       }
     }
     const distance=e=>Math.hypot(e.x-this.cx,e.y-this.cy)
-    if(this.effects) candidates.sort((a,b)=>distance(a)-distance(b)).slice(0,this.lite?6:28).forEach((e,i)=>{
-      const style=e.style??((e.piece.id*31+this.game.round+this._sequence++)%3+3)%3
-      const major=i<(this.lite?1:5)&&this.ppu>22
-      this.fx.start(e.x,e.y,e.piece.type,e.piece.side,style,this.now,e.from,major,false,e.captured)
+    const big=[]
+    if(this.effects) candidates.sort((a,b)=>distance(a)-distance(b)).slice(0,this.lite?6:28).forEach(e=>{
+      const major=big.length<(this.lite?1:5)&&this.ppu>(this.lite?27:22)&&this.visible(e.x,e.y,0)&&
+        big.every(other=>Math.hypot(e.x-other.x,e.y-other.y)>3.95)
+      const style=e.style??(major?this._nextAttack():2)
+      const job=this.fx.start(e.x,e.y,e.piece.type,e.piece.side,style,this.now,e.from,major,false,e.captured)
       const motion=this._motions.get(e.piece.id)
-      if(motion&&major) motion.style=style
+      if(motion&&major) {
+        big.push(e)
+        const offset=(e.x-this.cx)*this.c-(e.y-this.cy)*this.s
+        const margin=approachDistance(style)+.48
+        job.stageSide=offset>this.xLimit-margin?1:offset<margin-this.xLimit?-1:
+          (job.dx*this.c-job.dz*this.s<0?-1:1)
+        faceTarget(job,this.c,this.s)
+        motion.style=style
+        motion.effect=job
+        if(!featured) featured={style,impact:hitTime(style)}
+      }
     })
     this._dirty=true
     this._markersDirty=true
+    return featured
   }
-  _sequence=0
+  _nextAttack=attackDeck()
   preview(x,y,kind='p',side=0,style=0,target={x:x+1,y:y-1}) {
     if(this.effects) this.fx.start(target.x,target.y,kind,side,style,this.now,{x,y},true,true)
   }
   _sites() {
     const f=this.fortresses
     f.begin()
+    this._visibleForge=false
     const k=clamp(24/this.ppu,1,5.4)
     for(const p of this.game.sites) {
       if(!this.visible(p.x,p.y,k)) continue
+      this._visibleForge=true
       const owner=p.owner,color=owner==null?0xffcb33:owner?0xff4254:0x0085ed
       f.put('pad',p.x,.028,p.y,k,1,k,0,0x623867)
       f.put('band',p.x,.057,p.y,k,1,k,0,color)
@@ -385,47 +403,75 @@ export class World {
   _pieces() {
     const batch=this.armies, angle=this.eye.angle, detail=this.ppu>(this.lite?27:22), dots=this.ppu<9
     batch.begin()
+    // Orthographic projection preserves the screen position along the view
+    // ray. Lift both actors and props together so a foreground rank or tower
+    // cannot cover the performance. Shadows stay on the board.
+    const along=6*Math.cos(this.elevation),ox=this.s*along,oy=6*this.sine,oz=this.c*along
+    this.fx.batch.group.position.set(ox,oy,oz)
+    let actors=this.game.pieces
     for(const [id,motion] of this._motions) {
-      if(this.now-motion.t>hitTime(motion.style)+.358) this._motions.delete(id)
+      const elapsed=this.now-motion.t
+      const duration=motion.effect ? hitTime(motion.style)+.99 : motion.kind==='spawn' ? .52 : .321
+      if(elapsed>duration) {this._motions.delete(id);continue}
+      if(!motion.effect)continue
+      faceTarget(motion.effect,this.c,this.s)
+      // Successful capital raiders leave the logical board immediately.
+      if(motion.piece.dead) {
+        if(actors===this.game.pieces)actors=actors.slice()
+        actors.push(motion.piece)
+      }
     }
     for(const motion of this._motions.values()) {
       const victim=motion.captured
       if(!victim||!detail||motion.style==null||!this.visible(victim.x,victim.y)) continue
       const t=this.now-motion.t,impact=motion.style<2?splitAt(motion.style):hitTime(motion.style)
       if(t>=impact) continue
+      if(motion.style>=4){
+        const pose=victimPose(motion.effect,t,angle)
+        if(pose){
+          const {x,y,z,sx=1,sy=1,sz=1,ry=0,rx=0,rz=0}=pose
+          const shadow=clamp((1-y*.46)*sx,0,1.1)
+          if(shadow>.01)batch.put('shadow',x+.09,.009,z-.03,1.11*shadow,1,.943*shadow)
+          batch.put(victim.type+victim.side,x+ox,y+oy,z+oz,sx,sy,sz,ry,null,rx,rz)
+        }
+        continue
+      }
       const size=motion.style<2?1:clamp((impact-t)/.085,0,1),shake=t>.852?1:0
-      const facing=Math.atan2(motion.from.x-victim.x,motion.from.y-victim.y)
+      const facing=Math.atan2(-motion.effect.dx,-motion.effect.dz)
       const yaw=facing-.388*Math.sin(facing-angle)
       batch.put('shadow',victim.x+.09,.009,victim.y-.03,1.11,1,.943)
-      batch.put(victim.type+victim.side,victim.x+shake*Math.sin(t*81)*.036,.01,victim.y,size,size,size,yaw,null,shake*Math.sin(t*93)*.142)
+      batch.put(victim.type+victim.side,motion.x+ox+shake*Math.sin(t*81)*.036,.01+oy,motion.y+oz,size,size,size,yaw,null,shake*Math.sin(t*93)*.142)
     }
-    for(const p of this.game.pieces) {
+    for(const p of actors) {
       let x=p.x,z=p.y,h=0,scale=1,spin=0,lean=0
       const motion=this._motions.get(p.id)
       if(motion) {
         const t=this.now-motion.t
         if(motion.kind==='spawn') scale=smooth(Math.min(t/.52,1))
         else {
-          const dx=x-motion.from.x,dz=z-motion.from.y
-          const stunt=motion.style===0||motion.style===1
-          const approach=Math.min(1,(stunt?approachDistance(motion.style):1.481)/Math.max(1,Math.hypot(dx,dz)))
-          const launch=hitTime(motion.style)-.02
-          const u=motion.style!=null?
-            (1-approach)*smooth(clamp(t/.175,0,1))+approach*smooth(clamp((t-(stunt?launch:.355))/(stunt?.288:.15),0,1)):
-            smooth(clamp(t/.321,0,1))
+          const u=smooth(clamp(t/.321,0,1))
           x=motion.from.x*(1-u)+x*u; z=motion.from.y*(1-u)+z*u
           h=Math.sin(u*PI)*(p.type==='n'?.932:.319)
-          if(stunt) {
-            h=Math.sin(PI*clamp(t/.175,0,1))*(1-approach)*.384+Math.sin(PI*clamp((t-launch)/.288,0,1))*.289
+          if(motion.effect) {
+            const {dx,dz,d}=motion.effect
+            const launch=hitTime(motion.style)+.67
+            const arrive=smooth(clamp(t/.175,0,1)),finish=smooth(clamp((t-launch)/.288,0,1))
+            x=motion.from.x*(1-arrive)+(p.x-dx*d*(1-finish))*arrive
+            z=motion.from.y*(1-arrive)+(p.y-dz*d*(1-finish))*arrive
+            h=Math.sin(PI*arrive)*.31+Math.sin(PI*finish)*.289
+            if(p.dead)scale=1-finish
             const turn=smooth(clamp(t/.2,0,1))*smooth(clamp((launch+.34-t)/.236,0,1))
             const facing=Math.atan2(dx,dz)
             const yaw=facing-.394*Math.sin(facing-angle)
             spin=(yaw-(p.side?PI:0))*turn
-            if(t>.854&&t<(motion.style===0?1.75:2.95)) {
+            if(motion.style===2) spin+=arrive*PI*2
+            else if(motion.style>=4) {
+              lean=-.115*Math.sin(PI*clamp((t-.09)/.54,0,1))+.17*Math.sin(PI*clamp((t-.63)/.24,0,1))
+            } else if(t>.854&&t<(motion.style===0?1.75:2.95)) {
               if(motion.style===0) lean=-.138*Math.abs(Math.cos((t-.854)*48.94))
               else lean=.191*Math.sin((t-.85)*26.55-1.57)
             } else if(t<.85) lean=-.126*Math.sin(PI*t/.85)
-          } else if(motion.style===2) spin=u*PI*2
+          }
         }
       }
       if(!this.visible(x,z)) continue
@@ -434,9 +480,10 @@ export class World {
         continue
       }
       if(detail) batch.put('shadow',x+.108*this.c-.047*this.s,.009,z-.108*this.s-.047*this.c,1.199,1,.918,angle-.39)
+      if(motion?.effect) { x+=ox;h+=oy;z+=oz }
       const ry=(p.side?PI:0)+spin
       batch.put((detail?'':'l')+p.type+p.side,x,h,z,scale,scale,scale,ry,null,lean)
-      if(!this.classic&&(detail||this.ppu>=12)) {
+      if(!this.classic&&(detail||this.ppu>=12)&&scale>.9) {
         const y=heights[p.type]+.114,ax=x+.196*this.c-.188*this.s,az=z-.196*this.s-.188*this.c
         batch.put('pole',ax,h+y*.5,az,.024,y,.024,angle)
         if(detail) batch.put('tip',ax,h+y,az,.045,.06,.045)
@@ -470,8 +517,8 @@ export class World {
     }
     if(redraw||this._motions.size) { this._pieces();redraw=true }
     if(this._markersDirty) { this._markers();redraw=true }
-    if(this.fx.active) { this.fx.draw(this.now,this.lite,this.eye.angle);redraw=true }
-    if(redraw||(!this.paused&&!this.classic)) {
+    if(this.fx.active) { this.fx.draw(this.now,this.lite,this.eye.angle,this);redraw=true }
+    if(redraw||(!this.paused&&this._visibleForge)) {
       this._sites()
       this.renderer.render(this.scene,this.camera)
     }

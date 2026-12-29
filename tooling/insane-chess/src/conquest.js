@@ -1,9 +1,9 @@
 // Conquest uses the same orientation as the 8x8 board: white starts at high y.
-// A round is one five-second wave. Each squad receives exactly one activation.
+// A step is a five-second team turn. Black opens, White follows.
 const FILES = {
   48: [5, 4, 3],
   120: [11, 10, 10, 9],
-  300: [25, 25, 25, 25],
+  300: Array(10).fill(10),
 }
 export const ROUND_MS = 5000
 export const FORGE_ROUNDS = 4
@@ -64,6 +64,8 @@ export class Conquest {
     this._placeSites()
   }
 
+  get turn() { return (this.round+1)&1 }
+
   _random() {
     this._seed = (Math.imul(this._seed,1664525)+1013904223) >>> 0
     return this._seed / 4294967296
@@ -88,9 +90,9 @@ export class Conquest {
 
   _deploy() {
     const files = FILES[this.size], mid = this.size/2
-    // On the grand board both armies muster at their own capital. Four
-    // pawn / officer pairs form eight straight ranks. A single open file
-    // between squads gives every rear formation a legal opening move.
+    // Ten formations deep, each a pawn rank and an officer rank. Two clear
+    // files between squads let both columns deploy through the same aisle
+    // without blocking one another. The first squad leads the center file.
     const packed = this.size===300
     const front = this.capitals[0].y - 2*(files.length-1)
     if (packed) this.focus.y = front-1
@@ -100,7 +102,7 @@ export class Conquest {
       const depth = Math.round((mid-6)*Math.pow(row/(files.length-1),1.35))
       for (let col=0; col<cols; col++) {
         const squad = base + (col-center+cols)%cols
-        const x = packed ? mid+9*(col-center) : Math.min(this.size-5,Math.floor((col+0.5)*this.size/cols))
+        const x = packed ? mid+10*(col-center) : Math.min(this.size-5,Math.floor((col+0.5)*this.size/cols))
         const stagger = row!==0 && row<files.length-1 ? ((col*3+row)%5)-2 : 0
         const y = packed ? front+2*row : mid+2+depth+stagger
         if (row===files.length-1) {
@@ -308,9 +310,17 @@ export class Conquest {
       if (defending && distance(x,y,home)>1) score-=guard ? 120 : 32
       if ((defense[idx]&4) && !home.shield) score+=skill===2 ? 270 : skill===1 ? 170 : 30
       if (skill===2 && (strike&attack[idx]) && !enemy.shield) score+=125
+      // Against twenty ranks a head-on advance can stall indefinitely.
+      // Assault squads use the side aisles to flank the last line, clear
+      // defenders and line up a direct capture from behind the capital.
+      if (this.size===300 && goal===enemy && !enemy.shield && strike && skill) {
+        if (strike&attack[idx]) score+=160
+        if (side ? y>=enemy.y : y<=enemy.y) score+=skill===2 ? 105 : 85
+        if (target && distance(x,y,enemy)<10) score+=130
+      }
       if (p.type==='p' && (y===0 || y===this.size-1)) score+=175
       if (x===p.lastX && y===p.lastY) score-=36
-      if (p.lastRound===this.round-1) score-=9
+      if (p.lastRound===this.round-2) score-=9
       const dx = Math.abs(goal.x-x), dy = Math.abs(goal.y-y)
       if (p.type==='r' || p.type==='b' || p.type==='q') {
         if ((p.type!=='b' && (!dx || !dy)) || (p.type!=='r' && dx===dy)) score+=16
@@ -362,7 +372,7 @@ export class Conquest {
       return
     }
     // A successful raider is spent. Restore defenders and block the capital
-    // through the next two complete waves, even if the king is moved away.
+    // through the next two attacking turns, even if the king is moved away.
     this._remove(piece)
     capital.shield=SHIELD_ROUNDS
     capital.breached=this.round
@@ -403,32 +413,37 @@ export class Conquest {
 
   step() {
     if (this.winner!==null) return []
-    const events = []
+    const events = [], side = this.turn
     this.round++
-    // Manual orders go first. Revalidate as earlier orders may have closed a ray.
-    for (const order of this.orders.values()) {
+    // White can plan on either clock. Apply orders only when White moves and
+    // allow the squad bot to play if an earlier move closed the ordered route.
+    if (side===0) for (const [squad,order] of this.orders) {
       if (this.winner!==null) break
       if (this.moves(order.piece).some(m=>m.x===order.x && m.y===order.y)) this._apply(order,events)
+      else this.cancel(squad)
     }
     this._threats()
-    // Shuffle squad numbers, alternating first initiative each round. Resolve
-    // against current occupancy so two pieces can never end up on one tile.
+    // Randomize squad priority within the active army only.
     const ids = this._initiative
     for (let i=ids.length-1; i>0; i--) {
       const j = Math.floor(this._random()*(i+1))
       const tmp=ids[i]; ids[i]=ids[j]; ids[j]=tmp
     }
-    for (let i=0; i<ids.length*2 && this.winner===null; i++) {
-      const side = (i+this.round)&1, squad = ids[i>>1]
-      if (!side && this.orders.has(squad)) continue
+    for (const squad of ids) {
+      if (this.winner!==null) break
+      if (side===0 && this.orders.has(squad)) continue
       const move = this._choose(side,squad)
       if (move) this._apply(move,events)
     }
-    this.orders.clear()
-    for (const capital of this.capitals) {
-      if (capital.shield && capital.breached!==this.round) capital.shield--
+    const target = this.capitals[1-side]
+    if (target.shield && target.breached!==this.round) target.shield--
+    if (this.winner===null) for (const site of this.sites) {
+      if (site.owner===side) this._forge(site,events)
     }
-    if (this.winner===null) for (const site of this.sites) this._forge(site,events)
+    if (side===0 || this.winner!==null) this.orders.clear()
+    else for (const [squad,order] of this.orders) {
+      if (!this.moves(order.piece).some(m=>m.x===order.x && m.y===order.y)) this.cancel(squad)
+    }
     this.pieces=this.pieces.filter(p=>!p.dead)
     return events
   }

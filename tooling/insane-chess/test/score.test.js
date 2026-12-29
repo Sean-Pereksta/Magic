@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Score } from '../src/score.js'
 import { Classic } from '../src/classic.js'
 import { Conquest } from '../src/conquest.js'
+import { squadName } from '../src/insignia.js'
 
 test('Objective points and material rank the right squads',()=>{
  const score=new Score({squads:100})
@@ -10,7 +11,8 @@ test('Objective points and material rank the right squads',()=>{
  score.record([{kind:'move',piece,captured:{type:'p'}},{kind:'capital',piece},{kind:'site',piece},
   {kind:'spawn',site:{},piece},{kind:'move',piece:{side:1,squad:15},captured:{type:'q'}}])
  const {mvp,teams}=score.result(1)
- assert.equal(mvp.label,'Squad 9')
+ assert.equal(mvp.label,squadName(8,1))
+ assert.notEqual(mvp.label,squadName(8,0))
  assert.equal(mvp.score,34)
  assert.equal(teams[1].score,43)
  assert.equal(teams[1].list[1].id,15)
