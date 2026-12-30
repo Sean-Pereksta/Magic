@@ -8,6 +8,18 @@ test('Local co-op goes directly to the split-screen contract briefing', () => {
   });
 });
 
+test('Bounty opens the three-ship lineup unless a room owns the launch', () => {
+  assert.deepEqual(launchOptions('?practice=bounty').scenario, ['--','--bounty']);
+  assert.deepEqual(launchOptions('?practice=bounty&gameId=room-37').scenario, []);
+});
+
+test('Hunt and Destroy launches either seat or split screen, never overrides a room', () => {
+  for(const practice of ['hunt','destroy','hunt-split']){
+    assert.deepEqual(launchOptions('?practice='+practice).scenario,['--','--'+practice]);
+    assert.deepEqual(launchOptions('?gameId=case&practice='+practice).scenario,[]);
+  }
+});
+
 test('An online room always overrides the local briefing', () => {
   for (const id of ['room-42', '']) {
     assert.deepEqual(launchOptions('?practice=coop&gameId=' + id), {

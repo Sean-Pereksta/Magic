@@ -206,6 +206,7 @@
     .flight-grid.has-route{grid-template-columns:repeat(2,minmax(0,1fr))}
     .flight-grid .select{min-width:0;padding-inline:9px;font-size:14px}
     @media(max-width:535px){.flight-grid{grid-template-columns:1fr 1fr}.flight-grid:not(.has-route)>div:first-child{grid-column:1/-1}}
+    @media(max-width:450px){.flight-grid,.flight-grid.has-route{grid-template-columns:minmax(0,1fr)}}
     .form-row{margin-bottom:13px}
     .help{font-size:.76rem;color:var(--muted);margin-top:5px}
 
@@ -875,7 +876,8 @@
     const LOBBY_GAMES = MULTI_GAMES.filter(g => getLaunchMode(g)===MULTIPLAYER_LAUNCH_MODES.LOBBY);
     const CATEGORIES = ["All",...Array.from(new Set(GAMES.map(g=>g.category))).sort()];
     const getGame = key => GAME_BY_KEY[key] || {key,title:key||"Game",emoji:"🎮",desc:"Game",route:"/",category:"Arcade",modes:[]};
-    const getMaxPlayers = key => Number.isFinite(getGame(key).maxPlayers) ? getGame(key).maxPlayers : Infinity;
+    const getMaxPlayers = (key,room) => key==="falsewake" && room?.falseWakeMode==="pursuit"
+      ? 2 : Number.isFinite(getGame(key).maxPlayers) ? getGame(key).maxPlayers : Infinity;
     const gameTitle = (key,multi=false) => multi && getGame(key).multiTitle ? getGame(key).multiTitle : getGame(key).title;
     const gameColor = key => GAME_THEMES[getGame(key).category] || "#b4232f";
     const gameImagePath = game => globalThis.GameHubArtwork?.image(game,"hero") || String(game?.imagePath || "").trim();
@@ -1776,7 +1778,7 @@
         if(getLaunchMode(getGame(l.gameType))!==MULTIPLAYER_LAUNCH_MODES.LOBBY)return false;
         if(!Array.isArray(l.players)||!l.players.length)return false;if(!visibleLobby(l))return false;
         if(game!=="all"&&l.gameType!==game)return false;const vis=l.visibility||"public";if(visibility!=="all"&&vis!==visibility)return false;
-        const cap=getMaxPlayers(l.gameType);if(slots==="open"&&Number.isFinite(cap)&&l.players.length>=cap)return false;
+        const cap=getMaxPlayers(l.gameType,l);if(slots==="open"&&Number.isFinite(cap)&&l.players.length>=cap)return false;
         return !search||normalize(`${l.name} ${l.host} ${gameTitle(l.gameType,true)}`).includes(search);
       }).sort((a,b)=>(b.createdAt?.toMillis?.()||b.createdAt||0)-(a.createdAt?.toMillis?.()||a.createdAt||0));
       const grid=$("lobbyGrid");grid.innerHTML="";
@@ -1784,7 +1786,7 @@
       items.forEach(l=>grid.appendChild(lobbyCard(l)));
     }
     function lobbyCard(lobby){
-      const game=getGame(lobby.gameType),cap=getMaxPlayers(lobby.gameType),count=lobby.players.length,full=Number.isFinite(cap)&&count>=cap,privateLobby=(lobby.visibility||"public")==="private";
+      const game=getGame(lobby.gameType),cap=getMaxPlayers(lobby.gameType,lobby),count=lobby.players.length,full=Number.isFinite(cap)&&count>=cap,privateLobby=(lobby.visibility||"public")==="private";
       const inLobby=lobby.id===currentLobbyId;
       const card=document.createElement("article");card.className=`lobby-card ${privateLobby?"private":""} ${inLobby?"current":""}`;card.dataset.gameKey=game.key;card.style.setProperty("--game",gameColor(game.key));
       const previews=lobby.players.slice(0,4).map(p=>`<button class="avatar-mini profile-link" data-profile-name="${escapeHtml(p)}" data-avatar-for="${escapeHtml(p)}" title="View ${escapeHtml(p)}'s profile">${initials(p)}</button>`).join("");
@@ -1827,7 +1829,7 @@
             throw new Error("This lobby has already started.");
           }
           if(getLaunchMode(getGame(d.gameType))!==MULTIPLAYER_LAUNCH_MODES.LOBBY)throw new Error("This game no longer uses hosted lobbies. Enter it from Join Online Games.");
-          const players=Array.isArray(d.players)?d.players:[],cap=getMaxPlayers(d.gameType);
+          const players=Array.isArray(d.players)?d.players:[],cap=getMaxPlayers(d.gameType,d);
           if(!players.includes(username)&&Number.isFinite(cap)&&players.length>=cap)throw new Error("This lobby is full.");
           if(d.gameType==="ironthrone"||d.gameType==="crowncouncil"&&d.hostUid){
             const members=d.members||{},uid=auth.currentUser.uid;
@@ -1849,6 +1851,7 @@
 
     const falseWakeFlights = Object.freeze({
       hunt:"Duel (2) or free-for-all (3–4)",
+      pursuit:"Hunt and Destroy",
       teams:"2v2 · Bots fill empty seats",
       bounty:"Co-op bounty hunt",
       free:"Free flight together"
@@ -1859,7 +1862,14 @@
       const pick=$("falseWakeStart"),free=$("falseWakeMode").value==="free",map=$("falseWakeSector").value==="1";
       const remembered=pick.value;
       const options=[1,...(map?[11]:[]),0,9,8,10,6,7,2,3,4,5];
-      pick.closest(".flight-grid").classList.toggle("has-route",free);
+      const pursuit=$("falseWakeMode").value==="pursuit",role=$("falseWakeHunter");
+      role.parentElement.hidden=!pursuit;
+      role.disabled=!pursuit;
+      $("falseWakeHelp").textContent=pursuit
+        ?"2 pilots · First to 3. The Hunter gets two search areas and a hidden home ship. The Destroyer sees both drops. Each pickup reveals the Hunter and adds 30 seconds."
+        :"2–4 pilots · Mouse and keyboard or gamepad. Keep the host tab active during flight.";
+      $("falseWakeLimit").textContent=pursuit?"2 players":"4 players max";
+      pick.closest(".flight-grid").classList.toggle("has-route",free||pursuit);
       pick.parentElement.hidden=!free;
       pick.disabled=!free;
       pick.replaceChildren(...options.map(id=>new Option(falseWakeStarts[id],String(id))));
@@ -1872,7 +1882,8 @@
       const map=room.falseWakeSector===1?1:0;
       const port=room.falseWakeStart;
       const start=room.falseWakeMode==="free" && Number.isInteger(port) && port>=0 && port<=10+map ? " · "+falseWakeStarts[port] : "";
-      return " · "+falseWakeMaps[map]+" · "+flight+start+" · "+(falseWakeTraffic.get(room.falseWakeTraffic)||"Rush hour");
+      const roles=room.falseWakeMode==="pursuit"?(room.falseWakeHunter===1?" · Host destroys":" · Host hunts"):"";
+      return " · "+falseWakeMaps[map]+" · "+flight+roles+start+" · "+(falseWakeTraffic.get(room.falseWakeTraffic)||"Rush hour");
     }
     function openCreateLobby(gameKey="chesswarlord"){
       const game=getGame(gameKey);
@@ -1889,9 +1900,9 @@
     function updateVisibilityButtons(){document.querySelectorAll("[data-visibility]").forEach(btn=>btn.classList.toggle("active",btn.dataset.visibility===selectedVisibility));}
     function updateCreateGameInfo(){
       const game=getGame($("newLobbyGame").value||"chesswarlord"),cap=getMaxPlayers(game.key);
-      $("createLobbyGameInfo").innerHTML=`<div style="display:flex;gap:12px;align-items:center"><div class="game-mark" style="--game:${gameColor(game.key)}">${gameVisual(game,"mark")}</div><div><strong>${escapeHtml(gameTitle(game.key,true))}</strong><div class="help">${escapeHtml(game.desc)} • ${Number.isFinite(cap)?cap:"Flexible"} players max • Launches only after the host presses Start Game</div></div></div>`;
+      $("createLobbyGameInfo").innerHTML=`<div style="display:flex;gap:12px;align-items:center"><div class="game-mark" style="--game:${gameColor(game.key)}">${gameVisual(game,"mark")}</div><div><strong>${escapeHtml(gameTitle(game.key,true))}</strong><div class="help">${escapeHtml(game.desc)} • ${game.key==="falsewake"?'<span id="falseWakeLimit">4 players max</span>':(Number.isFinite(cap)?cap:"Flexible")+" players max"} • Launches only after the host presses Start Game</div></div></div>`;
       if(game.key==="falsewake"){
-        const labels={hunt:"Duel / FFA",teams:"2v2 + bots",bounty:"Co-op bounty",free:"Free flight"};
+        const labels={hunt:"Duel / FFA",pursuit:"Hunt and Destroy",teams:"2v2 + bots",bounty:"Co-op bounty",free:"Free flight"};
         const modes=Object.entries(falseWakeFlights).map(([key,title])=>`<option value="${key}" title="${escapeHtml(title)}">${labels[key]}</option>`).join("");
         const maps=falseWakeMaps.map((label,id)=>`<option value="${id}">${label}</option>`).join("");
         const traffic=Array.from(falseWakeTraffic,([count,label])=>`<option value="${count}">${label} · ${count}</option>`).join("");
@@ -1910,11 +1921,15 @@
               <select id="falseWakeTraffic" class="select">${traffic}</select>
             </div>
             <div style="min-width:0" hidden>
+              <label for="falseWakeHunter" class="label">Your role</label>
+              <select id="falseWakeHunter" class="select" disabled><option value="0">Hunter</option><option value="1">Destroyer</option></select>
+            </div>
+            <div style="min-width:0" hidden>
               <label for="falseWakeStart" class="label">Start at</label>
               <select id="falseWakeStart" class="select" disabled></select>
             </div>
           </div>
-          <p class="help" style="margin-bottom:0">2–4 pilots · Mouse and keyboard or gamepad. Keep the host tab active during flight.</p>`);
+          <p id="falseWakeHelp" aria-live="polite" class="help" style="margin-bottom:0"></p>`);
         $("falseWakeMode").addEventListener("change",updateFalseWakeStarts);
         $("falseWakeSector").addEventListener("change",updateFalseWakeStarts);
         updateFalseWakeStarts();
@@ -1933,7 +1948,7 @@
       setBusy($("createLobbySubmit"),true,"Creating…");
       try{
         if(currentLobbyId)await leaveLobby();
-        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="falsewake"?{falseWakeMode:$("falseWakeMode")?.value||"hunt",falseWakeSector:$("falseWakeSector")?.value==="1"?1:0,falseWakeTraffic:Number($("falseWakeTraffic")?.value)||288,...($("falseWakeMode")?.value==="free"?{falseWakeStart:Number($("falseWakeStart")?.value??1)}:{})}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
+        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="falsewake"?{falseWakeMode:$("falseWakeMode")?.value||"hunt",falseWakeSector:$("falseWakeSector")?.value==="1"?1:0,falseWakeTraffic:Number($("falseWakeTraffic")?.value)||288,...($("falseWakeMode")?.value==="pursuit"?{falseWakeHunter:$("falseWakeHunter")?.value==="1"?1:0}:{}),...($("falseWakeMode")?.value==="free"?{falseWakeStart:Number($("falseWakeStart")?.value??1)}:{})}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
         recordSeat(game,created.id);
         currentLobbyId=created.id;isHost=true;save(SK.lastLobby,created.id);save(SK.lastGame,game.key);closeModal();listenToCurrentLobby();toast("Lobby created.","good");
       }catch(e){setMessage("createLobbyMessage",e.message||"Unable to create lobby.","error");}
@@ -2020,8 +2035,14 @@
           ?"Only matches on the official ranked service count toward Elo."
           :"This lobby plays without Elo changes.";
       $("currentLobbyRole").textContent=isHost?"Host":"Player";$("waitingForHost").hidden=isHost;
+      const pursuit=game.key==="falsewake" && currentLobbyData.falseWakeMode==="pursuit";
+      if(pursuit){
+        const hunter=isHost===(currentLobbyData.falseWakeHunter!==1);
+        $("currentLobbyRole").textContent+=hunter?" · Hunter":" · Destroyer";
+        $("currentLobbyScoring").textContent="First to three. Bring a pack home or destroy the Hunter. Each round changes the home ship and both drops.";
+      }
       const needsOpponent=["falsewake","warrealms"].includes(game.key)&&(currentLobbyData.players||[]).length<2;
-      $("invitePlayerBtn").hidden=!isHost||getMaxPlayers(game.key)<=1;$("startGameBtn").hidden=!isHost;$("startGameBtn").disabled=needsOpponent;$("startGameBtn").textContent=needsOpponent?"🚀 Need 2 Players":`🚀 Start ${gameTitle(game.key,true)}`;
+      $("invitePlayerBtn").hidden=!isHost||getMaxPlayers(game.key)<=1||(pursuit&&!needsOpponent);$("startGameBtn").hidden=!isHost;$("startGameBtn").disabled=needsOpponent;$("startGameBtn").textContent=needsOpponent?"🚀 Need 2 Players":`🚀 Start ${gameTitle(game.key,true)}`;
       if(game.key==="quipclash")$("startGameBtn").textContent="💬 Open Quip Clash";
       renderLobbyBrowser();
     }
@@ -2049,6 +2070,7 @@
           if(game.key==="falsewake"){
             if(latest.gameType!==game.key || latest.host!==username || latest.hubMembers?.[auth.currentUser?.uid]!==username || !["waiting","started"].includes(latest.status))throw new Error("Only the current host can start this flight.");
             if(!Array.isArray(latest.players)||latest.players.length<2||latest.players.length>4)throw new Error("False Wake needs 2–4 pilots.");
+            if(latest.falseWakeMode==="pursuit"&&latest.players.length!==2)throw new Error("Hunt and Destroy needs exactly 2 pilots.");
             Object.assign(launchPatch,latest,{status:"started"});
           }
           if(latest.status!=="started")tx.update(ref,{status:"started",updatedAt:Date.now()});
@@ -2144,7 +2166,7 @@
       try{
         const snap=await getDoc(doc(db,"lobbies",lobbyId));
         if(!snap.exists())throw new Error("This lobby no longer exists.");
-        const lobby={id:snap.id,...snap.data()},game=getGame(lobby.gameType),players=Array.isArray(lobby.players)?lobby.players:[],cap=getMaxPlayers(lobby.gameType);
+        const lobby={id:snap.id,...snap.data()},game=getGame(lobby.gameType),players=Array.isArray(lobby.players)?lobby.players:[],cap=getMaxPlayers(lobby.gameType,lobby);
         if(getLaunchMode(game)!==MULTIPLAYER_LAUNCH_MODES.LOBBY)throw new Error("This game now launches from Join Online Games and no longer uses invite links.");
         const canRejoinQuipClash=game.key==="quipclash"&&["started","finished"].includes(lobby.status)&&lobby.members?.[auth.currentUser?.uid]===username;
         if(lobby.status!=="waiting"&&!canRejoinQuipClash)throw new Error("This lobby has already started or closed.");
@@ -2562,7 +2584,7 @@
     window.logout=logout;
     // Enhance the working launcher. The fallback stays usable if a module fails.
     if($("view-rankings") && document.body.classList.contains("arcade-hub")){
-      import("./nexus.mjs?v=5-wake").then(({mount})=>{
+      import("./nexus.mjs?v=6-wake").then(({mount})=>{
         nexus=mount({
           db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
           viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,

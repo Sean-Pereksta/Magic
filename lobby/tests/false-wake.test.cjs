@@ -72,4 +72,19 @@ test('the start transaction rechecks host identity and the crew size after a con
     assert.equal(toasts.length,1);
   }
 });
+test('Hunt and Destroy keeps the other modes at four seats but caps its own room at two',async()=>{
+  const start=core.indexOf('const getMaxPlayers = ');
+  const getMax=vm.runInNewContext(core.slice(start,core.indexOf(';',start)+1)+'getMaxPlayers',{getGame:()=>game});
+  const plan={falseWakeMode:'pursuit'};
+  assert.equal(getMax('falsewake',plan),2);
+  assert.equal(getMax('falsewake',{falseWakeMode:'hunt'}),4);
+  assert.equal(getMax('falsewake'),4);
+  const over=runtime(2,{...plan,players:['Astra','Vega','Orion']});
+  await over.context.startGame();
+  assert.deepEqual(over.changes,[]);
+  assert.match(over.toasts[0],/exactly 2 pilots/);
+  const pair=runtime(2,plan);
+  await pair.context.startGame();
+  assert.equal(pair.changes[0].status,'started');
+});
 function labels(n){return Array.from({length:n},(_,i)=>'Pilot'+i)}

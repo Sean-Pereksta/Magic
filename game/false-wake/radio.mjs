@@ -1,7 +1,7 @@
 // The lobby authorizes seats. Only a short-lived rendezvous is written here.
 // Each pair exchanges encrypted SDP and ICE. Flight data stays on WebRTC.
-const flight = Object.freeze({hunt: 0, teams: 1, bounty: 3, free: 4});
-const names = ['Duel', '2 versus 2', 'Free-for-all', 'Co-op bounty hunt', 'Free flight'];
+const flight = Object.freeze({hunt: 0, teams: 1, bounty: 3, free: 4, pursuit: 5});
+const names = ['Duel', '2 versus 2', 'Free-for-all', 'Co-op bounty hunt', 'Free flight', 'Hunt and Destroy'];
 const text = new TextEncoder();
 const encode = data => btoa(String.fromCharCode(...new Uint8Array(data)));
 const decode = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
@@ -26,11 +26,13 @@ export function seats(room, user) {
   const key = room.falseWakeMode || 'hunt';
   if (!id || !Object.hasOwn(flight,key)) throw Error('This room has an invalid flight plan.');
   const mode = key === 'hunt' && pilots.length > 2 ? 2 : flight[key];
+  if (mode === 5 && pilots.length !== 2) throw Error('Hunt and Destroy requires exactly two pilots.');
   const traffic = [156,288,360].includes(room.falseWakeTraffic) ? room.falseWakeTraffic : 288;
   const sector = room.falseWakeSector===1 ? 1 : 0;
   const port=room.falseWakeStart;
   const start=mode===4 && Number.isInteger(port) && port>=0 && port<=10+sector ? port : 1;
-  return {id, pilots, mode, label:names[mode], size:pilots.length, traffic, sector, start};
+  return {id, pilots, mode, label:names[mode], size:pilots.length, traffic, sector, start,
+    ...(mode===5 ? {hunter:room.falseWakeHunter===1?1:0} : {})};
 }
 
 export function validateSignal(value, want) {

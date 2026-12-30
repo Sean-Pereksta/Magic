@@ -14,8 +14,23 @@ function host(count=2,mode='hunt'){
   data.status='started';
   return data;
 }
+test('Hunt and Destroy uses two seats with a public role but no secret mission data',()=>{
+  for(const n of [3,4])assert.throws(()=>seats(host(n,'pursuit'),user(1)),/exactly two/);
+  for(const assignment of [0,1,4,'1',undefined]){
+    const doc={...host(2,'pursuit'),falseWakeHunter:assignment,falseWakeStart:9,home:'Kite',seed:45};
+    for(let i=1;i<=2;i++){
+      const seat=seats(doc,user(i));
+      assert.equal(seat.hunter,assignment===1?1:0);
+      assert.equal(seat.label,'Hunt and Destroy');
+      assert.equal(seat.start,1);
+      assert.equal('home' in seat || 'seed' in seat,false);
+    }
+  }
+  assert.equal('hunter' in seats(host(2),user(2)),false);
+});
+
 test('the signed member roster selects seat, mode and civilian density',()=>{
-  for(const [key,count,mode] of [['hunt',2,0],['hunt',3,2],['hunt',4,2],['teams',2,1],['teams',4,1],['bounty',3,3],['free',4,4]]){
+  for(const [key,count,mode] of [['hunt',2,0],['hunt',3,2],['hunt',4,2],['teams',2,1],['teams',4,1],['bounty',3,3],['free',4,4],['pursuit',2,5]]){
     const doc=host(count,key);
     for(let i=1;i<=count;i++){
       const seat=seats(doc,user(i));

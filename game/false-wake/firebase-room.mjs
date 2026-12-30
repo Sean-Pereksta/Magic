@@ -2,7 +2,7 @@ import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebase
 import { getAuth } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { getFirestore, doc, getDocFromServer, updateDoc, deleteField, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import { firebaseConfig } from '../../lobby/firebase-config.mjs';
-import { seats, rendezvous } from './radio.mjs?v=7';
+import { seats, rendezvous } from './radio.mjs?v=10';
 
 export async function connect(roomId, fail) {
   if (!/^[a-zA-Z0-9]{20}$/.test(roomId)) throw Error('Use the room link from Catnmice.');

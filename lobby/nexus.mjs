@@ -153,7 +153,7 @@ function roomPanel(api){
   const panel=el('div','nx-room');$('currentLobbyState').after(panel);
   const update=()=>{
     const data=api.currentRoom();if(!data){panel.replaceChildren();return}
-    const count=data.players?.length||0,limit=api.getMaxPlayers(data.gameType),finite=Number.isFinite(limit)&&limit>0;
+    const count=data.players?.length||0,limit=api.getMaxPlayers(data.gameType,data),finite=Number.isFinite(limit)&&limit>0;
     const created=data.createdAt?.toMillis?.()||Number(data.createdAt);
     const elapsed=Number.isFinite(created)&&created>0?Math.max(0,Math.floor((Date.now()-created)/60000)):null;
     panel.innerHTML='<div><span>'+icon('Users',16)+' Players</span><b>'+count+(finite?' / '+limit:'')+'</b></div><div><span>'+icon('Clock3',16)+' Open</span><b>'+(elapsed===null?'—':elapsed===0?'&lt; 1 min':elapsed+' min')+'</b></div><div><span>'+icon('Activity',16)+' Status</span><b>'+api.escapeHtml(data.status||'Waiting')+'</b></div>'+(finite?'<progress aria-label="Room occupancy" value="'+count+'" max="'+limit+'"></progress>':'');

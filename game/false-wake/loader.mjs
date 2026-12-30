@@ -3,8 +3,49 @@ export function launchOptions(search) {
   const params = new URLSearchParams(search);
   const online = params.has('gameId');
   const requested = online ? '' : params.get('practice');
-  const practice = ['repairs','slingshot','asteroid','arcadia','plasma','signal','coop'].includes(requested) ? requested : '';
+  const practice = ['repairs','slingshot','asteroid','arcadia','plasma','signal','coop','bounty','hunt','destroy','hunt-split'].includes(requested) ? requested : '';
   return { online, roomId: params.get('gameId'), practice, scenario: practice ? ['--', '--' + practice] : [] };
+}
+
+// Request only from a pilot gesture. Godot already receives movementX/Y.
+// If the browser owns Escape it may never deliver that key to the canvas,
+// so the game also observes lock loss and returns to its pause menu.
+export function flightMouse(canvas, doc = document) {
+  let mode = 'free', generation = 0, requestedAt = 0;
+  const locked = () => doc.pointerLockElement === canvas;
+  function denied(id) {
+    if (id === generation && mode === 'pending' && !locked()) mode = 'fallback';
+  }
+  function changed() {
+    if (locked()) {
+      if (mode === 'free' || mode === 'released') doc.exitPointerLock?.();
+      else mode = 'locked';
+    } else if (mode === 'locked') mode = 'released';
+  }
+  doc.addEventListener('pointerlockchange', changed);
+  doc.addEventListener('pointerlockerror', () => denied(generation));
+  return Object.freeze({
+    capture() {
+      if (mode === 'locked' || mode === 'pending') return;
+      const id = ++generation;
+      if (!canvas.requestPointerLock) { mode = 'fallback'; return; }
+      mode = 'pending';
+      requestedAt = performance.now();
+      try {
+        const request = canvas.requestPointerLock();
+        request?.catch(() => denied(id));
+      } catch { denied(id); }
+    },
+    state() {
+      if (mode === 'pending' && performance.now() - requestedAt > 1800) denied(generation);
+      return mode;
+    },
+    release() {
+      generation++;
+      mode = 'free';
+      if (locked()) doc.exitPointerLock?.();
+    }
+  });
 }
 
 // Keep solo and local co-op independent of sign-in, Firestore and ICE infrastructure.
@@ -12,7 +53,20 @@ export async function boot(connect) {
   const $=id=>document.getElementById(id);
   const canvas=$('canvas'), gate=$('gate'), bar=$('bar'), status=$('progressText');
   const {online,roomId,practice,scenario}=launchOptions(location.search);
-  const coop=practice==='coop';
+  const coop=practice==='coop', bounty=practice==='bounty';
+  const pursuit=['hunt','destroy','hunt-split'].includes(practice);
+  if(pursuit){
+    $('sectorName').textContent='FIRST TO THREE';
+    $('flight').textContent=(practice==='hunt-split'?'SPLIT SCREEN':'SOLO')+'  /  HUNT AND DESTROY';
+    $('description').textContent='Two drops. One hidden home ship. Pick up a pack and the Destroyer can track you.';
+    canvas.setAttribute('aria-label','False Wake. Hunt and Destroy. Use Left or Right to swap roles, Enter to launch or Escape for setup.');
+  }
+  if(bounty){
+    $('sectorName').textContent='WANTED';
+    $('flight').textContent='SOLO BOUNTY  /  THREE SHIPS';
+    $('description').textContent='Study all three ships before launch. Match the hull, paint and refit in traffic.';
+    canvas.setAttribute('aria-label','False Wake solo bounty. Click a portrait or use Left and Right to inspect each ship. Press Enter to start the hunt.');
+  }
   if(coop){
     $('sectorName').textContent='TWO PILOTS';
     $('flight').textContent='LOCAL CO-OP  /  SPLIT SCREEN';
@@ -30,13 +84,13 @@ export async function boot(connect) {
     }
     const sony=/054c|sony|playstation|dualshock|dualsense/i.test(controller.id);
     const nintendo=/057e|nintendo|switch|joy-con/i.test(controller.id);
-    const [a,rt,lb,rb,menu]=sony?['Cross','R2','L1','R1','Options']:nintendo?['B','ZR','L','R','Plus']:['A','RT','LB','RB','Menu'];
+    const [a,lb,rb,menu]=sony?['Cross','L1','R1','Options']:nintendo?['B','L','R','Plus']:['A','LB','RB','Menu'];
     hints.replaceChildren();
-    for(const [key,action] of [['LS','Steer'],[rt,'Thrust'],[a,'Boost'],[lb,'Sensors'],[rb,'Fire']]) {
+    for(const [key,action] of [['LS','Move / speed'],['RS','Turn'],[a,'Boost'],[lb,'Sensors'],[rb,'Fire']]) {
       const b=document.createElement('b'); b.textContent=key;
       hints.append(b,' '+action+'   ');
     }
-    canvas.setAttribute('aria-label',coop ? `False Wake local co-op. Use ${lb} and ${rb} to choose a target and press ${a} to start the hunt.` : `False Wake. Press ${a} to launch. Use the left stick to steer and ${menu} for the flight menu.`);
+    canvas.setAttribute('aria-label',pursuit ? `Hunt and Destroy. Use ${lb} or ${rb} to swap roles. Press ${a} to launch.` : bounty ? `False Wake bounty. Use ${lb} and ${rb} to inspect the ships and press ${a} to start the hunt.` : coop ? `False Wake local co-op. Use ${lb} and ${rb} to choose a target and press ${a} to start the hunt.` : `False Wake. Press ${a} to launch. Use the left stick to move and set speed, the right stick to turn and ${menu} for the flight menu.`);
   }
   devices();
   window.addEventListener('gamepadconnected',devices);
@@ -94,6 +148,11 @@ export async function boot(connect) {
     $('sectorName').textContent=crew.sector===1?'CALDERA':'MERIDIAN';
     $('flight').textContent='ONLINE  /  '+crew.label.toUpperCase()+'  /  '+crew.traffic+' SHIPS';
     $('description').textContent=crew.id===1?'You are hosting. Keep this tab in front during the flight.':'All pilots launch together when the sector is ready.';
+    if(crew.mode===5){
+      const role=crew.id===crew.hunter+1?'Hunter':'Destroyer';
+      $('description').textContent='You are the '+role+'. First to three wins.'+(crew.id===1?' Keep the host tab active.':'');
+      canvas.setAttribute('aria-label','Hunt and Destroy. You are the '+role+'.');
+    }
     for(const [i,name] of crew.pilots.entries()){
       const item=document.createElement('span');
       if(i+1===crew.id)item.className='mine';
@@ -103,6 +162,7 @@ export async function boot(connect) {
     $('manifest').hidden=false;
   }
   let info=JSON.stringify(room?.crew||{});
+  window.FalseWakeMouse=flightMouse(canvas);
   window.FalseWakeBridge=Object.freeze({
     info:()=>info,
     ready:()=>{if(!online)arrive()},
@@ -118,14 +178,17 @@ export async function boot(connect) {
     },
     rooms:()=>void leave(rooms),home:()=>void leave(home),failed:fail
   });
-  window.addEventListener('pagehide',()=>room?.radio.stop(),{once:true});
+  window.addEventListener('pagehide',()=>{
+    window.FalseWakeMouse.release();
+    room?.radio.stop();
+  },{once:true});
   window.addEventListener('pageshow',event=>{if(event.persisted && online)void leave(rooms)});
-  status.textContent=coop?'Loading contract briefing':'Loading '+(room?.crew.sector===1 || practice==='arcadia'?'Caldera':'Meridian');
+  status.textContent=pursuit?'Loading Hunt and Destroy':coop||bounty?'Loading contract briefing':'Loading '+(room?.crew.sector===1 || practice==='arcadia'?'Caldera':'Meridian');
   try {
     const response=await fetch(new URL('./build.json',import.meta.url),{cache:'no-cache'});
     if(!response.ok)throw Error('Missing game package');
     const sizes=await response.json();
-    const pack='flight.pck?v=7-'+sizes['flight.pck'];
+    const pack='flight.pck?v=10-'+sizes['flight.pck'];
     const engine=new Engine({
       executable:'flight',
       canvas,canvasResizePolicy:2,focusCanvas:true,ensureCrossOriginIsolationHeaders:false,
