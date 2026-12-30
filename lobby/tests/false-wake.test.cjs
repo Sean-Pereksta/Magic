@@ -12,6 +12,8 @@ const game=vm.runInNewContext('('+core.match(/\{key:"falsewake",.*?featured:fals
 test('False Wake has a solo launch and the hub’s hosted room actions',()=>{
   assert.equal(game.route,'/game/false-wake/index.html');
   assert.equal(game.launchMode,'lobby');
+  assert.equal(library.getActions(game)[0].label,'Play Solo / Local Co-op');
+  assert.match(game.desc,/F4 for a split-screen hunt/);
   assert.deepEqual([game.minPlayers,game.maxPlayers],[2,4]);
   assert.deepEqual(library.getActions(game).map(a=>a.type),['single','lobby','rooms']);
   const calls=[];

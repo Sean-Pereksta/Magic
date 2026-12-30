@@ -1,7 +1,24 @@
-// Keep solo play independent of sign-in, Firestore and ICE infrastructure.
+// A room link always takes precedence over local launch shortcuts.
+export function launchOptions(search) {
+  const params = new URLSearchParams(search);
+  const online = params.has('gameId');
+  const requested = online ? '' : params.get('practice');
+  const practice = ['repairs','slingshot','asteroid','arcadia','plasma','signal','coop'].includes(requested) ? requested : '';
+  return { online, roomId: params.get('gameId'), practice, scenario: practice ? ['--', '--' + practice] : [] };
+}
+
+// Keep solo and local co-op independent of sign-in, Firestore and ICE infrastructure.
 export async function boot(connect) {
   const $=id=>document.getElementById(id);
   const canvas=$('canvas'), gate=$('gate'), bar=$('bar'), status=$('progressText');
+  const {online,roomId,practice,scenario}=launchOptions(location.search);
+  const coop=practice==='coop';
+  if(coop){
+    $('sectorName').textContent='TWO PILOTS';
+    $('flight').textContent='LOCAL CO-OP  /  SPLIT SCREEN';
+    $('description').textContent='Inspect the ship together. Find it in traffic before it notices the tail.';
+    canvas.setAttribute('aria-label','False Wake local co-op. Use Left and Right to choose a target, Enter to start the hunt or Escape for setup.');
+  }
   const hints=$('controls'), keyboard=hints.cloneNode(true), keyboardLabel=canvas.getAttribute('aria-label');
   function devices() {
     let controller;
@@ -19,18 +36,13 @@ export async function boot(connect) {
       const b=document.createElement('b'); b.textContent=key;
       hints.append(b,' '+action+'   ');
     }
-    canvas.setAttribute('aria-label',`False Wake. Press ${a} to launch. Use the left stick to steer and ${menu} for the flight menu.`);
+    canvas.setAttribute('aria-label',coop ? `False Wake local co-op. Use ${lb} and ${rb} to choose a target and press ${a} to start the hunt.` : `False Wake. Press ${a} to launch. Use the left stick to steer and ${menu} for the flight menu.`);
   }
   devices();
   window.addEventListener('gamepadconnected',devices);
   window.addEventListener('gamepaddisconnected',devices);
   const rooms=$('rooms').href, home=$('home').href;
-  const params=new URLSearchParams(location.search);
-  const online=params.has('gameId');
-  const practice = online ? '' : params.get('practice');
-  const scenario = ['repairs','slingshot','asteroid','arcadia','plasma','signal'].includes(practice) ? ['--', '--' + practice] : [];
   if(practice==='arcadia') $('sectorName').textContent='CALDERA';
-  const roomId=params.get('gameId');
   let stopped=false, leaving=false, room=null, started=false;
   function fail(message){
     if(stopped || leaving)return;
@@ -108,7 +120,7 @@ export async function boot(connect) {
   });
   window.addEventListener('pagehide',()=>room?.radio.stop(),{once:true});
   window.addEventListener('pageshow',event=>{if(event.persisted && online)void leave(rooms)});
-  status.textContent='Loading '+(room?.crew.sector===1 || practice==='arcadia'?'Caldera':'Meridian');
+  status.textContent=coop?'Loading contract briefing':'Loading '+(room?.crew.sector===1 || practice==='arcadia'?'Caldera':'Meridian');
   try {
     const response=await fetch(new URL('./build.json',import.meta.url),{cache:'no-cache'});
     if(!response.ok)throw Error('Missing game package');

@@ -1409,7 +1409,7 @@
     "falsewake": {
       "key": "falsewake",
       "title": "False Wake",
-      "desc": "Hide in the traffic of Meridian or Caldera. Rewind sensor tracks, lead a plasma shot and repair your hull. Fly solo or with 2–4 pilots online.",
+      "desc": "Hide in orbital traffic. Play solo, press F4 for a split-screen hunt or fly online with 2–4 pilots. Rewind sensors and aim your plasma.",
       "route": "/game/false-wake/index.html",
       "category": "Action",
       "modes": [
