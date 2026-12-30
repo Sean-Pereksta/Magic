@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#060d19">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Blend into orbital traffic and hunt a hidden pilot in this 3D space game for one to four players.">
+  <meta property="og:image" content="https://www.catnmice.com/lobby/assets/game-heroes/false-wake.webp">
+  <title>False Wake · Catnmice</title>
+  <link rel="icon" href="emblem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="deck.css">
+  <script defer src="flight.js"></script>
+  <script type="module" src="launch.mjs"></script>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="False Wake. Press Enter to fly, F1 for controls or Escape for the flight menu."></canvas>
+  <main id="gate">
+    <header>
+      <span class="id"><img src="emblem.svg" alt="">MERIDIAN <span> / &nbsp; ORBITAL TRANSIT</span></span>
+      <nav><a href="../../lobby/lobby.html?game=falsewake#multiplayer" id="rooms">Waiting rooms</a>
+      <a href="../../lobby/lobby.html#discover" id="home">Game hub ↗</a></nav>
+    </header>
+    <section>
+      <span id="flight">01 &nbsp; / &nbsp; ARRIVALS</span>
+      <h1>FALSE <strong>WAKE</strong></h1>
+      <p id="description">Everyone looks harmless. Someone is hunting you.</p>
+      <div id="manifest" hidden></div>
+      <div class="status"><span id="progressText" role="status">Preparing flight</span><span id="percent"></span></div>
+      <progress aria-label="Loading False Wake" id="bar" max="100"></progress>
+      <p id="problem" role="alert" hidden></p>
+      <div id="retry" hidden><button id="reload">Try again</button><a href="../../lobby/lobby.html?game=falsewake#multiplayer" id="rejoin">Back to waiting rooms</a></div>
+      <noscript>Enable JavaScript to run False Wake.</noscript>
+    </section>
+    <footer><p><b>W / S</b> Thrust &nbsp; <b>Shift</b> Boost &nbsp; <b>Tab</b> Sensors &nbsp; <b>Click</b> Fire</p>
+      <details><summary>Credits</summary><div>Built in Godot 4.8 · <a target="_blank" rel="noopener" href="GODOT-LICENSE.txt">Engine</a>
+      <a target="_blank" rel="noopener" href="barlow-OFL.txt">Barlow</a>
+      <a target="_blank" rel="noopener" href="barlowcondensed-OFL.txt">Condensed</a>
+      <a target="_blank" rel="noopener" href="ibmplexmono-OFL.txt">Plex Mono</a></div></details></footer>
+  </main>
+</body>
+</html>

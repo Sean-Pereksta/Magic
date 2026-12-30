@@ -1,0 +1,39 @@
+@font-face{font-family:Barlow;src:url("./BarlowCondensed-SemiBold.ttf") format("truetype");font-display:swap}
+:root{background:#060d19;color:#f0f8ff;color-scheme:dark;--sky:#81f4db;--mono:ui-monospace,Consolas,monospace;font:16px system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{padding:0;margin:0;width:100%;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;display:block;outline:none;touch-action:none}
+#gate{position:fixed;inset:0;z-index:5;overflow:auto;display:flex;flex-direction:column;gap:1.2rem;padding:clamp(1.2rem,4vh,4rem) clamp(1.3rem,5vw,6rem);background:linear-gradient(90deg,#040b15 2%,rgba(4,11,21,.95) 16%,rgba(4,11,21,.65) 40%,transparent 66%),linear-gradient(0deg,rgba(1,7,16,.88),transparent 35% 77%,rgba(2,9,16,.56)),url(../../lobby/assets/game-heroes/false-wake.webp) center/cover no-repeat,#060d19}
+header,footer,.id,.status,nav,#retry{display:flex;gap:1rem;align-items:center;justify-content:space-between}
+a,summary{color:inherit;text-decoration:none;cursor:pointer;font-weight:550;font-size:.91rem}
+a:hover,a:focus-visible,summary:hover{color:var(--sky)}
+.id,#flight,.status,footer b,button{font:600 clamp(.75rem,1.1vw,.94rem) var(--mono);letter-spacing:.055em}
+.id img{width:2.8rem}.id span,footer{color:#c4d4e4}
+nav{gap:clamp(1rem,2.5vw,2.75rem)}
+section{margin:auto 0;width:min(29rem,45vw)}
+#flight,footer b,#percent{color:var(--sky)}
+h1{font:600 clamp(1.65rem,min(4.7vw,5vh),4.3rem)/1 Barlow,sans-serif;letter-spacing:.34em;color:var(--sky);margin:.72em 0 .42em}
+strong{display:block;font:inherit;letter-spacing:.035em;color:white;font-size:3.4em;margin-left:-.016em}
+#description{font-size:clamp(1rem,1.43vw,1.34rem);margin:0;line-height:1.45;text-wrap:balance}
+#manifest{display:flex;flex-wrap:wrap;gap:.4rem .6rem;margin-top:1em;color:#e5f4ff;font:600 .95rem var(--mono)}
+#manifest span{border-left:2px solid #6493be;padding:.21rem .5rem}#manifest .mine{border-color:var(--sky);color:var(--sky)}
+.status{margin-top:clamp(1.4rem,5vh,3.2rem);text-transform:uppercase;font-size:.82rem}
+progress{display:block;height:5px;width:100%;border:0;margin:15px 0 0;accent-color:var(--sky);background:#284158}
+progress::-webkit-progress-bar{background:#284158}progress::-webkit-progress-value{background:var(--sky)}
+footer{position:relative;font-size:.9rem}
+footer p{margin:0}footer b{font-weight:500}
+details div{position:absolute;display:flex;flex-wrap:wrap;gap:.85rem;align-items:center;padding:1rem;background:#091425;bottom:2rem;right:0}
+#problem{line-height:1.5;color:#ffdbaf}#retry{justify-content:flex-start}button{background:var(--sky);border:0;padding:.86rem 1.2rem;color:#041626;cursor:pointer}
+@media(max-width:790px),(max-height:480px){
+  .id span{display:none}#gate{padding:1.25rem;gap:.75rem}.id{gap:.55rem}.id img{width:2rem}
+  h1{font-size:1.5rem;line-height:.91}strong{margin-top:.3rem}
+  .status{margin-top:1.35rem;font-size:.75rem}
+  footer,footer b{font-size:.75rem}
+}
+@media(max-width:615px){
+  #gate{background:linear-gradient(0deg,#040b15 2% 45%,rgba(4,11,21,.14) 73%,#040b15b3 100%),url(../../lobby/assets/game-heroes/false-wake.webp) 57% top/auto 52% no-repeat,#040b15}
+  .id{font-size:0;gap:0}section{width:100%;margin-top:auto;margin-bottom:2vh;padding-top:26vh}
+  footer p{max-width:18rem;line-height:1.6}footer b{font-size:.71rem}
+}
+@media(max-height:475px){section{width:min(28rem,80vw);padding-top:0}h1 strong{display:inline;font-size:1em}footer{display:none}#flight{display:none}}
