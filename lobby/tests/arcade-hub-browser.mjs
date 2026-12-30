@@ -164,6 +164,7 @@ try{
   check('False Wake trailer includes captions',await player.evaluate(v=>v.src.endsWith('/false-wake.mp4')&&v.textTracks.length===1));
   await page.keyboard.press('Escape');
   await page.locator('dialog.game-trailer').waitFor({state:'detached'});
+  check('Escape returns to the open False Wake card',await wake.locator('.watch-trailer').evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Escape');
   await page.locator('.nx-tile-action').first().click();
   check('Featured actions keep the catalog host link',await page.locator('#nxGame [data-game-key="bannerlands"] a[href*="host=1"]').count()===1);
