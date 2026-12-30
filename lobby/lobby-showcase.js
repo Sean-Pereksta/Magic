@@ -8,6 +8,7 @@
     // Optional pick fields: badges:["New chapter"], categoryLabel:"Campaign".
     flagships: Object.freeze([
       {key:'cat', label:'The chase starts here', pitch:'Gather cheese, build defenses and outsmart the cat.', color:'#ff9dbd'},
+      {key:'theinstitute', label:'Bring their standard home', pitch:'Lead a cavalry charge, break two castle gates and escape with the flag. Face a rival commander or fight side by side.', color:'#f5ba5b'},
       {key:'ironthrone', label:'Claim the throne', pitch:'Negotiate with rival houses and lead your armies across the realm.', color:'#c0b4ff'},
       {key:'bannerlands', label:'Raise your banner', pitch:'Build a capital and lead your companies into a siege.', color:'#ffd786'},
       {key:'pirates', label:'Command the seas', pitch:'Trade between islands, fire a broadside and board rival ships.', color:'#64d8f3'},

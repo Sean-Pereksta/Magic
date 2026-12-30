@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Cat’N Mice · Arcade Nexus</title>
-  <script src="./lobby-showcase.js?v=10-orchard"></script>
+  <script src="./lobby-showcase.js?v=11-institute"></script>
   <script src="./lobby-library.js?v=19"></script>
-  <script src="./lobby-flagships.js?v=5"></script>
-  <script src="./lobby-arcade.js?v=4"></script>
+  <script src="./lobby-flagships.js?v=6"></script>
+  <script src="./lobby-arcade.js?v=5-institute"></script>
 </head>
 <body>
   <script>
@@ -53,11 +53,12 @@
           {key:"monstermallexpanded",title:"Monster Mall — Expanded Edition",emoji:"🛍️",imagePath:"/lobby/assets/game-tiles/monster-mall-expanded-v2.webp",desc:"Survive a deserted 3D shopping mall after hours. Face five difficulty levels with keyboard, touch, or controller controls.",route:"https://sean-pereksta.github.io/Truth/games/monster-mall-expanded/",category:"Survival",modes:["single"],featured:false},
           {key:"pacmanblackout",title:"Pac-Man: Blackout",emoji:"👻",imagePath:"/lobby/assets/game-tiles/pacman-blackout-v2.webp",desc:"The maze is watching. Build a base, command units, and fight through fog of war in a Pac-Man strategy game with four AI difficulties.",route:"https://sean-pereksta.github.io/Truth/games/pacman/",category:"Strategy",modes:["single"],featured:false},
           {key:"pirates",title:"Pirates — Crown of the Tides",emoji:"🏴‍☠️",imagePath:"/lobby/assets/game-tiles/pirates-v2.webp",desc:"Sail the seas, trade for fortune, battle rival ships, and board enemy decks in a pirate adventure.",route:"https://sean-pereksta.github.io/Truth/games/pirates/",category:"Adventure",modes:["single"],featured:false},
+          {"key":"theinstitute","title":"The Institute","emoji":"⚔️","imagePath":"/lobby/assets/game-tiles/the-institute.webp","desc":"Breach both gates and bring the standard home. Play solo, share a screen or join a friend online as a soldier or rival commander.","route":"https://sean-pereksta.github.io/The-Institute-Play/","singleRoute":"https://sean-pereksta.github.io/The-Institute-Play/?play=1","category":"Action","modes":["single","multi"],"singleLabel":"Solo / Split screen","maxPlayers":2,"badges":["Split screen","Co-op","2 online"],"featured":true,"multiplayerRoute":"https://sean-pereksta.github.io/The-Institute-Play/lobbies/","launchMode":"matchmaking","guestMultiplayer":true,"joinLabel":"Online lobbies","liveLobbyGame":"theinstitute","liveJoinLabel":"Live Join","onlineStatus":"Co-op or competitive"},
           {key:"academystandards",title:"Academy Standards · The Banner Trial",emoji:"🏳️",imagePath:"/lobby/assets/game-tiles/academy-standards-v2.webp",desc:"Command your students, capture rival banners, and unite ten houses in a tactical academy contest.",route:"https://sean-pereksta.github.io/Truth/games/academy-standards/",category:"Strategy",modes:["single"],featured:false},
           {key:"operationwhiskerfall",title:"Operation Whiskerfall · The Last Train Home",emoji:"🐈",imagePath:"/lobby/assets/game-tiles/operation-whiskerfall-v3.webp",desc:"Follow the golden paws with Nyx and Pearl. Free nine regions and bring the family home.",route:"https://sean-pereksta.github.io/Truth/games/operation-whiskerfall/crossing.html",category:"Adventure",modes:["single"],singleLabel:"Play Solo / Local Co-op",featured:false}
         ];
         // Register Truth games and Jay Johnson’s games before the library builds its tiles.
-        const featuredGameKeys=new Set(globalThis.GameHubShowcase?.flagships.map(p=>p.key) ?? ["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
+        const featuredGameKeys=new Set(globalThis.GameHubShowcase?.flagships.map(p=>p.key) ?? ["cat","theinstitute","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
         for(const game of [...truthGames].reverse()){
           if(html.includes(gamesMarker)&&!html.includes(`key:"${game.key}"`)&&!html.includes(`"key":"${game.key}"`)){
             html=html.replace(gamesMarker,`${gamesMarker}\n      ${JSON.stringify({...game,featured:featuredGameKeys.has(game.key)})},`);
@@ -94,8 +95,9 @@
           html=html.replace(gamesMarker,`${gamesMarker}\n      ${quipClashEntry}`);
         }
         html=html.replace(/const GAMES = \[([\s\S]*?)\n\s*\];/,gamesBlock=>{
-          // Filter the combined array before the core builds indexes and shelves.
-          gamesBlock=gamesBlock.replace(/\];$/, `].filter(game=>!${JSON.stringify([...hiddenGameKeys])}.includes(game.key));`);
+          // Keep the literal registry available to library tools, then apply
+          // the visibility list before any live shelf or index reads it.
+          gamesBlock=gamesBlock.replace(/\];$/, `];\n    GAMES.splice(0,GAMES.length,...GAMES.filter(game=>!${JSON.stringify([...hiddenGameKeys])}.includes(game.key)));`);
           return gamesBlock.replace(/\{key:"([^"]+)"[^\n]*\}/g,(entry,key)=>{
             // Keep existing routes, matchmaking IDs, and saved favorites while
             // applying game identities before the library draws tiles.
@@ -131,6 +133,7 @@
         const escapeHtml=value=>value.replace(/[&"<>]/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;"}[c]));
         const hostButton=game=>globalThis.GameHubLibrary.hostButton(game,escapeHtml);
         const managedGames=[
+          {key:"theinstitute",name:"The Institute",hostRoute:truthGames.find(game=>game.key==="theinstitute").multiplayerRoute},
           {key:"acornrally",name:"Acorn Rally"},
           {key:"bannerlands",name:"Bannerlands",hostRoute:truthGames.find(game=>game.key==="bannerlands").hostRoute},
           {key:"trashtactics",name:"Trash Tactics"},
@@ -169,7 +172,7 @@
         if(!html.includes('id="live-lobbies"')){
           html=html.replace(main,main+liveLobbies)
             .replace(/<nav class="(?:main|mobile)-nav"[^>]*>[\s\S]*?<\/nav>/g, nav=>nav.replace('</nav>','<button class="nav-btn" type="button" data-view="livelobbies"><span aria-hidden="true">◎</span>Live Lobbies</button></nav>'))
-            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=11"><\/script></head>');
+            .replace("</head>",'<link rel="stylesheet" href="./live-lobbies.css?v=6"><script type="module" src="./live-lobbies.mjs?v=12"><\/script></head>');
         }
         const desktopDownload=`<aside class="desktop-hub-download" aria-labelledby="desktop-hub-heading">
           <img src="/lobby/assets/catnmice-mark.svg" alt="" width="52" height="52">
@@ -181,8 +184,8 @@
         if(html.includes('catnmice-arcade:v1')){
           html=html.replace('</head>',`
             <link rel="preload" as="image" href="./assets/nexus/chase.webp">
-            <link rel="modulepreload" href="./nexus.mjs?v=3">
-            <link rel="stylesheet" href="./nexus.css?v=2">
+            <link rel="modulepreload" href="./nexus.mjs?v=4-institute">
+            <link rel="stylesheet" href="./nexus.css?v=3-institute">
             <link rel="stylesheet" href="./nexus-identity.css?v=2">
             <link rel="stylesheet" href="./nexus-forum.css?v=1">
             <link rel="icon" href="./assets/nexus/logo.svg"></head>`)

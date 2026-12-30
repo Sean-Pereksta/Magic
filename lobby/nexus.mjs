@@ -6,6 +6,7 @@ const art='./assets/nexus/';
 const features=['bannerlands','stonefall','triplefrontier','trashtactics'];
 const scenes=[
   ['cat','Cat <em>&amp;</em> Mouse','Build a hideout with friends and outsmart the cat.<br>Or play the cat and bring it all down.'],
+  ['theinstitute','The Institute','Lead your House through two castle gates and bring the standard home. Play together or face a rival online or on a split screen.'],
   ['bannerlands','Bannerlands','Raise a capital and lead a siege across nine landscapes.'],
   ['triplefrontier','Triple Frontier','Command three fronts in Jay Johnson’s tactical card game.'],
   ['crowncouncil','Faction Forge','Draft an army, conquer a campaign or face a rival online.']
@@ -88,12 +89,18 @@ function setupHome(api){
   function slide(i){
     current=(i+slides.length)%slides.length;
     const [key,title,caption]=slides[current],g=api.getGame(key);
-    const image=new Image();image.alt='';image.src=key==='cat'?art+'chase.webp':g.imagePath;image.onerror=()=>image.remove();
+    const image=new Image();image.alt='';image.src=key==='cat'?art+'chase.webp':key==='theinstitute'?'./assets/game-heroes/the-institute.webp':g.imagePath;image.onerror=()=>image.remove();
     stage.replaceChildren(image);hero.dataset.scene=key;
     copy.innerHTML='<div class="nx-eyebrow">'+icon('Sparkle',17)+' Game spotlight</div><h1 id="cnmDiscoverTitle">'+title+'</h1><p>'+caption+'</p>';
     const bar=el('div','nx-play');
-    bar.append(action(icon('Users')+(g.liveLobbyGame?'Find a lobby':'Play online'),()=>api.findLobby(key),'nx-primary'),
-      action(icon('Play',18)+'Play solo',()=>api.playSingle(g,true),'nx-outline'),heart(g));
+    if(g.modes.includes('multi')){
+      bar.append(action(icon('Users')+(key==='theinstitute'?'Online lobbies':g.liveLobbyGame?'Find a lobby':'Play online'),()=>key==='theinstitute'?api.joinOnlineGame(g,true):api.findLobby(key),'nx-primary'));
+    }
+    if(g.modes.includes('single')){
+      const online=g.modes.includes('multi');
+      bar.append(action(icon('Play',18)+(key==='theinstitute'?'Solo / Split screen':online?'Play solo':'Play now'),()=>api.playSingle(g,true),online?'nx-outline':'nx-primary'));
+    }
+    bar.append(heart(g));
     copy.append(bar);sync();
     if(current||hero.isConnected)copy.animate?.([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?0:280});
     [...dots.children].forEach((d,n)=>d.setAttribute('aria-pressed',String(n===current)));

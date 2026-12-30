@@ -378,6 +378,55 @@
       }
     },
     {
+      "id": "theinstitute",
+      "title": "The Institute",
+      "emoji": "⚔️",
+      "imagePath": "/lobby/assets/game-tiles/the-institute.webp",
+      "route": "https://sean-pereksta.github.io/The-Institute-Play/",
+      "singleRoute": "https://sean-pereksta.github.io/The-Institute-Play/?play=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "singleLabel": "Solo / Split screen",
+      "maxPlayers": 2,
+      "badges": [
+        "Split screen",
+        "Co-op",
+        "2 online"
+      ],
+      "featured": true,
+      "description": "Breach both gates and bring the standard home. Play solo, share a screen or join a friend online as a soldier or rival commander.",
+      "tier": "flagship",
+      "actions": [
+        {
+          "type": "single",
+          "label": "Solo / Split screen"
+        },
+        {
+          "type": "online",
+          "label": "Online lobbies"
+        },
+        {
+          "type": "live",
+          "label": "Live Join",
+          "href": "#live-lobbies"
+        }
+      ],
+      "art": "art/theinstitute.webp",
+      "hero": "art/theinstitute-hero.webp",
+      "screenshots": [],
+      "offline": null,
+      "multiplayerRoute": "https://sean-pereksta.github.io/The-Institute-Play/lobbies/",
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "joinLabel": "Online lobbies",
+      "liveLobbyGame": "theinstitute",
+      "liveJoinLabel": "Live Join",
+      "onlineStatus": "Co-op or competitive"
+    },
+    {
       "id": "academystandards",
       "title": "Academy Standards · The Banner Trial",
       "emoji": "🏳️",

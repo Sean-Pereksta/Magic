@@ -606,6 +606,88 @@ service cloud.firestore {
       allow update: if managedGame(game) && validManagedListing(game, code) && canReplaceListing();
       allow delete: if managedGame(game) && ownedByCaller(resource.data);
     }
+    // The Institute. One short-lived entry per code. Only public rows are queryable.
+    // The host owns the listing. The private seat contains an authenticated pair's
+    // short-lived WebRTC handshake. Peers clear descriptions once connected.
+    // No arbitrary join URL, gameplay traffic, chat or account profiles here.
+    match /managedGameDirectories/theinstitute/lobbies/{code} {
+      function isAuthenticated() { return request.auth != null; }
+      function isOwner(d) { return isAuthenticated() && d.ownerUid == request.auth.uid; }
+      function uidUnchanged(before, after) { return before.ownerUid == after.ownerUid; }
+      function uidNotModified(before, after) { return before.guestUid == after.guestUid; }
+      function isInstituteKey(k) {
+        return k is string && k.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+      }
+      function currentStamp(d) {
+        return d.updatedAt == request.time && d.expiresAt is timestamp
+          && d.expiresAt > request.time && d.expiresAt <= request.time + duration.value(180,'s');
+      }
+      function validInstitute(d) {
+        return fourDigitCode(code) && isOwner(d) && currentStamp(d)
+          && d.keys().hasOnly(['name','ownerUid','hostId','protocol','visibility','phase','players',
+            'capacity','queued','joinable','mode','house','difficulty','updatedAt','expiresAt'])
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+          && isInstituteKey(d.hostId) && d.protocol is int && d.protocol == 1
+          && d.visibility in ['public','code'] && d.phase in ['waiting','playing','finished']
+          && d.capacity is int && d.capacity == 2 && d.queued is int && d.queued == 0
+          && d.players is int && d.players in [1,2] && (d.phase != 'playing' || d.players == 2)
+          && d.mode in ['coop','rival']
+          && d.house is int && d.house >= 0 && d.house < 5
+          && d.difficulty is int && d.difficulty >= 0 && d.difficulty < 4
+          && d.joinable is bool && d.joinable == (d.players == 1 && d.phase == 'waiting');
+      }
+      function freshInstitute(d) { return d.players == 1 && d.phase == 'waiting' && d.joinable; }
+      function continuesInstitute(a,b) {
+        return isOwner(a) && uidUnchanged(a,b) && a.hostId == b.hostId
+          && a.mode == b.mode && a.house == b.house && a.difficulty == b.difficulty
+          && a.visibility == b.visibility && a.name == b.name
+          && (a.phase == 'waiting' || (a.phase == 'playing' && b.phase in ['playing','finished'])
+            || (a.phase == 'finished' && b.phase == 'finished'));
+      }
+      allow get: if fourDigitCode(code) && (isAuthenticated() || fresh(resource.data));
+      allow list: if publicQuery();
+      allow create: if validInstitute(request.resource.data) && freshInstitute(request.resource.data);
+      allow update: if validInstitute(request.resource.data)
+        && (continuesInstitute(resource.data,request.resource.data)
+          || (resource.data.expiresAt <= request.time && freshInstitute(request.resource.data)
+            && resource.data.hostId != request.resource.data.hostId));
+      allow delete: if isOwner(resource.data);
+      match /signals/seat {
+        function parentRoom() {
+          return get(/databases/$(database)/documents/managedGameDirectories/theinstitute/lobbies/$(code)).data;
+        }
+        function guest(d) { return isAuthenticated() && d.guestUid == request.auth.uid; }
+        function validSeat(d,room) {
+          return d.keys().hasOnly(['guestUid','hostId','session','stage','offer','answer','updatedAt','expiresAt'])
+            && d.hostId == room.hostId && fresh(room) && currentStamp(d)
+            && isInstituteKey(d.session) && d.guestUid is string && d.guestUid != room.ownerUid
+            && d.offer is string && d.offer.size() <= 32768
+            && d.answer is string && d.answer.size() <= 32768
+            && ((d.stage == 'offer' && d.answer == '' && d.offer.size() > 0)
+              || (d.stage == 'answer' && d.offer.size() > 0 && d.answer.size() > 0)
+              || (d.stage == 'connected' && d.offer == '' && d.answer == ''));
+        }
+        function claimSeat(d,room) {
+          return guest(d) && d.stage == 'offer' && room.joinable && room.phase == 'waiting';
+        }
+        function validChange(a,b,room) {
+          return (claimSeat(b,room) && (a.hostId != room.hostId || !fresh(a)))
+            || (a.hostId == room.hostId && uidNotModified(a,b) && (
+                (guest(a) && b.stage == 'offer' && b.session != a.session && room.phase != 'finished')
+                || (isOwner(room) && a.session == b.session && (
+                  (a.stage == 'offer' && fresh(a) && b.stage == 'answer' && a.offer == b.offer)
+                  || (a.stage == 'answer' && b.stage == 'connected')))));
+        }
+        allow get: if isAuthenticated() && (isOwner(parentRoom())
+          || (guest(resource.data) && resource.data.hostId == parentRoom().hostId && fresh(parentRoom())));
+        allow create: if isAuthenticated() && validSeat(request.resource.data,parentRoom())
+          && claimSeat(request.resource.data,parentRoom());
+        allow update: if isAuthenticated() && validSeat(request.resource.data,parentRoom())
+          && validChange(resource.data,request.resource.data,parentRoom());
+        allow delete: if isAuthenticated() && (isOwner(parentRoom()) ||
+          (guest(resource.data) && resource.data.hostId == parentRoom().hostId && resource.data.stage != 'connected'));
+      }
+    }
     // PERSONAL GUARD BEGIN: only verified Admin API handlers may access these.
     match /pgUsers/{path=**} { allow read, write: if false; }
     match /pgGroups/{path=**} { allow read, write: if false; }

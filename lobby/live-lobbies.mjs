@@ -1,4 +1,4 @@
-import "../shared/managed-servers.js?v=magic-servers-5";
+import "../shared/managed-servers.js?v=magic-servers-6";
 
 const REFRESH_MS = 30_000;
 const VIEW = "livelobbies";
@@ -43,13 +43,16 @@ function mount(section, directory) {
     const title = directory.titles[room.game];
     const key = roomKey(room);
     row.dataset.roomId = key;
-    name.append(element("p", title, "live-lobbies-game"), element("h3", room.name));
+    const label = room.game === "theinstitute" ? title + (room.mode === "coop" ? " · Co-op" : " · Competitive") : title;
+    name.append(element("p", label, "live-lobbies-game"), element("h3", room.name));
     const phase = element("span", PHASE_LABELS[room.phase], "live-lobbies-status");
     phase.dataset.phase = room.phase;
     const players = element("span", room.players + " / " + room.capacity + " players", "live-lobbies-players");
-    const join = element("button", "Join", "live-lobbies-join");
+    const full = room.game === "theinstitute" && !room.joinable;
+    const join = element("button", full ? "Full" : "Join", "live-lobbies-join");
     join.type = "button";
-    join.setAttribute("aria-label", "Join " + room.name + " in " + title);
+    if (full) join.disabled = true;
+    join.setAttribute("aria-label", (full ? "Full lobby " : "Join ") + room.name + " in " + title);
     join.addEventListener("click", async () => {
       if (joining) return;
       const current = activeRows.get(key);
@@ -86,7 +89,7 @@ function mount(section, directory) {
         directory.titles[a.game].localeCompare(directory.titles[b.game]) || a.name.localeCompare(b.name));
     activeRows = new Map(rooms.map(room => [roomKey(room), room]));
     const nextSignature = JSON.stringify(rooms.map(room =>
-      [roomKey(room), room.name, room.phase, room.players, room.capacity]));
+      [roomKey(room), room.name, room.phase, room.players, room.capacity, room.mode, room.hostId, room.joinable]));
     if (signature !== nextSignature) {
       const activeKey = document.activeElement?.closest("[data-room-id]")?.dataset.roomId;
       const rows = rooms.map(roomRow);

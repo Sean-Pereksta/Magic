@@ -1370,6 +1370,42 @@
       "hero": "game-heroes/pixelshooter.webp",
       "tile": "game-tiles/pixelshooter.webp",
       "thumb": "game-thumbnails/pixelshooter.webp"
+    },
+    "theinstitute": {
+      "key": "theinstitute",
+      "title": "The Institute",
+      "emoji": "⚔️",
+      "imagePath": "/lobby/assets/game-tiles/the-institute.webp",
+      "desc": "Breach both gates and bring the standard home. Play solo, share a screen or join a friend online as a soldier or rival commander.",
+      "route": "https://sean-pereksta.github.io/The-Institute-Play/",
+      "singleRoute": "https://sean-pereksta.github.io/The-Institute-Play/?play=1",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "singleLabel": "Solo / Split screen",
+      "maxPlayers": 2,
+      "badges": [
+        "Split screen",
+        "Co-op",
+        "2 online"
+      ],
+      "featured": true,
+      "tier": "flagship",
+      "provenance": "original-built-in-imagegen",
+      "sourceArtwork": "The Institute • Mounted supply run on the bridge to Thunderhold. Selected by the creator.",
+      "ready": true,
+      "tile": "game-tiles/the-institute.webp",
+      "thumb": "game-thumbnails/the-institute.webp",
+      "hero": "game-heroes/the-institute.webp",
+      "multiplayerRoute": "https://sean-pereksta.github.io/The-Institute-Play/lobbies/",
+      "launchMode": "matchmaking",
+      "guestMultiplayer": true,
+      "joinLabel": "Online lobbies",
+      "liveLobbyGame": "theinstitute",
+      "liveJoinLabel": "Live Join",
+      "onlineStatus": "Co-op or competitive"
     }
   },
   "files": {
@@ -2345,6 +2381,24 @@
       "height": 720,
       "bytes": 104358,
       "sha256": "b2ea10ffa56ee1b5461ef9d2990d1d27d7cef3df23b2f5a4fb2d56403590b3b4"
+    },
+    "game-thumbnails/the-institute.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 13942,
+      "sha256": "9df75923a7541cdb264011683a5b33ee9b33c153bfed1b4cc11e60bae306a4ec"
+    },
+    "game-tiles/the-institute.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 86970,
+      "sha256": "e4abb0470c388c73884d566254093d8a16703593679798afab5df05017699278"
+    },
+    "game-heroes/the-institute.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 268072,
+      "sha256": "968f321cd0c80a6783a15407a01c2bd11dc7e987b16ed0afe37173b32c9ddc4c"
     }
   },
   "interfaceFiles": {

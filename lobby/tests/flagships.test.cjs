@@ -18,9 +18,9 @@ test('first visits and invalid saved tabs open Discover', () => {
 test('invitation links take precedence without automatically joining', () => {
   assert.equal(layout.initialView('discover',true),'multiplayer');
 });
-test('six exact game keys, stable editorial order, missing games omitted', () => {
-  const games = ['other',...["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]].reverse().map(key=>({key}));
-  assert.deepEqual(layout.selectPicks(games).map(p=>p.key),["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
+test('seven exact game keys, stable editorial order, missing games omitted', () => {
+  const games = ['other',...["cat","theinstitute","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]].reverse().map(key=>({key}));
+  assert.deepEqual(layout.selectPicks(games).map(p=>p.key),["cat","theinstitute","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
   assert.deepEqual(layout.selectPicks([{key:'other'}]),[]);
 });
 test('recent games retain order, deduplicate and exclude stale saved keys', () => {

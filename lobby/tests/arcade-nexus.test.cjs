@@ -9,7 +9,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const library = require('../lobby-library.js');
 const config = require('../lobby-showcase.js');
 
-async function catalog() {
+async function catalog(visible=false) {
   let output;
   const script = read('lobby/lobby.html').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
   await vm.runInNewContext(script, {
@@ -17,10 +17,39 @@ async function catalog() {
     GameHubLibrary:library,
     document:{open(){}, write(html){output=html;}, close(){}}, console
   });
+  if(visible){
+    const code=output.match(/const GAMES = \[[\s\S]*?\n\s*\];\s*GAMES\.splice\([^\n]+;/)[0];
+    return vm.runInNewContext(code+'; GAMES');
+  }
   return vm.runInNewContext('('+output.match(/const GAMES = (\[[\s\S]*?\n\s*\]);/)[1]+')');
 }
 
-test('every effective catalog route points to a tracked file or its explicit Truth game', async () => {
+test('The Institute opens the local game and online directory from the visible shelves without changing lobby exclusions',async()=>{
+  const all=await catalog();
+  const live=await catalog(true);
+  const hidden=new Set(JSON.parse(read('lobby/lobby.html').match(/const hiddenGameKeys=new Set\((\[[\s\S]*?\])\);/)[1]));
+  assert.deepEqual(Array.from(live,g=>g.key),Array.from(all.filter(g=>!hidden.has(g.key)),g=>g.key));
+  assert.ok(hidden.has('historyrush') && !live.some(g=>g.key==='historyrush'));
+  const matches=live.filter(game=>game.key==='theinstitute');
+  assert.equal(matches.length,1);
+  const [game]=matches;
+  assert.equal(game.title,'The Institute');
+  assert.ok(game.featured);
+  assert.deepEqual(Array.from(game.modes),['single','multi']);
+  assert.equal(game.maxPlayers,2);
+  assert.equal(game.route,'https://sean-pereksta.github.io/The-Institute-Play/');
+  assert.equal(game.singleRoute,game.route+'?play=1');
+  assert.equal(game.multiplayerRoute,game.route+'lobbies/');
+  assert.equal(game.launchMode,'matchmaking');
+  assert.equal(game.guestMultiplayer,true);
+  assert.equal(game.liveLobbyGame,game.key);
+  const art=JSON.parse(read('lobby/assets/game-artwork.json')).games.theinstitute;
+  assert.equal(art.tier,'flagship');
+  assert.equal(game.imagePath,'/lobby/assets/'+art.tile);
+  for(const key of ['hero','tile','thumb']) assert.ok(fs.statSync(path.join(root,'lobby/assets',art[key])).size>1000);
+});
+
+test('every registry route points to a tracked file or its designated external game', async () => {
   const games = await catalog();
   const tree = execFileSync('git', ['ls-tree','-r','HEAD'], {cwd:root,encoding:'utf8'});
   const tracked = new Set(tree.trim().split('\n').map(line => {
@@ -39,6 +68,11 @@ test('every effective catalog route points to a tracked file or its explicit Tru
   for (const game of games) for (const field of ['route','singleRoute','multiplayerRoute','dmRoute','downloadRoute']) {
     if (!game[field]) continue;
     if (/^https?:\/\//.test(game[field])) {
+      if (game.key === 'theinstitute') {
+        assert.ok(field==='route' || field==='singleRoute' || field==='multiplayerRoute');
+        assert.equal(game[field], 'https://sean-pereksta.github.io/The-Institute-Play/'+(field==='singleRoute'?'?play=1':field==='multiplayerRoute'?'lobbies/':''));
+        continue;
+      }
       assert.ok(Object.hasOwn(truthGames,game.key), `unexpected external game ${game.key}`);
       const suffix = truthSuffixes[game.key]?.[field] ?? '';
       assert.equal(game[field],`https://sean-pereksta.github.io/Truth/games/${truthGames[game.key]}/${suffix}`);
@@ -211,7 +245,7 @@ test('retired games stay out of the web, desktop, art and pack registries', asyn
   const art = JSON.parse(read('lobby/assets/game-artwork.json')).games;
   const packs = JSON.parse(read('desktop-hub/content/pack-index.json'));
   const picks = config.flagships.map(p=>p.key);
-  assert.deepEqual(picks,["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
+  assert.deepEqual(picks,["cat","theinstitute","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
   for (const key of ['estate','stockkings','dutchblitz','microwars2','swarm','trials','rogueduel','warspan','forgeroyale',...["village","rock","microwars","catmobile","castledefense","zombiezone","microwars4","trumprev","stoneyrelic","knightwarfare","starcraft2","border","thegame","warofthegoldhouses","onehitknight"]]) {
     assert.ok(!games.some(g=>g.key===key) && !desktop.some(g=>g.id===key) && !art[key] && !packs[key],key);
   }

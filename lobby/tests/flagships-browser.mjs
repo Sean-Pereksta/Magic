@@ -87,7 +87,7 @@ async function open({width=1280,user='',brokenArt=false,turncraftCover=false,red
 }
 try {
   const {context,page,errors}=await open();
-  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),["cat","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
+  assert.deepEqual(await page.locator('#cnmFlagshipGrid .cnm-pick').evaluateAll(cards=>cards.map(card=>card.dataset.gameKey)),["cat","theinstitute","ironthrone","bannerlands","pirates","apestogetherstrong","stonefall"]);
   assert.equal(await page.locator('#modalLayer').isVisible(),false);
   const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
   assert.equal(await cat.locator('[data-game-action="single"]').count(),1);
@@ -127,7 +127,7 @@ try {
   await page.locator('#cnmSearchForm [type="submit"]').click();
   assert.equal(await page.locator('#gameSearch').inputValue(),'War Realms');
   assert.equal(await page.locator('#view-singleplayer').evaluate(node=>node.classList.contains('active')),true);
-  assert.deepEqual(errors,[]);results.push('Desktop: six flagships, preserved catalog, search, guest gate, correct lobby filtering, no auto-join');
+  assert.deepEqual(errors,[]);results.push('Desktop: seven flagships, preserved catalog, search, guest gate, correct lobby filtering, no auto-join');
   await context.close();
 
   const member=await open({user:'LayoutTester'});

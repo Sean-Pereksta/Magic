@@ -199,8 +199,8 @@ try{
     await measure(page,name);
     if(width===1440||width===390)await runtime(page,name);
     check(`width ${width}: guest startup has no modal`,await page.locator('.modal:not([hidden])').count()===0);
-    check(`width ${width}: six discover cards`,await page.locator('#cnmFlagshipGrid .game-card').count()===6);
-    if(!allowMissingArt)check(`width ${width}: flagship artwork decodes`,await page.locator('#cnmFlagshipGrid .game-art img').evaluateAll(nodes=>nodes.length===6&&nodes.every(node=>node.complete&&node.naturalWidth>0)));
+    check(`width ${width}: seven discover cards`,await page.locator('#cnmFlagshipGrid .game-card').count()===7);
+    if(!allowMissingArt)check(`width ${width}: flagship artwork decodes`,await page.locator('#cnmFlagshipGrid .game-art img').evaluateAll(nodes=>nodes.length===7&&nodes.every(node=>node.complete&&node.naturalWidth>0)));
     if(await page.locator('.cnm-runner').count())check(`width ${width}: bounded decorative characters`,await page.locator('.cnm-runner').evaluateAll(nodes=>nodes.filter(node=>node.getClientRects().length).length<=(innerWidth<=760?3:8)));
     if(width<=520){
       check(`width ${width}: flagship title retains a large mobile size`,await page.locator('.cnm-hero .game-name').evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>30));
@@ -366,7 +366,7 @@ try{
     page=await open({width:390,reduced:true,missingArt:true});
     await measure(page,'reduced-motion-missing-art');
     check('missing flagship artwork keeps actions available',await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="single"]').isVisible());
-    check('failed artwork reaches the graphical fallback',await page.locator('#cnmFlagshipGrid .game-visual.image-missing').count()===6);
+    check('failed artwork reaches the graphical fallback',await page.locator('#cnmFlagshipGrid .game-visual.image-missing').count()===7);
     check('reduced motion prevents carousel timer',!(await page.evaluate(()=>Object.values(globalThis.__qa.intervals).map(item=>item.delay))).includes(6500));
     check('reduced motion disables active CSS animation',await page.evaluate(()=>document.getAnimations().filter(animation=>animation.playState==='running').every(animation=>animation.effect?.getTiming().duration<=1)));
     await page.context().close();

@@ -2,6 +2,7 @@
 (() => {
   if (typeof window !== 'undefined' && window.CatnmiceServers) return;
   const titles = Object.freeze({
+    theinstitute: 'The Institute',
     acornrally: 'Acorn Rally', bannerlands: 'Bannerlands', trashtactics: 'Trash Tactics',
     cat: 'Cat & Mouse', lastsignal: 'Last Signal', mobamania: 'MOBA Mania', orbitbloom: 'Orbit Bloom', historyrush: 'History Rush', stonefall: 'Stonefall', pixelshooter: 'Pixel Shooter'
   });
@@ -10,6 +11,8 @@
   const firestore = 'https://firestore.googleapis.com/v1/' + documents;
   const phases = Object.freeze({ waiting: 'In lobby', playing: 'In match', racing: 'Racing', finished: 'Match finished' });
   const allowedOrigin = /^https:\/\/[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com$/;
+  const institute = 'https://sean-pereksta.github.io/The-Institute-Play/lobbies/';
+  const instituteKey = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   let active;
 
   async function getJson(url, options, timeout) {
@@ -27,6 +30,7 @@
 
   function countsValid(game, players, capacity, queued) {
     const acorn = game === 'acornrally';
+    if (game === 'theinstitute' && (players < 1 || capacity !== 2 || queued !== 0)) return false;
     if (game === 'mobamania' && (capacity !== 6 || queued !== 0)) return false;
     if (game === 'orbitbloom' && (capacity !== 4 || queued !== 0)) return false;
     if (game === 'pixelshooter' && (capacity !== 8 || queued !== 0)) return false;
@@ -58,6 +62,20 @@
     const expires = Date.parse(f.expiresAt?.timestampValue), updated = Date.parse(f.updatedAt?.timestampValue);
     const now = Date.now();
     const players = Number(f.players?.integerValue), capacity = Number(f.capacity?.integerValue), queued = Number(f.queued?.integerValue);
+    if (game === 'theinstitute') {
+      // A browser host has no server URL. Only the fixed game origin may receive a handoff.
+      const mode = f.mode?.stringValue, house = Number(f.house?.integerValue), difficulty = Number(f.difficulty?.integerValue);
+      const joinable = f.joinable?.booleanValue;
+      if (origin !== undefined || url !== undefined || Number(f.protocol?.integerValue) !== 1 ||
+          typeof name !== 'string' || !name.trim() || name.length > 40 || !['code', 'public'].includes(visibility) ||
+          typeof hostId !== 'string' || !instituteKey.test(hostId) || !['coop', 'rival'].includes(mode) ||
+          !Number.isInteger(house) || house < 0 || house > 4 || !Number.isInteger(difficulty) || difficulty < 0 || difficulty > 3 ||
+          !phaseValid(game, phase) || !countsValid(game, players, capacity, queued) || (phase === 'playing' && players !== 2) ||
+          joinable !== (players === 1 && phase === 'waiting') ||
+          !Number.isFinite(updated) || !Number.isFinite(expires) || expires <= now || updated > now + 30000 ||
+          now - updated > 180000 || expires <= updated || expires > now + 180000) return null;
+      return { game, name, visibility, origin: new URL(institute).origin, url: institute, hostId, code, phase, players, capacity, queued, expires, joinable, mode, house, difficulty };
+    }
     if (typeof name !== 'string' || !name.trim() || name.length > 40 ||
         !['code', 'public'].includes(visibility) || typeof origin !== 'string' || !allowedOrigin.test(origin) ||
         url !== origin + (acorn ? '/?room=join' : '/__catnmice/join') ||
@@ -118,6 +136,13 @@
 
   async function probe(server, timeout = 3500) {
     if (server.expires <= Date.now()) return null;
+    if (server.game === 'theinstitute') {
+      // The same four digits can be reused by a later room.
+      try {
+        const state = await byCode(server.game, server.code);
+        return state?.joinable && state.hostId === server.hostId && state.visibility === server.visibility ? state : null;
+      } catch { return null; }
+    }
     const acorn = server.game === 'acornrally';
     try {
       const live = await getJson(server.origin + (acorn ? '/api/rooms/status' : '/__catnmice/status'), {}, timeout);
@@ -136,6 +161,10 @@
   }
 
   function joinUrl(server, name = '') {
+    if (server.game === 'theinstitute') {
+      if (!/^\d{4}$/.test(server.code) || !instituteKey.test(server.hostId)) throw Error('Invalid room');
+      return institute + '#' + new URLSearchParams({ code: server.code, host: server.hostId });
+    }
     const dest = new URL(server.url);
     const displayName = name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 22);
     const handoff = new URLSearchParams();
@@ -152,6 +181,7 @@
 
   function summary(server) {
     const players = server.players + '/' + server.capacity + ' players';
+    if (server.game === 'theinstitute') return (server.mode === 'coop' ? 'Co-op' : 'Competitive') + ' · ' + phases[server.phase] + ' · ' + players;
     return phases[server.phase] + ' · ' + players + (server.queued ? ' · ' + server.queued + ' queued' : '');
   }
 
@@ -186,6 +216,7 @@
     const el = selector => root.querySelector(selector);
     el('h2').textContent = titles[game] + ' servers';
     const player = el('input[name=player]');
+    if (game === 'theinstitute') player.closest('label').hidden = true;
     try { player.value = (sessionStorage.getItem('catnmice-multiplayer-name') || '').slice(0, 22); } catch {}
     player.oninput = () => {
       try { sessionStorage.setItem('catnmice-multiplayer-name', player.value.slice(0, 22)); } catch {}

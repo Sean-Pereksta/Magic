@@ -417,7 +417,7 @@
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   </style>
 <script src="./lobby-showcase.js?v=10-orchard"></script>
-<script src="./assets/game-artwork.js?v=31-arcane-online"></script>
+<script src="./assets/game-artwork.js?v=32-institute"></script>
 <script src="./lobby-artwork.js?v=2"></script>
   <link rel="stylesheet" href="./player-account.css?v=1">
   <link rel="stylesheet" href="./profile-ratings.css?v=1">
@@ -2480,7 +2480,7 @@
     window.logout=logout;
     // Enhance the working launcher. The fallback stays usable if a module fails.
     if($("view-rankings") && document.body.classList.contains("arcade-hub")){
-      import("./nexus.mjs?v=3").then(({mount})=>{
+      import("./nexus.mjs?v=4-institute").then(({mount})=>{
         nexus=mount({
           db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
           viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,

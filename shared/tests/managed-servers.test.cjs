@@ -14,6 +14,7 @@ class Element {
   }
   setAttribute() {}
   addEventListener() {}
+  closest(key) { return this.querySelector(key); }
   append(...items) { this.children.push(...items); }
   replaceChildren() { this.children = []; }
   querySelector(key) {
@@ -74,7 +75,7 @@ function setup(game, docs, statuses = {}) {
       visibility: f.visibility.stringValue, players: Number(f.players.integerValue), capacity: Number(f.capacity.integerValue), ...overrides });
   }
   vm.runInNewContext(script, { window, document, URL, URLSearchParams, AbortController, fetch, setTimeout, clearTimeout });
-  return { requests, navigations, open: options => {
+  return { api: window.CatnmiceServers, requests, navigations, open: options => {
     const controls = window.CatnmiceServers.open(game, options);
     return { controls, el: selector => body.children.at(-1).children[0].querySelector(selector) };
   } };
@@ -94,6 +95,45 @@ for (const game of ['bannerlands', 'trashtactics', 'cat', 'lastsignal', 'mobaman
     assert.ok(!app.requests.some(url => /\/\/(private|expired)\./.test(url)));
   });
 }
+
+test('The Institute rechecks the same two-person lobby and never accepts a supplied destination', async () => {
+  const game = 'theinstitute', host = '10000000-0000-4000-8000-000000000001';
+  function duel(code, mode='rival') {
+    const doc = listing(game, code, 'Aurel', 1);
+    const f = doc.fields;
+    delete f.origin; delete f.joinUrl;
+    f.capacity.integerValue = '2';
+    f.protocol = {integerValue:'1'};
+    f.house = {integerValue:'4'};
+    f.difficulty = {integerValue:'2'};
+    f.mode = {stringValue:mode};
+    f.hostId.stringValue = host;
+    return doc;
+  }
+  const privateRoom = duel('0112');
+  privateRoom.fields.visibility.stringValue = 'code';
+  const wrong = duel('0004');
+  wrong.fields.joinUrl = {stringValue:'https://invalid.example/'};
+  const crowded = duel('0006');
+  crowded.fields.capacity.integerValue = '3';
+  const good = duel('0037','coop');
+  const app = setup(game,[wrong,crowded,good,privateRoom]), directory = app.api;
+  const list = await directory.publicServers(game);
+  assert.equal(list.length,1);
+  assert.match(directory.summary(list[0]),/Co-op/);
+  const invite = await directory.byCode(game,'0112');
+  assert.match(directory.summary(invite),/Competitive/);
+  assert.equal((await directory.probe(invite)).code,'0112');
+  const expected = 'https://sean-pereksta.github.io/The-Institute-Play/lobbies/#code=0037&host='+host;
+  assert.equal(directory.joinUrl({...list[0],url:'https://invalid.example/'},'OmitName'),expected);
+  app.open({live:true}); await settle();
+  assert.deepEqual(app.navigations,[expected]);
+  good.fields.hostId.stringValue = '20000000-0000-4000-8000-000000000002';
+  assert.equal(await directory.probe(list[0]),null);
+  privateRoom.fields.players.integerValue='2';
+  privateRoom.fields.joinable.booleanValue=false;
+  assert.equal(await directory.probe(invite),null);
+});
 
 test('Pixel Shooter accepts an eight-seat match in progress and skips invalid lobbies', async () => {
   const game = 'pixelshooter';
