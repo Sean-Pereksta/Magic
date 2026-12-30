@@ -101,7 +101,10 @@ body.nx :focus-visible{outline:3px solid var(--nx-lime);outline-offset:3px}
 .nx-heading,.nx-tiles strong{justify-content:space-between}
 .nx .nx-heading h2{font-size:clamp(23px,2.15vw,30px);font-weight:700;letter-spacing:-.033em;margin:0}
 .nx .nx-heading button{color:var(--brand);font-size:15px}
-.nx-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:13px}
+.nx-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.4vw,20px);margin-top:13px}
+@media (min-width:741px) and (max-width:1100px){.nx .nx-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:740px){.nx .nx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.nx .nx-tile:last-child:nth-child(odd){grid-column:1/-1}}
+.nx .nx-tiles strong{overflow-wrap:anywhere}
 .nx .nx-tile{position:relative}
 .nx .nx-tile-action{display:block;text-align:left;width:100%;min-width:0}
 .nx-cover{display:block;aspect-ratio:2/1;border-radius:16px;overflow:hidden;position:relative;background:#242734}

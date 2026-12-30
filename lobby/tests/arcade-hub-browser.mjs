@@ -7,7 +7,11 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const browserModule=process.env.PLAYWRIGHT_MODULE||'playwright';
 const {chromium}=await import(path.isAbsolute(browserModule)?pathToFileURL(browserModule).href:browserModule);
 const root=path.resolve(fileURLToPath(new URL('../..',import.meta.url)));
-const expectedGameKeys=Object.keys(JSON.parse(fs.readFileSync(path.join(root,'lobby/assets/game-artwork.json'),'utf8')).games);
+const allGameKeys=Object.keys(JSON.parse(fs.readFileSync(path.join(root,'lobby/assets/game-artwork.json'),'utf8')).games);
+const lobbyPage=fs.readFileSync(path.join(root,'lobby/lobby.html'),'utf8');
+const exclusions=/const hiddenGameKeys=new Set\((\[[\s\S]*?\])\);/;
+const hiddenKeys=new Set(JSON.parse(lobbyPage.match(exclusions)[1]));
+const expectedGameKeys=allGameKeys.filter(key=>!hiddenKeys.has(key));
 const expectedGameCount=expectedGameKeys.length;
 const firebase=String.raw`
 const fixture=globalThis.__fixture,clean=value=>JSON.parse(JSON.stringify(value));
@@ -70,7 +74,7 @@ function managedListingResponse(game){
     updatedAt:{timestampValue:new Date(now).toISOString()},expiresAt:{timestampValue:new Date(now+90000).toISOString()}
   }}}];
 }
-async function open({width=1440,user='',saved='discover',recent=[],favorites=[],reduced=false,missingArt=false,missingCatalog=false,failedArcadeUpgrade=false,missingFirebase=false,liveDirectory=false,query=''}={}){
+async function open({legacy=[],width=1440,user='',saved='discover',recent=[],favorites=[],reduced=false,missingArt=false,missingCatalog=false,failedArcadeUpgrade=false,missingFirebase=false,liveDirectory=false,query=''}={}){
   const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:reduced?'reduce':'no-preference'});contexts.push(context);context.setDefaultTimeout(12000);
   await context.addInitScript(({user,saved,recent,favorites})=>{
     globalThis.__fixture={user,data:{'factionForgeAccounts/fixture-user':{uid:'fixture-user',username:'Tester',verified:true},'users/Tester':{username:'Tester',displayName:'Tester',chatAuthUid:'fixture-user',favoriteGames:favorites,recentlyPlayed:recent,gamePlayCounts:{warrealms:99,cat:20}},'users/Friend':{username:'Friend'},'gameStats/warrealms':{plays:99},'gameStats/cat':{plays:20},'lobbies/friend-room':{name:'Friend room',gameType:'cat',status:'waiting',players:['Friend'],host:'Friend',visibility:'public',createdAt:Date.now()}},listeners:[],sequence:0};
@@ -92,6 +96,11 @@ async function open({width=1440,user='',saved='discover',recent=[],favorites=[],
       if(url.pathname==='/__catnmice/join')return route.fulfill({contentType:'text/html',body:'<main id="launched">Matched server reached</main>'});
     }
     if(url.origin!==origin)return route.abort();
+    // Exercise retired routes in isolated fixtures while testing the public library as served.
+    if(legacy.length&&url.pathname==='/lobby/lobby.html'){
+      const keys=JSON.stringify([...hiddenKeys].filter(k=>!legacy.includes(k)));
+      return route.fulfill({contentType:'text/html',body:lobbyPage.replace(exclusions,'const hiddenGameKeys=new Set('+keys+');')});
+    }
     if(missingCatalog&&url.pathname==='/lobby/lobby-catalog-organization.js')return route.abort();
     if(failedArcadeUpgrade&&url.pathname==='/lobby/lobby-arcade.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'lobby/lobby-arcade.js'),'utf8')+'\nglobalThis.GameHubArcade={...globalThis.GameHubArcade,upgradeHtml(){throw new Error("Fixture: arcade transformation unavailable");}};'});
     if(url.pathname.startsWith('/game/')&&(/\.html$/.test(url.pathname)||url.pathname.endsWith('/')))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Launched</title><main id="launched">Game route reached</main>'});
@@ -127,7 +136,7 @@ async function checkHostRoute(page, link, destination){
 }
 try{
   let page=await open();
-  check('New spotlight uses Cat & Mouse and the current registry',await page.locator('.nx-hero[data-scene="cat"]').isVisible()&&await page.locator('.nx-tile').count()===4);
+  check('New spotlight uses Cat & Mouse and the current registry',await page.locator('.nx-hero[data-scene="cat"]').isVisible()&&await page.locator('.nx-tile').count()===5&&await page.locator('.nx-tile[data-game-key="falsewake"]').isVisible());
   const trailer=page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] .watch-trailer');
   check('Discover offers the Apes trailer without preloading the movie',
     await trailer.isVisible() && await page.evaluate(()=>!performance.getEntriesByType('resource').some(r=>r.name.endsWith('.mp4'))));
@@ -144,12 +153,32 @@ try{
   await page.keyboard.press('Escape');await page.locator('.nx-x').click();
   check('Guest invitation is dismissible',!await page.locator('#cnmProfileOffer').isVisible());
   await page.locator('.nx-controls button').last().click();
-  check('Next spotlight changes the visible game',await page.locator('.nx-hero[data-scene="bannerlands"]').isVisible());
+  check('Next spotlight changes the visible game',await page.locator('.nx-hero[data-scene="theinstitute"]').isVisible());
+  await page.locator('.nx-dots [aria-label^="Show Bannerlands"]').click();
+  check('Carousel dots can select Bannerlands directly',await page.locator('.nx-hero[data-scene="bannerlands"]').isVisible());
+  await page.locator('.nx-tile[data-game-key="falsewake"] .nx-tile-action').click();
+  const wake=page.locator('#nxGame [data-game-key="falsewake"]');
+  check('False Wake offers solo, create and find',await wake.locator('[data-game-action="single"]').isVisible()&&await wake.locator('[data-game-action="lobby"]').isVisible()&&await wake.locator('[data-game-action="rooms"]').isVisible());
+  await wake.locator('.watch-trailer').click();
+  await player.waitFor();
+  check('False Wake trailer includes captions',await player.evaluate(v=>v.src.endsWith('/false-wake.mp4')&&v.textTracks.length===1));
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.game-trailer').waitFor({state:'detached'});
+  await page.keyboard.press('Escape');
   await page.locator('.nx-tile-action').first().click();
   check('Featured actions keep the catalog host link',await page.locator('#nxGame [data-game-key="bannerlands"] a[href*="host=1"]').count()===1);
   await page.keyboard.press('Escape');
   await nav(page,'rankings');await page.locator('#view-rankings button').first().waitFor({state:'attached'});
   await nav(page,'forum');await page.locator('#view-forum button').first().waitFor({state:'attached'});
+  await page.context().close();
+
+  page=await open({user:'Tester',query:'?game=falsewake#multiplayer'});
+  await page.locator('#view-multiplayer.active').waitFor();
+  await page.reload();
+  await page.locator('#view-multiplayer.active').waitFor();
+  await page.waitForFunction(()=>document.getElementById('lobbyGameFilter').value==='falsewake');
+  await page.locator('#openCreateLobby').click();
+  check('Waiting rooms retains False Wake on refresh and defaults to Rush hour',await page.locator('#newLobbyGame').inputValue()==='falsewake'&&await page.locator('#falseWakeTraffic').inputValue()==='288');
   await page.context().close();
 
   for(const [width,height] of [[360,440],[1280,470]]){
@@ -196,9 +225,9 @@ try{
 
   page=await open({saved:'singleplayer'});
   await page.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
-  check('every registered catalog entry remains available',(await keys(page)).length===expectedGameCount);
+  check('every listed game remains available',(await keys(page)).length===expectedGameCount);
   const full=await keys(page);
-  check('catalog keys match the complete artwork registry',JSON.stringify([...full].sort())===JSON.stringify([...expectedGameKeys].sort()));
+  check('public catalog keys match artwork after exclusions',JSON.stringify([...full].sort())===JSON.stringify([...expectedGameKeys].sort()));
   const hostRoutes={
     bannerlands:'https://sean-pereksta.github.io/Truth/games/bannerlands/?host=1',
     cat:'/game/catandmouse/edition/?host=1',
@@ -209,6 +238,11 @@ try{
     await checkHostRoute(page, host, destination);
     check(`${game}: Arcade Host Lobby opens the game's hosting screen`);
   }
+  check('retired cards remain off the public shelf',!full.some(k=>hiddenKeys.has(k)));
+  await page.context().close();
+  const legacyFilters=['flag','balatle','mtgcatalog','versemem','pdfreader','fantasyfootball'];
+  page=await open({saved:'singleplayer',legacy:legacyFilters});
+  const filterCount=expectedGameCount+legacyFilters.filter(k=>hiddenKeys.has(k)).length;
   await page.locator('#gameStatus').selectOption('prototype');
   check('Experimental filter reveals actual prototype cards',await page.locator('#singleGameGrid .game-card').evaluateAll(cards=>cards.length>0&&cards.every(card=>card.dataset.catalogStatus==='prototype'&&card.getClientRects().length>0)));
   await page.locator('#gameStatus').selectOption('tools');
@@ -217,7 +251,7 @@ try{
   check('combined unsupported mode and status produces a useful empty state',(await keys(page)).length===0&&(await page.locator('#singleGameGrid').innerText()).length>20);
   check('result count announces zero matches',/\b0\b/.test(await page.locator('#gameResultCount').innerText()));
   await page.locator('#clearGameFilters').click();
-  check('Clear restores every game and resets status/mode/genre/search',(await keys(page)).length===expectedGameCount&&await page.locator('#gameStatus').inputValue()==='all'&&await page.locator('#gameMode').inputValue()==='all'&&await page.locator('#gameSearch').inputValue()==='');
+  check('Clear restores every game and resets status/mode/genre/search',(await keys(page)).length===filterCount&&await page.locator('#gameStatus').inputValue()==='all'&&await page.locator('#gameMode').inputValue()==='all'&&await page.locator('#gameSearch').inputValue()==='');
   await page.locator('#gameStatus').selectOption('playable');
   check('In production remains discoverable',await page.locator('#singleGameGrid .game-card').evaluateAll(cards=>cards.length>0&&cards.every(card=>card.dataset.catalogStatus==='playable')));
   await page.locator('#gameStatus').selectOption('showcase');
@@ -250,10 +284,12 @@ try{
     [1440,'single','Adventure','Operation Whiskerfall · The Last Train Home','operationwhiskerfall','operation-whiskerfall-v3.webp','Play Solo / Local Co-op',crossingUrl],
     [360,'single','Adventure','Monkey Trails · Wild Companions','monkeytrails','monkeytrails-orchard.webp','Play',origin+'/game/monkey-trails.html'],
     [1440,'single','Adventure','Monkey Trails · Wild Companions','monkeytrails','monkeytrails-orchard.webp','Play',origin+'/game/monkey-trails.html'],
+    [360,'single','Action','False Wake','falsewake','false-wake.webp','Play solo',origin+'/game/false-wake/index.html'],
+    [1440,'single','Action','False Wake','falsewake','false-wake.webp','Play solo',origin+'/game/false-wake/index.html'],
     [360,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
     [1440,'single','Adventure','Critter Atlas','critteratlas','critter-atlas-v2.webp','Play',atlasUrl],
   ]){
-    page=await open({width,saved:'singleplayer'});
+    page=await open({width,saved:'singleplayer',legacy:key==='critteratlas'?[key]:[]});
     await page.locator('#gameMode').selectOption(mode);
     await page.locator('#categoryPills').getByRole('button',{name:genre,exact:true}).click();
     await page.locator('#gameSearch').fill(title);
@@ -347,7 +383,7 @@ try{
   const started=new URL(page.url());check('host Start carries actual lobby and username to the original route',started.searchParams.get('gameId')==='created-1'&&started.searchParams.get('username')==='Tester');
   await page.context().close();
 
-  page=await open({user:'Tester',saved:'singleplayer',recent:['cat','warrealms']});
+  page=await open({user:'Tester',saved:'singleplayer',recent:['cat','warrealms'],legacy:['gridbound']});
   await page.locator('#gameSort').selectOption('recent');check('recent sort retains stored recency order',JSON.stringify((await keys(page)).slice(0,2))===JSON.stringify(['cat','warrealms']));
   await page.locator('#gameSort').selectOption('popular');check('popular sort follows recorded play counts',JSON.stringify((await keys(page)).slice(0,2))===JSON.stringify(['warrealms','cat']));
   await nav(page,'profile');await page.locator('#editProfileBtn').click();await page.locator('#profileDisplayNameInput').fill('Arcade Tester');await page.locator('#saveProfileSubmit').click();await page.waitForFunction(()=>document.getElementById('profileName').textContent==='Arcade Tester');

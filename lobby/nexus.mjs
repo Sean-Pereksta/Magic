@@ -3,11 +3,12 @@ const $=id=>document.getElementById(id);
 const el=(tag,cls,html='')=>{const node=document.createElement(tag);node.className=cls;node.innerHTML=html;return node};
 const action=(label,fn,cls='nx-plain')=>{const button=el('button',cls,label);button.type='button';button.addEventListener('click',fn);return button};
 const art='./assets/nexus/';
-const features=['bannerlands','stonefall','triplefrontier','trashtactics'];
+const features=['bannerlands','falsewake','stonefall','triplefrontier','trashtactics'];
 const scenes=[
   ['cat','Cat <em>&amp;</em> Mouse','Build a hideout with friends and outsmart the cat.<br>Or play the cat and bring it all down.'],
   ['theinstitute','The Institute','Lead your House through two castle gates and bring the standard home. Play together or face a rival online or on a split screen.'],
   ['bannerlands','Bannerlands','Raise a capital and lead a siege across nine landscapes.'],
+  ['falsewake','False Wake','Hundreds of commuters. One hidden hunter.<br>Rewind your sensors and catch the shot before it reaches you.'],
   ['triplefrontier','Triple Frontier','Command three fronts in Jay Johnson’s tactical card game.'],
   ['crowncouncil','Faction Forge','Draft an army, conquer a campaign or face a rival online.']
 ];
@@ -89,7 +90,7 @@ function setupHome(api){
   function slide(i){
     current=(i+slides.length)%slides.length;
     const [key,title,caption]=slides[current],g=api.getGame(key);
-    const image=new Image();image.alt='';image.src=key==='cat'?art+'chase.webp':key==='theinstitute'?'./assets/game-heroes/the-institute.webp':g.imagePath;image.onerror=()=>image.remove();
+    const image=new Image();image.alt='';image.src=key==='cat'?art+'chase.webp':key==='theinstitute'?'./assets/game-heroes/the-institute.webp':key==='falsewake'?'./assets/game-heroes/false-wake.webp':g.imagePath;image.onerror=()=>image.remove();
     stage.replaceChildren(image);hero.dataset.scene=key;
     copy.innerHTML='<div class="nx-eyebrow">'+icon('Sparkle',17)+' Game spotlight</div><h1 id="cnmDiscoverTitle">'+title+'</h1><p>'+caption+'</p>';
     const bar=el('div','nx-play');
@@ -125,7 +126,7 @@ function setupHome(api){
   const tiles=el('div','nx-tiles');featured.append(tiles);
   for(const key of features){
     const g=api.games.find(game=>game.key===key);if(!g)continue;
-    const tile=el('div','nx-tile');
+    const tile=el('div','nx-tile');tile.dataset.gameKey=key;
     const btn=action('',()=>api.showGame(key),'nx-tile-action');
     btn.innerHTML='<span class="nx-cover"><img alt="" src="'+api.escapeHtml(g.imagePath)+'"></span><strong>'+api.escapeHtml(g.title.split(' · ')[0])+icon('ArrowUpRight')+'</strong><small>'+(key==='triplefrontier'?'Cards':api.escapeHtml(g.category))+' &nbsp; · &nbsp; Solo &amp; online</small>';
     btn.querySelector('img').onerror=e=>e.target.remove();
@@ -193,16 +194,31 @@ export function mount(api){
       forum=ctrl;if(active==='forum')forum.show();else forum.hide();
     }).catch(error=>{console.error(error);root.replaceChildren(action('Retry opening the forum',openForum,'nx-outline'))}).finally(()=>forumLoading=null);
   }
+  // Keep a shareable filter through a reload. Leaving Waiting rooms or
+  // selecting another game releases the filter without adding history.
+  function syncFlightFilter(){
+    const url=new URL(location.href);
+    if(url.searchParams.has('lobby'))return;
+    const selected=active==='multiplayer' && $('lobbyGameFilter').value==='falsewake';
+    if(selected)url.searchParams.set('game','falsewake');
+    else if(url.searchParams.get('game')==='falsewake')url.searchParams.delete('game');
+    if(url.href!==location.href)history.replaceState(history.state,'',url);
+  }
+  $('lobbyGameFilter').addEventListener('change',syncFlightFilter);
   function navigate(view){
     if(active==='forum'&&view!=='forum')forum?.hide();
     const changing=!!active;
     active=view;nav(view);
     if(changing&&view!=='livelobbies'&&/^#(live-lobbies|rankings|profile|forum|discover|mygames|singleplayer|multiplayer)/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
+    if(changing)syncFlightFilter();
     if(view==='forum')openForum();
     identity?.navigate(view);
   }
   function route(){
     const view=location.hash.slice(1);
+    if((!view||view==='multiplayer') && new URLSearchParams(location.search).get('game')==='falsewake'){
+      api.findLobby('falsewake');return;
+    }
     if(['rankings','forum','profile','mygames','discover','singleplayer','multiplayer'].includes(view))api.showView(view);
   }
   function refresh(){home.update();identity?.refresh();if(active==='forum')forum?.refresh()}

@@ -416,8 +416,8 @@
     @media(max-width:350px){.game-grid{grid-template-columns:1fr}}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   </style>
-<script src="./lobby-showcase.js?v=10-orchard"></script>
-<script src="./assets/game-artwork.js?v=32-institute"></script>
+<script src="./lobby-showcase.js?v=12-wake"></script>
+<script src="./assets/game-artwork.js?v=33-wake"></script>
 <script src="./lobby-artwork.js?v=2"></script>
   <link rel="stylesheet" href="./player-account.css?v=1">
   <link rel="stylesheet" href="./profile-ratings.css?v=1">
@@ -808,6 +808,7 @@
       {key:"bramblebound",title:"Bramblebound · The Endless Road",emoji:"🐒🌿",imagePath:"/game/bramblebound/assets/title.webp",desc:"Guide Pip across 35 regions in an endless expedition roguelite. Fuse 284 elemental relics, unleash 12 weapon signatures, counter enemy ailments, and battle 289 creatures. Encrypted Firebase cloud journeys and local autosaves.",route:"/game/bramblebound/",category:"Adventure",modes:["single"],featured:false},
       {key:"quipclash",title:"Quip Clash",emoji:"💬⚡",imagePath:"/game/quip-clash/assets/quip-clash.svg",desc:"Write outrageous answers, vote for your favorites, and battle for the biggest laugh. Two prompts each, double-point round two, and a triple-point finale. Play together on your phones with 4–12 account holders.",route:"/game/quip-clash.html",multiplayerRoute:"/game/quip-clash.html",joinLabel:"Play with Friends",category:"Party",modes:["multi"],launchMode:"lobby",minPlayers:4,maxPlayers:12,autoRedirect:true,autoUsername:true,requiresUser:true,featured:false},
       {key:"apestogetherstrong",title:"Apes Together Strong",emoji:"🦍👑",imagePath:"/graphics/titlegraphics/apestogetherstrong.png",desc:"Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",trailer:{src:"/lobby/assets/trailers/apes-together-strong.mp4",poster:"/lobby/assets/trailers/apes-together-strong.webp",captions:"/lobby/assets/trailers/apes-together-strong.vtt",duration:"1:00",summary:"Kingdoms & Conquest · From five followers to the siege of Wheelwater Port."},route:"/game/apes-together-strong.html",downloadRoute:"/game/apes-together-strong.html",category:"Survival",modes:["single"],featured:true},
+      {key:"falsewake",title:"False Wake",emoji:"🚀",imagePath:"/lobby/assets/game-tiles/false-wake.webp",desc:"Hide in Meridian’s rush hour. Rewind sensor tracks, spot the ship that fired and lead your plasma shot. Play solo or fly with 2–4 pilots online.",trailer:{src:"/lobby/assets/trailers/false-wake.mp4",poster:"/lobby/assets/game-heroes/false-wake.webp",captions:"/lobby/assets/trailers/false-wake.vtt",duration:"0:36",summary:"Meridian rush hour · Rewind a launch, fly through Solarium and lead a plasma shot."},route:"/game/false-wake/index.html",category:"Action",modes:["single","multi"],singleLabel:"Play solo",launchMode:"lobby",findRooms:true,minPlayers:2,maxPlayers:4,autoRedirect:true,featured:false},
       {key:"ironthrone",title:"Iron Thrones",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/iron_thrones.png",desc:"Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",route:"/game/iron-throne/index.html",category:"Strategy",modes:["single","multi"],launchMode:"lobby",minPlayers:1,maxPlayers:6,autoRedirect:true,autoUsername:true,featured:true},
       {key:"nflradio",title:"NFL Radio Dial",emoji:"🏈📻",desc:"Follow live games and hear plays for your saved fantasy lists. Install on Android for background audio.",route:"/game/nfl-radio.html?v=voice3",singleLabel:"Listen",downloadRoute:"/game/nfl-radio/NFL-Radio.apk?v=2",downloadLabel:"Android APK",category:"Apps",modes:["single"],featured:false},
       {key:"cat",title:"Cat & Mouse",emoji:"🐭",imagePath:"/graphics/titlegraphics/cat and mouse.png",desc:"Classic multiplayer chase.",route:"/game/catandmouse.html",category:"Party",modes:["multi"],autoRedirect:true,featured:true},
@@ -1785,7 +1786,7 @@
       const previews=lobby.players.slice(0,4).map(p=>`<button class="avatar-mini profile-link" data-profile-name="${escapeHtml(p)}" data-avatar-for="${escapeHtml(p)}" title="View ${escapeHtml(p)}'s profile">${initials(p)}</button>`).join("");
       card.innerHTML=`
         <div class="lobby-card-head"><div style="display:flex;gap:11px;min-width:0"><div class="game-mark">${gameVisual(game,"mark")}</div><div style="min-width:0"><div class="lobby-title">${escapeHtml(lobby.name||"Lobby")}</div><div class="lobby-game">${escapeHtml(gameTitle(game.key,true))}</div></div></div><span class="status-chip">${inLobby?"✓ You're here":"● Waiting"}</span></div>
-        <div class="lobby-room-meta"><span class="tag">${privateLobby?"Private · invitation only":"Public lobby"}</span><span class="tag">${full?"Full":Number.isFinite(cap)?`${Math.max(0,cap-count)} open slot${cap-count===1?"":"s"}`:"Open capacity"}</span></div><div class="lobby-facts"><div class="fact">Host<strong>${escapeHtml(lobby.host||"Unknown")}</strong></div><div class="fact">Players<strong>${count}/${Number.isFinite(cap)?cap:"∞"}</strong></div></div>
+        <div class="lobby-room-meta">${flightType(lobby)?`<span class="tag">${escapeHtml(flightType(lobby).slice(3))}</span>`:""}<span class="tag">${privateLobby?"Private · invitation only":"Public lobby"}</span><span class="tag">${full?"Full":Number.isFinite(cap)?`${Math.max(0,cap-count)} open slot${cap-count===1?"":"s"}`:"Open capacity"}</span></div><div class="lobby-facts"><div class="fact">Host<strong>${escapeHtml(lobby.host||"Unknown")}</strong></div><div class="fact">Players<strong>${count}/${Number.isFinite(cap)?cap:"∞"}</strong></div></div>
         <div class="player-preview">${previews}${count>4?`<span class="avatar-more">+${count-4} more</span>`:""}</div>
         <div class="capacity"><i style="width:${Number.isFinite(cap)?Math.min(100,count/cap*100):35}%"></i></div>
         <div class="lobby-buttons"><button class="btn secondary small copy">🔗 Invite Link</button>${lobby.host===username?'<button class="btn secondary small invite">✉ Invite</button>':''}<button class="btn small join" ${full&&!lobby.players.includes(username)?"disabled":""}>${lobby.players.includes(username)?"Open Lobby":full?"Full":"Join"}</button></div>`;
@@ -1842,6 +1843,18 @@
       }catch(e){toast(e.message||"Unable to join lobby.","bad");if(inviteId)await deleteDoc(doc(db,"lobbyInvites",inviteId)).catch(()=>{});}
     }
 
+    const falseWakeFlights = Object.freeze({
+      hunt:"Duel (2) or free-for-all (3–4)",
+      teams:"2v2 · Bots fill empty seats",
+      bounty:"Co-op bounty hunt",
+      free:"Free flight together"
+    });
+    const falseWakeTraffic = new Map([[288,"Rush hour"],[360,"Peak"],[156,"Off-peak"]]);
+    function flightType(room) {
+      if(room?.gameType!=="falsewake")return "";
+      const flight=Object.hasOwn(falseWakeFlights,room.falseWakeMode)?falseWakeFlights[room.falseWakeMode]:falseWakeFlights.hunt;
+      return " · "+flight+" · "+(falseWakeTraffic.get(room.falseWakeTraffic)||"Rush hour");
+    }
     function openCreateLobby(gameKey="chesswarlord"){
       const game=getGame(gameKey);
       if(getLaunchMode(game)!==MULTIPLAYER_LAUNCH_MODES.LOBBY)return joinOnlineGame(game,true);
@@ -1851,13 +1864,29 @@
       const fallback=LOBBY_GAMES.some(item=>item.key==="chesswarlord")?"chesswarlord":LOBBY_GAMES[0]?.key||"";
       $("newLobbyGame").value=LOBBY_GAMES.some(item=>item.key===gameKey)?gameKey:fallback;$("newLobbyName").value="";selectedVisibility="public";updateVisibilityButtons();updateCreateGameInfo();setMessage("createLobbyMessage","");openModal("createLobbyModal");
     }
-    $("openCreateLobby").addEventListener("click",()=>openCreateLobby());
+    $("openCreateLobby").addEventListener("click",()=>openCreateLobby($("lobbyGameFilter").value==="falsewake"?"falsewake":undefined));
     $("newLobbyGame").addEventListener("change",updateCreateGameInfo);
     document.querySelectorAll("[data-visibility]").forEach(btn=>btn.addEventListener("click",()=>{selectedVisibility=btn.dataset.visibility;updateVisibilityButtons();}));
     function updateVisibilityButtons(){document.querySelectorAll("[data-visibility]").forEach(btn=>btn.classList.toggle("active",btn.dataset.visibility===selectedVisibility));}
     function updateCreateGameInfo(){
       const game=getGame($("newLobbyGame").value||"chesswarlord"),cap=getMaxPlayers(game.key);
       $("createLobbyGameInfo").innerHTML=`<div style="display:flex;gap:12px;align-items:center"><div class="game-mark" style="--game:${gameColor(game.key)}">${gameVisual(game,"mark")}</div><div><strong>${escapeHtml(gameTitle(game.key,true))}</strong><div class="help">${escapeHtml(game.desc)} • ${Number.isFinite(cap)?cap:"Flexible"} players max • Launches only after the host presses Start Game</div></div></div>`;
+      if(game.key==="falsewake"){
+        const modes=Object.entries(falseWakeFlights).map(([key,title])=>`<option value="${key}">${escapeHtml(title)}</option>`).join("");
+        const traffic=Array.from(falseWakeTraffic,([count,label])=>`<option value="${count}">${label} · ${count} ships</option>`).join("");
+        $("createLobbyGameInfo").insertAdjacentHTML("beforeend",`
+          <div class="form-grid" style="margin-top:10px">
+            <div style="min-width:0">
+              <label for="falseWakeMode" class="label">Flight mode</label>
+              <select id="falseWakeMode" class="select">${modes}</select>
+            </div>
+            <div style="min-width:0">
+              <label for="falseWakeTraffic" class="label">Civilian traffic</label>
+              <select id="falseWakeTraffic" class="select">${traffic}</select>
+            </div>
+          </div>
+          <p class="help" style="margin-bottom:0">2–4 pilots · Desktop keyboard and mouse. Pilots connect directly to the host. Keep the host tab in front during flight.</p>`);
+      }
       if(game.key==="crowncouncil")$("createLobbyGameInfo").insertAdjacentHTML("beforeend",'<label class="help" style="display:block;margin-top:12px"><input id="forgeRankedLobby" type="checkbox" checked> Ranked match · both players confirm the result on their profiles. Uncheck for casual play.</label>');
       $("createLobbySubmit").textContent="Create Lobby";
     }
@@ -1872,7 +1901,7 @@
       setBusy($("createLobbySubmit"),true,"Creating…");
       try{
         if(currentLobbyId)await leaveLobby();
-        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
+        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="falsewake"?{falseWakeMode:$("falseWakeMode")?.value||"hunt",falseWakeTraffic:Number($("falseWakeTraffic")?.value)||288}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
         recordSeat(game,created.id);
         currentLobbyId=created.id;isHost=true;save(SK.lastLobby,created.id);save(SK.lastGame,game.key);closeModal();listenToCurrentLobby();toast("Lobby created.","good");
       }catch(e){setMessage("createLobbyMessage",e.message||"Unable to create lobby.","error");}
@@ -1947,6 +1976,7 @@
       const game=getGame(currentLobbyData.gameType);$("currentLobbyCover").style.background=`linear-gradient(135deg,${gameColor(game.key)},#111827)`;
       renderLargeGameArtwork("currentLobbyArtwork",game);
       $("currentLobbyName").textContent=currentLobbyData.name||"Lobby";$("currentLobbyGame").textContent=`${gameImagePath(game)?"":`${game.emoji} `}${gameTitle(game.key,true)} • ${(currentLobbyData.visibility||"public")==="private"?"Private":"Public"}`;
+      $("currentLobbyGame").textContent+=flightType(currentLobbyData);
       $("currentLobbyPlayers").innerHTML="";(currentLobbyData.players||[]).forEach(player=>{
         const row=document.createElement("div");row.className="player-row";row.innerHTML=`<button class="player-profile" data-profile-name="${escapeHtml(player)}"><span class="avatar-mini" data-avatar-for="${escapeHtml(player)}" style="margin:0">${initials(player)}</span><span>${escapeHtml(player)}</span> ${player===currentLobbyData.host?'<span class="host-tag">HOST</span>':''}</button>`;$("currentLobbyPlayers").appendChild(row);
       });
@@ -1958,8 +1988,8 @@
           ?"Only matches on the official ranked service count toward Elo."
           :"This lobby plays without Elo changes.";
       $("currentLobbyRole").textContent=isHost?"Host":"Player";$("waitingForHost").hidden=isHost;
-      const warRealmsNeedsPlayer=game.key==="warrealms"&&(currentLobbyData.players||[]).length<2;
-      $("invitePlayerBtn").hidden=!isHost||getMaxPlayers(game.key)<=1;$("startGameBtn").hidden=!isHost;$("startGameBtn").disabled=warRealmsNeedsPlayer;$("startGameBtn").textContent=warRealmsNeedsPlayer?"🚀 Need 2 Players":`🚀 Start ${gameTitle(game.key,true)}`;
+      const needsOpponent=["falsewake","warrealms"].includes(game.key)&&(currentLobbyData.players||[]).length<2;
+      $("invitePlayerBtn").hidden=!isHost||getMaxPlayers(game.key)<=1;$("startGameBtn").hidden=!isHost;$("startGameBtn").disabled=needsOpponent;$("startGameBtn").textContent=needsOpponent?"🚀 Need 2 Players":`🚀 Start ${gameTitle(game.key,true)}`;
       if(game.key==="quipclash")$("startGameBtn").textContent="💬 Open Quip Clash";
       renderLobbyBrowser();
     }
@@ -1977,10 +2007,20 @@
         if(game.key==="quipclash"){
           launchGameUrl(`/game/quip-clash.html?lobbyId=${encodeURIComponent(lobbyId)}&username=${encodeURIComponent(username)}`,"matchmaking-join");return;
         }
+        if(game.key==="falsewake"&&players.length<2){toast("Invite a second pilot before launch.","bad");return;}
         if(game.key==="warrealms"&&players.length<2){toast("War Realms multiplayer needs at least 2 players.","bad");return;}
         if(data.status==="started"){currentLobbyData={id:lobbyId,...data};redirectStartedGame(lobbyId,currentLobbyData);return;}
         const launchPatch={status:"started"};
-        await runTransaction(db,async tx=>{const cur=await tx.get(ref);if(!cur.exists())throw new Error("Lobby closed.");if(cur.data().status!=="started")tx.update(ref,{status:"started",updatedAt:Date.now()});});
+        await runTransaction(db,async tx=>{
+          const cur=await tx.get(ref);if(!cur.exists())throw new Error("Lobby closed.");
+          const latest=cur.data();
+          if(game.key==="falsewake"){
+            if(latest.gameType!==game.key || latest.host!==username || latest.hubMembers?.[auth.currentUser?.uid]!==username || !["waiting","started"].includes(latest.status))throw new Error("Only the current host can start this flight.");
+            if(!Array.isArray(latest.players)||latest.players.length<2||latest.players.length>4)throw new Error("False Wake needs 2–4 pilots.");
+            Object.assign(launchPatch,latest,{status:"started"});
+          }
+          if(latest.status!=="started")tx.update(ref,{status:"started",updatedAt:Date.now()});
+        });
 
         // Do not rely on the Firestore listener to navigate the host. Mobile Safari can
         // delay that callback, and cleanup/logging should not stand between Start and launch.
@@ -1998,6 +2038,9 @@
       stopCurrentLobbySafetyPolling();
       const game=getGame(data.gameType),launchId=data.activeGameId||id;save(SK.lastGame,game.key);save(SK.lastLobby,id);
       recordSeat(game,id);
+      if(game.key==="falsewake"){
+        launchGameUrl(`${game.route}?gameId=${encodeURIComponent(id)}`,"lobby-started");return;
+      }
       if(game.key==="quipclash"){
         launchGameUrl(`/game/quip-clash.html?lobbyId=${encodeURIComponent(id)}&username=${encodeURIComponent(username)}`,"lobby-started");return;
       }
@@ -2012,6 +2055,13 @@
         const snap=await tx.get(ref);
         if(!snap.exists())return {removed:false,closed:true};
         const data=snap.data(),existing=Array.isArray(data.players)?data.players:[];
+        if(data.gameType==="falsewake"&&data.status!=="waiting"){
+          // Preserve seat order after handoff. In-flight dropouts are handled by the host.
+          if(data.hubMembers?.[auth.currentUser?.uid]===data.host&&data.host===playerName){
+            tx.delete(ref);return {removed:true,closed:true};
+          }
+          return {removed:false,closed:false};
+        }
         if(data.gameType==="ironthrone"||data.gameType==="crowncouncil"&&data.hostUid){
           if(data.gameType==="ironthrone"&&data.status!=="waiting")return {removed:false,closed:false};
           const uid=auth.currentUser?.uid,members={...(data.members||{})};
@@ -2480,7 +2530,7 @@
     window.logout=logout;
     // Enhance the working launcher. The fallback stays usable if a module fails.
     if($("view-rankings") && document.body.classList.contains("arcade-hub")){
-      import("./nexus.mjs?v=4-institute").then(({mount})=>{
+      import("./nexus.mjs?v=5-wake").then(({mount})=>{
         nexus=mount({
           db,auth,games:GAMES,getGame,gameCard,showView,openModal,closeModal,openAccount,toast,
           viewPublicProfile,getBaseProfile,getProfileBundle,avatarMarkup,escapeHtml,

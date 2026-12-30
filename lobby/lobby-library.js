@@ -70,6 +70,7 @@
         actions.push({ type: "online", label: game.joinLabel || "Find Match" });
       } else {
         actions.push({ type: "lobby", label: "Create Lobby" });
+        if (game.findRooms) actions.push({ type: "rooms", label: "Find lobby" });
       }
     }
     return actions;
@@ -85,6 +86,7 @@
     if (action === "hotseat") return hooks.playSingle({ ...game, singleRoute: game.hotseatRoute }, true);
     if (action === "live") return hooks.openLiveLobbies(game.liveLobbyGame);
     if (action === "lobby") return hooks.openCreateLobby(game.key);
+    if (action === "rooms") return hooks.findRooms(game.key);
     return hooks.joinOnlineGame(game, true);
   }
 
@@ -313,6 +315,15 @@
       return globalThis.GameHubLibrary.createGameCard(game,{
         document,escapeHtml,gameColor,gameVisual,favorites,gamePlayCounts,
         toggleFavorite,playSingle,openCreateLobby,joinOnlineGame,toast,
+        findRooms:key=>{
+          closeModal();
+          $("lobbyGameFilter").value=key;
+          $("lobbySearch").value="";
+          $("lobbyVisibilityFilter").value="all";
+          $("lobbySlotFilter").value="open";
+          showView("multiplayer");
+          renderLobbyBrowser();
+        },
         openLiveLobbies:game=>{
           location.hash="live-lobbies";
           document.querySelector('[data-live-filter="'+game+'"]')?.click();

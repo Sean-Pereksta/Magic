@@ -16,6 +16,7 @@
       {key:'stonefall', label:'Enter the arena', pitch:'Choose your armor and weapons, fight rivals or hold off the undead.', color:'#f0b981'}
     ]),
     premium: Object.freeze([
+      {key:'falsewake', label:'Hide in orbital traffic', color:'#76e7f1'},
       {key:'turncraft', label:'Three factions. One shattered front.', color:'#6ee7ff'},
       {key:'crowncouncil', label:'Draft your army', color:'#efbf79'},
       {key:'monkeytrails', label:'Walk the city after the last bell', color:'#ffd786'},

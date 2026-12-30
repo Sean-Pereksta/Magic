@@ -1406,6 +1406,45 @@
       "liveLobbyGame": "theinstitute",
       "liveJoinLabel": "Live Join",
       "onlineStatus": "Co-op or competitive"
+    },
+    "falsewake": {
+      "key": "falsewake",
+      "title": "False Wake",
+      "desc": "Hide in Meridian’s rush hour. Rewind sensor tracks, spot the ship that fired and lead your plasma shot. Play solo or fly with 2–4 pilots online.",
+      "route": "/game/false-wake/index.html",
+      "category": "Action",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "originalImagePath": "/lobby/assets/game-tiles/false-wake.webp",
+      "tier": "showcase",
+      "provenance": "original-in-engine-render",
+      "sourceArtwork": "False Wake • Meridian flight over Vesper, rendered with the game models in Godot",
+      "tile": "game-tiles/false-wake.webp",
+      "thumb": "game-thumbnails/false-wake.webp",
+      "hero": "game-heroes/false-wake.webp",
+      "ready": true
+    },
+    "insanechess": {
+      "key": "insanechess",
+      "title": "Insane Chess",
+      "desc": "Lead up to 100 squads on a 300×300 battlefield, forge queens and storm the enemy capital. Or play classic chess against a friend or the AI.",
+      "route": "/game/insane-chess/",
+      "multiplayerRoute": "/game/insane-chess/?online=1",
+      "category": "Strategy",
+      "modes": [
+        "single",
+        "multi"
+      ],
+      "originalImagePath": "/game/insane-chess/cover.webp",
+      "tier": "standard",
+      "provenance": "existing-game-cover",
+      "sourceArtwork": "/game/insane-chess/cover.webp",
+      "tile": "game-tiles/insane-chess.webp",
+      "thumb": "game-thumbnails/insane-chess.webp",
+      "hero": "game-heroes/insane-chess.webp",
+      "ready": true
     }
   },
   "files": {
@@ -2399,6 +2438,42 @@
       "height": 720,
       "bytes": 268072,
       "sha256": "968f321cd0c80a6783a15407a01c2bd11dc7e987b16ed0afe37173b32c9ddc4c"
+    },
+    "game-tiles/false-wake.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 76120,
+      "sha256": "827c027b645ddb10858ae477e60c094b793d27b61221ffdd685a68625154f50e"
+    },
+    "game-thumbnails/false-wake.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 15328,
+      "sha256": "07bbab217e5685b802612335e028d00599cc31c75d22404022134a10813e57e8"
+    },
+    "game-heroes/false-wake.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 219124,
+      "sha256": "cc81bd9b90492197c72b1fc331ab626f5dd6a23bff1743d2b589479f33edf6ce"
+    },
+    "game-tiles/insane-chess.webp": {
+      "width": 640,
+      "height": 360,
+      "bytes": 65282,
+      "sha256": "932c25947d58363bdf230d32b2fd433265c827cbd71b94cb8d3207f77acbbee1"
+    },
+    "game-thumbnails/insane-chess.webp": {
+      "width": 240,
+      "height": 135,
+      "bytes": 12962,
+      "sha256": "4a48a6a678e091a2a34bbc26a10b581bf7ba8b65f82b39401969f9a221472420"
+    },
+    "game-heroes/insane-chess.webp": {
+      "width": 1280,
+      "height": 720,
+      "bytes": 156160,
+      "sha256": "afff3a52a1d9a63de81702c1240b5c95a380fb0d79cc49565ff89697da4f7d94"
     }
   },
   "interfaceFiles": {
