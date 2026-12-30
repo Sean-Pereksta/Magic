@@ -88,13 +88,15 @@ test('Orbit Bloom has a Truth game, original tile, and four-player Live Join act
   assert.equal(tile.readUInt32BE(20), 297);
 });
 
-test('Windows host editions preserve guest routes and include MOBA Mania in Live Lobbies', async () => {
+test('Live Lobbies keeps Windows guest routes and offers The Institute directly in the browser', async () => {
   const html = await load();
   const games = registry(html);
   const cat = games.find(game => game.key === 'cat');
   const banner = games.find(game => game.key === 'bannerlands');
   const trash = games.find(game => game.key === 'trashtactics');
   const moba = games.find(game => game.key === 'mobamania');
+  const institute = games.find(game => game.key === 'theinstitute');
+  assert.equal(institute.multiplayerRoute, 'https://sean-pereksta.github.io/The-Institute-Play/lobbies/');
   assert.equal(cat.singleRoute, '/game/catandmouse/edition/index.html');
   assert.equal(cat.route, '/game/catandmouse.html');
   assert.match(cat.paintedTile, /\/game\/catandmouse\/edition\/art\/.*\.webp$/);
@@ -119,12 +121,14 @@ test('Windows host editions preserve guest routes and include MOBA Mania in Live
     assert.ok(output.includes(`href="${cat.hostRoute}"`));
     assert.ok(output.includes(`href="${banner.hostRoute}"`));
     assert.match(output, /data-live-filter="all"/);
-    for (const id of ['acornrally', 'bannerlands', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'stonefall', 'pixelshooter', 'catandmouse']) {
+    assert.ok(output.match(/<li data-live-section="theinstitute">.*?<\/li>/)?.[0].includes(`href="${institute.multiplayerRoute}"`));
+    assert.doesNotMatch(output, /data-live-(?:filter|section)="historyrush"/);
+    for (const id of ['theinstitute', 'acornrally', 'bannerlands', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'stonefall', 'pixelshooter', 'catandmouse']) {
       assert.ok(output.includes(`data-live-filter="${id}"`));
       assert.ok(output.includes(`data-live-section="${id}"`));
     }
     const hostHelp = [...output.matchAll(/<li data-live-section="([^"]+)">[^<]*<span>[^<]*<\/span><a[^>]*href="\/hub\/download\.html">Get Windows Game Hub<\/a><\/li>/g)];
-    assert.deepEqual(hostHelp.map(([, id]) => id), ['acornrally', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'historyrush', 'stonefall', 'pixelshooter']);
+    assert.deepEqual(hostHelp.map(([, id]) => id), ['acornrally', 'trashtactics', 'lastsignal', 'mobamania', 'orbitbloom', 'stonefall', 'pixelshooter']);
   }
 });
 
