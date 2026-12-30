@@ -202,6 +202,10 @@
     .field:focus,.select:focus,.textarea:focus{border-color:#79c7fa;box-shadow:0 0 0 4px rgba(244,63,94,.12)}
     .label{display:block;font-size:.79rem;font-weight:850;color:#b4c2d9;margin:0 0 6px}
     .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+    .flight-grid{display:grid;grid-template-columns:1.15fr .92fr 1.15fr;gap:9px;margin-top:10px}
+    .flight-grid.has-route{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .flight-grid .select{min-width:0;padding-inline:9px;font-size:14px}
+    @media(max-width:535px){.flight-grid{grid-template-columns:1fr 1fr}.flight-grid:not(.has-route)>div:first-child{grid-column:1/-1}}
     .form-row{margin-bottom:13px}
     .help{font-size:.76rem;color:var(--muted);margin-top:5px}
 
@@ -808,7 +812,7 @@
       {key:"bramblebound",title:"Bramblebound · The Endless Road",emoji:"🐒🌿",imagePath:"/game/bramblebound/assets/title.webp",desc:"Guide Pip across 35 regions in an endless expedition roguelite. Fuse 284 elemental relics, unleash 12 weapon signatures, counter enemy ailments, and battle 289 creatures. Encrypted Firebase cloud journeys and local autosaves.",route:"/game/bramblebound/",category:"Adventure",modes:["single"],featured:false},
       {key:"quipclash",title:"Quip Clash",emoji:"💬⚡",imagePath:"/game/quip-clash/assets/quip-clash.svg",desc:"Write outrageous answers, vote for your favorites, and battle for the biggest laugh. Two prompts each, double-point round two, and a triple-point finale. Play together on your phones with 4–12 account holders.",route:"/game/quip-clash.html",multiplayerRoute:"/game/quip-clash.html",joinLabel:"Play with Friends",category:"Party",modes:["multi"],launchMode:"lobby",minPlayers:4,maxPlayers:12,autoRedirect:true,autoUsername:true,requiresUser:true,featured:false},
       {key:"apestogetherstrong",title:"Apes Together Strong",emoji:"🦍👑",imagePath:"/graphics/titlegraphics/apestogetherstrong.png",desc:"Lead a small band through the jungle. Free captive apes, build a network of villages and send hundreds of warriors over the walls of a fortified city.",trailer:{src:"/lobby/assets/trailers/apes-together-strong.mp4",poster:"/lobby/assets/trailers/apes-together-strong.webp",captions:"/lobby/assets/trailers/apes-together-strong.vtt",duration:"1:00",summary:"Kingdoms & Conquest · From five followers to the siege of Wheelwater Port."},route:"/game/apes-together-strong.html",downloadRoute:"/game/apes-together-strong.html",category:"Survival",modes:["single"],featured:true},
-      {key:"falsewake",title:"False Wake",emoji:"🚀",imagePath:"/lobby/assets/game-tiles/false-wake.webp",desc:"Hide in Meridian’s rush hour. Rewind sensor tracks, spot the ship that fired and lead your plasma shot. Play solo or fly with 2–4 pilots online.",trailer:{src:"/lobby/assets/trailers/false-wake.mp4",poster:"/lobby/assets/game-heroes/false-wake.webp",captions:"/lobby/assets/trailers/false-wake.vtt",duration:"0:36",summary:"Meridian rush hour · Rewind a launch, fly through Solarium and lead a plasma shot."},route:"/game/false-wake/index.html",category:"Action",modes:["single","multi"],singleLabel:"Play solo",launchMode:"lobby",findRooms:true,minPlayers:2,maxPlayers:4,autoRedirect:true,featured:false},
+      {key:"falsewake",title:"False Wake",emoji:"🚀",imagePath:"/lobby/assets/game-tiles/false-wake.webp",desc:"Hide in the traffic of Meridian or Caldera. Rewind sensor tracks, lead a plasma shot and repair your hull. Fly solo or with 2–4 pilots online.",trailer:{src:"/lobby/assets/trailers/false-wake.mp4",poster:"/lobby/assets/game-heroes/false-wake.webp",captions:"/lobby/assets/trailers/false-wake.vtt",duration:"0:36",summary:"Meridian rush hour · Rewind a launch, fly through Solarium and lead a plasma shot."},route:"/game/false-wake/index.html",category:"Action",modes:["single","multi"],singleLabel:"Play solo",launchMode:"lobby",findRooms:true,minPlayers:2,maxPlayers:4,autoRedirect:true,featured:false},
       {key:"ironthrone",title:"Iron Thrones",emoji:"♛⚔️",imagePath:"/graphics/titlegraphics/iron_thrones.png",desc:"Rule a kingdom, build on a hex world, command armies and negotiate with five rival houses. Treaties become real orders. Play solo or rule alongside 1–6 humans; unclaimed kingdoms remain living AI powers. Online campaigns persist across reconnects.",route:"/game/iron-throne/index.html",category:"Strategy",modes:["single","multi"],launchMode:"lobby",minPlayers:1,maxPlayers:6,autoRedirect:true,autoUsername:true,featured:true},
       {key:"nflradio",title:"NFL Radio Dial",emoji:"🏈📻",desc:"Follow live games and hear plays for your saved fantasy lists. Install on Android for background audio.",route:"/game/nfl-radio.html?v=voice3",singleLabel:"Listen",downloadRoute:"/game/nfl-radio/NFL-Radio.apk?v=2",downloadLabel:"Android APK",category:"Apps",modes:["single"],featured:false},
       {key:"cat",title:"Cat & Mouse",emoji:"🐭",imagePath:"/graphics/titlegraphics/cat and mouse.png",desc:"Classic multiplayer chase.",route:"/game/catandmouse.html",category:"Party",modes:["multi"],autoRedirect:true,featured:true},
@@ -1849,11 +1853,26 @@
       bounty:"Co-op bounty hunt",
       free:"Free flight together"
     });
+    const falseWakeMaps = Object.freeze(["Meridian","Caldera"]);
+    const falseWakeStarts = Object.freeze(["Solarium","City lanes","Horizon","Petal","Aster","Kite","Signal drill","Foundry pass","Asteroid skim","Giant slingshot","Repair flight","Arcadia"]);
+    function updateFalseWakeStarts(){
+      const pick=$("falseWakeStart"),free=$("falseWakeMode").value==="free",map=$("falseWakeSector").value==="1";
+      const remembered=pick.value;
+      const options=[1,...(map?[11]:[]),0,9,8,10,6,7,2,3,4,5];
+      pick.closest(".flight-grid").classList.toggle("has-route",free);
+      pick.parentElement.hidden=!free;
+      pick.disabled=!free;
+      pick.replaceChildren(...options.map(id=>new Option(falseWakeStarts[id],String(id))));
+      if(remembered && options.includes(Number(remembered)))pick.value=remembered;
+    }
     const falseWakeTraffic = new Map([[288,"Rush hour"],[360,"Peak"],[156,"Off-peak"]]);
     function flightType(room) {
       if(room?.gameType!=="falsewake")return "";
       const flight=Object.hasOwn(falseWakeFlights,room.falseWakeMode)?falseWakeFlights[room.falseWakeMode]:falseWakeFlights.hunt;
-      return " · "+flight+" · "+(falseWakeTraffic.get(room.falseWakeTraffic)||"Rush hour");
+      const map=room.falseWakeSector===1?1:0;
+      const port=room.falseWakeStart;
+      const start=room.falseWakeMode==="free" && Number.isInteger(port) && port>=0 && port<=10+map ? " · "+falseWakeStarts[port] : "";
+      return " · "+falseWakeMaps[map]+" · "+flight+start+" · "+(falseWakeTraffic.get(room.falseWakeTraffic)||"Rush hour");
     }
     function openCreateLobby(gameKey="chesswarlord"){
       const game=getGame(gameKey);
@@ -1872,20 +1891,33 @@
       const game=getGame($("newLobbyGame").value||"chesswarlord"),cap=getMaxPlayers(game.key);
       $("createLobbyGameInfo").innerHTML=`<div style="display:flex;gap:12px;align-items:center"><div class="game-mark" style="--game:${gameColor(game.key)}">${gameVisual(game,"mark")}</div><div><strong>${escapeHtml(gameTitle(game.key,true))}</strong><div class="help">${escapeHtml(game.desc)} • ${Number.isFinite(cap)?cap:"Flexible"} players max • Launches only after the host presses Start Game</div></div></div>`;
       if(game.key==="falsewake"){
-        const modes=Object.entries(falseWakeFlights).map(([key,title])=>`<option value="${key}">${escapeHtml(title)}</option>`).join("");
-        const traffic=Array.from(falseWakeTraffic,([count,label])=>`<option value="${count}">${label} · ${count} ships</option>`).join("");
+        const labels={hunt:"Duel / FFA",teams:"2v2 + bots",bounty:"Co-op bounty",free:"Free flight"};
+        const modes=Object.entries(falseWakeFlights).map(([key,title])=>`<option value="${key}" title="${escapeHtml(title)}">${labels[key]}</option>`).join("");
+        const maps=falseWakeMaps.map((label,id)=>`<option value="${id}">${label}</option>`).join("");
+        const traffic=Array.from(falseWakeTraffic,([count,label])=>`<option value="${count}">${label} · ${count}</option>`).join("");
         $("createLobbyGameInfo").insertAdjacentHTML("beforeend",`
-          <div class="form-grid" style="margin-top:10px">
+          <div class="flight-grid">
             <div style="min-width:0">
               <label for="falseWakeMode" class="label">Flight mode</label>
               <select id="falseWakeMode" class="select">${modes}</select>
             </div>
             <div style="min-width:0">
-              <label for="falseWakeTraffic" class="label">Civilian traffic</label>
+              <label for="falseWakeSector" class="label">Map</label>
+              <select id="falseWakeSector" class="select">${maps}</select>
+            </div>
+            <div style="min-width:0">
+              <label for="falseWakeTraffic" class="label">Traffic</label>
               <select id="falseWakeTraffic" class="select">${traffic}</select>
             </div>
+            <div style="min-width:0" hidden>
+              <label for="falseWakeStart" class="label">Start at</label>
+              <select id="falseWakeStart" class="select" disabled></select>
+            </div>
           </div>
-          <p class="help" style="margin-bottom:0">2–4 pilots · Desktop keyboard and mouse. Pilots connect directly to the host. Keep the host tab in front during flight.</p>`);
+          <p class="help" style="margin-bottom:0">2–4 pilots · Mouse and keyboard or gamepad. Keep the host tab active during flight.</p>`);
+        $("falseWakeMode").addEventListener("change",updateFalseWakeStarts);
+        $("falseWakeSector").addEventListener("change",updateFalseWakeStarts);
+        updateFalseWakeStarts();
       }
       if(game.key==="crowncouncil")$("createLobbyGameInfo").insertAdjacentHTML("beforeend",'<label class="help" style="display:block;margin-top:12px"><input id="forgeRankedLobby" type="checkbox" checked> Ranked match · both players confirm the result on their profiles. Uncheck for casual play.</label>');
       $("createLobbySubmit").textContent="Create Lobby";
@@ -1901,7 +1933,7 @@
       setBusy($("createLobbySubmit"),true,"Creating…");
       try{
         if(currentLobbyId)await leaveLobby();
-        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="falsewake"?{falseWakeMode:$("falseWakeMode")?.value||"hunt",falseWakeTraffic:Number($("falseWakeTraffic")?.value)||288}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
+        const created=await addDoc(collection(db,"lobbies"),{name,gameType:game.key,status:"waiting",players:[username],host:username,...verifiedRoom(game.key,auth.currentUser.uid,username),...(game.key==="falsewake"?{falseWakeMode:$("falseWakeMode")?.value||"hunt",falseWakeSector:$("falseWakeSector")?.value==="1"?1:0,falseWakeTraffic:Number($("falseWakeTraffic")?.value)||288,...($("falseWakeMode")?.value==="free"?{falseWakeStart:Number($("falseWakeStart")?.value??1)}:{})}:{}),...(game.key==="crowncouncil"?{forgeRanked:$("forgeRankedLobby")?.checked!==false}:{}),createdAt:Date.now(),updatedAt:Date.now(),visibility:selectedVisibility});
         recordSeat(game,created.id);
         currentLobbyId=created.id;isHost=true;save(SK.lastLobby,created.id);save(SK.lastGame,game.key);closeModal();listenToCurrentLobby();toast("Lobby created.","good");
       }catch(e){setMessage("createLobbyMessage",e.message||"Unable to create lobby.","error");}

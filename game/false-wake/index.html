@@ -11,13 +11,13 @@
   <link rel="icon" href="emblem.svg" type="image/svg+xml">
   <link rel="stylesheet" href="deck.css">
   <script defer src="flight.js"></script>
-  <script type="module" src="launch.mjs"></script>
+  <script type="module" src="launch.mjs?v=7"></script>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="False Wake. Press Enter to fly, F1 for controls or Escape for the flight menu."></canvas>
   <main id="gate">
     <header>
-      <span class="id"><img src="emblem.svg" alt="">MERIDIAN <span> / &nbsp; ORBITAL TRANSIT</span></span>
+      <span class="id"><img src="emblem.svg" alt=""><b id="sectorName">MERIDIAN</b> <span> / &nbsp; ORBITAL TRANSIT</span></span>
       <nav><a href="../../lobby/lobby.html?game=falsewake#multiplayer" id="rooms">Waiting rooms</a>
       <a href="../../lobby/lobby.html#discover" id="home">Game hub ↗</a></nav>
     </header>
@@ -32,7 +32,7 @@
       <div id="retry" hidden><button id="reload">Try again</button><a href="../../lobby/lobby.html?game=falsewake#multiplayer" id="rejoin">Back to waiting rooms</a></div>
       <noscript>Enable JavaScript to run False Wake.</noscript>
     </section>
-    <footer><p><b>W / S</b> Thrust &nbsp; <b>Shift</b> Boost &nbsp; <b>Tab</b> Sensors &nbsp; <b>Click</b> Fire</p>
+    <footer><p id="controls"><b>Mouse</b> Steer &nbsp; <b>W / S</b> Thrust &nbsp; <b>Shift</b> Boost &nbsp; <b>Tab</b> Sensors &nbsp; <b>Click</b> Fire</p>
       <details><summary>Credits</summary><div>Built in Godot 4.8 · <a target="_blank" rel="noopener" href="GODOT-LICENSE.txt">Engine</a>
       <a target="_blank" rel="noopener" href="barlow-OFL.txt">Barlow</a>
       <a target="_blank" rel="noopener" href="barlowcondensed-OFL.txt">Condensed</a>

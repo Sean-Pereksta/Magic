@@ -27,7 +27,10 @@ export function seats(room, user) {
   if (!id || !Object.hasOwn(flight,key)) throw Error('This room has an invalid flight plan.');
   const mode = key === 'hunt' && pilots.length > 2 ? 2 : flight[key];
   const traffic = [156,288,360].includes(room.falseWakeTraffic) ? room.falseWakeTraffic : 288;
-  return {id, pilots, mode, label:names[mode], size:pilots.length, traffic};
+  const sector = room.falseWakeSector===1 ? 1 : 0;
+  const port=room.falseWakeStart;
+  const start=mode===4 && Number.isInteger(port) && port>=0 && port<=10+sector ? port : 1;
+  return {id, pilots, mode, label:names[mode], size:pilots.length, traffic, sector, start};
 }
 
 export function validateSignal(value, want) {

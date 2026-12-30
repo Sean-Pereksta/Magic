@@ -2,9 +2,34 @@
 export async function boot(connect) {
   const $=id=>document.getElementById(id);
   const canvas=$('canvas'), gate=$('gate'), bar=$('bar'), status=$('progressText');
+  const hints=$('controls'), keyboard=hints.cloneNode(true), keyboardLabel=canvas.getAttribute('aria-label');
+  function devices() {
+    let controller;
+    try { controller=Array.from(navigator.getGamepads?.()||[]).find(pad=>pad?.connected); } catch { /* Controller API may require a gesture. */ }
+    if(!controller) {
+      hints.replaceChildren(...keyboard.cloneNode(true).childNodes);
+      canvas.setAttribute('aria-label',keyboardLabel);
+      return;
+    }
+    const sony=/054c|sony|playstation|dualshock|dualsense/i.test(controller.id);
+    const nintendo=/057e|nintendo|switch|joy-con/i.test(controller.id);
+    const [a,rt,lb,rb,menu]=sony?['Cross','R2','L1','R1','Options']:nintendo?['B','ZR','L','R','Plus']:['A','RT','LB','RB','Menu'];
+    hints.replaceChildren();
+    for(const [key,action] of [['LS','Steer'],[rt,'Thrust'],[a,'Boost'],[lb,'Sensors'],[rb,'Fire']]) {
+      const b=document.createElement('b'); b.textContent=key;
+      hints.append(b,' '+action+'   ');
+    }
+    canvas.setAttribute('aria-label',`False Wake. Press ${a} to launch. Use the left stick to steer and ${menu} for the flight menu.`);
+  }
+  devices();
+  window.addEventListener('gamepadconnected',devices);
+  window.addEventListener('gamepaddisconnected',devices);
   const rooms=$('rooms').href, home=$('home').href;
   const params=new URLSearchParams(location.search);
   const online=params.has('gameId');
+  const practice = online ? '' : params.get('practice');
+  const scenario = ['repairs','slingshot','asteroid','arcadia','plasma','signal'].includes(practice) ? ['--', '--' + practice] : [];
+  if(practice==='arcadia') $('sectorName').textContent='CALDERA';
   const roomId=params.get('gameId');
   let stopped=false, leaving=false, room=null, started=false;
   function fail(message){
@@ -54,6 +79,7 @@ export async function boot(connect) {
       return fail(e?.code || e instanceof TypeError?'Your seat could not be verified. Check your connection and sign in through the Catnmice lobby.':e?.message||'Rejoin from the lobby.');
     }
     const {crew}=room;
+    $('sectorName').textContent=crew.sector===1?'CALDERA':'MERIDIAN';
     $('flight').textContent='ONLINE  /  '+crew.label.toUpperCase()+'  /  '+crew.traffic+' SHIPS';
     $('description').textContent=crew.id===1?'You are hosting. Keep this tab in front during the flight.':'All pilots launch together when the sector is ready.';
     for(const [i,name] of crew.pilots.entries()){
@@ -82,18 +108,17 @@ export async function boot(connect) {
   });
   window.addEventListener('pagehide',()=>room?.radio.stop(),{once:true});
   window.addEventListener('pageshow',event=>{if(event.persisted && online)void leave(rooms)});
-  status.textContent='Loading Meridian';
+  status.textContent='Loading '+(room?.crew.sector===1 || practice==='arcadia'?'Caldera':'Meridian');
   try {
     const response=await fetch(new URL('./build.json',import.meta.url),{cache:'no-cache'});
     if(!response.ok)throw Error('Missing game package');
     const sizes=await response.json();
+    const pack='flight.pck?v=7-'+sizes['flight.pck'];
     const engine=new Engine({
       executable:'flight',
       canvas,canvasResizePolicy:2,focusCanvas:true,ensureCrossOriginIsolationHeaders:false,
-      fileSizes:sizes,args:[],gdextensionLibs:[],
-      onExit:()=>{if(!leaving)fail('The flight engine closed. Return to the hub to play again.')}
-    });
-    await engine.startGame({
+      fileSizes:{...sizes,[pack]:sizes['flight.pck']},args:['--main-pack','flight.pck',...scenario],gdextensionLibs:[],
+      onExit:()=>{if(!leaving)fail('The flight engine closed. Return to the hub to play again.')},
       onProgress:(loaded,total)=>{
         if(stopped||started||!total)return;
         const value=Math.max(0,Math.min(100,Math.floor(100*loaded/total)));
@@ -102,6 +127,8 @@ export async function boot(connect) {
         if(value===100)status.textContent='Opening flight deck';
       }
     });
+    await Promise.all([engine.init('flight'),engine.preloadFile(pack,'flight.pck')]);
+    await engine.start();
   } catch {
     fail('Loading failed. Check your connection, close other 3D games and reload False Wake.');
   }

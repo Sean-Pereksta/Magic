@@ -31,6 +31,22 @@ test('the signed member roster selects seat, mode and civilian density',()=>{
   assert.equal(seats(doc,user(1)).traffic,360);
   assert.equal(seats({...doc,falseWakeTraffic:99999},user(1)).traffic,288);
 });
+test('the host sector is shared with every authenticated seat and older rooms still launch',()=>{
+  for(const value of [undefined,0,1,'1',-1,2,null]) {
+    const doc={...host(4),falseWakeSector:value};
+    for(let n=1;n<=4;n++)assert.equal(seats(doc,user(n)).sector,value===1?1:0);
+  }
+});
+test('a crew can enter Arcadia together only on a Caldera free flight',()=>{
+  for(const sector of [0,1]){
+    const doc={...host(4,'free'),falseWakeSector:sector};
+    for(const start of [undefined,null,-1,'11',0,1,5,6,7,8,9,10,11,12,.5]){
+      const valid=Number.isInteger(start) && start>=0 && start<=10+sector;
+      for(let n=1;n<=4;n++)assert.equal(seats({...doc,falseWakeStart:start},user(n)).start,valid?start:1);
+      assert.equal(seats({...doc,falseWakeStart:start,falseWakeMode:'teams'},user(2)).start,1);
+    }
+  }
+});
 test('a display name or a room link cannot reserve a seat',()=>{
   const doc=host();
   for(const u of [null,user(4),{...user(2),emailVerified:false},{...user(1),isAnonymous:true},{uid:'Astra',emailVerified:true}])
