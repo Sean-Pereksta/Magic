@@ -453,10 +453,10 @@ try{
   await nav(page,'multiplayer');check('multiplayer navigation still renders without the catalog helper',await page.locator('#lobbySearch').isVisible());
   await page.context().close();
 
-  page=await open({saved:'singleplayer',failedArcadeUpgrade:true});
+  page=await open({saved:'singleplayer',failedArcadeUpgrade:true,legacy:legacyFilters});
   await page.locator('#singleGameGrid .catalog-shelf-heading').first().waitFor({state:'attached'});
   check('rejected arcade transformation keeps the legacy layout despite the API global',await page.evaluate(()=>!!globalThis.GameHubArcade&&!document.body.classList.contains('arcade-hub')&&!document.querySelector('link[href*="lobby-arcade.css"]')));
-  check('rejected arcade transformation preserves legacy catalog grouping and every game',(await keys(page)).length===expectedGameCount&&await page.locator('#singleGameGrid .catalog-status-badge').count()===expectedGameCount&&await page.locator('#singleGameGrid .catalog-prototype-toggle').count()===1);
+  check('rejected arcade transformation preserves legacy catalog grouping and every game',(await keys(page)).length===filterCount&&await page.locator('#singleGameGrid .catalog-status-badge').count()===filterCount&&await page.locator('#singleGameGrid .catalog-prototype-toggle').count()===1);
   await page.locator('#singleGameGrid .catalog-prototype-toggle').click();
   check('legacy experimental controls remain functional after a rejected transformation',await page.locator('#singleGameGrid .catalog-prototype-card').evaluateAll(cards=>cards.length>0&&cards.every(card=>card.getClientRects().length>0)));
   await page.context().close();

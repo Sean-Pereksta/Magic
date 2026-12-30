@@ -8,7 +8,9 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const moduleName=process.env.PLAYWRIGHT_MODULE||'playwright';
 const {chromium}=await import(path.isAbsolute(moduleName)?pathToFileURL(moduleName).href:moduleName);
 const root=path.resolve(fileURLToPath(new URL('../..',import.meta.url)));
-const expectedGameCount=Object.keys(JSON.parse(fs.readFileSync(path.join(root,'lobby/assets/game-artwork.json'),'utf8')).games).length;
+const exclusions=fs.readFileSync(path.join(root,'lobby/lobby.html'),'utf8').match(/const hiddenGameKeys=new Set\((\[[\s\S]*?\])\);/);
+const hiddenKeys=new Set(JSON.parse(exclusions[1]));
+const expectedGameCount=Object.keys(JSON.parse(fs.readFileSync(path.join(root,'lobby/assets/game-artwork.json'),'utf8')).games).filter(k=>!hiddenKeys.has(k)).length;
 const fixtureSource=fs.readFileSync(path.join(root,'lobby/tests/arcade-nexus-browser.mjs'),'utf8');
 const firebase=fixtureSource.match(/const firebase=String.raw`([\s\S]*?)`;/)[1];
 const output=process.env.SHELL_QA_OUTPUT&&path.resolve(process.env.SHELL_QA_OUTPUT);
@@ -117,7 +119,7 @@ try{
     await hub.locator(`${nav} [data-view="singleplayer"]`).click();
     await hub.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
     await page.waitForTimeout(300);
-    check(`${width}px complete library remains available`,await hub.locator('#singleGameGrid .game-card').count()===expectedGameCount);
+    check(`${width}px public library includes False Wake`,await hub.locator('#singleGameGrid .game-card').count()===expectedGameCount&&await hub.locator('#singleGameGrid [data-game-key="falsewake"] [data-game-action="single"]').isEnabled());
     const toolbar=await hub.locator('.library-toolbar').evaluate(node=>{const style=getComputedStyle(node);return{columns:style.gridTemplateColumns,rows:style.gridTemplateRows,children:[...node.children].map(child=>{const css=getComputedStyle(child),box=child.getBoundingClientRect();return{id:child.id,column:css.gridColumn,row:css.gridRow,width:box.width,left:box.left};})};});
     layouts.push({width,toolbar});
     if(width===360){

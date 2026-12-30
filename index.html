@@ -1230,11 +1230,23 @@
       }
 
       toggleChatPanel(false);
+      // False Wake uses the hub roster for the entire flight. The toolbar
+      // bypasses the game's own leave button. Keep the matching id for
+      // the lobby's normal, authenticated cleanup after navigation.
+      let flightReturn = false;
+      try {
+        const current = new URL(frame.contentWindow.location.href);
+        const id = current.searchParams.get("gameId");
+        flightReturn = current.origin === location.origin &&
+          ["/game/false-wake/", "/game/false-wake/index.html"].includes(current.pathname) &&
+          /^[a-zA-Z0-9]{20}$/.test(id || "") && id === getActiveLobbyId();
+        if(flightReturn) localStorage.setItem("gh.staleLobbyCleanupId", id);
+      } catch { /* Other hosted games may be cross-origin. */ }
       localStorage.removeItem("gh.lastLobbyId");
       lastLobbySignature = "";
       setLobbyShareState(null,"Join or create a public lobby to advertise it here.");
       showLoader();
-      frame.src = LOBBY_URL;
+      frame.src = flightReturn ? LOBBY_URL + "?game=falsewake#multiplayer" : LOBBY_URL;
 
       window.setTimeout(()=>{
         returnToLobby.disabled = false;
