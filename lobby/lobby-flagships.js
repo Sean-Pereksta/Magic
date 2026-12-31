@@ -66,7 +66,6 @@
       myGames:section=>{showView("mygames");const target=$(section);target.focus({preventScroll:true});target.scrollIntoView({block:"start"});},
       lobbies:()=>[...lobbyCache.values()].filter(l=>l.status==="waiting"&&Array.isArray(l.players)&&l.players.length&&visibleLobby(l)&&getLaunchMode(getGame(l.gameType))===MULTIPLAYER_LAUNCH_MODES.LOBBY).sort((a,b)=>(b.createdAt?.toMillis?.()||b.createdAt||0)-(a.createdAt?.toMillis?.()||a.createdAt||0)).slice(0,3),
       connection:()=>({ready:firebaseAuthReady,error:firebaseAuthError}),createLobbyCard:lobby=>lobbyCard(lobby),
-      findLobby:key=>{$("lobbyGameFilter").value=key;$("lobbySearch").value="";$("lobbyVisibilityFilter").value="all";$("lobbySlotFilter").value="open";renderLobbyBrowser();showView("multiplayer");$("lobbySearch").focus();$("lobbySearch").scrollIntoView({block:"start"});},
       createProfile:()=>openAccount("create")
     });\n    `;
     html = replaceOnce(html, STARTUP, setup+STARTUP.replace('read(SK.lastView)||"multiplayer"', 'globalThis.GameHubFlagships.initialView(read(SK.lastView),initialParams.has("lobby"))'), 'startup');
@@ -84,7 +83,9 @@
     if(count)count.textContent=`${Number(state.gamePlayCounts[game.key])||0} plays`;
   }
   function featureCard(pick, type) {
-    const card=context.createCard(pick.game);
+    const game=pick.game;
+    const hosted=type==='flagship'&&root.GameHubLibrary.getActions(game).some(action=>action.type==='lobby');
+    const card=context.createCard(hosted ? {...game,findRooms:true} : game);
     card.classList.add('cnm-pick');card.style.setProperty('--cnm-accent',pick.color);
     if(type==='flagship'&&pick.key===PICKS[0]?.key)card.classList.add('cnm-hero');
     if(type==='compact')card.classList.add('cnm-compact');
@@ -95,11 +96,6 @@
     if(pick.categoryLabel&&meta?.firstElementChild)meta.firstElementChild.textContent=pick.categoryLabel;
     for(const text of Array.isArray(pick.badges)?pick.badges:[]){const badge=context.document.createElement('span');badge.className='tag cnm-editorial-badge';badge.textContent=String(text);meta?.appendChild(badge);}
     if(pick.pitch)card.querySelector('.game-description').textContent=pick.pitch;
-    const single=card.querySelector('[data-game-action="single"]');
-    if(single){single.textContent=pick.game.modes.includes('multi')?'Play solo':'Play now';single.setAttribute('aria-label',`${single.textContent}: ${pick.game.title}`);single.classList.remove('secondary');}
-    if(type==='flagship'&&root.GameHubLibrary.getActions(pick.game).some(action=>action.type==='lobby')){
-      const find=context.document.createElement('button');find.className='btn secondary small cnm-find-lobby';find.type='button';find.textContent='Find lobby';find.setAttribute('aria-label',`Find a lobby for ${pick.game.title}`);find.addEventListener('click',()=>context.findLobby(pick.key));card.querySelector('.game-actions').appendChild(find);
-    }
     const image=card.querySelector('.game-art img');
     if(image&&type==='flagship'){
       image.loading='eager';image.sizes=pick.key===PICKS[0]?.key?'(max-width:900px) 92vw, 48vw':'(max-width:520px) 28vw, 24vw';

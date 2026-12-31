@@ -149,9 +149,66 @@
     video.play()?.catch(()=>{});
   }
 
-  function createGameCard(game, hooks) {
-    const { document, escapeHtml, gameColor, gameVisual, favorites, gamePlayCounts } = hooks;
+  function playControls(game, escapeHtml, expanded = false, buttonClass = "btn small play-game-btn") {
     const actions = getActions(game);
+    const host = hostButton(game, escapeHtml);
+    const local = localEditionButton(game, escapeHtml);
+    const multiple = [...actions, host, local].filter(Boolean).length > 1;
+    const title = escapeHtml(game.title);
+    const options = actions.map(action => {
+      const label = multiple ? escapeHtml(action.label) : "Play";
+      const style = multiple ? "btn secondary" : buttonClass;
+      if (action.href) return `<a class="${style}" data-live-game="${escapeHtml(game.liveLobbyGame)}" href="${action.href}">${label}</a>`;
+      return `<button type="button" class="${style}" data-game-action="${action.type}" aria-label="${label}: ${title}">${label}</button>`;
+    }).join("") + host + local;
+    if (!multiple || expanded) return `<span class="game-actions">${options}</span>`;
+    return `<span class="game-actions"><button type="button" class="${buttonClass}" aria-haspopup="dialog" aria-label="Play: ${title}" data-choose-mode>Play</button></span>
+      <dialog class="play-modes" aria-label="How to play ${title}">
+        <div class="mode-panel">
+          <header><div><small>Choose how to play</small><h2>${title}</h2></div>
+            <button type="button" aria-label="Close" data-close-modes>×</button></header>
+          ${options}
+        </div>
+      </dialog>`;
+  }
+
+  function bindPlay(card, game, hooks) {
+    const dialog = card.querySelector(".play-modes");
+    const trigger = card.querySelector("[data-choose-mode]");
+    if (dialog) {
+      trigger.addEventListener("click", () => dialog.showModal());
+      dialog.addEventListener("keydown", event => event.stopPropagation());
+      dialog.addEventListener("click", event => {
+        if (event.target === dialog || event.target.closest("a, [data-close-modes]")) dialog.close();
+      });
+    }
+    let busy = false;
+    const actionButtons = [...card.querySelectorAll("[data-game-action]")];
+    const controls = trigger ? [...actionButtons, trigger] : actionButtons;
+    actionButtons.forEach(button => button.addEventListener("click", async () => {
+      if (busy) return;
+      if (dialog?.open) dialog.close();
+      busy = true;
+      controls.forEach(item => { item.disabled = true; });
+      try {
+        await runAction(game, button.dataset.gameAction, hooks);
+      } catch (error) {
+        console.error("Game Library action failed", game.key, error);
+        hooks.toast("Could not open that game. Please try again.", "bad");
+      } finally {
+        busy = false;
+        controls.forEach(item => { item.disabled = false; });
+      }
+    }));
+  }
+
+  function mountPlay(container, game, hooks, buttonClass) {
+    container.innerHTML = playControls(game, hooks.escapeHtml, false, buttonClass);
+    bindPlay(container, game, hooks);
+  }
+
+  function createGameCard(game, hooks, expanded = false) {
+    const { document, escapeHtml, gameColor, gameVisual, favorites, gamePlayCounts } = hooks;
     const card = document.createElement("article");
     const isTurncraft = game.key === "turncraft" && !root.GameHubArtwork;
     const isFlagCapture = game.key === "flag";
@@ -166,20 +223,14 @@
     const favorite = favorites.has(game.key);
     const modeTags = isFlagCapture ? '<span class="tag fc-mode">AI / local 2P</span><span class="tag">5-mission campaign</span>' : game.modes.map(mode => `<span class="tag">${mode === "single" ? "Solo" : "Multiplayer"}</span>`).join("");
     const download = game.downloadRoute
-      ? `<a class="btn secondary small download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>${escapeHtml(game.downloadLabel || "Download")}</a>` : "";
+      ? `<a class="download-game-btn" href="${escapeHtml(game.downloadRoute)}" download>${escapeHtml(game.downloadLabel || "Download")}</a>` : "";
     const trailer = game.trailer
       ? `<a class="watch-trailer" href="${escapeHtml(game.trailer.src)}" aria-haspopup="dialog" aria-label="Watch ${escapeHtml(game.title)} trailer, ${escapeHtml(game.trailer.duration)}">Trailer <span>${escapeHtml(game.trailer.duration)}</span></a>` : "";
     const credit = game.creator ? `<span class="game-credit">By ${escapeHtml(game.creator)}</span>` : "";
-    const host = hostButton(game, escapeHtml);
-    const localEdition = localEditionButton(game, escapeHtml);
-    const buttons = actions.map((action, index) => action.href
-      ? `<a class="btn secondary small" data-live-game="${escapeHtml(game.liveLobbyGame)}" href="${action.href}">${escapeHtml(action.label)}</a>`
-      : `<button type="button" class="btn small play-game-btn${index === 0 && actions.length > 1 ? " secondary" : ""}" data-game-action="${action.type}" aria-label="${escapeHtml(`${action.label}: ${game.title}`)}">${escapeHtml(action.label)}</button>`
-    ).join("");
     card.innerHTML = `
       <div class="game-art">${cover}${credit}${trailer}${isFlagCapture ? '<span class="fc-art-badge">COOLDOWN TACTICS</span>' : ""}<button type="button" class="favorite-btn ${favorite ? "active" : ""}" title="Favorite" aria-label="Favorite ${escapeHtml(game.title)}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button></div>
       <div class="game-content">${isTurncraft ? '<p class="tc-card-kicker">Build. Command. Conquer.</p>' : ""}<div class="game-name">${escapeHtml(game.title)}</div>${isFlagCapture ? FLAG_FACTIONS : ""}<div class="game-description">${escapeHtml(game.desc)}</div>${isFlagCapture ? '<p class="fc-features">21 troops <span>·</span> formations <span>·</span> living ground</p>' : ""}${isTurncraft ? TURNCRAFT_FACTIONS : ""}<div class="game-meta"><span class="tag">${escapeHtml(game.category)}</span>${modeTags}${game.hotseatRoute ? '<span class="tag">Hot Seat</span>' : ""}</div>
-      <div class="game-bottom"><span class="play-count">🎮 ${Number(gamePlayCounts[game.key]) || 0} plays</span><span class="game-actions">${download}${buttons}${host}${localEdition}</span></div></div>`;
+      <div class="game-bottom"><span class="play-count">🎮 ${Number(gamePlayCounts[game.key]) || 0} plays</span>${download}${playControls(game, escapeHtml, expanded)}</div></div>`;
     if (game.trailer) {
       card.dataset.hasTrailer = "true";
       card.querySelector(".watch-trailer").addEventListener("click", event => showTrailer(event, game, document, escapeHtml));
@@ -196,28 +247,22 @@
       event.stopPropagation();
       hooks.toggleFavorite(game.key);
     });
-    let busy = false;
-    const actionButtons = [...card.querySelectorAll("[data-game-action]")];
-    actionButtons.forEach(button => button.addEventListener("click", async () => {
-      if (busy) return;
-      busy = true;
-      actionButtons.forEach(item => { item.disabled = true; });
-      try {
-        await runAction(game, button.dataset.gameAction, hooks);
-      } catch (error) {
-        console.error("Game Library action failed", game.key, error);
-        hooks.toast("Could not open that game. Please try again.", "bad");
-      } finally {
-        busy = false;
-        actionButtons.forEach(item => { item.disabled = false; });
-      }
-    }));
+    bindPlay(card, game, hooks);
     return card;
   }
 
   const MARKER = "<!-- game-hub-library:v1 -->";
   const COPY = "Every game in one place. Play solo, create a multiplayer lobby, or enter a shared online world.";
   const STYLES = `<style id="gameLibraryStyles">
+    dialog.play-modes{width:min(390px,calc(100vw - 32px));max-height:85dvh;margin:auto;padding:0;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0008;text-align:left;white-space:normal}
+    .play-modes::backdrop{background:#060c16b8;backdrop-filter:blur(4px)}
+    .play-modes .mode-panel{display:grid;gap:10px;padding:22px}
+    .play-modes header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+    .play-modes small{color:var(--muted);font-size:14px}
+    .play-modes h2{margin:4px 0 0;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+    .play-modes [data-close-modes]{background:transparent;color:inherit;border:1px solid var(--line);border-radius:50%;width:44px;height:44px;flex:none;font-size:24px;cursor:pointer}
+    dialog.play-modes .mode-panel .btn{width:100%;min-height:48px;font-size:15px;white-space:normal;text-decoration:none}
+    .play-modes :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
     .game-card .game-art:has(.game-credit){position:relative}
     .game-card .game-credit{position:absolute;left:10px;bottom:10px;z-index:4;background:#101924ed;color:#fff3d3;padding:4px 10px;font:700 13px/1.3 system-ui,sans-serif;border:1px solid #ffcf73;border-radius:5px;pointer-events:none}
     .game-card[data-has-trailer] .game-art{position:relative;isolation:isolate}
@@ -266,6 +311,7 @@
     .game-card[data-game-key="crowncouncil"] .game-visual-art{width:100%;height:100%;position:absolute;inset:0}
     .game-card[data-game-key="crowncouncil"] .game-visual-art img{object-fit:cover;object-position:center 30%}
     .game-card[data-game-key="crowncouncil"] .favorite-btn{z-index:2}
+    .game-card .download-game-btn{margin-left:auto;color:var(--ink);font-size:.78rem;text-decoration:underline;text-underline-offset:3px}
     .game-card .game-bottom{align-items:flex-start;gap:10px;flex-wrap:wrap}
     .game-card .game-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0;max-width:100%}
     .game-card .game-actions .btn{min-height:44px;white-space:normal;text-align:center}
@@ -304,38 +350,11 @@
       'const favGames=[...favorites].map(getGame).filter(g=>g.modes.includes("single"));',
       'const favGames=[...favorites].map(getGame).filter(g=>Object.prototype.hasOwnProperty.call(GAME_BY_KEY,g.key));',
       "favorites filter");
-    const cardStart = "    function gameCard(game,compact=false){";
-    const cardEnd = "    function renderAllGames(){";
-    const start = html.indexOf(cardStart);
-    const end = html.indexOf(cardEnd, start);
-    if (start < 0 || end <= start || html.indexOf(cardStart, start + 1) !== -1) {
-      throw new Error("Game Library could not locate the hub game card renderer.");
-    }
-    html = html.slice(0, start) + `    function gameCard(game,compact=false){
-      return globalThis.GameHubLibrary.createGameCard(game,{
-        document,escapeHtml,gameColor,gameVisual,favorites,gamePlayCounts,
-        toggleFavorite,playSingle,openCreateLobby,joinOnlineGame,toast,
-        findRooms:key=>{
-          closeModal();
-          $("lobbyGameFilter").value=key;
-          $("lobbySearch").value="";
-          $("lobbyVisibilityFilter").value="all";
-          $("lobbySlotFilter").value="open";
-          showView("multiplayer");
-          renderLobbyBrowser();
-        },
-        openLiveLobbies:game=>{
-          location.hash="live-lobbies";
-          document.querySelector('[data-live-filter="'+game+'"]')?.click();
-        }
-      });
-    }
-` + html.slice(end);
     html = replaceOnce(html, "</head>", `${MARKER}\n${STYLES}\n<link rel="stylesheet" href="./turncraft-tile.css?v=1">\n</head>`, "document head");
     return html;
   }
 
-  const api = Object.freeze({ getActions, runAction, hostButton, localEditionButton, createGameCard, upgradeHtml });
+  const api = Object.freeze({ getActions, runAction, hostButton, localEditionButton, createGameCard, mountPlay, upgradeHtml });
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GameHubLibrary = api;
 })(globalThis);

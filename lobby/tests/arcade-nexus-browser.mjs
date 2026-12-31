@@ -216,6 +216,7 @@ try{
     const cat=page.locator('#cnmFlagshipGrid [data-game-key="cat"]');
     check('Cat & Mouse has solo and live play',await cat.locator('[data-game-action="single"]').count()===1&&await cat.locator('[data-live-game="catandmouse"]').getAttribute('href')==='#live-lobbies');
     check('Cat & Mouse has no obsolete room action',await cat.locator('[data-game-action="lobby"]').count()===0);
+    await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
     await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
     check('guest multiplayer is account gated',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .favorite-btn').click();
@@ -243,7 +244,8 @@ try{
     await page.locator('#singleGameGrid [data-game-key="quipclash"] [data-game-action="online"]').click();
     check('Quip Clash retains its guest account gate',await page.locator('#accountGateModal').isVisible());await closeModal(page);
     await navigation(page,'discover');
-    await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .cnm-find-lobby').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
+    await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="rooms"]').click();
     check('find lobby sets correct game/open filters',await page.locator('#lobbyGameFilter').inputValue()==='ironthrone'&&await page.locator('#lobbySlotFilter').inputValue()==='open');
     check('find lobby creates nothing',!(await page.evaluate(()=>globalThis.__fixture.calls)).some(call=>call.op==='addDoc'&&call.path.startsWith('lobbies/')));
     await navigation(page,'discover');
@@ -254,6 +256,8 @@ try{
     for(const [key,action,expected] of [['warrealms','single','/game/warrealms.html?mode=singleplayer&username=Tester'],['turncraft','online','/game/turncraft-lobby.html?mode=browse&username=Tester'],['crowncouncil','single','/game/crowncouncil.html?mode=solo&username=Tester'],['gridbound','online','/game/Gridbound_RPG_MMO.html?username=Tester&realm=public-gridbound-realm']]){
       page=await open({user:'Tester',saved:'singleplayer'});
       await page.locator('#gameSearch').fill(key==='gridbound'?'Gridbound':key==='crowncouncil'?'Faction Forge':key==='turncraft'?'TurnCraft':'War Realms');
+      const picker=page.locator(`#singleGameGrid [data-game-key="${key}"] [data-choose-mode]`);
+      if(await picker.count())await picker.click();
       await page.locator(`#singleGameGrid [data-game-key="${key}"] [data-game-action="${action}"]`).click();
       await page.waitForURL(base+expected);check(`${key}: original ${action} route and parameters`);await page.context().close();
     }
@@ -267,6 +271,7 @@ try{
     check('deferred Library receives saved recent history',await page.locator('#continueStrip [data-game-key="apestogetherstrong"]').count()===1);
     await page.locator('#gameSort').selectOption('recent');check('recent sorting puts the saved game first',await page.locator('#singleGameGrid .game-card').first().getAttribute('data-game-key')==='apestogetherstrong');
     await navigation(page,'discover');
+    await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
     await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
     await page.locator('#newLobbyGame').selectOption('cat');
     await page.locator('#newLobbyName').fill('Fixture hosted room');await page.locator('#createLobbySubmit').click();
@@ -284,7 +289,8 @@ try{
     check('explicit host Start launches the original Cat & Mouse route',new URL(page.url()).searchParams.get('username')==='Tester');
     await page.context().close();
 
-    page=await open({user:'Tester'});await page.locator('#cnmBuiltOutGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
+    page=await open({user:'Tester'});await page.locator('#cnmBuiltOutGrid [data-game-key="warrealms"] [data-choose-mode]').click();
+    await page.locator('#cnmBuiltOutGrid [data-game-key="warrealms"] [data-game-action="lobby"]').click();await page.locator('#newLobbyName').fill('War Realms minimum');await page.locator('#createLobbySubmit').click();
     await page.waitForSelector('#currentLobbyContent:not([hidden])');check('War Realms host cannot start with only one player',await page.locator('#startGameBtn').isDisabled());await page.context().close();
 
     page=await open({user:'Tester',saved:'multiplayer',data:{'lobbies/saved-campaign':{name:'Saved campaign',gameType:'ironthrone',status:'started',host:'Tester',hostUid:'fixture-user',players:['Tester'],members:{'fixture-user':'Tester'},visibility:'private',createdAt:Date.now()}}});

@@ -95,10 +95,12 @@ try {
   assert.equal(await cat.locator('[data-live-game="catandmouse"]').getAttribute('href'),'#live-lobbies');
   assert.equal(await page.locator('#cnmFlagshipGrid [data-game-key="apestogetherstrong"] [data-game-action="lobby"]').count(),0);
   assert.equal(await page.locator('#cnmFlagshipGrid .download-game-btn').count(),1);
+  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
   await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
   assert.equal(await page.locator('#accountGateModal').isVisible(),true);
   await page.locator('#gateNotNow').click();
-  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] .cnm-find-lobby').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
+  await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="rooms"]').click();
   assert.equal(await page.locator('#view-multiplayer').evaluate(node=>node.classList.contains('active')),true);
   assert.equal(await page.locator('#lobbyGameFilter').inputValue(),'ironthrone');
   assert.equal(new URL(page.url()).pathname,'/lobby/lobby.html');
@@ -118,6 +120,7 @@ try {
   await page.waitForFunction(()=>[...document.querySelectorAll('#singleGameGrid .tc-portrait img')].every(image=>image.complete&&image.naturalWidth>0));
   assert.equal(await turncraft.locator('.tc-cover').isVisible(),false);
   assert.deepEqual(await turncraft.locator('[data-game-action]').evaluateAll(buttons=>buttons.map(button=>[button.dataset.gameAction,button.textContent])),[['single','Play Offline'],['online','Join Match']]);
+  await turncraft.locator('[data-choose-mode]').click();
   await turncraft.locator('[data-game-action="online"]').click();
   assert.equal(await page.locator('#accountGateModal').isVisible(),true);
   await page.locator('#gateNotNow').click();
@@ -142,6 +145,7 @@ try {
   assert.equal(await member.page.locator('#favoritesStrip [data-game-key="turncraft"]').evaluate(node=>node.classList.contains('tc-tile')),true);
   assert.equal(member.coverRequests(),1,'favorite rerenders must not retry a missing cover');
   await member.page.locator('.main-nav [data-view="discover"]').click();
+  await member.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
   await member.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
   await member.page.locator('#newLobbyGame').selectOption('cat');
   await member.page.locator('#newLobbyName').fill('Layout check');
@@ -161,6 +165,7 @@ try {
   await member.context.close();
 
   const solo=await open();
+  await solo.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]').click();
   await solo.page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="single"]').click();
   await solo.page.waitForURL('**/game/iron-throne/index.html');
   assert.deepEqual(solo.errors,[]);results.push('Native solo launch preserves Iron Thrones single-player route');
@@ -175,6 +180,7 @@ try {
     await launch.page.locator('#gameSearch').fill('Bannerlands');
     const card=launch.page.locator('#singleGameGrid [data-game-key="bannerlands"]');
     assert.match(await card.innerText(),/The Age of Sieges/);
+    await card.locator('[data-choose-mode]').click();
     const button=action==='single'?card.locator('[data-game-action="single"]'):card.getByRole('link',{name:/Host Lobby/});
     await Promise.all([launch.page.waitForURL(destination),button.click()]);
     assert.equal(launch.page.url(),destination);
@@ -195,6 +201,7 @@ try {
     return card?.classList.contains('tc-cover-ready')&&cover?.complete&&cover.naturalWidth>0&&!cover.hidden;
   });
   assert.equal(await turncraftSolo.page.locator('#singleGameGrid .tc-cover').isVisible(),true,'uploaded cover survives search rerenders');
+  await turncraftSolo.page.locator('#singleGameGrid [data-game-key="turncraft"] [data-choose-mode]').click();
   await turncraftSolo.page.locator('#singleGameGrid [data-game-key="turncraft"] [data-game-action="single"]').click();
   await turncraftSolo.page.waitForURL('**/game/turncraft.html');
   assert.deepEqual(turncraftSolo.errors,[]);results.push('TurnCraft: new uploaded cover remains decoded after search rerenders, and Play Offline preserves the native route');
@@ -203,6 +210,7 @@ try {
   const turncraftOnline=await open({user:'LayoutTester'});
   await turncraftOnline.page.locator('.main-nav [data-view="singleplayer"]').click();
   await turncraftOnline.page.locator('#gameSearch').fill('TurnCraft');
+  await turncraftOnline.page.locator('#singleGameGrid [data-game-key="turncraft"] [data-choose-mode]').click();
   await turncraftOnline.page.locator('#singleGameGrid [data-game-key="turncraft"] [data-game-action="online"]').click();
   await turncraftOnline.page.waitForURL('**/game/turncraft-lobby.html?mode=browse&username=LayoutTester');
   const multiplayerUrl=new URL(turncraftOnline.page.url());
@@ -235,6 +243,7 @@ try {
     assert.deepEqual(tcGeometry.labels,['Frontier','Ascendant','Brood']);
     const banner=mobile.page.locator('#singleGameGrid [data-game-key="bannerlands"]');
     assert.equal(await banner.locator('[data-game-action="lobby"]').count(),0);
+    await banner.locator('[data-choose-mode]').click();
     assert.equal(await banner.getByRole('link',{name:/Host Lobby/}).getAttribute('href'),gameUrl+'?host=1');
     await banner.locator('[data-live-game="bannerlands"]').click();
     await mobile.page.locator('#view-livelobbies.active [data-live-filter="bannerlands"][aria-pressed="true"]').waitFor();
