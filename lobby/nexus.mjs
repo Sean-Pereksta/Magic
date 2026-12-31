@@ -94,13 +94,7 @@ function setupHome(api){
     stage.replaceChildren(image);hero.dataset.scene=key;
     copy.innerHTML='<div class="nx-eyebrow">'+icon('Sparkle',17)+' Game spotlight</div><h1 id="cnmDiscoverTitle">'+title+'</h1><p>'+caption+'</p>';
     const bar=el('div','nx-play');
-    if(g.modes.includes('multi')){
-      bar.append(action(icon('Users')+(key==='theinstitute'?'Online lobbies':g.liveLobbyGame?'Find a lobby':'Play online'),()=>key==='theinstitute'?api.joinOnlineGame(g,true):api.findLobby(key),'nx-primary'));
-    }
-    if(g.modes.includes('single')){
-      const online=g.modes.includes('multi');
-      bar.append(action(icon('Play',18)+(key==='theinstitute'?'Solo / Split screen':online?'Play solo':'Play now'),()=>api.playSingle(g,true),online?'nx-outline':'nx-primary'));
-    }
+    api.mountPlay(bar,g,'nx-primary');
     bar.append(heart(g));
     copy.append(bar);sync();
     if(current||hero.isConnected)copy.animate?.([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?0:280});
@@ -173,7 +167,7 @@ export function mount(api){
   }
   Object.assign(api,{icon,portrait,showGame:key=>{
     const game=api.games.find(g=>g.key===key);if(!game)return;
-    $('nxGame').querySelector('.modal-body').replaceChildren(api.gameCard(game));
+    $('nxGame').querySelector('.modal-body').replaceChildren(api.gameCard(game,{expanded:true}));
     api.openModal('nxGame');
   },findLobby:key=>{
     const g=api.getGame(key);

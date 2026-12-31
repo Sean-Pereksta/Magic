@@ -119,7 +119,7 @@ try{
     await hub.locator(`${nav} [data-view="singleplayer"]`).click();
     await hub.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
     await page.waitForTimeout(300);
-    check(`${width}px public library includes False Wake`,await hub.locator('#singleGameGrid .game-card').count()===expectedGameCount&&await hub.locator('#singleGameGrid [data-game-key="falsewake"] [data-game-action="single"]').isEnabled());
+    check(`${width}px public library includes False Wake`,await hub.locator('#singleGameGrid .game-card').count()===expectedGameCount&&await hub.locator('#singleGameGrid [data-game-key="falsewake"] [data-choose-mode]').isEnabled());
     const toolbar=await hub.locator('.library-toolbar').evaluate(node=>{const style=getComputedStyle(node);return{columns:style.gridTemplateColumns,rows:style.gridTemplateRows,children:[...node.children].map(child=>{const css=getComputedStyle(child),box=child.getBoundingClientRect();return{id:child.id,column:css.gridColumn,row:css.gridRow,width:box.width,left:box.left};})};});
     layouts.push({width,toolbar});
     if(width===360){

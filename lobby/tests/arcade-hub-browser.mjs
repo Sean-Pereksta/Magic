@@ -156,6 +156,11 @@ try{
   check('Next spotlight changes the visible game',await page.locator('.nx-hero[data-scene="theinstitute"]').isVisible());
   await page.locator('.nx-dots [aria-label^="Show Bannerlands"]').click();
   check('Carousel dots can select Bannerlands directly',await page.locator('.nx-hero[data-scene="bannerlands"]').isVisible());
+  const spotlight=page.locator('.nx-play [data-choose-mode]');
+  await spotlight.click();
+  check('Spotlight opens the available play modes',await page.locator('.nx-play dialog[open] [data-game-action="single"]').isVisible());
+  await page.keyboard.press('Escape');
+  check('Escape returns focus to Play',await spotlight.evaluate(node=>node===document.activeElement));
   await page.locator('.nx-tile[data-game-key="falsewake"] .nx-tile-action').click();
   const wake=page.locator('#nxGame [data-game-key="falsewake"]');
   check('False Wake offers solo, create and find',await wake.locator('[data-game-action="single"]').isVisible()&&await wake.locator('[data-game-action="lobby"]').isVisible()&&await wake.locator('[data-game-action="rooms"]').isVisible());
@@ -227,6 +232,10 @@ try{
   page=await open({saved:'singleplayer'});
   await page.locator('#singleGameGrid .game-card').nth(expectedGameCount-1).waitFor({state:'attached'});
   check('every listed game remains available',(await keys(page)).length===expectedGameCount);
+  check('Every library tile has one Play control',await page.locator('#singleGameGrid .game-card').evaluateAll(cards=>cards.every(card=>{
+    const controls=card.querySelectorAll('.game-actions > :is(button,a)');
+    return controls.length===1&&controls[0].textContent==='Play'&&!card.querySelector('dialog[open]');
+  })));
   const full=await keys(page);
   check('public catalog keys match artwork after exclusions',JSON.stringify([...full].sort())===JSON.stringify([...expectedGameKeys].sort()));
   const hostRoutes={
@@ -235,6 +244,7 @@ try{
     trashtactics:'/game/trash-tactics/?online=1&host=1'
   };
   for(const [game, destination] of Object.entries(hostRoutes)){
+    await page.locator(`#singleGameGrid [data-game-key="${game}"] [data-choose-mode]`).click();
     const host=page.locator(`#singleGameGrid [data-game-key="${game}"]`).getByRole('link', {name:/Host Lobby/});
     await checkHostRoute(page, host, destination);
     check(`${game}: Arcade Host Lobby opens the game's hosting screen`);
@@ -301,7 +311,14 @@ try{
     await image.evaluate(img=>img.decode());
     check(width+'px '+title+' tile has its own loaded artwork',await image.evaluate((img,file)=>img.naturalWidth>0&&img.currentSrc.includes(file),cover));
     check(width+'px '+title+' card keeps its accessible favorite button',await card.getByRole('button',{name:'Favorite '+title}).isVisible());
-    const action=card.getByRole('button',{name:button+': '+title,exact:true});
+    const play=card.getByRole('button',{name:'Play: '+title,exact:true});
+    const multiple=await play.getAttribute('aria-haspopup')==='dialog';
+    if(multiple){
+      await play.press('Enter');
+      const dialog=card.getByRole('dialog');
+      check(width+'px '+title+' mode picker fits',await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.getBoundingClientRect().right<=innerWidth));
+    }
+    const action=multiple?card.getByRole('button',{name:button+': '+title,exact:true}):play;
     await page.route(target,route=>route.fulfill({contentType:'text/html',body:'<title>Game launch target</title>'}));
     await action.focus();
     await page.keyboard.press('Enter');
@@ -364,6 +381,12 @@ try{
   await nav(page,'mygames');
   check('My games keeps legacy online and solo recents',await page.locator('#cnmMyRecentGrid [data-game-key]').count()===2);
   check('personal library explains per-game saves',/progress.*each game/i.test(await page.locator('#view-mygames').innerText()));
+  for(const grid of ['cnmMyFavoritesGrid','cnmMyRecentGrid']){
+    const card=page.locator('#'+grid+' [data-game-key="warrealms"]');
+    await card.locator('[data-choose-mode]').click();
+    check(grid+' offers solo and hosted play',await card.locator('dialog[open] [data-game-action]').count()===2);
+    await card.locator('[data-close-modes]').click();
+  }
   await page.locator('#cnmMyFavoritesGrid [data-game-key="warrealms"] .favorite-btn').click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('gh.favorites')).length===0);
   check('favorite removal persists and leaves an actionable empty state',await page.locator('#cnmMyFavoritesGrid [data-game-key]').count()===0&&await page.locator('#cnmMyFavoritesGrid button,#cnmMyFavoritesGrid a').count()>0);
@@ -393,18 +416,19 @@ try{
   const realm=new URL(page.url());check('online world action keeps the persistent realm identity',realm.searchParams.get('realm')==='public-gridbound-realm'&&realm.searchParams.get('username')==='Tester');await page.context().close();
 
   page=await open();
-  const guestAction=page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]');
+  const guestAction=page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]');
+  const chooseLobby=()=>page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]').click();
   const waitForGuestFocus=async()=>{
     // Closing visibility and restoring focus are separate MutationObserver work.
     // Wait for the user-visible focus state, retaining a strict opener assertion.
     try{
-      await page.waitForFunction(()=>document.activeElement===document.querySelector('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="lobby"]'),{},{timeout:3000});
+      await page.waitForFunction(()=>document.activeElement===document.querySelector('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-choose-mode]'),{},{timeout:3000});
     }catch(error){
       const focus=await guestAction.evaluate(node=>({opener:{connected:node.isConnected,disabled:node.disabled,visible:!!node.getClientRects().length},active:{tag:document.activeElement?.tagName,id:document.activeElement?.id,action:document.activeElement?.getAttribute('data-game-action'),game:document.activeElement?.closest('[data-game-key]')?.getAttribute('data-game-key')},modalHidden:document.getElementById('modalLayer').hidden}));
       throw new Error('Dialog closed without restoring its original action: '+JSON.stringify(focus),{cause:error});
     }
   };
-  await guestAction.focus();await page.keyboard.press('Enter');
+  await guestAction.focus();await page.keyboard.press('Enter');await chooseLobby();
   check('guest multiplayer retains the account gate',await page.locator('#accountGateModal').isVisible());
   const gate=page.locator('#accountGateModal'),gateControls=gate.locator('button:visible:not([disabled]),input:visible:not([disabled]),select:visible:not([disabled]),textarea:visible:not([disabled]),a[href]:visible,[tabindex="0"]:visible');
   assert.equal(await gate.getAttribute('role'),'dialog');assert.equal(await gate.getAttribute('aria-modal'),'true');
@@ -418,7 +442,7 @@ try{
   check('guest dialog traps keyboard focus and Escape restores its original action',await guestAction.evaluate(node=>node===document.activeElement));
   // Repeat with browsers' immediate blur-on-disable behavior made deterministic.
   await guestAction.evaluate(node=>{const native=Object.getOwnPropertyDescriptor(HTMLButtonElement.prototype,'disabled');Object.defineProperty(node,'disabled',{configurable:true,get(){return native.get.call(this);},set(value){const focused=document.activeElement===this;native.set.call(this,value);if(value&&focused){this.blur();this.dataset.blurredOnDisable='true';}}});});
-  await page.keyboard.press('Enter');await gate.waitFor({state:'visible'});
+  await page.keyboard.press('Enter');await chooseLobby();await gate.waitFor({state:'visible'});
   await page.waitForFunction(()=>document.getElementById('accountGateModal').contains(document.activeElement));
   assert.equal(await guestAction.getAttribute('data-blurred-on-disable'),'true');
   await page.keyboard.press('Escape');await gate.waitFor({state:'hidden'});await waitForGuestFocus();
@@ -433,7 +457,7 @@ try{
   await page.locator('[data-multi-target="onlineWorldSection"]').focus();await page.keyboard.press('Tab');
   check('lobby search remains reachable through normal keyboard navigation',await page.locator('#lobbySearch').evaluate(node=>node===document.activeElement));
   await nav(page,'mygames');check('first-visit personal empty states have next actions',await page.locator('#cnmMyRecentGrid button,#cnmMyRecentGrid a').count()>0&&await page.locator('#cnmMyFavoritesGrid button,#cnmMyFavoritesGrid a').count()>0);
-  await nav(page,'discover');await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="single"]').click();await page.waitForURL('**/game/iron-throne/index.html');
+  await nav(page,'discover');await guestAction.click();await page.locator('#cnmFlagshipGrid [data-game-key="ironthrone"] [data-game-action="single"]').click();await page.waitForURL('**/game/iron-throne/index.html');
   check('solo action retains exact Iron Thrones URL');await page.context().close();
 
   page=await open({user:'Tester',query:'?lobby=friend-room'});await page.locator('#linkLobbyModal:not([hidden])').waitFor();
