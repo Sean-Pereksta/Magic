@@ -1866,7 +1866,7 @@
       role.parentElement.hidden=!pursuit;
       role.disabled=!pursuit;
       $("falseWakeHelp").textContent=pursuit
-        ?"2 pilots · First to 3. The Hunter gets two search areas and a hidden home ship. The Destroyer sees both drops. Each pickup reveals the Hunter and adds 30 seconds."
+        ?"2 pilots · First to 3. The Hunter searches by sight and returns to a hidden home ship. Only the Destroyer sees both drop markers. Pickup reveals the Hunter and adds 30 seconds."
         :"2–4 pilots · Mouse and keyboard or gamepad. Keep the host tab active during flight.";
       $("falseWakeLimit").textContent=pursuit?"2 players":"4 players max";
       pick.closest(".flight-grid").classList.toggle("has-route",free||pursuit);
