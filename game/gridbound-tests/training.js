@@ -14,6 +14,8 @@ const runRtdbTransaction = async (ref, fn) => {
 };
 saveProfileNow = async () => {};
 queueSave = () => {};
+// The guest starts with a full wardrobe. Do not award discovery milestones for it.
+scanCodexDiscoveries = () => {};
 setPresence = async () => true;
 refreshControllerLease = async () => true;
 cleanupRoomTransient = async () => {};
@@ -68,7 +70,15 @@ for (const [i, b] of [...toolbar.querySelectorAll('button')].entries()) {
 document.body.append(toolbar);
 const narrow = matchMedia('(max-width:1020px)');
 function toolbarLayout() {
-  toolbar.style.top = narrow.matches ? '119px' : '8px';
+  if (narrow.matches) targetHud.before(toolbar);
+  else document.body.append(toolbar);
+  Object.assign(toolbar.style, {
+    pointerEvents: 'auto',
+    position: narrow.matches ? 'static' : 'fixed',
+    transform: narrow.matches ? 'none' : 'translateX(-50%)',
+    width: 'max-content',
+    marginTop: narrow.matches ? '6px' : '0',
+  });
 }
 toolbarLayout();
 narrow.onchange = toolbarLayout;

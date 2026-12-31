@@ -4,11 +4,15 @@ The game entry is `game/Gridbound_RPG_MMO.html`. Serve the updated loader, core,
 
 ## Playing
 
-In town, click to walk and open the map for fast navigation to services. In a dungeon or arena, select **Move** (V) to see reachable tiles. The movement budget starts at four before equipment. Orange tiles cost extra. Select a tile, inspect the route and press **Confirm** (Enter). A move spends one action. You can queue one action during recovery. Escape cancels an uncommitted plan.
+Tap the ground to walk in town. In a dungeon or arena, tap a reachable tile to move or an enemy in range to attack. Both take one action. Blue tiles show where you can move. Orange tiles cost extra. Your movement budget starts at four before equipment. Hover to preview a route or attack. **Move** (V) makes the grid brighter.
 
-Choose an attack, select a tile and inspect the pattern. Press R to rotate directional attacks. G selects Guard. Enemy warnings mark dangerous tiles. Watch the attack countdown while you plan. Elemental hits prime enemies for 14 seconds. Try Water followed by Lightning or Frost with a second player, or change your active element through Mastery. Changing equipment or switching elements in combat costs recovery time.
+Choose an ability and tap its target to use it. Guard (G), Swap and self-casts fire from the action bar. During recovery, your next valid tap queues one action. Tap another target to replace it or use × or Escape to cancel. Queued weapon strikes follow their original opponent while in range. Area spells stay on the chosen tile. For keyboard play, use the arrow keys or WASD to aim, R to rotate a directional attack and Enter to act.
 
-Wardrobe previews all sets. The live game only equips owned items. Inventory handles upgrades and selection among several copies. Mastery tracks the equipped weapon and chosen element. K opens the abilities menu. Saved builds use the existing inventory item IDs.
+Enemy warnings mark dangerous tiles. Watch the countdown while you plan. Elemental hits prime enemies for 14 seconds. Try Water followed by Lightning or Frost with a second player, or change your active element through Mastery. Changing equipment or switching elements in combat costs recovery time.
+
+Wardrobe previews all sets. The live game only equips owned items. Inventory handles upgrades and selection among several copies. Mastery tracks the equipped weapon and chosen element. K opens the abilities menu. Saved builds use the existing inventory item IDs. Use Undo after overwriting a build or refunding a tree. Reinvesting in that tree clears its refund backup.
+
+In Inventory, hold a bulk sale button for 1.2 seconds and release to sell eligible items. Release early or move off the button to cancel. Equipped, locked and favorite gear stays protected.
 
 ## Test setup
 
