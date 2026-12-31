@@ -13,8 +13,8 @@ test('Bounty opens the three-ship lineup unless a room owns the launch', () => {
   assert.deepEqual(launchOptions('?practice=bounty&gameId=room-37').scenario, []);
 });
 
-test('Hunt and Destroy launches either seat or split screen, never overrides a room', () => {
-  for(const practice of ['hunt','destroy','hunt-split']){
+test('Hunt and Destroy launches either seat or either local display layout, never overrides a room', () => {
+  for(const practice of ['hunt','destroy','hunt-split','hunt-windows','coop-windows']){
     assert.deepEqual(launchOptions('?practice='+practice).scenario,['--','--'+practice]);
     assert.deepEqual(launchOptions('?gameId=case&practice='+practice).scenario,[]);
   }

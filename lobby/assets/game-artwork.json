@@ -1409,7 +1409,7 @@
     "falsewake": {
       "key": "falsewake",
       "title": "False Wake",
-      "desc": "Hide in orbital traffic. Play solo, press F4 for a split-screen hunt or fly online with 2–4 pilots. Rewind sensors and aim your plasma.",
+      "desc": "Hide in orbital traffic. Fly solo, choose Two windows for separate monitors, press F4 for a split-screen hunt or go online with 2–4 pilots.",
       "route": "/game/false-wake/index.html",
       "category": "Action",
       "modes": [

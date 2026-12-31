@@ -14,6 +14,8 @@ test('False Wake has a solo launch and the hub’s hosted room actions',()=>{
   assert.equal(game.launchMode,'lobby');
   assert.equal(library.getActions(game)[0].label,'Play Solo / Local Co-op');
   assert.match(game.desc,/F4 for a split-screen hunt/);
+  assert.match(game.desc,/Two windows for separate monitors/);
+  assert.match(core,/3 minutes per round/);
   assert.deepEqual([game.minPlayers,game.maxPlayers],[2,4]);
   assert.deepEqual(library.getActions(game).map(a=>a.type),['single','lobby','rooms']);
   const calls=[];

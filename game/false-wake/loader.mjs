@@ -1,9 +1,11 @@
+import { localDisplays } from './displays.mjs?v=11';
+
 // A room link always takes precedence over local launch shortcuts.
 export function launchOptions(search) {
   const params = new URLSearchParams(search);
   const online = params.has('gameId');
   const requested = online ? '' : params.get('practice');
-  const practice = ['repairs','slingshot','asteroid','arcadia','plasma','signal','coop','bounty','hunt','destroy','hunt-split'].includes(requested) ? requested : '';
+  const practice = ['repairs','slingshot','asteroid','arcadia','plasma','signal','coop','coop-windows','bounty','hunt','destroy','hunt-split','hunt-windows'].includes(requested) ? requested : '';
   return { online, roomId: params.get('gameId'), practice, scenario: practice ? ['--', '--' + practice] : [] };
 }
 
@@ -53,12 +55,13 @@ export async function boot(connect) {
   const $=id=>document.getElementById(id);
   const canvas=$('canvas'), gate=$('gate'), bar=$('bar'), status=$('progressText');
   const {online,roomId,practice,scenario}=launchOptions(location.search);
-  const coop=practice==='coop', bounty=practice==='bounty';
-  const pursuit=['hunt','destroy','hunt-split'].includes(practice);
+  const coop=practice==='coop' || practice==='coop-windows', bounty=practice==='bounty';
+  const pursuit=['hunt','destroy','hunt-split','hunt-windows'].includes(practice);
+  const windows=practice.endsWith('-windows');
   if(pursuit){
     $('sectorName').textContent='FIRST TO THREE';
-    $('flight').textContent=(practice==='hunt-split'?'SPLIT SCREEN':'SOLO')+'  /  HUNT AND DESTROY';
-    $('description').textContent='Two drops. One hidden home ship. Pick up a pack and the Destroyer can track you.';
+    $('flight').textContent=(windows?'TWO WINDOWS':practice==='hunt-split'?'SPLIT SCREEN':'SOLO')+'  /  HUNT AND DESTROY';
+    $('description').textContent='Three minutes. Find a gold pack by sight. Pickup adds 30 seconds and reveals the Hunter.';
     canvas.setAttribute('aria-label','False Wake. Hunt and Destroy. Use Left or Right to swap roles, Enter to launch or Escape for setup.');
   }
   if(bounty){
@@ -69,9 +72,13 @@ export async function boot(connect) {
   }
   if(coop){
     $('sectorName').textContent='TWO PILOTS';
-    $('flight').textContent='LOCAL CO-OP  /  SPLIT SCREEN';
+    $('flight').textContent='LOCAL CO-OP  /  '+(windows?'TWO WINDOWS':'SPLIT SCREEN');
     $('description').textContent='Inspect the ship together. Find it in traffic before it notices the tail.';
     canvas.setAttribute('aria-label','False Wake local co-op. Use Left and Right to choose a target, Enter to start the hunt or Escape for setup.');
+  }
+  if (windows) {
+    $('description').textContent='Keep Pilot 1 here. Move Pilot 2 to the second monitor before starting the clock.';
+    canvas.setAttribute('aria-label','False Wake. Two windows. Enter opens Pilot 2. Move it to another display, then confirm here.');
   }
   const hints=$('controls'), keyboard=hints.cloneNode(true), keyboardLabel=canvas.getAttribute('aria-label');
   function devices() {
@@ -90,7 +97,7 @@ export async function boot(connect) {
       const b=document.createElement('b'); b.textContent=key;
       hints.append(b,' '+action+'   ');
     }
-    canvas.setAttribute('aria-label',pursuit ? `Hunt and Destroy. Use ${lb} or ${rb} to swap roles. Press ${a} to launch.` : bounty ? `False Wake bounty. Use ${lb} and ${rb} to inspect the ships and press ${a} to start the hunt.` : coop ? `False Wake local co-op. Use ${lb} and ${rb} to choose a target and press ${a} to start the hunt.` : `False Wake. Press ${a} to launch. Use the left stick to move and set speed, the right stick to turn and ${menu} for the flight menu.`);
+    canvas.setAttribute('aria-label',windows ? 'Two windows. Select the launch button in Pilot 1 to open the second window.' : pursuit ? `Hunt and Destroy. Use ${lb} or ${rb} to swap roles. Press ${a} to launch.` : bounty ? `False Wake bounty. Use ${lb} and ${rb} to inspect the ships and press ${a} to start the hunt.` : coop ? `False Wake local co-op. Use ${lb} and ${rb} to choose a target and press ${a} to start the hunt.` : `False Wake. Press ${a} to launch. Use the left stick to move and set speed, the right stick to turn and ${menu} for the flight menu.`);
   }
   devices();
   window.addEventListener('gamepadconnected',devices);
@@ -150,7 +157,7 @@ export async function boot(connect) {
     $('description').textContent=crew.id===1?'You are hosting. Keep this tab in front during the flight.':'All pilots launch together when the sector is ready.';
     if(crew.mode===5){
       const role=crew.id===crew.hunter+1?'Hunter':'Destroyer';
-      $('description').textContent='You are the '+role+'. First to three wins.'+(crew.id===1?' Keep the host tab active.':'');
+      $('description').textContent='You are the '+role+'. Three minutes per round. First to three wins.'+(crew.id===1?' Keep the host tab active.':'');
       canvas.setAttribute('aria-label','Hunt and Destroy. You are the '+role+'.');
     }
     for(const [i,name] of crew.pilots.entries()){
@@ -163,6 +170,7 @@ export async function boot(connect) {
   }
   let info=JSON.stringify(room?.crew||{});
   window.FalseWakeMouse=flightMouse(canvas);
+  if (!online) window.FalseWakeDisplays=localDisplays(canvas);
   window.FalseWakeBridge=Object.freeze({
     info:()=>info,
     ready:()=>{if(!online)arrive()},
@@ -188,10 +196,10 @@ export async function boot(connect) {
     const response=await fetch(new URL('./build.json',import.meta.url),{cache:'no-cache'});
     if(!response.ok)throw Error('Missing game package');
     const sizes=await response.json();
-    const pack='flight.pck?v=10-'+sizes['flight.pck'];
+    const pack='flight.pck?v=11-'+sizes['flight.pck'];
     const engine=new Engine({
       executable:'flight',
-      canvas,canvasResizePolicy:2,focusCanvas:true,ensureCrossOriginIsolationHeaders:false,
+      canvas,canvasResizePolicy:online?2:0,focusCanvas:true,ensureCrossOriginIsolationHeaders:false,
       fileSizes:{...sizes,[pack]:sizes['flight.pck']},args:['--main-pack','flight.pck',...scenario],gdextensionLibs:[],
       onExit:()=>{if(!leaving)fail('The flight engine closed. Return to the hub to play again.')},
       onProgress:(loaded,total)=>{
