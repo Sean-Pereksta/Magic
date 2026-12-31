@@ -1,0 +1,7 @@
+{
+  "database": { "rules": "demo-only.rules.json" },
+  "emulators": {
+    "database": { "host": "127.0.0.1", "port": 19097 },
+    "ui": { "enabled": false }
+  }
+}
