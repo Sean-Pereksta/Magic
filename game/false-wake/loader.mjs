@@ -1,4 +1,4 @@
-import { localDisplays } from './displays.mjs?v=11';
+import { localDisplays } from './displays.mjs?v=12';
 
 // A room link always takes precedence over local launch shortcuts.
 export function launchOptions(search) {
@@ -196,7 +196,7 @@ export async function boot(connect) {
     const response=await fetch(new URL('./build.json',import.meta.url),{cache:'no-cache'});
     if(!response.ok)throw Error('Missing game package');
     const sizes=await response.json();
-    const pack='flight.pck?v=11-'+sizes['flight.pck'];
+    const pack='flight.pck?v=12-'+sizes['flight.pck'];
     const engine=new Engine({
       executable:'flight',
       canvas,canvasResizePolicy:online?2:0,focusCanvas:true,ensureCrossOriginIsolationHeaders:false,
