@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "activeRooms": {
+      "$room": {
+        ".read": "auth != null && auth.token.aud === 'demo-gridbound' && auth.token.gridboundTest === true",
+        ".write": "auth != null && auth.token.aud === 'demo-gridbound' && auth.token.gridboundTest === true"
+      }
+    }
+  }
+}

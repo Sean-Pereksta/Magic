@@ -19,32 +19,24 @@ html,body{margin:0;width:100%;height:100%;background:#07100d;color:#f3fff6;font-
 (async()=>{
   const status=document.getElementById('patchStatus');
   try{
-    const [coreResponse,patchResponse]=await Promise.all([
-      fetch('./Gridbound_RPG_MMO_core.html',{cache:'no-cache'}),
-      fetch('./gridbound-alive-world-patch.js',{cache:'no-cache'})
-    ]);
-    if(!coreResponse.ok)throw new Error(`Core realm ${coreResponse.status}`);
-    if(!patchResponse.ok)throw new Error(`Alive World patch ${patchResponse.status}`);
-    let html=await coreResponse.text();
-    const patch=await patchResponse.text();
-    const replacements=[
-      ['const BASIC_MOVE_COOLDOWN = 360;','const BASIC_MOVE_COOLDOWN = 460;'],
-      ['const HEARTBEAT_MS = 3500;','const HEARTBEAT_MS = 5000;'],
-      ['const CONTROLLER_TICK_MS = 220;','const CONTROLLER_TICK_MS = 280;'],
-      ['const ARENA_CONTROLLER_TICK_MS = 120;','const ARENA_CONTROLLER_TICK_MS = 150;'],
-      ['const ROOM_STATE_WRITE_MS = 650;','const ROOM_STATE_WRITE_MS = 850;'],
-      ['const ARENA_ROOM_STATE_WRITE_MS = 160;','const ARENA_ROOM_STATE_WRITE_MS = 220;'],
-      ['const ATTACK_DELAY_NOTICE_MS = 700;','const ATTACK_DELAY_NOTICE_MS = 1050;'],
-      ['const ATTACK_DESYNC_NOTICE_MS = 1500;','const ATTACK_DESYNC_NOTICE_MS = 2400;'],
-      ['const INTERPOLATION_MS = 140;','const INTERPOLATION_MS = 420;']
+    const files = [
+      'Gridbound_RPG_MMO_core.html',
+      'gridbound-alive-world-patch.js',
+      'gridbound-world.js',
+      'gridbound-network.js',
+      'gridbound-mastery.js',
+      'gridbound-tactics.js',
+      'gridbound-wardrobe.js'
     ];
-    for(const [before,after] of replacements){
-      if(!html.includes(before))throw new Error(`Gridbound core changed: missing ${before}`);
-      html=html.replace(before,after);
-    }
-    const bootAnchor='\nboot();\n})();';
-    if(!html.includes(bootAnchor))throw new Error('Gridbound core changed: boot injection point not found');
-    html=html.replace(bootAnchor,`\n${patch}\nboot();\n})();`);
+    const [core, ...extensions] = await Promise.all(files.map(async file => {
+      const response = await fetch('./' + file, { cache: 'no-cache' });
+      if (!response.ok) throw new Error(file + ' returned ' + response.status);
+      return response.text();
+    }));
+    const anchor = '/* GRIDBOUND_EXTENSIONS */';
+    if (!core.includes(anchor)) throw new Error('Incomplete game update. Please refresh.');
+    const html = core.replace(anchor, () => extensions.join('\n;\n'));
+    window.gridboundLoaded = true;
     status.textContent='Opening the living realm…';
     document.open();document.write(html);document.close();
   }catch(error){
