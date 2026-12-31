@@ -103,7 +103,7 @@ function fixture(html) {
     console.log('Remote Windwalker appearance and six-tile movement synced.');
     await waitFor(() => b('return tacticalReady()'));
     const target = await b(
-      `const [p]=tacticalMoves(true).values();await gridCommit('move',p);return {x:p.x,y:p.y,ok:distance(localPlayer,p)===0}`,
+      `const [p]=tacticalMoves(true).values();await tacticalPick(p.x,p.y);return {x:p.x,y:p.y,ok:distance(localPlayer,p)===0}`,
     );
     console.log('Move', target);
     assert.ok(target.ok);
@@ -118,7 +118,7 @@ function fixture(html) {
     console.log(
       'Attack',
       await a(
-        `const e=roomState.enemies.find(e=>e.id==='training');await gridCommit('grid_line_fire',{x:e.x,y:e.y});return lastAttackResult`,
+        `const e=roomState.enemies.find(e=>e.id==='training');gridSelect('grid_line_fire');await tacticalPick(e.x,e.y);return lastAttackResult`,
       ),
     );
     await waitFor(() => b('return roomState.enemies.some(e=>e.id==="training"&&e.hp<90&&e.primer==="fire")'));

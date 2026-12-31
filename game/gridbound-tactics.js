@@ -461,7 +461,7 @@ function gridFlood(start, budget, pass, cost, occupied) {
         if (!pass(x, y) || (dx && dy && (!pass(at.x, y) || !pass(x, at.y)))) continue;
         const value = at.cost + cost(x, y);
         if (value > budget || value >= (seen.get(key) ?? Infinity)) continue;
-        const next = { x, y, cost: value, path: [...at.path, { x, y }] };
+        const next = { x, y, cost: value, stepCost: value - at.cost, path: [...at.path, { x, y }] };
         seen.set(key, value);
         buckets[value].push(next);
         if (!occupied(x, y)) out.set(key, next);
@@ -568,8 +568,9 @@ async function gridMove(point) {
   updateDoorOpenButton(true);
 }
 
-function tacticalSelecting() {
-  return !!gridState.mode && !map?.isTown;
+function gridAiming() {
+  const { mode, queued } = gridState;
+  return !queued && mode && mode !== 'attack' && mode !== 'move' ? mode : '';
 }
 function gridClear() {
   gridState.mode = '';
@@ -577,7 +578,6 @@ function gridClear() {
   gridState.queued = null;
   gridState.preview = null;
   targetingSkillId = '';
-  pendingDangerousCast = null;
   targetControls.classList.remove('show');
 }
 const gridCancel = cancelTargeting;
@@ -602,7 +602,17 @@ updateMovement = function (t) {
     const next = gridState.queued;
     gridState.queued = null;
     if (next.signature !== gridSignature()) return gridClear();
-    gridCommit(next.id, next.point);
+    // A weapon follows the selected opponent. Ground patterns stay on their tile.
+    const target = next.enemyId && gridEnemies().find((e) => e.id === next.enemyId);
+    const point = target ? { x: target.x, y: target.y } : next.point;
+    if (
+      (next.enemyId && (!target || enemyAt(point.x, point.y)?.id !== next.enemyId)) ||
+      !gridInspect(next.id, point, t).valid
+    ) {
+      gridClear();
+      return targetFailure('Queued action lost its target');
+    }
+    return gridCommit(next.id, point);
   }
 };
 updateAutoAttack = () => {};
@@ -626,18 +636,14 @@ function gridSelect(id) {
   }
   cancelAutoApproach(true);
   gridClear();
-  gridState.mode = id;
   const skill = SKILLS[id];
   if (
     skill?.targetMode === 'self' ||
     ['guard', 'swap'].includes(id) ||
     (skill && gridShape(skill, publicCombatData()) === 'ring')
   )
-    gridState.point = { x: localPlayer.x, y: localPlayer.y };
-  if (skill?.targetMode === 'enemy') {
-    const e = roomState.enemies.find((e) => e.id === selectedEnemyId && validEnemyForSkill(e, skill));
-    if (e) gridState.point = { x: e.x, y: e.y };
-  }
+    return gridAct(id, { x: localPlayer.x, y: localPlayer.y });
+  gridState.mode = id;
 }
 activateSkillInput = async function (id) {
   if (!map?.isTown) return gridSelect(id);
@@ -650,20 +656,51 @@ function tacticalCursor(dx, dy) {
   const p = gridState.point || localPlayer;
   if (inBounds(p.x + dx, p.y + dy)) {
     gridState.point = { x: p.x + dx, y: p.y + dy };
-    gridState.paintAt = 0;
   }
 }
-function tacticalPick(x, y) {
-  if (!inBounds(x, y) || gridState.busy || map.isTown) return;
+function gridHostileAt({ x, y }) {
   const e = enemyAt(x, y);
-  if (e && (!map.isArena || arenaEnemyTargetAllowed(e))) selectedEnemyId = e.id;
-  if (!gridState.mode) gridSelect(e ? 'attack' : 'move');
-  const skill = SKILLS[gridState.mode];
-  if (skill?.targetMode === 'self' || ['guard', 'swap'].includes(gridState.mode)) return;
-  gridState.queued = null;
-  gridState.point = { x, y };
+  return e?.hp > 0 &&
+    isVisibleTile(x, y) &&
+    (!map.isArena || arenaEnemyTargetAllowed(e)) &&
+    (!e.camouflaged || distance(e, localPlayer) <= 2)
+    ? e
+    : null;
+}
+function tacticalPointerPoint(sx, sy) {
+  const tile = screenToGrid(sx, sy);
+  if (!map || map.isTown || !localPlayer) return tile;
+  const skill = SKILLS[gridAiming()];
+  // Terrain and area spells must be placeable right behind a creature.
+  if (
+    skill &&
+    skill.targetMode !== 'enemy' &&
+    !['point', 'line', 'sweep'].includes(gridShape(skill, weaponStats()))
+  )
+    return tile;
+  if (gridHostileAt(tile)) return tile;
+  // A painted torso extends into the diamond behind the occupied tile.
+  // Limit the hit box to the sprite so adjacent ground remains tappable.
+  const body = { x: tile.x + 1, y: tile.y + 1 };
+  if (gridHostileAt(body)) {
+    const center = worldToScreen(body.x, body.y, 24);
+    if (Math.hypot((sx - center.x) / 16, (sy - center.y) / 20) <= cam.zoom) return body;
+  }
+  return tile;
+}
+function tacticalHover(x, y) {
+  if (!map || map.isTown || gridState.busy || gridState.queued) return;
+  gridState.point = inBounds(x, y) ? { x, y } : null;
+}
+function tacticalPick(x, y) {
+  if (!inBounds(x, y) || gridState.busy || map.isTown || localPlayer.hp <= 0) return;
+  const point = { x, y },
+    enemy = gridHostileAt(point);
+  if (enemy) selectedEnemyId = enemy.id;
+  return gridAct(gridAiming() || (enemy ? 'attack' : 'move'), point);
 }
 function gridRotate() {
+  if (!gridAiming() || gridState.busy || !gridState.preview?.rotate) return;
   const p = gridState.point || { x: localPlayer.x, y: localPlayer.y - 1 };
   const i = gridDirections.findIndex(
     ([x, y]) => x === Math.sign(p.x - localPlayer.x) && y === Math.sign(p.y - localPlayer.y),
@@ -703,17 +740,25 @@ function gridTargets(skill, point, c) {
       .slice(0, 12);
   return [];
 }
-function gridConfirm() {
-  const { mode: id, point } = gridState;
-  if (!id || gridState.busy) return;
-  if (!point) return targetFailure('Select a tile first');
-  if (!gridInspect(id, point, now()).valid) return targetFailure('Check the selected tile and action');
+function gridAct(id, point) {
+  if (gridState.busy || localPlayer.hp <= 0) return;
   if (map?.isArena && !arenaCanAct()) return targetFailure('Wait for the active round');
+  const check = gridInspect(id, point, now());
+  if (!check.valid) {
+    if (!gridState.queued && gridAiming()) gridState.point = point;
+    return targetFailure(id === 'move' ? 'Choose a reachable tile' : check.hint);
+  }
+  cancelAutoApproach(true);
+  gridState.mode = id;
+  gridState.point = point;
+  gridState.queued = null;
   if (!tacticalReady()) {
-    gridState.queued = { id, point, signature: gridSignature() };
+    const enemyId =
+      SKILLS[id]?.targetMode === 'enemy' || id === 'grid_quick' ? gridHostileAt(point)?.id : null;
+    gridState.queued = { id, point, enemyId, signature: gridSignature() };
     return;
   }
-  gridCommit(id, point);
+  return gridCommit(id, point);
 }
 async function gridCommit(id, point) {
   if (!tacticalReady() || map.isTown) return;
@@ -779,7 +824,7 @@ async function gridCommit(id, point) {
         );
         if (!summon) return targetFailure('Select one of your summons');
         request = castControlSkill(skill, { summonId: summon.id });
-      } else if (skill.targetMode === 'spot') request = castSpotSkill(id, point.x, point.y, true);
+      } else if (skill.targetMode === 'spot') request = castSpotSkill(id, point.x, point.y);
       else request = useSkill(id, true);
       if (before !== localPlayer.skillCooldowns[id]) tacticalLock(duration);
       await request;
@@ -825,7 +870,10 @@ window.addEventListener(
       v: () => gridSelect('move'),
       g: () => gridSelect('guard'),
       r: gridRotate,
-      Enter: gridConfirm,
+      Enter: () => {
+        const p = gridState.point;
+        if (p && !gridState.queued) tacticalPick(p.x, p.y);
+      },
     }[event.key];
     if (fn && !event.repeat) {
       event.stopImmediatePropagation();
@@ -835,10 +883,17 @@ window.addEventListener(
   },
   true,
 );
-function gridThreat(point) {
-  return (roomState.telegraphs || [])
-    .filter((q) => q.damage > 0 && q.resolveAtMs > now() && q.tiles?.some((p) => distance(p, point) === 0))
-    .sort((a, b) => a.resolveAtMs - b.resolveAtMs)[0];
+// Index the next impact once per preview, even with many simultaneous warnings.
+function gridThreats(t) {
+  const threats = new Map();
+  for (const q of roomState.telegraphs || []) {
+    if (!(q.damage > 0 && q.resolveAtMs > t)) continue;
+    for (const p of q.tiles || []) {
+      const key = keyXY(p.x, p.y);
+      if (q.resolveAtMs < (threats.get(key)?.resolveAtMs ?? Infinity)) threats.set(key, q);
+    }
+  }
+  return threats;
 }
 function gridName(element) {
   return gridSchools[element]?.[0] || element;
@@ -864,10 +919,9 @@ function gridEstimate(e, skill, c, match) {
 }
 const gridHud = document.createElement('section');
 gridHud.id = 'gridPlan';
-gridHud.innerHTML = `<div class="gridInfo"><b></b><span></span><i></i></div><button data-rotate title="Rotate (R)">↻</button><button data-commit>Confirm</button><button data-clear aria-label="Cancel action">×</button>`;
+gridHud.innerHTML = `<div class="gridInfo"><b></b><span></span><i></i></div><button data-rotate title="Rotate (R)">↻</button><button data-clear aria-label="Cancel action">×</button>`;
 document.body.append(gridHud);
 gridHud.querySelector('[data-rotate]').onclick = gridRotate;
-gridHud.querySelector('[data-commit]').onclick = gridConfirm;
 gridHud.querySelector('[data-clear]').onclick = gridClear;
 const gridStyle = document.createElement('style');
 gridStyle.textContent = `
@@ -892,17 +946,15 @@ body:has(#gridPlan.selecting) #doorOpenBtn,body:has(#doorOpenBtn.show) #gridPlan
 #gridPlan span{font:12px system-ui;color:#c8dee8}
 #gridPlan i{position:absolute;left:5px;bottom:0;width:calc(100% - 10px);height:2px;transform-origin:left;background:#75decb}
 #gridPlan button{min-width:34px;min-height:38px;padding:6px;font-size:15px}
-#gridPlan [data-commit]{background:#216b63;color:#edffef;border-color:#6ec5ab;font-size:13px;min-width:68px}
-#gridPlan [data-commit]:disabled{opacity:.45;cursor:default}
 #targetHud{background:#101d2af5;border-color:#4f6173;color:#ffdfaa;white-space:pre-line;font:600 12px/1.5 system-ui}
 #identity,.modalCard,#interactionModal .modalCard{background-color:#0e1b28f7;border-color:#4c6070}
 @media(max-width:720px),(max-height:520px){
+ #toast{width:max-content;box-sizing:border-box;top:auto;bottom:calc(157px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:8px 12px;font-weight:600}
  #actionDock .gridKey{height:54px;flex-basis:56px;font-size:10px}
  #actionDock .gridKey svg{width:19px;height:19px}
  #gridPlan{bottom:calc(79px + env(safe-area-inset-bottom));padding:5px;gap:3px}
  #gridPlan span,#gridPlan b{font-size:10px}
  #gridPlan button{min-width:30px;padding:4px}
- #gridPlan [data-commit]{min-width:55px;font-size:11px}
 }
 `;
 document.head.append(gridStyle);
@@ -995,9 +1047,8 @@ renderActionDock = function () {
   actionDock.scrollLeft = scroll;
 };
 
-function gridInspect(id, point, t) {
+function gridInspect(id, point, t, threats) {
   const skill = SKILLS[id],
-    c = publicCombatData(),
     tiles = [],
     origin = localPlayer;
   let title = '',
@@ -1005,20 +1056,22 @@ function gridInspect(id, point, t) {
     valid = false,
     rotate = false;
   if (id === 'move') {
-    const moves = tacticalMoves(),
+    threats ??= gridThreats(t);
+    const stride = tacticalStride(),
+      moves = tacticalMoves(),
       at = point && moves.get(keyXY(point.x, point.y));
-    title = 'Move  ·  ' + c.stride + ' spaces';
-    hint = c.stride ? 'Choose a blue tile  ·  Orange costs extra  ·  ! Danger' : 'Immobilized';
-    for (const tile of moves.values())
-      tiles.push({ ...tile, warning: !!gridThreat(tile), heavy: tacticalCost(tile.x, tile.y) > 1 });
+    title = 'Move  ·  ' + stride + ' spaces';
+    hint = stride ? 'Tap a blue tile  ·  Orange costs extra  ·  ! Danger' : 'Immobilized';
+    for (const [key, tile] of moves)
+      tiles.push({ ...tile, warning: threats.has(key), heavy: tile.stepCost > 1 });
     if (at) {
       const eta = gridTravelTime(at.path.length),
-        danger = gridThreat(point);
+        danger = threats.get(keyXY(point.x, point.y));
       const crossed = at.path.some((p, i) => {
-        const q = gridThreat(p);
+        const q = threats.get(keyXY(p.x, p.y));
         return q && Math.abs(q.resolveAtMs - t - (eta * (i + 1)) / at.path.length) < 500;
       });
-      hint = `${at.cost} / ${c.stride} movement  ·  ${(eta / 1000).toFixed(1)}s travel`;
+      hint = `${at.cost} / ${stride} movement  ·  ${(eta / 1000).toFixed(1)}s travel`;
       if (danger) hint += '  ·  Impact in ' + ((danger.resolveAtMs - t) / 1000).toFixed(1) + 's';
       else if (crossed) hint += '  ·  Path crosses an impact';
       valid = true;
@@ -1040,7 +1093,8 @@ function gridInspect(id, point, t) {
       valid: !!masterySwapName(),
     };
   if (!skill) return { tiles, title, hint, valid };
-  const self = skill.targetMode === 'self',
+  const c = publicCombatData(),
+    self = skill.targetMode === 'self',
     shape = gridShape(skill, c),
     range = self ? 0 : effectiveSkillRange(skill),
     radius = skill.radius ? tacticalRadius(skill, c) : 0;
@@ -1103,7 +1157,13 @@ function gridInspect(id, point, t) {
       hint = `${foes.length} target${foes.length === 1 ? '' : 's'}  ·  ${m.factor > 1 ? 'Weak' : m.factor < 1 ? 'Resistant' : 'Neutral'} ×${m.factor}`;
       if (!skill.controlAction) hint += '  ·  ~' + gridEstimate(foes[0], skill, c, m) + ' first hit';
       if (m.reaction) hint += '  ·  ' + m.reaction + ' ×' + m.bonus;
-    } else hint = 'No target in this pattern';
+    } else
+      hint =
+        skill.targetMode === 'enemy'
+          ? gridHostileAt(choice)
+            ? 'Out of range or blocked'
+            : 'Tap an enemy'
+          : 'No target in this pattern';
   }
   if (!skillReady(id, t) && localPlayer.skillCooldowns[id] > gridState.until) {
     valid = false;
@@ -1119,7 +1179,13 @@ updateActionDock = function (t) {
   gridHud.hidden = !map || map.isTown || localPlayer.hp <= 0;
   if (gridHud.hidden) return;
   const { mode, point, queued, busy, until } = gridState;
-  const preview = mode ? gridInspect(mode, point, t) : null;
+  const action =
+    queued || busy
+      ? mode
+      : gridAiming() ||
+        (point && gridHostileAt(point) ? 'attack' : mode === 'attack' && !point ? 'attack' : 'move');
+  const threats = gridThreats(t);
+  const preview = action ? gridInspect(action, point, t, threats) : null;
   gridState.preview = preview;
   const remaining = Math.max(0, until - t);
   const status = busy
@@ -1127,25 +1193,27 @@ updateActionDock = function (t) {
     : remaining
       ? 'Recovering ' + (remaining / 1000).toFixed(1) + 's'
       : 'Ready';
-  const danger = gridThreat(localPlayer);
-  gridHud.classList.toggle('selecting', !!mode);
-  gridHud.querySelector('b').textContent = preview
-    ? (queued ? 'Queued  ·  ' : '') + preview.title
-    : status + '  ·  ' + tacticalStride() + ' movement' + (gridState.guard > t ? '  ·  Guarded' : '');
+  const danger = threats.get(keyXY(localPlayer.x, localPlayer.y));
+  const inspecting = !!mode || action === 'attack' || preview?.valid;
+  gridHud.classList.toggle('selecting', !!mode && !busy);
+  gridHud.querySelector('b').textContent =
+    inspecting && preview
+      ? (queued ? 'Queued  ·  ' : remaining ? status + '  ·  ' : '') + preview.title
+      : status + '  ·  ' + tacticalStride() + ' movement' + (gridState.guard > t ? '  ·  Guarded' : '');
   gridHud.querySelector('span').textContent = busy
     ? 'Resolving action…'
     : queued
-      ? 'Will recheck the grid when ready'
-      : preview?.hint ||
-        (danger
-          ? danger.source + ' in ' + ((danger.resolveAtMs - t) / 1000).toFixed(1) + 's'
-          : 'Pick a tile or attack  ·  Confirm to commit');
+      ? (remaining / 1000).toFixed(1) + 's  ·  Tap to replace or × to cancel'
+      : !mode && danger
+        ? danger.source + ' in ' + ((danger.resolveAtMs - t) / 1000).toFixed(1) + 's'
+        : inspecting
+          ? preview?.hint
+          : remaining
+            ? 'Tap to queue a move or attack'
+            : 'Tap ground to move  ·  Tap an enemy to attack';
   gridHud.querySelector('i').style.transform =
     'scaleX(' + (1 - remaining / Math.max(1, gridState.duration)) + ')';
-  gridHud.querySelector('[data-rotate]').hidden = !preview?.rotate;
-  const confirm = gridHud.querySelector('[data-commit]');
-  confirm.textContent = remaining ? 'Queue' : 'Confirm';
-  confirm.disabled = !!(busy || queued || !preview?.valid);
+  gridHud.querySelector('[data-rotate]').hidden = !!queued || !preview?.rotate;
   for (const btn of actionDock.querySelectorAll('[data-mode]')) {
     const id = btn.dataset.mode;
     btn.classList.toggle('selected', id === mode);
@@ -1186,7 +1254,7 @@ updateTargetHUD = function (t = now()) {
 };
 drawTargetingPreview = function () {
   const data = gridState.preview;
-  if (!tacticalSelecting() || !data) return;
+  if (map?.isTown || !data || gridState.busy || localPlayer.hp <= 0) return;
   const { tiles, path, color = '#81ddff' } = data;
   ctx.save();
   ctx.textAlign = 'center';
@@ -1195,11 +1263,17 @@ drawTargetingPreview = function () {
   for (const tile of tiles) {
     const { x, y, hit, warning, heavy } = tile;
     const ink = warning ? '#ff777a' : heavy ? '#ffbc68' : hit ? color : '#79cffa';
-    drawDiamond(x, y, ink + (hit ? '83' : warning ? '5a' : '2c'), ink + (hit ? 'fa' : '90'));
+    const subtle = !gridState.mode && !hit && !warning && !heavy;
+    drawDiamond(
+      x,
+      y,
+      ink + (hit ? '83' : warning ? '5a' : subtle ? '14' : '2c'),
+      ink + (hit ? 'fa' : subtle ? '57' : '90'),
+    );
     if (warning || heavy || hit) {
       const p = worldToScreen(x, y);
       ctx.fillStyle = '#fff';
-      ctx.fillText(warning ? '!' : heavy ? String(tacticalCost(x, y)) : '◆', p.x, p.y);
+      ctx.fillText(warning ? '!' : heavy ? String(tile.stepCost) : '◆', p.x, p.y);
     }
   }
   if (path) {
@@ -1214,7 +1288,7 @@ drawTargetingPreview = function () {
     });
     ctx.stroke();
   }
-  if (gridState.point) {
+  if (gridState.point && (gridState.mode || data.valid)) {
     const { x, y } = gridState.point;
     drawDiamond(x, y, '#ffffff28', data.valid ? '#fff' : '#ed9b82');
     ctx.lineWidth = 2.5;

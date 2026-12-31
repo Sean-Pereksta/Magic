@@ -302,6 +302,13 @@ normalizeProfile = function (raw) {
     spare: typeof saved.spare === 'string' ? saved.spare : '',
     granted: !!saved.granted,
     builds: Array.isArray(saved.builds) ? saved.builds.slice(0, 3) : [],
+    // Store one undo per slot/tree in the packed profile. Never send these with combat presence.
+    previousBuilds: Array.isArray(saved.previousBuilds) ? saved.previousBuilds.slice(0, 3) : [],
+    refunded: Object.fromEntries(
+      Object.keys(masteryTrees)
+        .filter((key) => saved.refunded?.[key])
+        .map((key) => [key, masteryDepths(saved.refunded[key])]),
+    ),
   });
   if (!state.granted) {
     const starter = {
@@ -514,13 +521,23 @@ function masteryRefresh(message) {
 function masteryPreset(index, apply) {
   const state = localPlayer.tacticalMastery;
   if (!apply) {
-    state.builds[index] = deepClone({
+    const next = deepClone({
       element: masteryElement(),
       spare: masteryReserve()?.id || '',
       equipment: localPlayer.equipment,
       ranks: state.ranks,
       skills: ensureEquippedSkills(),
     });
+    const previous = state.builds[index];
+    if (previous) {
+      // Repeated taps must not erase the recovery copy.
+      if (JSON.stringify(previous) === JSON.stringify(next)) {
+        toast('This build is already saved.', 1200);
+        return;
+      }
+      state.previousBuilds[index] = previous;
+    }
+    state.builds[index] = next;
     queueSave();
     renderSkills('mastery');
     return;
@@ -680,7 +697,7 @@ document.head.append(masteryStyle);
 
 // The original acquisition and six-slot editor remain available as adjacent
 // tabs. Reusing the modal preserves its touch, focus and Escape behaviour.
-const masteryView = { tree: null, group: 'elements', column: 0, tier: 1, search: '', zoom: 1, confirm: null };
+const masteryView = { tree: null, group: 'elements', column: 0, tier: 1, search: '', zoom: 1 };
 const masteryGlyphs = {
   damage: 'M4 16L15 5H19V9L8 20M4 13L11 20M6 18L3 21',
   recovery: 'M13 2L4 14H11L10 22L20 9H13Z',
@@ -720,7 +737,6 @@ function masterySelectTree(key) {
   masteryView.tree = key;
   masteryView.column = 0;
   masteryView.tier = Math.min(row[0] + 1, 7);
-  masteryView.confirm = null;
 }
 function openMastery() {
   if (!localPlayer) return;
@@ -747,17 +763,18 @@ function masteryRenderPresets(container) {
     .filter(Boolean);
   let cards = '';
   for (let i = 0; i < 3; i++) {
-    const preset = state.builds[i],
-      saving = masteryView.confirm === i;
+    const preset = state.builds[i];
     const primary = getItem(preset?.equipment?.weapon);
     const summary = primary ? itemName(primary) : 'Weapon unavailable';
     cards += `<section class="mt-card"><small>Build 0${i + 1}</small>
       <h4>${preset ? escapeHtml(summary) : 'Empty slot'}</h4>
       <p>${preset ? masterySchools[masterySafeElement(preset.element)][0] + ' · ' + masteryCost(masteryRanks(preset.ranks, localPlayer)) + ' mastery points' : 'Save your active gear, reserve, skills and mastery.'}</p>
       <div class="row">
-      <button data-store="${i}">${!preset ? 'Save here' : saving ? 'Confirm overwrite' : 'Overwrite'}</button>
-      ${saving ? '<button data-cancel>Cancel</button>' : preset ? `<button class="mt-gold" data-apply="${i}" ${map?.isTown ? '' : 'disabled'}>Equip</button>` : ''}
-      </div></section>`;
+      <button data-store="${i}">${preset ? 'Overwrite' : 'Save here'}</button>
+      ${preset ? `<button class="mt-gold" data-apply="${i}" ${map?.isTown ? '' : 'disabled'}>Equip</button>` : ''}
+      </div>
+      ${state.previousBuilds[i] ? `<button data-undo-build="${i}">Undo overwrite</button>` : ''}
+    </section>`;
   }
   container.innerHTML = `<section class="mt-presets">
     <div class="mt-card"><small>Active weapon</small>
@@ -781,20 +798,15 @@ function masteryRenderPresets(container) {
     const button = e.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-edit')) return renderSkills('equip');
-    const { store, apply } = button.dataset;
-    if (store !== undefined) {
-      const i = Number(store);
-      if (state.builds[i] && masteryView.confirm !== i) masteryView.confirm = i;
-      else {
-        masteryView.confirm = null;
-        masteryPreset(i, false);
-        return;
-      }
-    } else if (apply !== undefined) {
-      masteryPreset(Number(apply), true);
-      return;
-    } else masteryView.confirm = null;
-    renderSkills('mastery');
+    const { store, apply, undoBuild } = button.dataset;
+    if (store !== undefined) return masteryPreset(Number(store), false);
+    if (apply !== undefined) return masteryPreset(Number(apply), true);
+    if (undoBuild !== undefined && state.previousBuilds[undoBuild]) {
+      state.builds[undoBuild] = state.previousBuilds[undoBuild];
+      state.previousBuilds[undoBuild] = null;
+      queueSave();
+      renderSkills('mastery');
+    }
   };
 }
 function masteryTreeNav(parent) {
@@ -828,6 +840,8 @@ function masteryRenderTree(host) {
   const active = weapon ? masteryWeapon() === key : masteryElement() === key;
   const ranks = state.ranks[key] || [0, 0, 0];
   const points = masteryBudget() - masteryCost(state.ranks);
+  const refund = state.refunded[key];
+  const restoreCost = refund ? refund.reduce((sum, depth) => sum + depth, 0) : 0;
   const current = ranks[column],
     owned = tier <= current,
     exclusive = tier === 7 && ranks.includes(7) && !owned;
@@ -915,7 +929,11 @@ function masteryRenderTree(host) {
         }
       </section>
       <div class="mt-card"><p>Start with 3 points. Gain 1 per level up to 60. ${map?.isTown ? 'Refunds are free here.' : 'Each change takes a 2s action.'}</p>
-        <button data-reset ${ranks.some(Boolean) && map?.isTown ? '' : 'disabled'}>${v.confirm === 'reset' ? 'Confirm refund' : 'Refund ' + entry[0] + ' tree'}</button>
+        <button data-reset ${ranks.some(Boolean) && map?.isTown ? '' : 'disabled'}>Refund ${entry[0]} tree</button>
+        ${restoreCost && !state.ranks[key] && map?.isTown
+          ? `<button data-undo-refund ${points < restoreCost ? 'disabled' : ''}>Undo refund · ${restoreCost} pt</button>
+             ${points < restoreCost ? '<p>Free up ' + (restoreCost - points) + ' more points to restore.</p>' : ''}`
+          : ''}
       </div>
     </aside>`;
   masteryTreeNav(host);
@@ -936,7 +954,6 @@ function masteryRenderTree(host) {
     else if (d.branch !== undefined) {
       v.column = Number(d.branch);
       v.tier = Number(d.tier);
-      v.confirm = null;
     } else if (d.zoom !== undefined) {
       v.zoom = Number(d.zoom) ? clamp(v.zoom + Number(d.zoom) * 0.1, 0.8, 1.6) : 1;
     } else if (d.channel !== undefined) {
@@ -952,17 +969,22 @@ function masteryRenderTree(host) {
       if (depths.some(Boolean)) state.ranks[key] = depths;
       else delete state.ranks[key];
       v.tier = owned ? tier : Math.min(7, tier + 1);
-      v.confirm = null;
+      delete state.refunded[key];
       masteryRefresh();
       return;
-    } else if (d.reset !== undefined && map?.isTown) {
-      if (v.confirm === 'reset') {
-        delete state.ranks[key];
-        masterySelectTree(key);
-        masteryRefresh();
-        return;
-      }
-      v.confirm = 'reset';
+    } else if (d.reset !== undefined && map?.isTown && state.ranks[key]) {
+      state.refunded[key] = [...state.ranks[key]];
+      delete state.ranks[key];
+      masterySelectTree(key);
+      masteryRefresh();
+      return;
+    } else if (d.undoRefund !== undefined && map?.isTown && !state.ranks[key]) {
+      if (!restoreCost || masteryBudget() - masteryCost(state.ranks) < restoreCost) return;
+      state.ranks[key] = [...refund];
+      delete state.refunded[key];
+      masterySelectTree(key);
+      masteryRefresh();
+      return;
     }
     renderSkills('mastery');
     if (d.branch !== undefined && matchMedia('(max-width:620px)').matches) {
@@ -1033,7 +1055,6 @@ renderSkills = function (tab = skillsViewTab, force = false) {
       if (id === 'mastery') return openMastery();
       if (id === 'builds') {
         masteryView.group = 'builds';
-        masteryView.confirm = null;
         renderSkills('mastery');
       } else renderSkills(id);
       card.scrollTop = 0;
