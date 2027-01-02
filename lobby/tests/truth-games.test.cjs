@@ -96,7 +96,7 @@ test('Live Lobbies keeps Windows guest routes and offers The Institute directly 
   const trash = games.find(game => game.key === 'trashtactics');
   const moba = games.find(game => game.key === 'mobamania');
   const institute = games.find(game => game.key === 'theinstitute');
-  assert.equal(institute.multiplayerRoute, 'https://sean-pereksta.github.io/The-Institute-Play/lobbies/');
+  assert.equal(institute.multiplayerRoute, '/game/the-institute/?online=1');
   assert.equal(cat.singleRoute, '/game/catandmouse/edition/index.html');
   assert.equal(cat.route, '/game/catandmouse.html');
   assert.match(cat.paintedTile, /\/game\/catandmouse\/edition\/art\/.*\.webp$/);

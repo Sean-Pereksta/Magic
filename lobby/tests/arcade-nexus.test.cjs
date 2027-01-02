@@ -37,9 +37,9 @@ test('The Institute opens the local game and online directory from the visible s
   assert.ok(game.featured);
   assert.deepEqual(Array.from(game.modes),['single','multi']);
   assert.equal(game.maxPlayers,2);
-  assert.equal(game.route,'https://sean-pereksta.github.io/The-Institute-Play/');
+  assert.equal(game.route,'/game/the-institute/');
   assert.equal(game.singleRoute,game.route+'?play=1');
-  assert.equal(game.multiplayerRoute,game.route+'lobbies/');
+  assert.equal(game.multiplayerRoute,game.route+'?online=1');
   assert.equal(game.launchMode,'matchmaking');
   assert.equal(game.guestMultiplayer,true);
   assert.equal(game.liveLobbyGame,game.key);
@@ -68,11 +68,6 @@ test('every registry route points to a tracked file or its designated external g
   for (const game of games) for (const field of ['route','singleRoute','multiplayerRoute','dmRoute','downloadRoute']) {
     if (!game[field]) continue;
     if (/^https?:\/\//.test(game[field])) {
-      if (game.key === 'theinstitute') {
-        assert.ok(field==='route' || field==='singleRoute' || field==='multiplayerRoute');
-        assert.equal(game[field], 'https://sean-pereksta.github.io/The-Institute-Play/'+(field==='singleRoute'?'?play=1':field==='multiplayerRoute'?'lobbies/':''));
-        continue;
-      }
       assert.ok(Object.hasOwn(truthGames,game.key), `unexpected external game ${game.key}`);
       const suffix = truthSuffixes[game.key]?.[field] ?? '';
       assert.equal(game[field],`https://sean-pereksta.github.io/Truth/games/${truthGames[game.key]}/${suffix}`);
