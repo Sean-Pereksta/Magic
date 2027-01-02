@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import {boards,boardFor,checkpoint,clearedCount,rank,retainBest} from '../institute-standings.mjs';
 
 const root=new URL('../../',import.meta.url);
 const cache=new Map();
@@ -11,16 +12,13 @@ function source(name) {
     const path='game/the-institute/'+name;
     const file=new URL(path,root);
     // The lobby workflow checks out only selected folders. Load these
-    // three files from that same commit when running in its sparse tree.
+    // files from that same commit when running in its sparse tree.
     cache.set(name,existsSync(file) ? readFileSync(file,'utf8') :
       execFileSync('git',['show','HEAD:'+path],{cwd:root,encoding:'utf8'}));
   }
   return cache.get(name);
 }
-const standings=new vm.SourceTextModule(source('standings.mjs'));
-await standings.link(()=>assert.fail());
-await standings.evaluate();
-const {boards,boardFor,checkpoint,clearedCount,rank,retainBest}=standings.namespace;
+const shared=readFileSync(new URL('../institute-standings.mjs',import.meta.url),'utf8');
 const publicSite = 'https://sean-pereksta.github.io/The-Institute-Play/';
 const origin = new URL(publicSite).origin;
 
@@ -58,6 +56,9 @@ async function launch(path) {
     }
   });
   await parent.link(spec=>{
+    if (spec.split('?')[0]==='../../lobby/institute-standings.mjs') {
+      return new vm.SourceTextModule(shared,{context});
+    }
     assert.match(spec,/^\.\/standings\.mjs(?:\?|$)/);
     return new vm.SourceTextModule(source('standings.mjs'),{context});
   });
