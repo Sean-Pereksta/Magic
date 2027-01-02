@@ -215,3 +215,32 @@ test('History Rush joins a full match as a spectator', async () => {
   app.open({ live: true }); await settle();
   assert.deepEqual(app.navigations, ['https://full-conquest.trycloudflare.com/__catnmice/join']);
 });
+
+test('The Institute supports five online and distinguishes complete games from open lobbies',async()=>{
+  function game(code,players,joinable,phase='waiting',protocol=2) {
+    const d=listing('theinstitute',code,'Five Houses',players,'public',phase);
+    const f=d.fields;
+    delete f.origin;delete f.joinUrl;
+    f.capacity.integerValue='5';
+    f.protocol={integerValue:String(protocol)};
+    f.house={integerValue:'1'};
+    f.difficulty={integerValue:'3'};
+    f.mode={stringValue:'rival'};
+    f.joinable={booleanValue:joinable};
+    f.hostId.stringValue='10000000-0000-4000-8000-000000000001';
+    return d;
+  }
+  const open=game('0781',4,true), full=game('0782',5,false);
+  const directory=setup('theinstitute',[open,full,game('0783',6,true),game('0784',5,true),
+    game('0785',4,true,'playing'),game('0786',1,true,'waiting',1)]).api;
+  const entries=await directory.publicServers('theinstitute');
+  assert.equal(entries.length,2);
+  const seat=entries.find(r=>r.code==='0781');
+  assert.equal(seat.players,4);
+  assert.equal(seat.capacity,5);
+  assert.equal(entries.find(r=>r.code==='0782').joinable,false);
+  assert.ok((await directory.probe(seat)).joinable);
+  open.fields.players.integerValue='5';
+  open.fields.joinable.booleanValue=false;
+  assert.equal(await directory.probe(seat),null);
+});

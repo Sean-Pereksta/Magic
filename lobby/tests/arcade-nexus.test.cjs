@@ -36,7 +36,8 @@ test('The Institute opens the local game and online directory from the visible s
   assert.equal(game.title,'The Institute');
   assert.ok(game.featured);
   assert.deepEqual(Array.from(game.modes),['single','multi']);
-  assert.equal(game.maxPlayers,2);
+  assert.equal(game.maxPlayers,5);
+  assert.ok(game.badges.includes('5 online'));
   assert.equal(game.route,'/game/the-institute/');
   assert.equal(game.singleRoute,game.route+'?play=1');
   assert.equal(game.multiplayerRoute,game.route+'?online=1');

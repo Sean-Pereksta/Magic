@@ -8,7 +8,7 @@
 <title>The Institute · Cat’N Mice</title>
 <link rel="icon" href="https://sean-pereksta.github.io/The-Institute-Play/eagle.svg">
 <link rel="preconnect" href="https://sean-pereksta.github.io" crossorigin>
-<link rel="stylesheet" href="./hall.css?v=82">
+<link rel="stylesheet" href="./hall.css?v=90">
 </head>
 <body>
 <main id="start"><h1>The Institute</h1><p>Opening the gates…</p>
@@ -20,6 +20,7 @@
  </header>
  <div class="controls">
   <div role="group" aria-label="Team size"><button id="solo" aria-pressed="true">Solo</button><button id="coop" aria-pressed="false">Co-op</button></div>
+  <select aria-label="Players in co-op" id="size" hidden><option value="coop">2 players</option><option value="trio">3 players</option><option value="squad">4 players</option><option value="five">5 players</option></select>
   <select aria-label="Difficulty" id="level"></select>
   <button id="refresh" aria-label="Refresh standings" title="Refresh standings">↻</button>
  </div>
@@ -33,5 +34,5 @@
  </table><p id="message" role="status"></p></div>
  <footer>Most waves cleared wins. Raiders defeated break ties.<a href="/lobby/lobby.html" id="lobby">Game lobby ↗</a></footer>
 </dialog>
-<script type="module" src="./hall.mjs?v=82"></script>
+<script type="module" src="./hall.mjs?v=90"></script>
 </body></html>

@@ -20,7 +20,7 @@ button,select{appearance:auto;color:#ebf1ef;background:#0b1b28;border:1px solid 
 button:hover,select:hover{border-color:var(--gold);background:#243b49}
 :focus-visible{outline:2px solid #92edd8;outline-offset:2px}
 #close,#refresh{padding:0;font-size:23px;font-weight:400}
-.controls{gap:8px}
+.controls{gap:8px;flex-wrap:wrap}#size{margin-left:0}#size[hidden]{display:none}#standings [data-pad]{outline:2px solid #92edd8;outline-offset:2px}
 .controls>div{display:flex}
 .controls button:first-child:not(:last-child){border-radius:4px 0 0 4px}
 #coop{border-radius:0 4px 4px 0}

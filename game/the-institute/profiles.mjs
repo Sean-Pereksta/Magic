@@ -3,7 +3,7 @@ import { getAuth, onAuthStateChanged, signInAnonymously } from 'https://www.gsta
 import * as store from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import { firebaseConfig } from '/lobby/firebase-config.mjs';
 import { playerSession } from '/lobby/player-account.mjs?v=2';
-import { field, personal, better, rankedRows, checkpoint, retainBest } from './standings.mjs?v=82';
+import { field, personal, better, rankedRows, checkpoint, retainBest } from './standings.mjs?v=90';
 
 export function connect(expected, notify) {
   const app=initializeApp(firebaseConfig);

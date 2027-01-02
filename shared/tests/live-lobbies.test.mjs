@@ -59,8 +59,8 @@ test("flat server rows preserve distinct games using the same join code", async 
   const acorn = {...listing, game: "acornrally", name: "Forest", url: origin + "/?room=join"};
   const catOrigin = "https://lobby-two.trycloudflare.com";
   const mouse = {...listing, game: "cat", name: "Cheese", origin: catOrigin, url: catOrigin + "/__catnmice/join"};
-  const duo = {...listing, game: "theinstitute", mode: "coop", name: "Sunlit Keep", capacity: 2};
-  const rivals = {...duo, code: "1235", mode: "rival", name: "Storm Keep", players: 2, joinable: false};
+  const duo = {...listing, game: "theinstitute", mode: "coop", name: "Sunlit Keep", capacity: 5, players: 4};
+  const rivals = {...duo, code: "1235", mode: "rival", name: "Storm Keep", players: 5, joinable: false};
   let assigned, checked;
   const reader = {
     ...directory,

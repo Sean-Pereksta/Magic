@@ -94,10 +94,15 @@ test('Last Stand checks both the source window and origin before accepting a sco
   receive(event);
   assert.equal(records.length,1);
   assert.equal(records[0].waves,1);
+  receive({...event,data:{...data,seats:5,defeated:21}});
+  receive({...event,data:{...data,seats:6,defeated:24}});
+  assert.equal(records.length,2);
+  assert.equal(records[1].seats,5);
+  assert.equal(records[1].defeated,21);
 });
 
-test('Last Stand allows endless runs on ten boards and counts partial kills only at defeat',()=>{
-  assert.equal(new Set(boards.map(b=>b.id)).size,10);
+test('Last Stand allows endless runs on 25 boards and counts partial kills only at defeat',()=>{
+  assert.equal(new Set(boards.map(b=>b.id)).size,25);
   for(const b of boards) {
     for (const waves of [0,1,4,5,9,10,15,100,10000]) {
       const defeated=clearedCount(b,waves);

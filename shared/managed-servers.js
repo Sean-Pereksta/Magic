@@ -30,7 +30,7 @@
 
   function countsValid(game, players, capacity, queued) {
     const acorn = game === 'acornrally';
-    if (game === 'theinstitute' && (players < 1 || capacity !== 2 || queued !== 0)) return false;
+    if (game === 'theinstitute' && (players < 1 || ![2, 5].includes(capacity) || queued !== 0)) return false;
     if (game === 'mobamania' && (capacity !== 6 || queued !== 0)) return false;
     if (game === 'orbitbloom' && (capacity !== 4 || queued !== 0)) return false;
     if (game === 'pixelshooter' && (capacity !== 8 || queued !== 0)) return false;
@@ -66,12 +66,14 @@
       // A browser host has no server URL. Only the fixed game origin may receive a handoff.
       const mode = f.mode?.stringValue, house = Number(f.house?.integerValue), difficulty = Number(f.difficulty?.integerValue);
       const joinable = f.joinable?.booleanValue;
-      if (origin !== undefined || url !== undefined || Number(f.protocol?.integerValue) !== 1 ||
+      const protocol = Number(f.protocol?.integerValue);
+      const supported = (protocol === 1 && capacity === 2) || (protocol === 2 && capacity === 5);
+      if (origin !== undefined || url !== undefined || !supported ||
           typeof name !== 'string' || !name.trim() || name.length > 40 || !['code', 'public'].includes(visibility) ||
           typeof hostId !== 'string' || !instituteKey.test(hostId) || !['coop', 'rival'].includes(mode) ||
           !Number.isInteger(house) || house < 0 || house > 4 || !Number.isInteger(difficulty) || difficulty < 0 || difficulty > 3 ||
-          !phaseValid(game, phase) || !countsValid(game, players, capacity, queued) || (phase === 'playing' && players !== 2) ||
-          joinable !== (players === 1 && phase === 'waiting') ||
+          !phaseValid(game, phase) || !countsValid(game, players, capacity, queued) || (phase === 'playing' && players < 2) ||
+          joinable !== (players < capacity && phase === 'waiting') ||
           !Number.isFinite(updated) || !Number.isFinite(expires) || expires <= now || updated > now + 30000 ||
           now - updated > 180000 || expires <= updated || expires > now + 180000) return null;
       return { game, name, visibility, origin: new URL(institute).origin, url: institute, hostId, code, phase, players, capacity, queued, expires, joinable, mode, house, difficulty };

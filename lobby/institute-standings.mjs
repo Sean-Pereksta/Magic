@@ -1,8 +1,8 @@
 // Shared by Last Stand, the hub profile and the hub's All game standings.
 export const difficulties = ['Recruit', 'Standard', 'Veteran', 'Imperial', 'Conqueror'];
-export const modes = ['Solo', 'Co-op'];
+export const modes = ['Solo', 'Co-op · 2', 'Co-op · 3', 'Co-op · 4', 'Co-op · 5'];
 export const boards = modes.flatMap((mode, i) => difficulties.map((difficulty, skill) => ({
-  id: (i ? 'coop' : 'solo') + skill, seats: i + 1, skill, mode, difficulty,
+  id: ['solo', 'coop', 'trio', 'squad', 'five'][i] + skill, seats: i + 1, skill, mode, difficulty,
   title: 'Last Stand · ' + mode + ' · ' + difficulty
 })));
 export const boardFor = id => boards.find(b => b.id === id);
@@ -14,7 +14,7 @@ export const format = r => r.waves.toLocaleString() + (r.waves === 1 ? ' wave' :
 // Same bounded roster as the shipped game. Verify even reconnects in constant time.
 function waveSize(board, wave) {
   const base = [9,13,17,23,30][Math.min(5,wave)-1] + 2*Math.min(5,Math.max(0,wave-5));
-  return Math.max(5, Math.min(40, base + [-3,0,2,5,7][board.skill] + (board.seats === 2 ? 3 : 0)));
+  return Math.max(5, Math.min(40, base + [-3,0,2,5,7][board.skill] + 3*(board.seats-1)));
 }
 export function clearedCount(b, wave) {
   let total = Math.max(0, wave-9)*waveSize(b, 10);
