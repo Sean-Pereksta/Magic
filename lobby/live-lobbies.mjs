@@ -64,7 +64,13 @@ function mount(section, directory) {
         const available = await directory.probe(current);
         if (available && view.classList.contains("active")) {
           const player = await globalThis.linkLiveRoom?.(room.game);
-          if (view.classList.contains("active")) location.assign(directory.joinUrl(available,player || ""));
+          if (view.classList.contains("active")) {
+          const target=directory.joinUrl(available,player || "");
+          if (available.game==="theinstitute") {
+            const local="/game/the-institute/?online=1"+new URL(target,location.href).hash;
+            location.assign(globalThis.instituteLaunch?.(local) || local);
+          } else location.assign(target);
+        }
         } else {
           setFeedback("This server has no seat available or has gone offline.");
         }

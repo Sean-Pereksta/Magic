@@ -792,6 +792,7 @@
     import { showMatches } from "./match-confirmations.mjs";
     import { ratingMode } from "./rating-modes.mjs";
     import { firebaseConfig } from "./firebase-config.mjs";
+    import * as stand from "/game/the-institute/standings.mjs?v=82";
     import { memberActivity, filterMembers } from "./lobby-admin-members.mjs";
     import { onlineCatalog, ladderField, leaderboardRow, seasonBoard, renderRatings } from "./profile-ratings.mjs";
     import { trashTacticsRank } from "../game/trash-tactics/rank-tiers.mjs";
@@ -981,6 +982,7 @@
     const $=id=>document.getElementById(id);
     const ALLOWED_GAME_LAUNCH_REASONS=new Set(["single-play","lobby-started","online-world-join","matchmaking-join"]);
 
+    globalThis.instituteLaunch = url => stand.bindLaunch(url,auth,username);
     function launchGameUrl(url,reason){
       if(!ALLOWED_GAME_LAUNCH_REASONS.has(reason)){
         console.warn("Blocked game launch without an approved reason",{url,reason});
@@ -1013,6 +1015,7 @@
           }
         }catch{} // Embedded browsers can restrict top navigation. Keep the frame usable.
       }
+      if(url.startsWith("/game/the-institute/"))url=globalThis.instituteLaunch(url);
       location.assign(url);
       return true;
     }
@@ -1062,6 +1065,23 @@
         return;
       }
       renderRatings(target,ratingCatalog,bundle,showGameBoard);
+      const records=stand.personalBests(bundle.base);
+      if(records.length){
+        const strip=document.createElement("div");
+        strip.className="elo-list";
+        strip.setAttribute("aria-label","The Institute · Last Stand records");
+        for(const mode of stand.modes){
+          const best=records.find(item=>item.b.mode===mode);
+          if(!best)continue;
+          const row=document.createElement("button");
+          row.type="button";
+          row.className="btn secondary";
+          row.textContent=best.b.title+" · "+stand.format(best.score)+" ↗";
+          row.onclick=()=>showGameBoard("stand-"+best.b.id);
+          strip.appendChild(row);
+        }
+        target.prepend(strip);
+      }
     }
     function setTrashTacticsProfileBorder(node,profile){
       const rank=trashTacticsRank(profile?.gameStats?.trashTactics);
@@ -2248,10 +2268,15 @@
       ladderPicker.add(new Option(game.title+label,game.key));
     }
     ladderPicker.add(new Option("All games · Recorded wins","wins"));
+    const standOptions=document.createElement("optgroup");
+    standOptions.label="The Institute · Last Stand";
+    for(const b of stand.boards)standOptions.append(new Option(b.title,"stand-"+b.id));
+    ladderPicker.append(standOptions);
+    const standBoard=key=>key.startsWith("stand-")?stand.boardFor(key.slice(6)):null;
     if(ratingCatalog.some(game=>game.key==="trashtactics"))ladderPicker.value="trashtactics";
     ladderPicker.onchange=()=>loadLeaderboard();
     function showGameBoard(key){
-      if(!ratingCatalog.some(game=>game.key===key))return;
+      if(!ratingCatalog.some(game=>game.key===key)&&!standBoard(key))return;
       if(!$("modalLayer").hidden)closeModal();
       showView(ladderPicker.closest("#view-rankings")?"rankings":"multiplayer");
       const details=ladderPicker.closest("details");
@@ -2266,13 +2291,21 @@
     async function loadLeaderboard(){
       const request=++leaderboardRequest,mode=ladderPicker.value;
       const game=ratingCatalog.find(g=>g.key===mode);
-      if(!game&&mode!=="wins")return;
+      const defense=standBoard(mode);
+      if(!game&&mode!=="wins"&&!defense)return;
       const box=$("leaderboardEntries"),caption=$("ladderCaption");
       caption.textContent=mode==="wins"?"Recorded wins include unranked games.":"Top eight by Elo · Select a player to see their ratings.";
       box.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
       try{
         const rows=[];
-        if(game?.seasonal){
+        if(defense){
+          caption.textContent="Top eight by waves cleared · Raiders defeated break ties.";
+          const snap=await getDocs(query(collection(db,"users"),orderBy(stand.field(defense)+".rank","desc"),limit(24)));
+          if(request!==leaderboardRequest)return;
+          for(const item of stand.rankedRows(defense,snap.docs)){
+            rows.push({name:item.name,score:item.rank,title:stand.format(item),waves:item.waves});
+          }
+        }else if(game?.seasonal){
           const board=await seasonBoard(mode);
           if(request!==leaderboardRequest)return;
           caption.textContent="Season "+board.season+" · Top eight by Elo";
@@ -2294,14 +2327,14 @@
           }while(request===leaderboardRequest);
         }
         if(request!==leaderboardRequest)return;
-        rows.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+        if(!defense)rows.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
         box.innerHTML=rows.length?"":'<p class="help">No results recorded for this board yet.</p>';
         let place=0;
         rows.slice(0,8).forEach((r,i)=>{
           if(!i||r.score!==rows[i-1].score)place=i+1;
           const card=document.createElement("div");card.className="card card-pad";
           const avatar=r.avatar?avatarMarkup(r.avatar,r.name+" profile icon"):escapeHtml(initials(r.name));
-          card.innerHTML=`<button type="button" class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span class="elo-place"><span class="game-mark" style="--game:${["#f59e0b","#94a3b8","#b45309"][place-1]||"#2563eb"}">${avatar}</span><span class="elo-person"><strong>#${place} ${escapeHtml(r.name)}</strong><span class="help">${escapeHtml(r.title)}</span></span><strong>${r.score} ${mode==="wins"?"wins":"Elo"}</strong></span></button>`;
+          card.innerHTML=`<button type="button" class="profile-summary-button" data-profile-name="${escapeHtml(r.name)}"><span class="elo-place"><span class="game-mark" style="--game:${["#f59e0b","#94a3b8","#b45309"][place-1]||"#2563eb"}">${avatar}</span><span class="elo-person"><strong>#${place} ${escapeHtml(r.name)}</strong><span class="help">${escapeHtml(r.title)}</span></span><strong>${defense?"Wave "+r.waves:r.score+" "+(mode==="wins"?"wins":"Elo")}</strong></span></button>`;
           box.appendChild(card);
         });
         bindProfileLinks(box);

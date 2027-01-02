@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08131b">
+<meta name="referrer" content="origin">
+<title>The Institute · Cat’N Mice</title>
+<link rel="icon" href="https://sean-pereksta.github.io/The-Institute-Play/eagle.svg">
+<link rel="preconnect" href="https://sean-pereksta.github.io" crossorigin>
+<link rel="stylesheet" href="./hall.css?v=82">
+</head>
+<body>
+<main id="start"><h1>The Institute</h1><p>Opening the gates…</p>
+<a href="/lobby/lobby.html">Return to the lobby</a></main>
+<dialog id="standings" aria-labelledby="heading">
+ <header>
+  <hgroup><p class="label">The Institute &nbsp; / &nbsp; Records</p><h1 id="heading">Last Stand</h1></hgroup>
+  <button type="button" id="close" aria-label="Close leaderboard" autofocus>×</button>
+ </header>
+ <div class="controls">
+  <div role="group" aria-label="Team size"><button id="solo" aria-pressed="true">Solo</button><button id="coop" aria-pressed="false">Co-op</button></div>
+  <select aria-label="Difficulty" id="level"></select>
+  <button id="refresh" aria-label="Refresh standings" title="Refresh standings">↻</button>
+ </div>
+ <section class="player" aria-labelledby="handle">
+   <div><h2 id="handle">Checking your profile…</h2><p id="note" aria-live="polite"></p></div>
+   <strong id="best"></strong>
+ </section>
+ <div class="scroll"><table aria-label="Highest scores">
+  <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Waves</th><th scope="col">Defeated</th></tr></thead>
+  <tbody id="rows"></tbody>
+ </table><p id="message" role="status"></p></div>
+ <footer>Most waves cleared wins. Raiders defeated break ties.<a href="/lobby/lobby.html" id="lobby">Game lobby ↗</a></footer>
+</dialog>
+<script type="module" src="./hall.mjs?v=82"></script>
+</body></html>
