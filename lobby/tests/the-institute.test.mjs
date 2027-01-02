@@ -1,11 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { boards, boardFor, checkpoint, clearedCount, rank, retainBest } from '../../game/the-institute/standings.mjs';
 
-const game = new URL('../../game/the-institute/', import.meta.url);
-const source = name => readFileSync(new URL(name,game),'utf8');
+const root=new URL('../../',import.meta.url);
+const cache=new Map();
+function source(name) {
+  if (!cache.has(name)) {
+    const path='game/the-institute/'+name;
+    const file=new URL(path,root);
+    // The lobby workflow checks out only selected folders. Load these
+    // three files from that same commit when running in its sparse tree.
+    cache.set(name,existsSync(file) ? readFileSync(file,'utf8') :
+      execFileSync('git',['show','HEAD:'+path],{cwd:root,encoding:'utf8'}));
+  }
+  return cache.get(name);
+}
+const standings=new vm.SourceTextModule(source('standings.mjs'));
+await standings.link(()=>assert.fail());
+await standings.evaluate();
+const {boards,boardFor,checkpoint,clearedCount,rank,retainBest}=standings.namespace;
 const publicSite = 'https://sean-pereksta.github.io/The-Institute-Play/';
 const origin = new URL(publicSite).origin;
 
